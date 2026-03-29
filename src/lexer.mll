@@ -1,0 +1,38 @@
+{
+  open Parser
+
+  exception Lexer_error of string
+}
+
+let whitespace = [' ' '\t' '\r']+
+let newline    = '\n'
+let digit      = ['0'-'9']
+let alpha      = ['a'-'z' 'A'-'Z' '_']
+let ident      = alpha (alpha | digit)*
+let int_lit    = '-'? digit+
+
+rule token = parse
+  | whitespace  { token lexbuf }
+  | newline     { Lexing.new_line lexbuf; token lexbuf }
+  | "//"        { line_comment lexbuf }
+  | int_lit     { INT (int_of_string (Lexing.lexeme lexbuf)) }
+  | "true"      { BOOL true }
+  | "false"     { BOOL false }
+  | "fn"        { FN }
+  | "let"       { LET }
+  | "in"        { IN }
+  | "if"        { IF }
+  | "then"      { THEN }
+  | "else"      { ELSE }
+  | "->"        { ARROW }
+  | "="         { EQ }
+  | "("         { LPAREN }
+  | ")"         { RPAREN }
+  | ident       { IDENT (Lexing.lexeme lexbuf) }
+  | eof         { EOF }
+  | _ as c      { raise (Lexer_error (Printf.sprintf "unexpected character: %c" c)) }
+
+and line_comment = parse
+  | newline  { Lexing.new_line lexbuf; token lexbuf }
+  | eof      { EOF }
+  | _        { line_comment lexbuf }
