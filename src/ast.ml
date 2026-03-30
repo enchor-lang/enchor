@@ -1,16 +1,44 @@
 (** Abstract Syntax Tree for the source language. *)
 
 type name = string
+type process = string
+type label = string
 
-type expr =
-  | Lit_int of int
-  | Lit_bool of bool
+type hdl = {
+  effect_sig : effsig;
+  params : name list;
+  cont : name;
+  hdl_body : expr;
+}
+
+and expr =
+  | Int of int
+  | Bool of bool
   | Var of name
   | Lambda of name list * expr
-  | App of expr * expr list
+  | App of expr * expr
   | Let of name * expr * expr
   | If of expr * expr * expr
+  | Com of process * process * expr
+  | Select of process * process * label * expr
+  | Call of name * process list
+  | Try of {
+    handle_body : expr;
+    handlers : hdl list;
+    return : expr;
+  }
+  | Perform of effsig * expr
+
+and basety = 
+  | TyInt
+  | TyBool
+
+and ty =
+  | TyBase of basety * process
+  | TyFun of ty * ty * process list * effsig list
+
+and effsig = name * process list
 
 type toplevel =
-  | Def of name * expr
-  | Expr of expr
+  | Def of name * process list * expr
+  | Effect of name * process list * ty * ty

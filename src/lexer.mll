@@ -9,6 +9,7 @@ let newline    = '\n'
 let digit      = ['0'-'9']
 let alpha      = ['a'-'z' 'A'-'Z' '_']
 let ident      = alpha (alpha | digit)*
+let cap_ident  = ['A'-'Z'] (alpha | digit)*
 let int_lit    = '-'? digit+
 
 rule token = parse
@@ -24,11 +25,30 @@ rule token = parse
   | "if"        { IF }
   | "then"      { THEN }
   | "else"      { ELSE }
+  | "com"       { COM }
+  | "sel"       { SELECT }
+  | "try"       { TRY }
+  | "with"      { WITH }
+  | "perform"   { PERFORM }
+  | "effect"    { EFFECT }
+  | "return"    { RETURN }
   | "->"        { ARROW }
   | "="         { EQ }
   | "("         { LPAREN }
   | ")"         { RPAREN }
+  | "["         { LBRACKET }
+  | "]"         { RBRACKET }
+  | "{"         { LBRACE }
+  | "}"         { RBRACE }
+  | ","         { COMMA }
+  | ":"         { COLON }
+  | ";"         { SEMICOLON }
+  | "@"         { AT }
+  | "|"         { BAR }
+  | "int"       { TINT }
+  | "bool"      { TBOOL }
   | ident       { IDENT (Lexing.lexeme lexbuf) }
+  | cap_ident   { CAP_IDENT (Lexing.lexeme lexbuf) }
   | eof         { EOF }
   | _ as c      { raise (Lexer_error (Printf.sprintf "unexpected character: %c" c)) }
 

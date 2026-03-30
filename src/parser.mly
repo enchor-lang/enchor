@@ -4,11 +4,19 @@
 
 %token <int>    INT
 %token <bool>   BOOL
-%token <string> IDENT
+%token <string> IDENT CAP_IDENT
 %token FN LET IN IF THEN ELSE
+%token COM SELECT
+%token TRY WITH PERFORM EFFECT RETURN
 %token ARROW EQ
-%token LPAREN RPAREN
+%token LPAREN RPAREN LBRACKET RBRACKET LBRACE RBRACE
+%token COMMA COLON SEMICOLON
+%token AT
+%token BAR
+%token TINT TBOOL
 %token EOF
+
+%right ARROW
 
 %start <Ast.toplevel list> program
 
@@ -17,22 +25,49 @@
 program:
   | ts = list(toplevel) EOF  { ts }
 
+basetype:
+  | TINT  { TyInt }
+  | TBOOL { TyBool }
+
+effectsig:
+  | x = IDENT LPAREN ps = list(CAP_IDENT) RPAREN  { (x, ps) }
+
+type_exp:
+  | bt = basetype AT p = CAP_IDENT  { TyBase (bt, p) }
+  | t1 = type_exp ARROW 
+      LBRACKET ps = list(CAP_IDENT) RBRACKET 
+      LBRACE effs = list(effectsig) RBRACE 
+      t2 = type_exp
+    { TyFun (t1, t2, ps, effs) }
+
+
 toplevel:
-  | LET x = IDENT EQ e = expr  { Def (x, e) }
-  | e = expr                   { Expr e }
+  | LET x = IDENT LPAREN ps = list(CAP_IDENT) RPAREN EQ e = expr  { Def (x, ps, e) }
+  | EFFECT x = IDENT LPAREN ps = list(CAP_IDENT) RPAREN COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
+
+hdl_def:
+  | BAR EFFECT 
+      LPAREN eff = effectsig COMMA params = list(IDENT) RPAREN COMMA 
+      cont = IDENT ARROW 
+      e = expr  
+    { { effect_sig = eff; params = params; cont = cont; hdl_body = e } }
 
 expr:
   | FN xs = nonempty_list(IDENT) ARROW e = expr  { Lambda (xs, e) }
   | LET x = IDENT EQ e1 = expr IN e2 = expr      { Let (x, e1, e2) }
   | IF c = expr THEN t = expr ELSE f = expr       { If (c, t, f) }
+  | TRY e1 = expr WITH hdls = list(hdl_def) RETURN e = expr { Try { handle_body = e1; handlers = hdls; return = e } }
+  | PERFORM LPAREN eff = effectsig e = expr RPAREN { Perform (eff, e) }
+  | COM p1 = CAP_IDENT p2 = CAP_IDENT e = expr { Com (p1, p2, e) }
+  | SELECT p1 = CAP_IDENT p2 = CAP_IDENT l = IDENT SEMICOLON e = expr { Select (p1, p2, l, e) }
   | e = app_expr                                  { e }
 
 app_expr:
-  | f = app_expr a = atom_expr  { App (f, [a]) }
+  | f = app_expr a = atom_expr  { App (f, a) }
   | e = atom_expr               { e }
 
 atom_expr:
-  | n = INT               { Lit_int n }
-  | b = BOOL              { Lit_bool b }
+  | n = INT               { Int n }
+  | b = BOOL              { Bool b }
   | x = IDENT             { Var x }
   | LPAREN e = expr RPAREN { e }
