@@ -1,26 +1,13 @@
 open Ast
 open Typed_ast
 open Varset
+open Common
 
 (** {1 Errors} *)
 
 exception Type_error of string
 
 let type_error fmt = Printf.ksprintf (fun s -> raise (Type_error s)) fmt
-
-let rec string_of_effsig (name, procs) =
-  if procs = [] then name
-  else Printf.sprintf "%s[%s]" name (String.concat ", " procs)
-
-and string_of_ty = function
-  | TyBase (TyInt,  p) -> Printf.sprintf "int@%s" p
-  | TyBase (TyBool, p) -> Printf.sprintf "bool@%s" p
-  | TyFun (args, ret, procs, effs) ->
-    Printf.sprintf "(%s) -[%s | %s]-> %s"
-      (String.concat ", " (List.map string_of_ty args))
-      (String.concat ", " procs)
-      (String.concat ", " (List.map string_of_effsig effs))
-      (string_of_ty ret)
 
 (** {1 Typing environment} *)
 
@@ -119,15 +106,6 @@ let alpha_normalize (e : expr) : expr =
 (** {1 Helpers for effects} *)
 
 let union_effects = EffSigSet.union
-
-(** {1 Mentioned processes} *)
-
-let rec mentioned_procs_of_ty (ty : ty) : ProcSet.t =
-  match ty with
-  | TyBase (_, p) -> ProcSet.singleton p
-  | TyFun (t1s, t2, ps, _) -> 
-    ProcSet.union (List.fold_left ProcSet.union ProcSet.empty (List.map mentioned_procs_of_ty t1s))
-    (ProcSet.union (mentioned_procs_of_ty t2) (ProcSet.of_list ps))
 
 (** {1 Type utilities} *)
 
@@ -324,25 +302,26 @@ and typecheck_hdl (env : tc_env) (hdl : hdl) =
 (** {1 Top-level declarations} *)
 
 (** [typecheck_toplevel env tl] processes one top-level declaration. *)
-let typecheck_toplevel (env : tc_env) (tl : toplevel) =
+let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
   match tl with
   | Effect (eff_name, procs, ty_in, ty_out) ->
     let mentioned_procs = ProcSet.union (mentioned_procs_of_ty ty_in) (mentioned_procs_of_ty ty_out) in
     if not (ProcSet.subset mentioned_procs (ProcSet.of_list procs)) then
-      type_error "Effect definition %s mentions processes not in its parameter list: %s" eff_name (String.concat ", " (ProcSet.to_list (ProcSet.diff mentioned_procs (ProcSet.of_list procs))))
-  | Def (_, procs, t, body) ->
+      type_error "Effect definition %s mentions processes not in its parameter list: %s" eff_name (String.concat ", " (ProcSet.to_list (ProcSet.diff mentioned_procs (ProcSet.of_list procs))));
+    TEffect (eff_name, procs, ty_in, ty_out)
+  | Def (def_name, procs, t, body) ->
     (*TODO: check body under (set_procs env procs), infer its type,
        bind def_name in env for use by subsequent definitions *)
-    let _env' = set_procs env procs in
     let _tbody = typecheck_expr (set_procs env procs) (alpha_normalize body) in
     if not (is_subtype _tbody.te_ty t) then
-      type_error "Type of definition body does not match declared type: expected %s, got %s" (string_of_ty t) (string_of_ty _tbody.te_ty)
+      type_error "Type of definition body does not match declared type: expected %s, got %s" (string_of_ty t) (string_of_ty _tbody.te_ty);
+    TDef (def_name, procs, t, _tbody)
 
 (** [typecheck_program decls] type-checks a whole program. *)
-let typecheck_program (decls : toplevel list) : unit =
+let typecheck_program (decls : toplevel list) : typed_toplevel list =
   let topdefs, effdefs = List.partition_map (function
     | Def (name, ps, ty, _) -> Left (name, (ps, ty))
     | Effect (name, ps, ty_in, ty_out) -> Right (name, (ps, ty_in, ty_out)))
     decls in
   let empty_env = { procs = ProcSet.empty; vars = []; topdefs; effdefs } in
-  List.iter (typecheck_toplevel empty_env) decls
+  List.map (typecheck_toplevel empty_env) decls

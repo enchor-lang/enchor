@@ -36,3 +36,7 @@ and typed_hdl = {
   teh_cont : name;
   teh_hdl_body : typed_expr;
 }
+
+type typed_toplevel =
+  | TDef of name * process list * ty * typed_expr
+  | TEffect of name * process list * ty * ty

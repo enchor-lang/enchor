@@ -1,7 +1,7 @@
 (executable
  (name main)
  (public_name choreff)
- (modules main lexer parser ast codegen))
+ (modules main lexer parser ast typed_ast network_ast common typecheck projection varset))
 
 (ocamllex lexer)
 (menhir (modules parser))
