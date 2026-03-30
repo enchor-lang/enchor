@@ -12,11 +12,11 @@ type hdl = {
 }
 
 and expr =
-  | Int of int
-  | Bool of bool
+  | Int of int * process
+  | Bool of bool * process
   | Var of name
-  | Lambda of name list * expr
-  | App of expr * expr
+  | Lambda of (name * ty) list * expr
+  | App of expr * (expr list)
   | Let of name * expr * expr
   | If of expr * expr * expr
   | Com of process * process * expr
@@ -35,10 +35,10 @@ and basety =
 
 and ty =
   | TyBase of basety * process
-  | TyFun of ty * ty * process list * effsig list
+  | TyFun of (ty list) * ty * process list * effsig list
 
 and effsig = name * process list
 
 type toplevel =
-  | Def of name * process list * expr
+  | Def of name * process list * ty * expr
   | Effect of name * process list * ty * ty

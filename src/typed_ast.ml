@@ -1,0 +1,38 @@
+open Ast
+open Varset
+
+type typed_expr = 
+{
+  te_desc : typed_expr_desc;
+  te_ty : ty;  
+  te_effects : EffSigSet.t;
+  te_mentioned_procs : ProcSet.t;
+}
+
+and typed_expr_desc =
+  | TEInt of int
+  | TEBool of bool
+  | TEVar of name
+  | TELambda of (name * ty) list * typed_expr
+  | TEApp of typed_expr * typed_expr list
+  | TELet of name * typed_expr * typed_expr
+  | TEIf of typed_expr * typed_expr * typed_expr
+  | TECom of process * process * typed_expr
+  | TESelect of process * process * label * typed_expr
+  | TECall of name * process list
+  | TETry of {
+    te_handle_body : typed_expr;
+    te_handlers : typed_hdl list;
+    te_return : typed_expr;
+  }
+  | TEPerform of effsig * typed_expr
+
+and typed_hdl = {
+  teh_effect_sig : effsig;
+  teh_input_ty : ty;
+  teh_output_ty : ty;
+  teh_effects : EffSigSet.t;
+  teh_params : name list;
+  teh_cont : name;
+  teh_hdl_body : typed_expr;
+}

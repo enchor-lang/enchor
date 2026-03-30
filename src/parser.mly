@@ -34,15 +34,15 @@ effectsig:
 
 type_exp:
   | bt = basetype AT p = CAP_IDENT  { TyBase (bt, p) }
-  | t1 = type_exp ARROW 
+  | LPAREN t1s = separated_list(COMMA, type_exp) ARROW RPAREN
       LBRACKET ps = list(CAP_IDENT) RBRACKET 
       LBRACE effs = list(effectsig) RBRACE 
       t2 = type_exp
-    { TyFun (t1, t2, ps, effs) }
+    { TyFun (t1s, t2, ps, effs) }
 
 
 toplevel:
-  | LET x = IDENT LPAREN ps = list(CAP_IDENT) RPAREN EQ e = expr  { Def (x, ps, e) }
+  | LET x = IDENT LPAREN ps = list(CAP_IDENT) RPAREN COLON t = type_exp EQ e = expr  { Def (x, ps, t, e) }
   | EFFECT x = IDENT LPAREN ps = list(CAP_IDENT) RPAREN COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
 
 hdl_def:
@@ -52,8 +52,11 @@ hdl_def:
       e = expr  
     { { effect_sig = eff; params = params; cont = cont; hdl_body = e } }
 
+param:
+  | name = IDENT COLON param_type = type_exp { (name, param_type) }
+
 expr:
-  | FN xs = nonempty_list(IDENT) ARROW e = expr  { Lambda (xs, e) }
+  | FN xs = nonempty_list(param) ARROW e = expr  { Lambda (xs, e) }
   | LET x = IDENT EQ e1 = expr IN e2 = expr      { Let (x, e1, e2) }
   | IF c = expr THEN t = expr ELSE f = expr       { If (c, t, f) }
   | TRY e1 = expr WITH hdls = list(hdl_def) RETURN e = expr { Try { handle_body = e1; handlers = hdls; return = e } }
@@ -63,11 +66,11 @@ expr:
   | e = app_expr                                  { e }
 
 app_expr:
-  | f = app_expr a = atom_expr  { App (f, a) }
+  | f = app_expr LPAREN args = separated_list(COMMA, atom_expr) RPAREN  { App (f, args) }
   | e = atom_expr               { e }
 
 atom_expr:
-  | n = INT               { Int n }
-  | b = BOOL              { Bool b }
-  | x = IDENT             { Var x }
-  | LPAREN e = expr RPAREN { e }
+  | n = INT AT p = CAP_IDENT    { Int (n, p) }
+  | b = BOOL AT p = CAP_IDENT   { Bool (b, p) }
+  | x = IDENT                   { Var x }
+  | LPAREN e = expr RPAREN      { e }

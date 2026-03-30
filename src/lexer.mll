@@ -19,7 +19,7 @@ rule token = parse
   | int_lit     { INT (int_of_string (Lexing.lexeme lexbuf)) }
   | "true"      { BOOL true }
   | "false"     { BOOL false }
-  | "fn"        { FN }
+  | "fun"       { FN }
   | "let"       { LET }
   | "in"        { IN }
   | "if"        { IF }
