@@ -14,6 +14,7 @@
 %token AT
 %token BAR
 %token TINT TBOOL
+%token SLASH
 %token EOF
 
 %right ARROW
@@ -30,7 +31,7 @@ basetype:
   | TBOOL { TyBool }
 
 effectsig:
-  | x = IDENT LPAREN ps = list(CAP_IDENT) RPAREN  { (x, ps) }
+  | x = CAP_IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN  { (x, ps) }
 
 type_exp:
   | bt = basetype AT p = CAP_IDENT  { TyBase (bt, p) }
@@ -40,10 +41,14 @@ type_exp:
       t2 = type_exp
     { TyFun (t1s, t2, ps, effs) }
 
+effsig_set:
+  | LBRACE effs = separated_list(COMMA, effectsig) RBRACE { effs }
+  | eff = effectsig { [eff] }
 
 toplevel:
-  | LET x = IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t = type_exp EQ e = expr  { Def (x, ps, t, e) }
-  | EFFECT x = IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
+  | LET x = IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t = type_exp EQ e = expr  { Def (x, ps, t, [], e) }
+  | LET x = IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t = type_exp SLASH effs = effsig_set EQ e = expr  { Def (x, ps, t, effs, e) }
+  | EFFECT x = CAP_IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
 
 hdl_def:
   | BAR EFFECT 

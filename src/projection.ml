@@ -199,7 +199,7 @@ let project_toplevel (decl : typed_toplevel) : network_toplevel list =
       NEffect (projected_name eff_name i, remove_nth i procs, pty_in, pty_out))
       procs
  
-  | TDef (f, procs, ty, _body) ->
+  | TDef (f, procs, ty, _, _body) ->
     List.mapi (fun i p ->
     let _pbody = project_expr p _body in
       let pty = project_ty p ty in

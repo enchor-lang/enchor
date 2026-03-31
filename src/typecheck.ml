@@ -18,7 +18,7 @@ type tc_env = {
   (** Processes in scope. *)
   vars    : (name * ty) list;
   (** Term-variable environment, most-recent binding first. *)
-  topdefs : (name * (process list * ty)) list;
+  topdefs : (name * (process list * ty * EffSigSet.t)) list;
   (** Top-level definitions: def_name ↦ (process params, body). *)
   effdefs : (name * (process list * ty * ty)) list;
   (** Effect definitions: eff_name ↦ (process params, input ty, output ty). *)
@@ -87,6 +87,8 @@ let rec is_subtype t1 t2 =
     && ProcSet.(subset (of_list procs1) (of_list procs2))
     && EffSigSet.(subset (of_list effs1) (of_list effs2))
   | _ -> false
+
+let is_subeffect e1 e2 = EffSigSet.subset e1 e2
 
 (** {1 Type checking} *)
 
@@ -203,13 +205,13 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     }
 
   | Call (f, ps) ->
-    let (procs, ty) = lookup_topdef env f in
+    let (procs, ty, effs) = lookup_topdef env f in
     if List.length procs <> List.length ps then
       type_error "Expected %d process arguments, got %d" (List.length procs) (List.length ps);
     {
       te_desc = TECall (f, ps);
       te_ty = ty;
-      te_effects = EffSigSet.empty; (*TODO: effects of the body of f?*)
+      te_effects = effs;
       te_mentioned_procs = ProcSet.of_list ps
     }
 
@@ -248,22 +250,36 @@ and typecheck_hdl (env : tc_env) (hdl : hdl) =
 let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
   match tl with
   | Effect (eff_name, procs, ty_in, ty_out) ->
+    if not (is_processes_unique procs) then
+      type_error "Effect definition %s has duplicate process parameters" eff_name;
     let mentioned_procs = ProcSet.union (mentioned_procs_of_ty ty_in) (mentioned_procs_of_ty ty_out) in
     if not (ProcSet.subset mentioned_procs (ProcSet.of_list procs)) then
       type_error "Effect definition %s mentions processes not in its parameter list: %s" eff_name (String.concat ", " (ProcSet.to_list (ProcSet.diff mentioned_procs (ProcSet.of_list procs))));
     TEffect (eff_name, procs, ty_in, ty_out)
-  | Def (def_name, procs, t, body) ->
-    (*TODO: check body under (set_procs env procs), infer its type,
-       bind def_name in env for use by subsequent definitions *)
+
+  | Def (def_name, procs, t, effsigs, body) ->
+    if not (is_processes_unique procs) then
+      type_error "Definition %s has duplicate process parameters: %s" def_name (String.concat ", " procs);
     let _tbody = typecheck_expr (set_procs env procs) body in
-    if not (is_subtype _tbody.te_ty t) then
+    let effsig_set = (EffSigSet.of_list effsigs) in
+    if not (is_subtype _tbody.te_ty t) || not (is_subeffect _tbody.te_effects effsig_set) then
       type_error "Type of definition body does not match declared type: expected %s, got %s" (string_of_ty t) (string_of_ty _tbody.te_ty);
-    TDef (def_name, procs, t, _tbody)
+    List.iter (fun (eff_name, eff_procs) ->
+      if not (ProcSet.subset (ProcSet.of_list eff_procs) (ProcSet.of_list procs)) then
+        type_error "Effect signature %s in definition %s mentions processes not in the parameter list: %s" eff_name def_name (String.concat ", " (ProcSet.to_list (ProcSet.diff (ProcSet.of_list eff_procs) (ProcSet.of_list procs))));
+      if not (List.mem_assoc eff_name env.effdefs) then
+        type_error "Effect signature %s in definition %s not found" eff_name def_name;
+      if List.length eff_procs <> List.length ((fun (ps, _, _) -> ps) (lookup_effdef env eff_name)) then
+        type_error "Effect signature %s in definition %s has wrong number of process parameters" eff_name def_name;
+      if not (is_processes_unique eff_procs) then
+        type_error "Effect signature %s in definition %s has duplicate process parameters" eff_name def_name
+    ) effsigs;
+    TDef (def_name, procs, t, effsig_set, _tbody)
 
 (** [typecheck_program decls] type-checks a whole program. *)
 let typecheck_program (decls : toplevel list) : typed_toplevel list =
   let topdefs, effdefs = List.partition_map (function
-    | Def (name, ps, ty, _) -> Left (name, (ps, ty))
+    | Def (name, ps, ty, effsigs, _) -> Left (name, (ps, ty, EffSigSet.of_list effsigs))
     | Effect (name, ps, ty_in, ty_out) -> Right (name, (ps, ty_in, ty_out)))
     decls in
   let empty_env = { procs = ProcSet.empty; vars = []; topdefs; effdefs } in

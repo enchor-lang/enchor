@@ -38,8 +38,8 @@ and emit_type = function
 
 
 let emit_toplevel_effects sig_name ps ty_in ty_out = 
-  Printf.sprintf "type _ Effect.t += %s : (%s) * %s -> %s"
-    sig_name (String.concat " * " ps) (emit_type ty_in) (emit_type ty_out)
+  Printf.sprintf "type _ Effect.t += %s : (%s * %s) -> %s t"
+    sig_name (String.concat " * " (List.map (fun _ -> "process") ps)) (emit_type ty_in) (emit_type ty_out)
 
 let emit_toplevel_def def_name ps ty _body =
   Printf.sprintf "and %s %s : %s = %s"

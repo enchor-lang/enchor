@@ -38,5 +38,5 @@ and typed_hdl = {
 }
 
 type typed_toplevel =
-  | TDef of name * process list * ty * typed_expr
+  | TDef of name * process list * ty * EffSigSet.t * typed_expr
   | TEffect of name * process list * ty * ty
