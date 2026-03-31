@@ -8,7 +8,7 @@ let whitespace = [' ' '\t' '\r']+
 let newline    = '\n'
 let digit      = ['0'-'9']
 let alpha      = ['a'-'z' 'A'-'Z' '_']
-let ident      = alpha (alpha | digit)*
+let ident      = ['a'-'z' '_'] (alpha | digit)*
 let cap_ident  = ['A'-'Z'] (alpha | digit)*
 let int_lit    = '-'? digit+
 
@@ -26,7 +26,7 @@ rule token = parse
   | "then"      { THEN }
   | "else"      { ELSE }
   | "com"       { COM }
-  | "sel"       { SELECT }
+  | "select"    { SELECT }
   | "try"       { TRY }
   | "with"      { WITH }
   | "perform"   { PERFORM }

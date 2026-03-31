@@ -1,25 +1,58 @@
 (** Emit OCaml source from the AST. *)
 
-open Ast
+open Network_ast
 
 let rec emit_expr = function
-  | Lit_int n  -> string_of_int n
-  | Lit_bool b -> string_of_bool b
-  | Var x      -> x
-  | Lambda (xs, body) ->
-      Printf.sprintf "(fun %s -> %s)" (String.concat " " xs) (emit_expr body)
-  | App (f, args) ->
+  | NBot -> "bottom"
+  | NInt n  -> string_of_int n
+  | NBool b -> string_of_bool b
+  | NVar x      -> x
+  | NLambda (xs, body) ->
+    let args = List.map fst xs in
+    let _types = List.map (Fun.compose emit_type snd) xs in
+    Printf.sprintf "(fun %s -> %s)" 
+      (String.concat " " (List.map2 (Printf.sprintf "(%s: %s)") args _types)) 
+      (emit_expr body)
+  | NApp (f, args) ->
       Printf.sprintf "(%s %s)" (emit_expr f)
         (String.concat " " (List.map emit_expr args))
-  | Let (x, e1, e2) ->
+  | NLet (x, e1, e2) ->
       Printf.sprintf "(let %s = %s in %s)" x (emit_expr e1) (emit_expr e2)
-  | If (c, t, f) ->
+  | NIf (c, t, f) ->
       Printf.sprintf "(if %s then %s else %s)"
         (emit_expr c) (emit_expr t) (emit_expr f)
+  | _ -> failwith "Codegen for this expression not implemented yet"
 
-let emit_toplevel = function
-  | Def (x, e) -> Printf.sprintf "let %s = %s" x (emit_expr e)
-  | Expr e     -> Printf.sprintf "let () = ignore (%s)" (emit_expr e)
+and emit_type = function
+  | TyNBase (TyNInt) -> "int"
+  | TyNBase (TyNBool) -> "bool"
+  | TyNFun (args, ret, _) ->
+      Printf.sprintf "%s -> %s"
+        (String.concat " -> " (List.map emit_type args))
+        (emit_type ret)
+  | TyNBot -> "('a -> 'b)"
 
-let emit program =
-  String.concat "\n" (List.map emit_toplevel program)
+
+let emit_toplevel_effects sig_name ps ty_in ty_out = 
+  Printf.sprintf "type _ Effect.t += %s : (%s) * %s -> %s"
+    sig_name (String.concat " * " ps) (emit_type ty_in) (emit_type ty_out)
+
+let emit_toplevel_def def_name ps ty _body =
+  Printf.sprintf "and %s %s : %s = %s"
+    def_name (String.concat ", " (List.map (Printf.sprintf "(proc_%s: process)") ps)) (emit_type ty) (emit_expr _body)
+
+let emit_toplevels (decls: network_toplevel list) : string =
+  let topdefs, effdefs = List.partition_map (function
+    | NDef (name, ps, ty, b) -> Left (name, ps, ty, b)
+    | NEffect (name, ps, ty_in, ty_out) -> Right (name, ps, ty_in, ty_out))
+    decls in
+  let effs = List.map (fun (name, ps, ty_in, ty_out) -> emit_toplevel_effects name ps ty_in ty_out) effdefs in
+  let defs = List.map (fun (name, ps, ty, b) -> emit_toplevel_def name ps ty b) topdefs in
+  let header = 
+{|open Effect
+open Effect.Deep
+
+type process = string
+
+|} in
+   header ^ String.concat "\n\n" (effs @ ["let rec bottom x = bottom x"] @ defs)

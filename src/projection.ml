@@ -54,7 +54,7 @@ let projected_name (f : name) (p : process) : name =
         the two projected branches. *)
 let rec project_expr (p : process) (te : typed_expr) : network_expr =
   match te.te_desc with
-
+  
   | TEInt n ->
     (match te.te_ty with
     | Ast.TyBase (Ast.TyInt, q) ->
@@ -112,7 +112,7 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       NIf (_pcond, _ptb, _pfb)
     else if ProcSet.mem p cond.te_mentioned_procs then
       (* TODO: replace with unique name *)
-      NLet ("x", _pcond, merge _ptb _pfb)
+      NLet ("_", _pcond, merge _ptb _pfb)
     else
       merge _ptb _pfb
 
@@ -188,16 +188,14 @@ let project_toplevel (decl : typed_toplevel) : network_toplevel list =
     List.mapi (fun i p ->
       let pty_in  = project_ty p ty_in  in
       let pty_out = project_ty p ty_out in
-      (*TODO: determine which process args survive in the projected effect sig *)
       NEffect (projected_name eff_name p, remove_nth i procs, pty_in, pty_out))
       procs
  
   | TDef (f, procs, ty, _body) ->
-    (*TODO: project the typed_expr produced by the type checker, not the raw body *)
     List.mapi (fun i p ->
     let _pbody = project_expr p _body in
       let pty = project_ty p ty in
-      NDef (projected_name f p, remove_nth i procs, pty, NBot))
+      NDef (projected_name f p, remove_nth i procs, pty, _pbody))
       procs
 
 (** [project_program decls] projects a complete choreographic program. *)

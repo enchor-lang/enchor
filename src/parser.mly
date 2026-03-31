@@ -42,21 +42,21 @@ type_exp:
 
 
 toplevel:
-  | LET x = IDENT LPAREN ps = list(CAP_IDENT) RPAREN COLON t = type_exp EQ e = expr  { Def (x, ps, t, e) }
-  | EFFECT x = IDENT LPAREN ps = list(CAP_IDENT) RPAREN COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
+  | LET x = IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t = type_exp EQ e = expr  { Def (x, ps, t, e) }
+  | EFFECT x = IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
 
 hdl_def:
   | BAR EFFECT 
-      LPAREN eff = effectsig COMMA params = list(IDENT) RPAREN COMMA 
+      LPAREN eff = effectsig COMMA params = separated_list(COMMA, IDENT) RPAREN COMMA 
       cont = IDENT ARROW 
       e = expr  
     { { effect_sig = eff; params = params; cont = cont; hdl_body = e } }
 
 param:
-  | name = IDENT COLON param_type = type_exp { (name, param_type) }
+  | LPAREN name = IDENT COLON param_type = type_exp RPAREN { (name, param_type) }
 
 expr:
-  | FN xs = nonempty_list(param) ARROW e = expr  { Lambda (xs, e) }
+  | FN xs = separated_list(COMMA, param) ARROW e = expr  { Lambda (xs, e) }
   | LET x = IDENT EQ e1 = expr IN e2 = expr      { Let (x, e1, e2) }
   | IF c = expr THEN t = expr ELSE f = expr       { If (c, t, f) }
   | TRY e1 = expr WITH hdls = list(hdl_def) RETURN e = expr { Try { handle_body = e1; handlers = hdls; return = e } }
