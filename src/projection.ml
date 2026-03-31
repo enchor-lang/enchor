@@ -200,8 +200,12 @@ let project_toplevel (decl : typed_toplevel) : network_toplevel list =
       procs
  
   | TDef (f, procs, ty, _, _body) ->
+    if f = "main" then 
+      List.iteri (fun i p ->
+        Codegen.main_process := (p, projected_name f i)::(!Codegen.main_process))
+        procs;
     List.mapi (fun i p ->
-    let _pbody = project_expr p _body in
+      let _pbody = project_expr p _body in
       let pty = project_ty p ty in
       NDef (projected_name f i, remove_nth i procs, pty, _pbody))
       procs

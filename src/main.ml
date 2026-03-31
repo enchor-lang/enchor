@@ -41,4 +41,18 @@ let () =
   let output = Codegen.emit_toplevels network_program in
   let oc = open_out output_file in
   output_string oc output;
-  close_out oc
+  close_out oc;
+  
+  (* Emit a dune file next to the generated .ml so it can be built immediately. *)
+  let output_dir  = Filename.dirname output_file in
+  let output_base = Filename.remove_extension (Filename.basename output_file) in
+  let dune_file   = Filename.concat output_dir "dune" in
+  if not (Sys.file_exists dune_file) then begin
+    let dune_oc = open_out dune_file in
+    Printf.fprintf dune_oc
+{|(executable
+ (name %s)
+ (libraries choreff_runtime))
+|} output_base;
+    close_out dune_oc
+  end;
