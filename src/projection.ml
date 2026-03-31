@@ -126,9 +126,6 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       NApp (NBot, [_pe])
 
   | TESelect (src, dst, l, e) ->
-    (*TODO: p = src → NSelect dst l (project e);
-            p = dst → NBranch src [(l, project e)];
-            otherwise → project continuation e *)
     let _pe = project_expr p e in
     if p = src then
       NSelect (dst, l, _pe)

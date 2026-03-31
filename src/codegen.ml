@@ -24,6 +24,15 @@ let rec emit_expr = function
   | NIf (c, t, f) ->
       Printf.sprintf "(if %s then %s else %s)"
         (emit_expr c) (emit_expr t) (emit_expr f)
+  | NSend (dst, e) ->
+      Printf.sprintf "(send %s (%s); bottom)" (process_name dst) (emit_expr e)
+  | NRecv src ->
+      Printf.sprintf "(recv %s)" (process_name src)
+  | NSelect (dst, lbl, e) ->
+      Printf.sprintf "(select %s \"%s\"; (%s))" (process_name dst) lbl (emit_expr e)
+  | NBranch (src, branches) ->
+      Printf.sprintf "(match (branch %s) with %s | _ -> failwith \"Unhandled branch\")" (process_name src) 
+      (String.concat " " (List.map (fun (lbl, e) -> Printf.sprintf "| \"%s\" -> (%s)" lbl (emit_expr e)) branches))
   | NCall (f, ps) ->
       Printf.sprintf "(%s %s)" f (String.concat " " (List.map process_name ps))
   | _ -> failwith "Codegen for this expression not implemented yet"
@@ -63,7 +72,9 @@ open Runtime
 
 |} in
   let entry_point = if List.is_empty !main_process then ""
-  else Printf.sprintf 
+  else begin
+  main_process := (List.rev !main_process);
+  Printf.sprintf 
 {|
 
 
@@ -77,5 +88,6 @@ let () =
   (!main_process |> List.map (fun (p, f) ->
     Printf.sprintf "Runtime.run \"%s\" (fun () -> ignore(%s %s))" 
     p f (String.concat " " (List.map (Printf.sprintf "\"%s\"") (List.filter ((<>) p) (List.map fst !main_process))))) |> String.concat ";\n  ")
+  end
   in
   header ^ String.concat "\n\n" (effs @ ["let rec bottom x = bottom x"] @ defs) ^ entry_point

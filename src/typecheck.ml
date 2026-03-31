@@ -184,12 +184,15 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     if not (ProcSet.mem q env.procs) then
       type_error "Process %s not in environment" q;
     let _te = typecheck_expr env e in
+    (match _te.te_ty with
+    | TyBase (b, r) when r = p ->
     { 
       te_desc = TECom (p, q, _te);
-      te_ty = _te.te_ty;
+      te_ty = TyBase (b, q);
       te_effects = _te.te_effects;
       te_mentioned_procs = ProcSet.union (ProcSet.of_list [p; q]) _te.te_mentioned_procs
     }
+    | _ -> type_error "Type of communication body must be a base type at sender, got %s" (string_of_ty _te.te_ty))
 
   | Select (p, q, l, e) ->
     if not (ProcSet.mem p env.procs) then
