@@ -37,8 +37,8 @@ let merge e1 e2 =
     A choreographic definition [f(p1, ..., pn)] projects into per-process
     functions named [f_p1], ..., [f_pn]. *)
 
-let projected_name (f : name) (p : process) : name =
-  Printf.sprintf "%s_%s" f p
+let projected_name (f : name) (i : int) : name =
+  Printf.sprintf "%s_%d" f i
 
 (** {1 Projection functions} *)
 
@@ -138,9 +138,12 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       _pe
 
   | TECall (f, ps) ->
-    (*TODO: project as NCall (projected_name f p) with appropriate process args *)
-    ignore (f, ps);
-    failwith "TODO: TECall"
+    (match List.find_index ((=) p) ps with
+    | Some i ->
+      let projected_f = projected_name f i in
+      let other_procs = remove_nth i ps in
+      NCall (projected_f, other_procs)
+    | None -> NBot)
 
   | TETry _ ->
     (*TODO: deferred — effect handler projection *)
@@ -175,8 +178,13 @@ and project_ty (p : process) (ty : ty) : network_ty =
       TyNBot
 
 and project_effsig (p : process) ((eff_name, eff_procs) : effsig) : effsig =
-  let peff_procs = if List.mem p eff_procs then [p] else [] in
-  (projected_name eff_name p, peff_procs)
+  match List.find_index ((=) p) eff_procs with
+  | Some i ->
+    let projected_eff_name = projected_name eff_name i in
+    let other_procs = remove_nth i eff_procs in
+    (projected_eff_name, other_procs)
+  | None ->
+    failwith "project_effsig: this case should not happen"
 
 (** {1 Top-level projection} *)
 
@@ -188,14 +196,14 @@ let project_toplevel (decl : typed_toplevel) : network_toplevel list =
     List.mapi (fun i p ->
       let pty_in  = project_ty p ty_in  in
       let pty_out = project_ty p ty_out in
-      NEffect (projected_name eff_name p, remove_nth i procs, pty_in, pty_out))
+      NEffect (projected_name eff_name i, remove_nth i procs, pty_in, pty_out))
       procs
  
   | TDef (f, procs, ty, _body) ->
     List.mapi (fun i p ->
     let _pbody = project_expr p _body in
       let pty = project_ty p ty in
-      NDef (projected_name f p, remove_nth i procs, pty, _pbody))
+      NDef (projected_name f i, remove_nth i procs, pty, _pbody))
       procs
 
 (** [project_program decls] projects a complete choreographic program. *)

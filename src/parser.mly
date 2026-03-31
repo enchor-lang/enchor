@@ -57,16 +57,17 @@ param:
 
 expr:
   | FN xs = separated_list(COMMA, param) ARROW e = expr  { Lambda (xs, e) }
-  | LET x = IDENT EQ e1 = expr IN e2 = expr      { Let (x, e1, e2) }
+  | LET x = IDENT EQ e1 = expr IN e2 = expr       { Let (x, e1, e2) }
   | IF c = expr THEN t = expr ELSE f = expr       { If (c, t, f) }
   | TRY e1 = expr WITH hdls = list(hdl_def) RETURN e = expr { Try { handle_body = e1; handlers = hdls; return = e } }
   | PERFORM LPAREN eff = effectsig e = expr RPAREN { Perform (eff, e) }
   | COM p1 = CAP_IDENT p2 = CAP_IDENT e = expr { Com (p1, p2, e) }
   | SELECT p1 = CAP_IDENT p2 = CAP_IDENT l = IDENT SEMICOLON e = expr { Select (p1, p2, l, e) }
+  | f = IDENT LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET  { Call (f, procs) }
   | e = app_expr                                  { e }
 
 app_expr:
-  | f = app_expr LPAREN args = separated_list(COMMA, atom_expr) RPAREN  { App (f, args) }
+  | f = app_expr arg = atom_expr  { App (f, [arg]) }
   | e = atom_expr               { e }
 
 atom_expr:

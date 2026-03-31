@@ -34,6 +34,11 @@ let lookup_effdef env eff_name =
   | Some def -> def
   | None     -> type_error "Unknown effect: %s" eff_name
 
+let lookup_topdef env def_name =
+  match List.assoc_opt def_name env.topdefs with
+  | Some def -> def
+  | None     -> type_error "Unknown top-level definition: %s" def_name
+
 let add_var  env x ty       = { env with vars = (x, ty) :: env.vars }
 let add_vars env bindings   = { env with vars = bindings @ env.vars }
 let set_procs env ps        = { env with procs = ProcSet.of_list ps }
@@ -198,9 +203,15 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     }
 
   | Call (f, ps) ->
-    (*TODO: look up f in effdefs or global defs, instantiate process params *)
-    ignore (f, ps, lookup_effdef);
-    failwith "TODO: Call"
+    let (procs, ty) = lookup_topdef env f in
+    if List.length procs <> List.length ps then
+      type_error "Expected %d process arguments, got %d" (List.length procs) (List.length ps);
+    {
+      te_desc = TECall (f, ps);
+      te_ty = ty;
+      te_effects = EffSigSet.empty; (*TODO: effects of the body of f?*)
+      te_mentioned_procs = ProcSet.of_list ps
+    }
 
   | Try { handle_body; handlers; return } ->
     (*TODO: check handle_body, collect its effects, ensure each effect has a

@@ -2,6 +2,8 @@
 
 open Network_ast
 
+let process_name p = Printf.sprintf "proc_%s" p
+
 let rec emit_expr = function
   | NBot -> "bottom"
   | NInt n  -> string_of_int n
@@ -21,6 +23,8 @@ let rec emit_expr = function
   | NIf (c, t, f) ->
       Printf.sprintf "(if %s then %s else %s)"
         (emit_expr c) (emit_expr t) (emit_expr f)
+  | NCall (f, ps) ->
+      Printf.sprintf "(%s %s)" f (String.concat " " (List.map process_name ps))
   | _ -> failwith "Codegen for this expression not implemented yet"
 
 and emit_type = function
@@ -39,7 +43,7 @@ let emit_toplevel_effects sig_name ps ty_in ty_out =
 
 let emit_toplevel_def def_name ps ty _body =
   Printf.sprintf "and %s %s : %s = %s"
-    def_name (String.concat ", " (List.map (Printf.sprintf "(proc_%s: process)") ps)) (emit_type ty) (emit_expr _body)
+    def_name (String.concat " " (List.map (Fun.compose (Printf.sprintf "(%s: process)") process_name) ps)) (emit_type ty) (emit_expr _body)
 
 let emit_toplevels (decls: network_toplevel list) : string =
   let topdefs, effdefs = List.partition_map (function
