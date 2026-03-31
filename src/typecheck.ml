@@ -38,74 +38,6 @@ let add_var  env x ty       = { env with vars = (x, ty) :: env.vars }
 let add_vars env bindings   = { env with vars = bindings @ env.vars }
 let set_procs env ps        = { env with procs = ProcSet.of_list ps }
 
-(** {1 Alpha normalization}
-
-    Renames all term-level bound variables (Lambda params, Let binders,
-    handler params and continuations) to globally-unique names of the form
-    [base_N].  Process names are left untouched per the language convention. *)
-
-let fresh_counter = ref 0
-let reset_fresh () = fresh_counter := 0
-
-let fresh_name base =
-  let n = !fresh_counter in
-  incr fresh_counter;
-  Printf.sprintf "%s_%d" base n
-
-(** [apply_subst subst x] looks up [x] in the substitution; returns [x]
-    unchanged when it is not bound (i.e. it is a free variable). *)
-let apply_subst (subst : (name * name) list) x =
-  match List.assoc_opt x subst with Some y -> y | None -> x
-
-let rec alpha_norm (subst : (name * name) list) : expr -> expr = function
-  | Int _  | Bool _ as e -> e
-  | Var x  -> Var (apply_subst subst x)
-  | Lambda (params, body) ->
-    (* Bind each parameter to a fresh name, shadow previous bindings. *)
-    let fresh_params = List.map (fun (p, _) -> (p, fresh_name p)) params in
-    let subst' = fresh_params @ subst in
-    Lambda (List.map2 (fun (_, p) y -> (p, y)) fresh_params (List.map snd params), alpha_norm subst' body)
-  | App (f, args) ->
-    App (alpha_norm subst f, List.map (alpha_norm subst) args)
-  | Let (x, e1, e2) ->
-    let x' = fresh_name x in
-    Let (x', alpha_norm subst e1, alpha_norm ((x, x') :: subst) e2)
-  | If (cond, tb, fb) ->
-    If (alpha_norm subst cond, alpha_norm subst tb, alpha_norm subst fb)
-  | Com (p, q, e) ->
-    Com (p, q, alpha_norm subst e)
-  | Select (p, q, l, e) ->
-    Select (p, q, l, alpha_norm subst e)
-  | Call (f, ps) ->
-    (* [f] is a top-level definition name, not a term variable; leave as-is. *)
-    Call (f, ps)
-  | Try { handle_body; handlers; return } ->
-    Try {
-      handle_body = alpha_norm subst handle_body;
-      handlers    = List.map (alpha_norm_hdl subst) handlers;
-      return      = alpha_norm subst return;
-    }
-  | Perform (eff, arg) ->
-    Perform (eff, alpha_norm subst arg)
-
-and alpha_norm_hdl (subst : (name * name) list) (hdl : hdl) : hdl =
-  (* Each handler binds its value parameters and its continuation. *)
-  let fresh_params = List.map (fun p -> (p, fresh_name p)) hdl.params in
-  let cont'  = fresh_name hdl.cont in
-  let subst' = (hdl.cont, cont') :: fresh_params @ subst in
-  { hdl with
-    params   = List.map snd fresh_params;
-    cont     = cont';
-    hdl_body = alpha_norm subst' hdl.hdl_body;
-  }
-
-let alpha_normalize (e : expr) : expr =
-  reset_fresh ();
-  alpha_norm [] e
-
-(** {1 Helpers for effects} *)
-
-let union_effects = EffSigSet.union
 
 (** {1 Type utilities} *)
 
@@ -177,7 +109,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
 
   | Lambda (params, body) ->
     let _env = add_vars env params in
-    let _tbody = typecheck_expr env body in
+    let _tbody = typecheck_expr _env body in
     let _params_mentioned_procs = List.fold_left ProcSet.union ProcSet.empty (List.map (Fun.compose mentioned_procs_of_ty snd) params) in
     { 
       te_desc = TELambda (params, _tbody);
@@ -202,7 +134,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
         if not (is_subtype targ.te_ty param_ty) then 
           type_error "Argument type mismatch: expected %s, got %s" (string_of_ty param_ty) (string_of_ty targ.te_ty)
       ) param_tys _targs;
-      let args_eff = List.fold_left union_effects EffSigSet.empty (List.map (fun targ -> targ.te_effects) _targs) in
+      let args_eff = List.fold_left EffSigSet.union EffSigSet.empty (List.map (fun targ -> targ.te_effects) _targs) in
       let args_mentioned_procs = List.fold_left ProcSet.union ProcSet.empty (List.map (fun targ -> targ.te_mentioned_procs) _targs) in
       { 
         te_desc = TEApp (_tf, _targs);
@@ -216,7 +148,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let te1 = typecheck_expr env e1 in
     let env' = add_var env x te1.te_ty in
     let te2 = typecheck_expr env' e2 in
-    let effs = union_effects te1.te_effects te2.te_effects in
+    let effs = EffSigSet.union te1.te_effects te2.te_effects in
     { 
       te_desc = TELet (x, te1, te2);
       te_ty = te2.te_ty; 
@@ -228,7 +160,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let _tcond = typecheck_expr env cond in
     let _ttb   = typecheck_expr env tb   in
     let _tfb   = typecheck_expr env fb   in
-    let effs = union_effects (union_effects _tcond.te_effects _ttb.te_effects) _tfb.te_effects in
+    let effs = EffSigSet.union (EffSigSet.union _tcond.te_effects _ttb.te_effects) _tfb.te_effects in
     if not (match _tcond.te_ty with TyBase (TyBool, p) when ProcSet.mem p env.procs -> true | _ -> false) then
       type_error "Condition of if must be a boolean at a process in scope, got %s" (string_of_ty _tcond.te_ty);
     let branches_type = type_compat _ttb.te_ty _tfb.te_ty in
@@ -312,7 +244,7 @@ let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
   | Def (def_name, procs, t, body) ->
     (*TODO: check body under (set_procs env procs), infer its type,
        bind def_name in env for use by subsequent definitions *)
-    let _tbody = typecheck_expr (set_procs env procs) (alpha_normalize body) in
+    let _tbody = typecheck_expr (set_procs env procs) body in
     if not (is_subtype _tbody.te_ty t) then
       type_error "Type of definition body does not match declared type: expected %s, got %s" (string_of_ty t) (string_of_ty _tbody.te_ty);
     TDef (def_name, procs, t, _tbody)
