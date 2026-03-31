@@ -110,6 +110,12 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
       type_error "Process %s not in environment" p;
     { te_desc = TEBool b; te_ty = ty; te_effects = EffSigSet.empty; te_mentioned_procs = ProcSet.singleton p }
 
+  | String (s, p) ->
+    let ty = TyBase (TyString, p) in
+    if not (ProcSet.mem p env.procs) then
+      type_error "Process %s not in environment" p;
+    { te_desc = TEString s; te_ty = ty; te_effects = EffSigSet.empty; te_mentioned_procs = ProcSet.singleton p }
+
   | Var x ->
     let ty = lookup_var env x in
     { te_desc = TEVar x; te_ty = ty; te_effects = EffSigSet.empty; te_mentioned_procs = mentioned_procs_of_ty ty }
@@ -118,12 +124,13 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let _env = add_vars env params in
     let _tbody = typecheck_expr _env body in
     let _params_mentioned_procs = List.fold_left ProcSet.union ProcSet.empty (List.map (Fun.compose mentioned_procs_of_ty snd) params) in
+    let _return_ty_mentioned_procs = mentioned_procs_of_ty _tbody.te_ty in
     { 
       te_desc = TELambda (params, _tbody);
       te_ty = TyFun (
         List.map snd params, 
         _tbody.te_ty, 
-        ProcSet.to_list (ProcSet.diff _tbody.te_mentioned_procs _params_mentioned_procs), 
+        ProcSet.to_list (ProcSet.diff (ProcSet.diff _tbody.te_mentioned_procs _return_ty_mentioned_procs) _params_mentioned_procs), 
         EffSigSet.to_list _tbody.te_effects
       );
       te_effects = EffSigSet.empty; 
@@ -143,11 +150,12 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
       ) param_tys _targs;
       let args_eff = List.fold_left EffSigSet.union EffSigSet.empty (List.map (fun targ -> targ.te_effects) _targs) in
       let args_mentioned_procs = List.fold_left ProcSet.union ProcSet.empty (List.map (fun targ -> targ.te_mentioned_procs) _targs) in
+      let return_ty_mentioned_procs = mentioned_procs_of_ty ret_ty in
       { 
         te_desc = TEApp (_tf, _targs);
         te_ty = ret_ty;
         te_effects = EffSigSet.union (EffSigSet.of_list effs) args_eff;
-        te_mentioned_procs = ProcSet.union (ProcSet.of_list proc_params) args_mentioned_procs
+        te_mentioned_procs = ProcSet.union (ProcSet.of_list proc_params) (ProcSet.union args_mentioned_procs return_ty_mentioned_procs)
       }
     | _ -> type_error "Expected a function type in application, got %s" (string_of_ty _tf.te_ty))
 
@@ -176,6 +184,24 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
       te_ty = branches_type;
       te_effects = effs;
       te_mentioned_procs = ProcSet.union _tcond.te_mentioned_procs (mentioned_procs_of_ty branches_type)
+    }
+
+  | Local (mod_name, p, f, ty, args) ->
+    if not (ProcSet.mem p env.procs) then
+      type_error "Process %s not in environment" p;
+    if not (match ty with TyBase (_, q) when p = q -> true | _ -> false) then
+      type_error "Local function must have a base type, got %s" (string_of_ty ty);
+    let arg_tys = List.map (typecheck_expr env) args in
+    List.iteri (fun i arg_ty ->
+      if not (match arg_ty.te_ty with TyBase (_, q) when p = q -> true | _ -> false) then
+        type_error "Argument %d of local function must have a base type at process %s, got %s" (i + 1) p (string_of_ty arg_ty.te_ty)
+    ) arg_tys;
+    let effs = List.fold_left EffSigSet.union EffSigSet.empty (List.map (fun te -> te.te_effects) arg_tys) in
+    { 
+      te_desc = TELocal (mod_name, p, f, ty, arg_tys);
+      te_ty = ty;
+      te_effects = effs;
+      te_mentioned_procs = ProcSet.union (ProcSet.singleton p) (List.fold_left ProcSet.union ProcSet.empty (List.map (fun te -> te.te_mentioned_procs) arg_tys))
     }
 
   | Com (p, q, e) ->
@@ -211,9 +237,11 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let (procs, ty, effs) = lookup_topdef env f in
     if List.length procs <> List.length ps then
       type_error "Expected %d process arguments, got %d" (List.length procs) (List.length ps);
+    if not (is_processes_unique ps) then
+      type_error "Duplicate processes in call to %s: %s" f (String.concat ", " ps);
     {
       te_desc = TECall (f, ps);
-      te_ty = ty;
+      te_ty = substitute_process_in_ty (List.combine procs ps) ty;
       te_effects = effs;
       te_mentioned_procs = ProcSet.of_list ps
     }
@@ -266,7 +294,7 @@ let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
     let _tbody = typecheck_expr (set_procs env procs) body in
     let effsig_set = (EffSigSet.of_list effsigs) in
     if not (is_subtype _tbody.te_ty t) || not (is_subeffect _tbody.te_effects effsig_set) then
-      type_error "Type of definition body does not match declared type: expected %s, got %s" (string_of_ty t) (string_of_ty _tbody.te_ty);
+      type_error "Type of definition body for %s does not match declared type: expected %s, got %s" def_name (string_of_ty t) (string_of_ty _tbody.te_ty);
     List.iter (fun (eff_name, eff_procs) ->
       if not (ProcSet.subset (ProcSet.of_list eff_procs) (ProcSet.of_list procs)) then
         type_error "Effect signature %s in definition %s mentions processes not in the parameter list: %s" eff_name def_name (String.concat ", " (ProcSet.to_list (ProcSet.diff (ProcSet.of_list eff_procs) (ProcSet.of_list procs))));

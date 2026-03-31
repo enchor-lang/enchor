@@ -9,7 +9,8 @@ let rec emit_expr = function
   | NBot -> "bottom"
   | NInt n  -> string_of_int n
   | NBool b -> string_of_bool b
-  | NVar x      -> x
+  | NString s -> Printf.sprintf "\"%s\"" s
+  | NVar x -> x
   | NLambda (xs, body) ->
     let args = List.map fst xs in
     let _types = List.map (Fun.compose emit_type snd) xs in
@@ -24,6 +25,9 @@ let rec emit_expr = function
   | NIf (c, t, f) ->
       Printf.sprintf "(if %s then %s else %s)"
         (emit_expr c) (emit_expr t) (emit_expr f)
+  | NLocal (mod_proc, f, args) ->
+      let _args = List.map emit_expr args in
+      Printf.sprintf "(%s.%s %s)" mod_proc f (String.concat " " _args)
   | NSend (dst, e) ->
       Printf.sprintf "(send %s (%s); bottom)" (process_name dst) (emit_expr e)
   | NRecv src ->
@@ -40,6 +44,8 @@ let rec emit_expr = function
 and emit_type = function
   | TyNBase (TyNInt) -> "int"
   | TyNBase (TyNBool) -> "bool"
+  | TyNBase (TyNString) -> "string"
+  | TyNBase (TyNLocal t) -> t
   | TyNFun (args, ret, _) ->
       Printf.sprintf "%s -> %s"
         (String.concat " -> " (List.map emit_type args))

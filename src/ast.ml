@@ -14,11 +14,13 @@ type hdl = {
 and expr =
   | Int of int * process
   | Bool of bool * process
+  | String of string * process
   | Var of name
   | Lambda of (name * ty) list * expr
   | App of expr * (expr list)
   | Let of name * expr * expr
   | If of expr * expr * expr
+  | Local of process * name * name * ty * expr list
   | Com of process * process * expr
   | Select of process * process * label * expr
   | Call of name * process list
@@ -32,6 +34,8 @@ and expr =
 and basety = 
   | TyInt
   | TyBool
+  | TyString
+  | TyLocal of name
 
 and ty =
   | TyBase of basety * process

@@ -12,11 +12,13 @@ type typed_expr =
 and typed_expr_desc =
   | TEInt of int
   | TEBool of bool
+  | TEString of string
   | TEVar of name
   | TELambda of (name * ty) list * typed_expr
   | TEApp of typed_expr * typed_expr list
   | TELet of name * typed_expr * typed_expr
   | TEIf of typed_expr * typed_expr * typed_expr
+  | TELocal of process * name * name * ty * typed_expr list
   | TECom of process * process * typed_expr
   | TESelect of process * process * label * typed_expr
   | TECall of name * process list

@@ -15,11 +15,13 @@ and network_expr =
   | NBot
   | NInt of int
   | NBool of bool
+  | NString of string
   | NVar of name
   | NLambda of (name * network_ty) list * network_expr
   | NApp of network_expr * (network_expr list)
   | NLet of name * network_expr * network_expr
   | NIf of network_expr * network_expr * network_expr
+  | NLocal of  name * name * network_expr list
   | NSend of process * network_expr
   | NRecv of process
   | NSelect of process * label * network_expr
@@ -35,6 +37,8 @@ and network_expr =
 and network_basety = 
   | TyNInt
   | TyNBool
+  | TyNString
+  | TyNLocal of name
 
 and network_ty =
   | TyNBot

@@ -5,15 +5,16 @@
 %token <int>    INT
 %token <bool>   BOOL
 %token <string> IDENT CAP_IDENT
+%token <string> STRING
 %token FN LET IN IF THEN ELSE
 %token COM SELECT
 %token TRY WITH PERFORM EFFECT RETURN
 %token ARROW EQ
 %token LPAREN RPAREN LBRACKET RBRACKET LBRACE RBRACE
-%token COMMA COLON SEMICOLON
+%token COMMA DOT COLON SEMICOLON
 %token AT
 %token BAR
-%token TINT TBOOL
+%token TINT TBOOL TSTRING
 %token SLASH
 %token EOF
 
@@ -29,17 +30,20 @@ program:
 basetype:
   | TINT  { TyInt }
   | TBOOL { TyBool }
+  | TSTRING { TyString }
+  | t = IDENT { TyLocal t }
 
 effectsig:
   | x = CAP_IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN  { (x, ps) }
 
 type_exp:
   | bt = basetype AT p = CAP_IDENT  { TyBase (bt, p) }
-  | LPAREN t1s = separated_list(COMMA, type_exp) ARROW RPAREN
-      LBRACKET ps = list(CAP_IDENT) RBRACKET 
-      LBRACE effs = list(effectsig) RBRACE 
+  | t1 = type_exp ARROW
+      LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET 
       t2 = type_exp
-    { TyFun (t1s, t2, ps, effs) }
+      SLASH effs = effsig_set
+    { TyFun ([t1], t2, ps, effs) }
+  | LPAREN ty = type_exp RPAREN { ty }
 
 effsig_set:
   | LBRACE effs = separated_list(COMMA, effectsig) RBRACE { effs }
@@ -67,16 +71,21 @@ expr:
   | TRY e1 = expr WITH hdls = list(hdl_def) RETURN e = expr { Try { handle_body = e1; handlers = hdls; return = e } }
   | PERFORM LPAREN eff = effectsig e = expr RPAREN { Perform (eff, e) }
   | COM p1 = CAP_IDENT p2 = CAP_IDENT e = expr { Com (p1, p2, e) }
-  | SELECT p1 = CAP_IDENT p2 = CAP_IDENT l = IDENT SEMICOLON e = expr { Select (p1, p2, l, e) }
-  | f = IDENT LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET  { Call (f, procs) }
+  | SELECT p1 = CAP_IDENT p2 = CAP_IDENT l = STRING SEMICOLON e = expr { Select (p1, p2, l, e) }
+  | m = CAP_IDENT AT p = CAP_IDENT DOT f = IDENT 
+      LPAREN args = separated_list(COMMA, expr) RPAREN
+      COLON t = type_exp
+    { Local (m, p, f, t, args) }
   | e = app_expr                                  { e }
 
 app_expr:
   | f = app_expr arg = atom_expr  { App (f, [arg]) }
+  | f = IDENT LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET  { Call (f, procs) }
   | e = atom_expr               { e }
 
 atom_expr:
   | n = INT AT p = CAP_IDENT    { Int (n, p) }
   | b = BOOL AT p = CAP_IDENT   { Bool (b, p) }
   | x = IDENT                   { Var x }
+  | s = STRING AT p = CAP_IDENT { String (s, p) }
   | LPAREN e = expr RPAREN      { e }

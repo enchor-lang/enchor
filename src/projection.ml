@@ -71,6 +71,14 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
     | _ ->
        proj_error "Type error: expected type TyBool, got %s" p (string_of_ty te.te_ty))
 
+  | TEString s ->
+    (match te.te_ty with
+    | Ast.TyBase (Ast.TyString, q) ->
+      if p = q then NString s
+      else NBot
+    | _ ->
+       proj_error "Type error: expected type TyString, got %s" p (string_of_ty te.te_ty))
+
   | TEVar x ->
     if ProcSet.mem p (mentioned_procs_of_ty te.te_ty) then
       NVar x
@@ -94,7 +102,6 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       NBot
 
   | TELet (x, e1, e2) ->
-    (*TODO: project e1; if NBot, elide the binding in e2's projection *)
     let _pe1 = project_expr p e1 in
     let _pe2 = project_expr p e2 in
     if ProcSet.mem p e1.te_mentioned_procs then
@@ -103,18 +110,22 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       _pe2
 
   | TEIf (cond, tb, fb) ->
-    (*TODO: if p owns cond (TyBase(TyBool, p)), emit NIf;
-       otherwise merge (project_expr p tb) and (project_expr p fb) *)
     let _pcond = project_expr p cond in
     let _ptb   = project_expr p tb   in
     let _pfb   = project_expr p fb   in
     if ProcSet.mem p (mentioned_procs_of_ty cond.te_ty) then
       NIf (_pcond, _ptb, _pfb)
     else if ProcSet.mem p cond.te_mentioned_procs then
-      (* TODO: replace with unique name *)
       NLet ("_", _pcond, merge _ptb _pfb)
     else
       merge _ptb _pfb
+
+  | TELocal (mod_name, mod_proc, f, _, args) ->
+    if p = mod_proc then
+      let _pargs = List.map (project_expr p) args in
+      NLocal (mod_name, f, _pargs)
+    else
+      NBot
 
   | TECom (src, dst, e) ->
     let _pe = project_expr p e in
@@ -160,7 +171,7 @@ and project_ty (p : process) (ty : ty) : network_ty =
   | TyBase (b, q) ->
     ignore q;
     if p = q then
-       let nb = match b with TyInt -> TyNInt | TyBool -> TyNBool in
+       let nb = match b with TyInt -> TyNInt | TyBool -> TyNBool | TyString -> TyNString | TyLocal t -> TyNLocal t in
        TyNBase nb
     else 
       TyNBot

@@ -16,9 +16,12 @@ rule token = parse
   | whitespace  { token lexbuf }
   | newline     { Lexing.new_line lexbuf; token lexbuf }
   | "//"        { line_comment lexbuf }
+
   | int_lit     { INT (int_of_string (Lexing.lexeme lexbuf)) }
   | "true"      { BOOL true }
   | "false"     { BOOL false }
+  | '"' { read_string (Buffer.create 17) lexbuf }
+
   | "fun"       { FN }
   | "let"       { LET }
   | "in"        { IN }
@@ -41,12 +44,16 @@ rule token = parse
   | "{"         { LBRACE }
   | "}"         { RBRACE }
   | ","         { COMMA }
+  | "."         { DOT }
   | ":"         { COLON }
   | ";"         { SEMICOLON }
   | "@"         { AT }
   | "|"         { BAR }
+
   | "int"       { TINT }
   | "bool"      { TBOOL }
+  | "string"    { TSTRING }
+
   | "/"         { SLASH }
   | ident       { IDENT (Lexing.lexeme lexbuf) }
   | cap_ident   { CAP_IDENT (Lexing.lexeme lexbuf) }
@@ -57,3 +64,21 @@ and line_comment = parse
   | newline  { Lexing.new_line lexbuf; token lexbuf }
   | eof      { EOF }
   | _        { line_comment lexbuf }
+
+and read_string buf =
+  parse
+  | '"'       { STRING (Buffer.contents buf) }
+  | '\\' '/'  { Buffer.add_string buf "/"; read_string buf lexbuf }
+  | '\\' '\\' { Buffer.add_string buf "\\\\"; read_string buf lexbuf }
+  | '\\' 'b'  { Buffer.add_string buf "\\b"; read_string buf lexbuf }
+  | '\\' 'f'  { Buffer.add_string buf "\\012"; read_string buf lexbuf }
+  | '\\' 'n'  { Buffer.add_string buf "\\n"; read_string buf lexbuf }
+  | '\\' 'r'  { Buffer.add_string buf "\\r"; read_string buf lexbuf }
+  | '\\' 't'  { Buffer.add_string buf "\\t"; read_string buf lexbuf }
+  | '\\' '"'  { Buffer.add_string buf "\\\""; read_string buf lexbuf }
+  | [^ '"' '\\']+
+    { Buffer.add_string buf (Lexing.lexeme lexbuf);
+      read_string buf lexbuf
+    }
+  | _ { raise (Lexer_error ("Illegal string character: " ^ Lexing.lexeme lexbuf)) }
+  | eof { raise (Lexer_error ("String is not terminated")) }
