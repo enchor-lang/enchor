@@ -17,8 +17,8 @@ and network_expr =
   | NBool of bool
   | NString of string
   | NVar of name
-  | NLambda of (name * network_ty) list * network_expr
-  | NApp of network_expr * (network_expr list)
+  | NLambda of name * network_ty * network_expr
+  | NApp of network_expr * network_expr
   | NLet of name * network_expr * network_expr
   | NIf of network_expr * network_expr * network_expr
   | NLocal of  name * name * network_expr list
@@ -43,7 +43,7 @@ and network_basety =
 and network_ty =
   | TyNBot
   | TyNBase of network_basety
-  | TyNFun of (network_ty list) * network_ty * effsig list
+  | TyNFun of network_ty * effsig list * network_ty
 
 and effsig = name * process list
 

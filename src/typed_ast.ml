@@ -14,8 +14,8 @@ and typed_expr_desc =
   | TEBool of bool
   | TEString of string
   | TEVar of name
-  | TELambda of (name * ty) list * typed_expr
-  | TEApp of typed_expr * typed_expr list
+  | TELambda of name * ty * typed_expr
+  | TEApp of typed_expr * typed_expr
   | TELet of name * typed_expr * typed_expr
   | TEIf of typed_expr * typed_expr * typed_expr
   | TELocal of process * name * name * ty * typed_expr list

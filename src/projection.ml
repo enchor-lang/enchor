@@ -85,19 +85,19 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
     else
       NBot
 
-  | TELambda (params, body) ->
+  | TELambda (param, ty, body) ->
     if ProcSet.mem p te.te_mentioned_procs then
-      let _pparams = List.map (fun (x, ty) -> (x, project_ty p ty)) params in
+      let _pty = project_ty p ty in
       let _pbody   = project_expr p body in
-      NLambda (_pparams, _pbody)
+      NLambda (param, _pty, _pbody)
     else
       NBot
 
-  | TEApp (f, args) ->
+  | TEApp (f, arg) ->
     if ProcSet.mem p te.te_mentioned_procs then
       let _pf = project_expr p f in
-      let _pargs = List.map (project_expr p) args in
-      NApp (_pf, _pargs)
+      let _parg = project_expr p arg in
+      NApp (_pf, _parg)
     else
       NBot
 
@@ -134,7 +134,7 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
     else if p = dst then
       NRecv src
     else
-      NApp (NBot, [_pe])
+      NApp (NBot, _pe)
 
   | TESelect (src, dst, l, e) ->
     let _pe = project_expr p e in
@@ -176,12 +176,12 @@ and project_ty (p : process) (ty : ty) : network_ty =
     else 
       TyNBot
 
-  | TyFun (args, ret, _procs, effs) ->
-    let _pargs = List.map (project_ty p) args in
+  | TyFun (arg, _procs, effs, ret) ->
+    let _parg = project_ty p arg in
     let _pret  = project_ty p ret in
     if ProcSet.mem p (mentioned_procs_of_ty ty) then
       let _peffs = List.map (project_effsig p) effs in
-      TyNFun (_pargs, _pret, _peffs)
+      TyNFun (_parg, _peffs, _pret)
     else
       TyNBot
 

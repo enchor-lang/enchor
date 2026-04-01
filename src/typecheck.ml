@@ -60,14 +60,12 @@ let rec type_compat t1 t2 =
     if p1 <> p2 then
       type_error "Process mismatch in base type: %s vs %s" (string_of_ty t1) (string_of_ty t2);
     TyBase (b1, p1)
-  | TyFun (args1, ret1, procs1, effs1), TyFun (args2, ret2, procs2, effs2) ->
-    if List.length args1 <> List.length args2 then
-      type_error "Function arity mismatch: %s vs %s" (string_of_ty t1) (string_of_ty t2);
-    let lc_args  = List.map2 type_compat args1 args2 in
+  | TyFun (arg1, procs1, effs1, ret1), TyFun (arg2, procs2, effs2, ret2) ->
+    let lc_arg  = type_compat arg1 arg2 in
     let lc_ret   = type_compat ret1 ret2 in
     let lc_procs = ProcSet.(to_list (union (of_list procs1) (of_list procs2))) in
     let lc_effs  = EffSigSet.(to_list (union (of_list effs1) (of_list effs2))) in
-    TyFun (lc_args, lc_ret, lc_procs, lc_effs)
+    TyFun (lc_arg, lc_procs, lc_effs, lc_ret)
   | _ ->
     type_error "Incompatible types: %s vs %s" (string_of_ty t1) (string_of_ty t2)
 
@@ -79,9 +77,8 @@ let rec is_subtype t1 t2 =
   match t1, t2 with
   | TyBase (b1, p1), TyBase (b2, p2) ->
     b1 = b2 && p1 = p2
-  | TyFun (args1, ret1, procs1, effs1), TyFun (args2, ret2, procs2, effs2) ->
-    List.length args1 = List.length args2
-    && (try List.iter2 (fun a1 a2 -> ignore (type_compat a1 a2)) args1 args2; true
+  | TyFun (arg1, procs1, effs1, ret1), TyFun (arg2, procs2, effs2, ret2) ->
+    (try ignore (type_compat arg1 arg2); true
         with Type_error _ -> false)
     && is_subtype ret1 ret2
     && ProcSet.(subset (of_list procs1) (of_list procs2))
@@ -120,42 +117,36 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let ty = lookup_var env x in
     { te_desc = TEVar x; te_ty = ty; te_effects = EffSigSet.empty; te_mentioned_procs = mentioned_procs_of_ty ty }
 
-  | Lambda (params, body) ->
-    let _env = add_vars env params in
+  | Lambda (param, ty, body) ->
+    let _env = add_vars env [(param, ty)] in
     let _tbody = typecheck_expr _env body in
-    let _params_mentioned_procs = List.fold_left ProcSet.union ProcSet.empty (List.map (Fun.compose mentioned_procs_of_ty snd) params) in
+    let _param_ty_mentioned_procs = mentioned_procs_of_ty ty in
     let _return_ty_mentioned_procs = mentioned_procs_of_ty _tbody.te_ty in
     { 
-      te_desc = TELambda (params, _tbody);
+      te_desc = TELambda (param, ty, _tbody);
       te_ty = TyFun (
-        List.map snd params, 
-        _tbody.te_ty, 
-        ProcSet.to_list (ProcSet.diff (ProcSet.diff _tbody.te_mentioned_procs _return_ty_mentioned_procs) _params_mentioned_procs), 
-        EffSigSet.to_list _tbody.te_effects
+        ty,
+        ProcSet.to_list (ProcSet.diff (ProcSet.diff _tbody.te_mentioned_procs _return_ty_mentioned_procs) _param_ty_mentioned_procs), 
+        EffSigSet.to_list _tbody.te_effects,
+        _tbody.te_ty
       );
       te_effects = EffSigSet.empty; 
-      te_mentioned_procs = ProcSet.union _tbody.te_mentioned_procs _params_mentioned_procs
+      te_mentioned_procs = ProcSet.union _tbody.te_mentioned_procs _param_ty_mentioned_procs
     }
 
-  | App (f, args) ->
+  | App (f, arg) ->
     let _tf  = typecheck_expr env f   in
-    let _targs = List.map (typecheck_expr env) args in
+    let _targ = typecheck_expr env arg in
     (match _tf.te_ty with
-    | TyFun (param_tys, ret_ty, proc_params, effs) -> 
-      if List.length param_tys <> List.length _targs then
-        type_error "Expected %d arguments, got %d" (List.length param_tys) (List.length _targs);
-      List.iter2 (fun param_ty targ ->
-        if not (is_subtype targ.te_ty param_ty) then 
-          type_error "Argument type mismatch: expected %s, got %s" (string_of_ty param_ty) (string_of_ty targ.te_ty)
-      ) param_tys _targs;
-      let args_eff = List.fold_left EffSigSet.union EffSigSet.empty (List.map (fun targ -> targ.te_effects) _targs) in
-      let args_mentioned_procs = List.fold_left ProcSet.union ProcSet.empty (List.map (fun targ -> targ.te_mentioned_procs) _targs) in
+    | TyFun (param_ty, proc_params, effs, ret_ty) -> 
+      if not (is_subtype _targ.te_ty param_ty) then 
+        type_error "Argument type mismatch: expected %s, got %s" (string_of_ty param_ty) (string_of_ty _targ.te_ty);
       let return_ty_mentioned_procs = mentioned_procs_of_ty ret_ty in
       { 
-        te_desc = TEApp (_tf, _targs);
+        te_desc = TEApp (_tf, _targ);
         te_ty = ret_ty;
-        te_effects = EffSigSet.union (EffSigSet.of_list effs) args_eff;
-        te_mentioned_procs = ProcSet.union (ProcSet.of_list proc_params) (ProcSet.union args_mentioned_procs return_ty_mentioned_procs)
+        te_effects = EffSigSet.union (EffSigSet.of_list effs) _targ.te_effects;
+        te_mentioned_procs = ProcSet.union (ProcSet.of_list proc_params) (ProcSet.union _targ.te_mentioned_procs return_ty_mentioned_procs)
       }
     | _ -> type_error "Expected a function type in application, got %s" (string_of_ty _tf.te_ty))
 
@@ -291,10 +282,8 @@ let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
   | Def (def_name, procs, t, effsigs, body) ->
     if not (is_processes_unique procs) then
       type_error "Definition %s has duplicate process parameters: %s" def_name (String.concat ", " procs);
-    let _tbody = typecheck_expr (set_procs env procs) body in
-    let effsig_set = (EffSigSet.of_list effsigs) in
-    if not (is_subtype _tbody.te_ty t) || not (is_subeffect _tbody.te_effects effsig_set) then
-      type_error "Type of definition body for %s does not match declared type: expected %s, got %s" def_name (string_of_ty t) (string_of_ty _tbody.te_ty);
+    if not (ProcSet.subset (mentioned_procs_of_ty t) (ProcSet.of_list procs)) then
+      type_error "Definition %s has return type mentioning processes not in parameter list: %s" def_name (String.concat ", " (ProcSet.to_list (ProcSet.diff (mentioned_procs_of_ty t) (ProcSet.of_list procs))));
     List.iter (fun (eff_name, eff_procs) ->
       if not (ProcSet.subset (ProcSet.of_list eff_procs) (ProcSet.of_list procs)) then
         type_error "Effect signature %s in definition %s mentions processes not in the parameter list: %s" eff_name def_name (String.concat ", " (ProcSet.to_list (ProcSet.diff (ProcSet.of_list eff_procs) (ProcSet.of_list procs))));
@@ -305,6 +294,16 @@ let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
       if not (is_processes_unique eff_procs) then
         type_error "Effect signature %s in definition %s has duplicate process parameters" eff_name def_name
     ) effsigs;
+    
+    let _tbody = typecheck_expr (set_procs env procs) body in
+    let effsig_set = (EffSigSet.of_list effsigs) in
+    if not (is_subtype _tbody.te_ty t) then
+      type_error "Type of definition body for %s does not match declared type: expected %s, got %s" def_name (string_of_ty t) (string_of_ty _tbody.te_ty);
+    if not (is_subeffect _tbody.te_effects effsig_set) then
+      type_error "Effects of definition body for %s are not a subeffect of the declared effects: expected { %s }, got { %s }" 
+        def_name 
+        (String.concat ", " (List.map string_of_effsig (EffSigSet.to_list effsig_set)))
+        (String.concat ", " (List.map string_of_effsig (EffSigSet.to_list _tbody.te_effects)));
     TDef (def_name, procs, t, effsig_set, _tbody)
 
 (** [typecheck_program decls] type-checks a whole program. *)

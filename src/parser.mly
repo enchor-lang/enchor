@@ -15,7 +15,6 @@
 %token AT
 %token BAR
 %token TINT TBOOL TSTRING
-%token SLASH
 %token EOF
 
 %right ARROW
@@ -34,29 +33,33 @@ basetype:
   | t = IDENT { TyLocal t }
 
 effectsig:
-  | x = CAP_IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN  { (x, ps) }
+  | x = CAP_IDENT LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET  { (x, ps) }
 
 type_exp:
   | bt = basetype AT p = CAP_IDENT  { TyBase (bt, p) }
   | t1 = type_exp ARROW
-      LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET 
+      ps = proxy_proc_set
+      effs = effsig_set
       t2 = type_exp
-      SLASH effs = effsig_set
-    { TyFun ([t1], t2, ps, effs) }
+    { TyFun (t1, ps, effs, t2) }
   | LPAREN ty = type_exp RPAREN { ty }
+
+proxy_proc_set:
+  | LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET { ps }
+  | { [] }
 
 effsig_set:
   | LBRACE effs = separated_list(COMMA, effectsig) RBRACE { effs }
   | eff = effectsig { [eff] }
 
 toplevel:
-  | LET x = IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t = type_exp EQ e = expr  { Def (x, ps, t, [], e) }
-  | LET x = IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t = type_exp SLASH effs = effsig_set EQ e = expr  { Def (x, ps, t, effs, e) }
-  | EFFECT x = CAP_IDENT LPAREN ps = separated_list(COMMA, CAP_IDENT) RPAREN COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
+  | LET x = IDENT LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET COLON t = type_exp EQ e = expr  { Def (x, ps, t, [], e) }
+  | LET x = IDENT LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET COLON effs = effsig_set t = type_exp EQ e = expr  { Def (x, ps, t, effs, e) }
+  | EFFECT x = CAP_IDENT LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
 
 hdl_def:
   | BAR EFFECT 
-      LPAREN eff = effectsig COMMA params = separated_list(COMMA, IDENT) RPAREN COMMA 
+      LBRACKET eff = effectsig COMMA params = separated_list(COMMA, IDENT) RBRACKET COMMA 
       cont = IDENT ARROW 
       e = expr  
     { { effect_sig = eff; params = params; cont = cont; hdl_body = e } }
@@ -65,9 +68,9 @@ param:
   | LPAREN name = IDENT COLON param_type = type_exp RPAREN { (name, param_type) }
 
 expr:
-  | FN xs = separated_list(COMMA, param) ARROW e = expr  { Lambda (xs, e) }
-  | LET x = IDENT EQ e1 = expr IN e2 = expr       { Let (x, e1, e2) }
-  | IF c = expr THEN t = expr ELSE f = expr       { If (c, t, f) }
+  | FN xs = separated_list(COMMA, param) ARROW e = expr  { List.fold_right (fun (x, ty) acc -> Lambda (x, ty, acc)) xs e }
+  | LET x = IDENT EQ e1 = expr IN e2 = expr { Let (x, e1, e2) }
+  | IF c = expr THEN t = expr ELSE f = expr { If (c, t, f) }
   | TRY e1 = expr WITH hdls = list(hdl_def) RETURN e = expr { Try { handle_body = e1; handlers = hdls; return = e } }
   | PERFORM LPAREN eff = effectsig e = expr RPAREN { Perform (eff, e) }
   | COM p1 = CAP_IDENT p2 = CAP_IDENT e = expr { Com (p1, p2, e) }
@@ -76,12 +79,12 @@ expr:
       LPAREN args = separated_list(COMMA, expr) RPAREN
       COLON t = type_exp
     { Local (m, p, f, t, args) }
-  | e = app_expr                                  { e }
+  | e = app_expr { e }
 
 app_expr:
-  | f = app_expr arg = atom_expr  { App (f, [arg]) }
+  | f = app_expr arg = atom_expr  { App (f, arg) }
   | f = IDENT LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET  { Call (f, procs) }
-  | e = atom_expr               { e }
+  | e = atom_expr { e }
 
 atom_expr:
   | n = INT AT p = CAP_IDENT    { Int (n, p) }

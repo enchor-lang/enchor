@@ -54,7 +54,6 @@ rule token = parse
   | "bool"      { TBOOL }
   | "string"    { TSTRING }
 
-  | "/"         { SLASH }
   | ident       { IDENT (Lexing.lexeme lexbuf) }
   | cap_ident   { CAP_IDENT (Lexing.lexeme lexbuf) }
   | eof         { EOF }

@@ -16,8 +16,8 @@ and expr =
   | Bool of bool * process
   | String of string * process
   | Var of name
-  | Lambda of (name * ty) list * expr
-  | App of expr * (expr list)
+  | Lambda of name * ty * expr
+  | App of expr * expr
   | Let of name * expr * expr
   | If of expr * expr * expr
   | Local of process * name * name * ty * expr list
@@ -39,7 +39,7 @@ and basety =
 
 and ty =
   | TyBase of basety * process
-  | TyFun of (ty list) * ty * process list * effsig list
+  | TyFun of ty * process list * effsig list * ty
 
 and effsig = name * process list
 

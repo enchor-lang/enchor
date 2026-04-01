@@ -11,15 +11,11 @@ let rec emit_expr = function
   | NBool b -> string_of_bool b
   | NString s -> Printf.sprintf "\"%s\"" s
   | NVar x -> x
-  | NLambda (xs, body) ->
-    let args = List.map fst xs in
-    let _types = List.map (Fun.compose emit_type snd) xs in
-    Printf.sprintf "(fun %s -> %s)" 
-      (String.concat " " (List.map2 (Printf.sprintf "(%s: %s)") args _types)) 
+  | NLambda (x, ty, body) ->
+    Printf.sprintf "(fun (%s: %s) -> %s)" x (emit_type ty)
       (emit_expr body)
-  | NApp (f, args) ->
-      Printf.sprintf "(%s %s)" (emit_expr f)
-        (String.concat " " (List.map emit_expr args))
+  | NApp (f, arg) ->
+      Printf.sprintf "(%s %s)" (emit_expr f) (emit_expr arg)
   | NLet (x, e1, e2) ->
       Printf.sprintf "(let %s = %s in %s)" x (emit_expr e1) (emit_expr e2)
   | NIf (c, t, f) ->
@@ -46,9 +42,9 @@ and emit_type = function
   | TyNBase (TyNBool) -> "bool"
   | TyNBase (TyNString) -> "string"
   | TyNBase (TyNLocal t) -> t
-  | TyNFun (args, ret, _) ->
+  | TyNFun (arg, _, ret) ->
       Printf.sprintf "%s -> %s"
-        (String.concat " -> " (List.map emit_type args))
+        (emit_type arg)
         (emit_type ret)
   | TyNBot -> "('a -> 'b)"
 
