@@ -16,7 +16,7 @@ and string_of_ty = function
   | TyFun (arg, procs, effs, ret) ->
     let proc_str = if List.is_empty procs then "" else Printf.sprintf " [ %s ]" (String.concat ", " procs) in
     let effs_str = if List.is_empty effs then "" else Printf.sprintf " { %s }" (String.concat ", " (List.map string_of_effsig effs)) in
-     Printf.sprintf "%s ->%s%s %s"
+     Printf.sprintf "(%s) ->%s%s %s"
       (string_of_ty arg)
       proc_str
       effs_str

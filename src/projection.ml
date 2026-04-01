@@ -195,8 +195,8 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       let _pe = project_expr p e in
       let _peffsig = project_effsig p (eff, ps) in
       NPerform (_peffsig, _pe)
-else
-    NBot
+    else
+      NBot
 
 (** [project_ty p ty] projects choreographic source type [ty] for participant
     [p], returning a [network_ty].
@@ -222,7 +222,11 @@ and project_ty (p : process) (ty : ty) : network_ty =
     let _parg = project_ty p arg in
     let _pret  = project_ty p ret in
     if ProcSet.mem p (mentioned_procs_of_ty ty) then
-      let _peffs = List.map (project_effsig p) effs in
+      let _peffs = List.fold_left (fun acc eff ->
+        if List.mem p (snd eff) then
+          let projected_eff = project_effsig p eff in projected_eff :: acc 
+        else acc)
+       [] effs in
       TyNFun (_parg, _peffs, _pret)
     else
       TyNBot
@@ -234,7 +238,7 @@ and project_effsig (p : process) ((eff_name, eff_procs) : effsig) : effsig =
     let other_procs = remove_nth i eff_procs in
     (projected_eff_name, other_procs)
   | None ->
-    failwith "project_effsig: this case should not happen"
+    proj_error "project_effsig: this case should not happen. effsig: %s[%s], process: %s" eff_name (String.concat ", " eff_procs) p
 
 (** {1 Top-level projection} *)
 
