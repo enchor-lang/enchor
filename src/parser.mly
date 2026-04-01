@@ -8,7 +8,7 @@
 %token <string> STRING
 %token FN LET IN IF THEN ELSE
 %token COM SELECT
-%token TRY WITH PERFORM EFFECT RETURN
+%token TRY WITH PERFORM EFFECT
 %token ARROW EQ
 %token LPAREN RPAREN LBRACKET RBRACKET LBRACE RBRACE
 %token COMMA DOT COLON SEMICOLON
@@ -18,6 +18,8 @@
 %token EOF
 
 %right ARROW
+%nonassoc below_BAR
+%nonassoc BAR
 
 %start <Ast.toplevel list> program
 
@@ -58,20 +60,37 @@ toplevel:
   | EFFECT x = CAP_IDENT LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
 
 hdl_def:
-  | BAR EFFECT 
-      LBRACKET eff = effectsig COMMA params = separated_list(COMMA, IDENT) RBRACKET COMMA 
+  | EFFECT 
+      LPAREN eff = effectsig param = IDENT RPAREN COMMA 
       cont = IDENT ARROW 
       e = expr  
-    { { effect_sig = eff; params = params; cont = cont; hdl_body = e } }
+    { { effect_sig = eff; param; cont = cont; hdl_body = e } }
+
+return_def:
+  | x = IDENT ARROW e = expr { (x, e) }
 
 param:
   | LPAREN name = IDENT COLON param_type = type_exp RPAREN { (name, param_type) }
+
+hdl_list:
+  | hdl = hdl_def BAR hdls = hdl_list { hdl :: hdls }
+  | hdl = hdl_def %prec below_BAR { [hdl] }
 
 expr:
   | FN xs = separated_list(COMMA, param) ARROW e = expr  { List.fold_right (fun (x, ty) acc -> Lambda (x, ty, acc)) xs e }
   | LET x = IDENT EQ e1 = expr IN e2 = expr { Let (x, e1, e2) }
   | IF c = expr THEN t = expr ELSE f = expr { If (c, t, f) }
-  | TRY e1 = expr WITH hdls = list(hdl_def) RETURN e = expr { Try { handle_body = e1; handlers = hdls; return = e } }
+  | TRY 
+      LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET 
+      e1 = expr 
+      WITH BAR? ret = return_def 
+      BAR hdls = hdl_list 
+    { Try { procs; handle_body = e1; handlers = hdls; return = ret } }
+  | TRY 
+      LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET 
+      e1 = expr 
+      WITH BAR? hdls = hdl_list 
+    { Try { procs; handle_body = e1; handlers = hdls; return = ("v", Var "v") } }
   | PERFORM LPAREN eff = effectsig e = expr RPAREN { Perform (eff, e) }
   | COM p1 = CAP_IDENT p2 = CAP_IDENT e = expr { Com (p1, p2, e) }
   | SELECT p1 = CAP_IDENT p2 = CAP_IDENT l = STRING SEMICOLON e = expr { Select (p1, p2, l, e) }

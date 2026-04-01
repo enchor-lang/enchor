@@ -4,11 +4,11 @@ type name = string
 type process = string
 type label = string
 
-type hdl = {
-  effect_sig : effsig;
-  params : name list;
-  cont : name;
-  hdl_body : network_expr;
+type network_hdl = {
+  neffect_sig : neffsig;
+  nparam : name;
+  ncont : name;
+  nhdl_body : network_expr;
 }
 
 and network_expr =
@@ -20,6 +20,7 @@ and network_expr =
   | NLambda of name * network_ty * network_expr
   | NApp of network_expr * network_expr
   | NLet of name * network_expr * network_expr
+  | NLetRec of name * name * network_ty * network_expr * network_expr
   | NIf of network_expr * network_expr * network_expr
   | NLocal of  name * name * network_expr list
   | NSend of process * network_expr
@@ -29,10 +30,10 @@ and network_expr =
   | NCall of name * process list
   | NTry of {
     handle_body : network_expr;
-    handlers : hdl list;
-    return : network_expr;
+    handlers : network_hdl list;
+    return : name * network_expr;
   }
-  | NPerform of effsig * network_expr
+  | NPerform of neffsig * network_expr
 
 and network_basety = 
   | TyNInt
@@ -43,9 +44,9 @@ and network_basety =
 and network_ty =
   | TyNBot
   | TyNBase of network_basety
-  | TyNFun of network_ty * effsig list * network_ty
+  | TyNFun of network_ty * neffsig list * network_ty
 
-and effsig = name * process list
+and neffsig = name * process list
 
 type network_toplevel =
   | NDef of name * process list * network_ty * network_expr

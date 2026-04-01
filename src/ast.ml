@@ -6,7 +6,7 @@ type label = string
 
 type hdl = {
   effect_sig : effsig;
-  params : name list;
+  param : name;
   cont : name;
   hdl_body : expr;
 }
@@ -25,9 +25,10 @@ and expr =
   | Select of process * process * label * expr
   | Call of name * process list
   | Try of {
+    procs: process list;
     handle_body : expr;
     handlers : hdl list;
-    return : expr;
+    return : name * expr;
   }
   | Perform of effsig * expr
 

@@ -125,7 +125,13 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       let _pargs = List.map (project_expr p) args in
       NLocal (mod_name, f, _pargs)
     else
-      NBot
+      (* Project arguments whose evaluation involves p *)
+      List.fold_left (fun acc arg ->
+        if ProcSet.mem p arg.te_mentioned_procs then
+          NLet ("_", project_expr p arg, acc)
+        else
+          acc)
+      NBot args
 
   | TECom (src, dst, e) ->
     let _pe = project_expr p e in
@@ -153,13 +159,36 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       NCall (projected_f, other_procs)
     | None -> NBot)
 
-  | TETry _ ->
-    (*TODO: deferred — effect handler projection *)
-    failwith "TODO: TETry (deferred)"
+  | TETry { te_procs; te_handle_body; te_handlers; te_return=(x, _treturn) } ->
+    if List.mem p te_procs then
+      let _pbody = project_expr p te_handle_body in
+      let _phandlers = List.map (fun h -> 
+        let neffect_sig = project_effsig p h.teh_effect_sig in
+        let nhdl_body = project_expr p h.teh_hdl_body in
+        { neffect_sig; nparam = h.teh_param; ncont = h.teh_cont; nhdl_body })
+        te_handlers in
+      let _pret = project_expr p _treturn in
+      NTry { handle_body = _pbody; handlers = _phandlers; return = (x, _pret) }
 
-  | TEPerform _ ->
-    (*TODO: deferred — effect perform projection *)
-    failwith "TODO: TEPerform (deferred)"
+    else if ProcSet.mem p te.te_mentioned_procs then
+      let _pbody = project_expr p te_handle_body in
+      let _pret = project_expr p _treturn in
+      let _phandlers_merged = List.fold_left (fun acc h -> 
+        let nhdl_body = project_expr p h.teh_hdl_body in
+        merge acc nhdl_body)
+        _pret te_handlers in
+      NLetRec ("k", x, project_ty p te_handle_body.te_ty, _phandlers_merged, NApp (NVar "k", _pbody))
+
+    else
+      NBot
+
+  | TEPerform ((eff, ps), e) ->
+    if List.mem p ps then 
+      let _pe = project_expr p e in
+      let _peffsig = project_effsig p (eff, ps) in
+      NPerform (_peffsig, _pe)
+else
+    NBot
 
 (** [project_ty p ty] projects choreographic source type [ty] for participant
     [p], returning a [network_ty].

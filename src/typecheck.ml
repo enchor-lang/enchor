@@ -118,7 +118,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     { te_desc = TEVar x; te_ty = ty; te_effects = EffSigSet.empty; te_mentioned_procs = mentioned_procs_of_ty ty }
 
   | Lambda (param, ty, body) ->
-    let _env = add_vars env [(param, ty)] in
+    let _env = add_var env param ty in
     let _tbody = typecheck_expr _env body in
     let _param_ty_mentioned_procs = mentioned_procs_of_ty ty in
     let _return_ty_mentioned_procs = mentioned_procs_of_ty _tbody.te_ty in
@@ -237,34 +237,74 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
       te_mentioned_procs = ProcSet.of_list ps
     }
 
-  | Try { handle_body; handlers; return } ->
-    (*TODO: check handle_body, collect its effects, ensure each effect has a
-       matching handler, check return branch, combine residual effects *)
-    let _tbody    = typecheck_expr env handle_body in
-    let _thandlers = List.map (typecheck_hdl env) handlers in
-    let _treturn  = typecheck_expr env return in
-    failwith "TODO: Try"
+  | Try { procs; handle_body; handlers; return=(x, body) } ->
+    let _tbody    = typecheck_expr (set_procs env procs) handle_body in
+    let _treturn  = typecheck_expr (add_var env x _tbody.te_ty) body in
+    let _thandlers = List.map (typecheck_hdl env procs _tbody _treturn.te_ty) handlers in
+
+    let _ty = List.fold_left (fun acc h -> 
+      type_compat acc h.teh_hdl_body.te_ty)
+    _treturn.te_ty _thandlers in
+
+    let _body_unhandled_effects = EffSigSet.diff _tbody.te_effects (EffSigSet.of_list (List.map (fun h -> h.effect_sig) handlers)) in
+    let _handlers_unhandled_effects = List.fold_left (fun acc h -> EffSigSet.union acc h.teh_hdl_body.te_effects) EffSigSet.empty _thandlers in
+    let _handlers_mentioned_procs = List.fold_left (fun acc h -> ProcSet.union acc h.teh_hdl_body.te_mentioned_procs) ProcSet.empty _thandlers in
+    {
+      te_desc = TETry { te_procs = procs; te_handle_body = _tbody; te_handlers = _thandlers; te_return = (x, _treturn) };
+      te_ty = _ty;
+      te_effects = EffSigSet.union _body_unhandled_effects (EffSigSet.union _handlers_unhandled_effects _treturn.te_effects);
+      te_mentioned_procs = ProcSet.union (ProcSet.of_list procs) (ProcSet.union _handlers_mentioned_procs _treturn.te_mentioned_procs)
+    }
 
   | Perform (eff, arg) ->
-    (*TODO: look up eff in effdefs, check arg against input type,
-       result type is the output type of the effect; effect is added *)
-    let (eff_name, _eff_procs) = eff in
-    let (_proc_params, _ty_in, _ty_out) = lookup_effdef env eff_name in
+    let (eff_name, eff_procs) = eff in
+    let (proc_params, ty_in, ty_out) = lookup_effdef env eff_name in
+
+    if not (is_processes_unique eff_procs) then
+      type_error "Duplicate processes in effect operation %s: %s" eff_name (String.concat ", " eff_procs);
+    if not (ProcSet.subset (ProcSet.of_list eff_procs) env.procs) then
+      type_error "Processes in effect operation %s not in environment: %s" eff_name (String.concat ", " (ProcSet.to_list (ProcSet.diff (ProcSet.of_list eff_procs) env.procs)));
+
+    let _ty_in = substitute_process_in_ty (List.combine proc_params eff_procs) ty_in in
+    let _ty_out = substitute_process_in_ty (List.combine proc_params eff_procs) ty_out in
+
     let _targ = typecheck_expr env arg in
-    failwith "TODO: Perform"
+    if not (is_subtype _targ.te_ty _ty_in) then
+      type_error "Effect argument type mismatch: expected %s, got %s" (string_of_ty _ty_in) (string_of_ty _targ.te_ty);
+    {
+      te_desc = TEPerform (eff, _targ);
+      te_ty = _ty_out;
+      te_effects = EffSigSet.add eff _targ.te_effects;
+      te_mentioned_procs = ProcSet.union (ProcSet.of_list eff_procs) _targ.te_mentioned_procs
+    }
+    
 
 (** [typecheck_hdl env hdl] elaborates a single handler clause.
     The judgement is roughly:
       [env.procs | env.vars, params:ty_in, cont:(ty_out→τ) ⊢ hdl_body : τ | effs] *)
-and typecheck_hdl (env : tc_env) (hdl : hdl) =
-  (*TODO: look up the effect signature for hdl.effect_sig,
-     bind hdl.params to its input type,
-     bind hdl.cont to the continuation type,
-     check hdl.hdl_body in the extended environment *)
-  let (eff_name, _eff_procs) = hdl.effect_sig in
-  let (_proc_params, _ty_in, _ty_out) = lookup_effdef env eff_name in
-  let _tbody = typecheck_expr env hdl.hdl_body in
-  failwith "TODO: handler"
+and typecheck_hdl (env : tc_env) (procs: process list) (_tbody : typed_expr) (return_ty : ty) (hdl : hdl): typed_hdl =
+  let (eff_name, eff_procs) = hdl.effect_sig in
+  if not (is_processes_unique eff_procs) then
+    type_error "Duplicate processes in handler for effect %s: %s" eff_name (String.concat ", " eff_procs);
+  if not (ProcSet.equal (ProcSet.of_list eff_procs) (ProcSet.of_list procs)) then
+    type_error "Processes in handler for effect %s do not match those in try: expected %s, got %s" eff_name (String.concat ", " procs) (String.concat ", " eff_procs);
+  let (proc_params, ty_in, ty_out) = lookup_effdef env eff_name in
+  let _ty_in = substitute_process_in_ty (List.combine proc_params eff_procs) ty_in in
+  let _ty_out = substitute_process_in_ty (List.combine proc_params eff_procs) ty_out in
+
+  let cont_proxy_procs = ProcSet.diff (ProcSet.diff (ProcSet.of_list eff_procs) (mentioned_procs_of_ty _ty_out)) (mentioned_procs_of_ty return_ty) in
+  let _env = add_vars env [
+    (hdl.param, _ty_in); 
+    (hdl.cont, TyFun (_ty_out, ProcSet.to_list cont_proxy_procs, EffSigSet.to_list _tbody.te_effects, return_ty)) 
+  ] in
+  let _tbody = typecheck_expr _env hdl.hdl_body in
+  {
+    teh_effect_sig = hdl.effect_sig;
+    teh_param = hdl.param;
+    teh_cont = hdl.cont;
+    teh_hdl_body = _tbody
+  }
+  
 
 (** {1 Top-level declarations} *)
 

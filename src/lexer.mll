@@ -34,7 +34,6 @@ rule token = parse
   | "with"      { WITH }
   | "perform"   { PERFORM }
   | "effect"    { EFFECT }
-  | "return"    { RETURN }
   | "->"        { ARROW }
   | "="         { EQ }
   | "("         { LPAREN }

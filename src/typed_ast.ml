@@ -23,18 +23,16 @@ and typed_expr_desc =
   | TESelect of process * process * label * typed_expr
   | TECall of name * process list
   | TETry of {
+    te_procs: process list;
     te_handle_body : typed_expr;
     te_handlers : typed_hdl list;
-    te_return : typed_expr;
+    te_return : name * typed_expr;
   }
   | TEPerform of effsig * typed_expr
 
 and typed_hdl = {
   teh_effect_sig : effsig;
-  teh_input_ty : ty;
-  teh_output_ty : ty;
-  teh_effects : EffSigSet.t;
-  teh_params : name list;
+  teh_param : name;
   teh_cont : name;
   teh_hdl_body : typed_expr;
 }
