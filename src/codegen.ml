@@ -46,7 +46,7 @@ and emit_type = function
       Printf.sprintf "%s -> %s"
         (emit_type arg)
         (emit_type ret)
-  | TyNBot -> "('a -> 'b)"
+  | TyNBot -> "bot"
 
 
 let emit_toplevel_effects sig_name ps ty_in ty_out = 
@@ -72,6 +72,8 @@ open Effect
 open Effect.Deep
 open Runtime
 
+type bot = bot -> bot
+
 |} in
   let entry_point = if List.is_empty !main_process then ""
   else begin
@@ -92,4 +94,4 @@ let () =
     p f (String.concat " " (List.map (Printf.sprintf "\"%s\"") (List.filter ((<>) p) (List.map fst !main_process))))) |> String.concat ";\n  ")
   end
   in
-  header ^ String.concat "\n\n" (effs @ ["let rec bottom x = bottom x"] @ defs) ^ entry_point
+  header ^ String.concat "\n\n" (effs @ ["let rec bottom = fun _ -> bottom"] @ defs) ^ entry_point
