@@ -49,6 +49,7 @@ rule token = parse
   | "@"         { AT }
   | "|"         { BAR }
 
+  | "unit"      { TUNIT }
   | "int"       { TINT }
   | "bool"      { TBOOL }
   | "string"    { TSTRING }

@@ -12,6 +12,7 @@ type hdl = {
 }
 
 and expr =
+  | Unit of process
   | Int of int * process
   | Bool of bool * process
   | String of string * process
@@ -33,6 +34,7 @@ and expr =
   | Perform of effsig * expr
 
 and basety = 
+  | TyUnit
   | TyInt
   | TyBool
   | TyString

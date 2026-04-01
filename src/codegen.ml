@@ -6,6 +6,7 @@ let process_name p = Printf.sprintf "proc_%s" p
 let main_process = ref []
 
 let rec emit_expr = function
+  | NUnit -> "()"
   | NBot -> "bottom"
   | NInt n  -> string_of_int n
   | NBool b -> string_of_bool b
@@ -75,6 +76,7 @@ let rec emit_expr = function
       Printf.sprintf "(perform (%s ((%s), %s)))" eff (String.concat ", " (List.map process_name ps)) (emit_expr e)
 
 and emit_type = function
+  | TyNBase (TyNUnit) -> "unit"
   | TyNBase (TyNInt) -> "int"
   | TyNBase (TyNBool) -> "bool"
   | TyNBase (TyNString) -> "string"

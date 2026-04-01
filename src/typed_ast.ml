@@ -10,6 +10,7 @@ type typed_expr =
 }
 
 and typed_expr_desc =
+  | TEUnit
   | TEInt of int
   | TEBool of bool
   | TEString of string

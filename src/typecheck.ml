@@ -95,6 +95,12 @@ let is_subeffect e1 e2 = EffSigSet.subset e1 e2
 let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
   match e with
 
+  | Unit p ->
+    let ty = TyBase (TyUnit, p) in
+    if not (ProcSet.mem p env.procs) then
+      type_error "Process %s not in environment" p;
+    { te_desc = TEUnit; te_ty = ty; te_effects = EffSigSet.empty; te_mentioned_procs = ProcSet.singleton p }
+
   | Int (n, p) ->
     let ty = TyBase (TyInt, p) in
     if not (ProcSet.mem p env.procs) then

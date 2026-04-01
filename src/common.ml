@@ -8,6 +8,7 @@ let rec string_of_effsig (name, procs) =
   else Printf.sprintf "%s[%s]" name (String.concat ", " procs)
 
 and string_of_ty = function
+  | TyBase (TyUnit, p) -> Printf.sprintf "unit@%s" p
   | TyBase (TyInt,  p) -> Printf.sprintf "int@%s" p
   | TyBase (TyBool, p) -> Printf.sprintf "bool@%s" p
   | TyBase (TyString, p) -> Printf.sprintf "string@%s" p

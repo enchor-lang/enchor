@@ -14,7 +14,7 @@
 %token COMMA DOT COLON SEMICOLON
 %token AT
 %token BAR
-%token TINT TBOOL TSTRING
+%token TUNIT TINT TBOOL TSTRING
 %token EOF
 
 %right ARROW
@@ -29,6 +29,7 @@ program:
   | ts = list(toplevel) EOF  { ts }
 
 basetype:
+  | TUNIT { TyUnit }
   | TINT  { TyInt }
   | TBOOL { TyBool }
   | TSTRING { TyString }
@@ -98,6 +99,7 @@ expr:
       LPAREN args = separated_list(COMMA, expr) RPAREN
       COLON t = type_exp
     { Local (m, p, f, t, args) }
+  | LPAREN RPAREN AT p = CAP_IDENT { Unit p }
   | e = app_expr { e }
 
 app_expr:

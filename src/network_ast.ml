@@ -13,6 +13,7 @@ type network_hdl = {
 
 and network_expr =
   | NBot
+  | NUnit
   | NInt of int
   | NBool of bool
   | NString of string
@@ -36,6 +37,7 @@ and network_expr =
   | NPerform of neffsig * network_expr
 
 and network_basety = 
+  | TyNUnit
   | TyNInt
   | TyNBool
   | TyNString

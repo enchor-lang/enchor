@@ -54,6 +54,14 @@ let projected_name (f : name) (i : int) : name =
         the two projected branches. *)
 let rec project_expr (p : process) (te : typed_expr) : network_expr =
   match te.te_desc with
+
+  | TEUnit ->
+    (match te.te_ty with
+    | Ast.TyBase (Ast.TyUnit, q) ->
+      if p = q then NUnit
+      else NBot
+    | _ ->
+       proj_error "Type error: expected type TyUnit, got %s" p (string_of_ty te.te_ty))
   
   | TEInt n ->
     (match te.te_ty with
@@ -200,7 +208,12 @@ and project_ty (p : process) (ty : ty) : network_ty =
   | TyBase (b, q) ->
     ignore q;
     if p = q then
-       let nb = match b with TyInt -> TyNInt | TyBool -> TyNBool | TyString -> TyNString | TyLocal t -> TyNLocal t in
+       let nb = match b with 
+        | TyUnit -> TyNUnit
+        | TyInt -> TyNInt 
+        | TyBool -> TyNBool 
+        | TyString -> TyNString 
+        | TyLocal t -> TyNLocal t in
        TyNBase nb
     else 
       TyNBot
