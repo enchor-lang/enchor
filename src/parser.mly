@@ -92,8 +92,8 @@ expr:
       WITH BAR? hdls = hdl_list 
     { Try { procs; handle_body = e1; handlers = hdls; return = ("v", Var "v") } }
   | PERFORM LPAREN eff = effectsig e = expr RPAREN { Perform (eff, e) }
-  | COM p1 = CAP_IDENT p2 = CAP_IDENT e = expr { Com (p1, p2, e) }
-  | SELECT p1 = CAP_IDENT p2 = CAP_IDENT l = STRING SEMICOLON e = expr { Select (p1, p2, l, e) }
+  | COM LBRACKET p1 = CAP_IDENT COMMA p2 = CAP_IDENT RBRACKET e = expr { Com (p1, p2, e) }
+  | SELECT LBRACKET p1 = CAP_IDENT COMMA p2 = CAP_IDENT RBRACKET l = STRING SEMICOLON e = expr { Select (p1, p2, l, e) }
   | m = CAP_IDENT AT p = CAP_IDENT DOT f = IDENT 
       LPAREN args = separated_list(COMMA, expr) RPAREN
       COLON t = type_exp

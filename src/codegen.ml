@@ -41,18 +41,27 @@ let rec emit_expr = function
       let handlers_str = String.concat " | " (List.map (fun h ->
         let (eff_name, eff_procs) = h.neffect_sig in
         if List.is_empty eff_procs then
-          Printf.sprintf "effect (%s %s), %s -> %s" 
+          Printf.sprintf "effect (%s %s), %s -> %s"
             eff_name
             h.nparam 
             h.ncont 
             (emit_expr h.nhdl_body)
         else
-          Printf.sprintf "effect (%s (%s, %s)), %s -> %s" 
-            eff_name
-            (String.concat ", " (List.map process_name eff_procs))
-            h.nparam 
-            h.ncont 
+          let cont_name = Printf.sprintf "%s_cont" h.ncont in
+          let temp_proc_names = String.concat ", " (List.mapi (fun i _ -> Printf.sprintf "__proc_%d" i) eff_procs) in
+          let when_clauses = String.concat " && " (List.mapi (fun i p -> Printf.sprintf "__proc_%d = %s" i (process_name p)) eff_procs) in
+          Printf.sprintf 
+{|effect (%s (__procs, %s)), %s -> 
+  let %s = fun __v -> continue %s __v in
+  (match (__procs) with 
+    (%s) when %s -> %s
+    | _ -> continue %s (perform (%s (__procs, %s)))
+)|}
+            eff_name h.nparam cont_name
+            h.ncont cont_name
+            temp_proc_names when_clauses 
             (emit_expr h.nhdl_body)
+            cont_name eff_name h.nparam
         ) handlers) in
       Printf.sprintf "(match %s with %s -> %s | %s)"
         (emit_expr handle_body)
@@ -63,7 +72,7 @@ let rec emit_expr = function
     if List.is_empty ps then
       Printf.sprintf "(perform (%s (%s)))" eff (emit_expr e)
     else
-      Printf.sprintf "(perform (%s (%s, %s)))" eff (String.concat ", " (List.map process_name ps)) (emit_expr e)
+      Printf.sprintf "(perform (%s ((%s), %s)))" eff (String.concat ", " (List.map process_name ps)) (emit_expr e)
 
 and emit_type = function
   | TyNBase (TyNInt) -> "int"
@@ -81,7 +90,7 @@ let emit_toplevel_effects sig_name ps ty_in ty_out =
   if List.is_empty ps then
     Printf.sprintf "type _ Effect.t += %s : %s -> %s t" sig_name (emit_type ty_in) (emit_type ty_out)
   else
-    Printf.sprintf "type _ Effect.t += %s : (%s * %s) -> %s t"
+    Printf.sprintf "type _ Effect.t += %s : ((%s) * %s) -> %s t"
       sig_name (String.concat " * " (List.map (fun _ -> "process") ps)) (emit_type ty_in) (emit_type ty_out)
 
 let emit_toplevel_def def_name ps ty _body =

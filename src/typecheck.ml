@@ -181,7 +181,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     if not (ProcSet.mem p env.procs) then
       type_error "Process %s not in environment" p;
     if not (match ty with TyBase (_, q) when p = q -> true | _ -> false) then
-      type_error "Local function must have a base type, got %s" (string_of_ty ty);
+      type_error "Local function must have a base type at process %s, got %s" p (string_of_ty ty);
     let arg_tys = List.map (typecheck_expr env) args in
     List.iteri (fun i arg_ty ->
       if not (match arg_ty.te_ty with TyBase (_, q) when p = q -> true | _ -> false) then
