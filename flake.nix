@@ -17,6 +17,7 @@
             dune_3
             menhir
             ocaml-lsp
+            ocamlformat
             utop
           ];
         };

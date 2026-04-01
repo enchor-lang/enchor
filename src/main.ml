@@ -42,6 +42,7 @@ let () =
   let oc = open_out output_file in
   output_string oc output;
   close_out oc;
+  ignore (Sys.command (Printf.sprintf "ocamlformat --enable-outside-detected-project --inplace %s 2>/dev/null" output_file));
   
   (* Emit a dune file next to the generated .ml so it can be built immediately. *)
   let output_dir  = Filename.dirname output_file in
@@ -52,7 +53,9 @@ let () =
     Printf.fprintf dune_oc
 {|(executable
  (name %s)
- (libraries choreff_runtime))
+ (libraries choreff_runtime)
+ (ocamlopt_flags (:standard -rectypes))
+ (ocamlc_flags (:standard -rectypes)))
 |} output_base;
     close_out dune_oc
   end;
