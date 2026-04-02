@@ -11,6 +11,7 @@
 %token TRY WITH PERFORM EFFECT
 %token PLUS MINUS STAR SLASH PERCENT
 %token NEQ LTS GTS LTE GTE
+%token AND OR NOT
 %token ARROW EQ
 %token LPAREN RPAREN LBRACKET RBRACKET LBRACE RBRACE
 %token COMMA DOT COLON SEMICOLON
@@ -24,6 +25,9 @@
 %nonassoc BAR
 %left SEMICOLON
 %nonassoc ELSE
+%left OR
+%left AND
+%left NOT
 %nonassoc EQ NEQ LTS GTS LTE GTE
 %left PLUS MINUS
 %left STAR SLASH PERCENT
@@ -98,7 +102,11 @@ expr:
   | e1 = expr LTE  e2 = expr { CmpOp (Lte, e1, e2) }
   | e1 = expr GTE  e2 = expr { CmpOp (Gte, e1, e2) }
 
-  | FN xs = separated_list(COMMA, param) ARROW e = expr  { List.fold_right (fun (x, ty) acc -> Lambda (x, ty, acc)) xs e }
+  | e1 = expr AND e2 = expr { BoolOp (And, e1, e2) }
+  | e1 = expr OR e2 = expr { BoolOp (Or, e1, e2) }
+  | NOT e = expr { Not e }
+
+  | FN xs = nonempty_list(param) ARROW e = expr  { List.fold_right (fun (x, ty) acc -> Lambda (x, ty, acc)) xs e }
   | LET x = IDENT EQ e1 = expr IN e2 = expr %prec below_BAR { Let (x, e1, e2) }
   | IF c = expr THEN t = expr ELSE f = expr { If (c, t, f) }
   | TRY 

@@ -201,22 +201,49 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       NBot
 
   | TEBinOp (op, e1, e2) ->
-    if ProcSet.mem p te.te_mentioned_procs then
+    if ProcSet.mem p (mentioned_procs_of_ty te.te_ty) then
       let pe1 = project_expr p e1 in
       let pe2 = project_expr p e2 in
       let nop = match op with
         | Add -> NAdd | Sub -> NSub | Mul -> NMul | Div -> NDiv | Mod -> NMod in
       NBinOp (nop, pe1, pe2)
-    else NBot
+    else if ProcSet.mem p e1.te_mentioned_procs || ProcSet.mem p e2.te_mentioned_procs then
+      NLet ("_", project_expr p e1, NLet ("_", project_expr p e2, NBot))
+    else
+      NBot
 
   | TECmpOp (op, e1, e2) ->
-    if ProcSet.mem p te.te_mentioned_procs then
+    if ProcSet.mem p (mentioned_procs_of_ty te.te_ty) then
       let pe1 = project_expr p e1 in
       let pe2 = project_expr p e2 in
       let nop = match op with
         | Eq -> NEq | Neq -> NNeq | Lt -> NLt | Gt -> NGt | Lte -> NLte | Gte -> NGte in
       NCmpOp (nop, pe1, pe2)
-    else NBot
+    else if ProcSet.mem p e1.te_mentioned_procs || ProcSet.mem p e2.te_mentioned_procs then
+      NLet ("_", project_expr p e1, NLet ("_", project_expr p e2, NBot))
+    else
+      NBot
+
+  | TEBoolOp (op, e1, e2) ->
+    if ProcSet.mem p (mentioned_procs_of_ty te.te_ty) then
+      let pe1 = project_expr p e1 in
+      let pe2 = project_expr p e2 in
+      let nop = match op with
+        | And -> NAnd | Or -> NOr in
+      NBoolOp (nop, pe1, pe2)
+    else if ProcSet.mem p e1.te_mentioned_procs || ProcSet.mem p e2.te_mentioned_procs then
+      NLet ("_", project_expr p e1, NLet ("_", project_expr p e2, NBot))
+    else
+      NBot
+  
+  | TENot e ->
+    if ProcSet.mem p (mentioned_procs_of_ty te.te_ty) then
+      let pe = project_expr p e in
+      NNot pe
+    else if ProcSet.mem p e.te_mentioned_procs then
+      NLet ("_", project_expr p e, NBot)
+    else 
+      NBot
 
   | TEPerform ((eff, ps), e) ->
     if List.mem p ps then 

@@ -77,11 +77,10 @@ let rec is_subtype t1 t2 =
   match t1, t2 with
   | TyBase (b1, p1), TyBase (b2, p2) ->
     b1 = b2 && p1 = p2
-  | TyFun (arg1, procs1, effs1, ret1), TyFun (arg2, procs2, effs2, ret2) ->
-    (try ignore (type_compat arg1 arg2); true
-        with Type_error _ -> false)
+  | TyFun (arg1, _, effs1, ret1), TyFun (arg2, _, effs2, ret2) ->
+    is_subtype arg2 arg1
     && is_subtype ret1 ret2
-    && ProcSet.(subset (of_list procs1) (of_list procs2))
+    && ProcSet.(subset (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2))
     && EffSigSet.(subset (of_list effs1) (of_list effs2))
   | _ -> false
 
@@ -151,7 +150,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     (match _tf.te_ty with
     | TyFun (param_ty, _, effs, ret_ty) -> 
       if not (is_subtype _targ.te_ty param_ty) then 
-        type_error "Argument type mismatch: expected %s, got %s" (string_of_ty param_ty) (string_of_ty _targ.te_ty);
+        type_error "Argument type mismatch: \n\texpected:\t%s\n\tgot:\t\t%s" (string_of_ty param_ty) (string_of_ty _targ.te_ty);
       { 
         te_desc = TEApp (_tf, _targ);
         te_ty = ret_ty;
@@ -280,10 +279,12 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let te2 = typecheck_expr env e2 in
     (match te1.te_ty, te2.te_ty with
     | TyBase (TyInt, p1), TyBase (TyInt, p2) when p1 = p2 ->
-      { te_desc = TEBinOp (op, te1, te2);
+      { 
+        te_desc = TEBinOp (op, te1, te2);
         te_ty   = TyBase (TyInt, p1);
         te_effects = EffSigSet.union te1.te_effects te2.te_effects;
-        te_mentioned_procs = ProcSet.singleton p1 }
+        te_mentioned_procs = ProcSet.union te1.te_mentioned_procs te2.te_mentioned_procs
+      }
     | _ ->
       type_error "Arithmetic operands must both be int at the same process, got %s and %s"
         (string_of_ty te1.te_ty) (string_of_ty te2.te_ty))
@@ -293,13 +294,43 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let te2 = typecheck_expr env e2 in
     (match te1.te_ty, te2.te_ty with
     | TyBase (TyInt, p1), TyBase (TyInt, p2) when p1 = p2 ->
-      { te_desc = TECmpOp (op, te1, te2);
+      { 
+        te_desc = TECmpOp (op, te1, te2);
         te_ty   = TyBase (TyBool, p1);
         te_effects = EffSigSet.union te1.te_effects te2.te_effects;
-        te_mentioned_procs = ProcSet.singleton p1}
+        te_mentioned_procs = ProcSet.union te1.te_mentioned_procs te2.te_mentioned_procs
+      }
     | _ ->
       type_error "Arithmetic operands must both be int at the same process, got %s and %s"
         (string_of_ty te1.te_ty) (string_of_ty te2.te_ty))
+
+  | BoolOp (op, e1, e2) ->
+    let te1 = typecheck_expr env e1 in
+    let te2 = typecheck_expr env e2 in
+    (match te1.te_ty, te2.te_ty with
+    | TyBase (TyBool, p1), TyBase (TyBool, p2) when p1 = p2 ->
+      { 
+        te_desc = TEBoolOp (op, te1, te2);
+        te_ty   = TyBase (TyBool, p1);
+        te_effects = EffSigSet.union te1.te_effects te2.te_effects;
+        te_mentioned_procs = ProcSet.union te1.te_mentioned_procs te2.te_mentioned_procs
+      }
+    | _ ->
+      type_error "Boolean operands must both be bool at the same process, got %s and %s"
+        (string_of_ty te1.te_ty) (string_of_ty te2.te_ty))
+
+  | Not e ->
+    let te = typecheck_expr env e in
+    (match te.te_ty with
+    | TyBase (TyBool, p) ->
+      { 
+        te_desc = TENot te;
+        te_ty   = TyBase (TyBool, p);
+        te_effects = te.te_effects;
+        te_mentioned_procs = te.te_mentioned_procs
+      }
+    | _ ->
+      type_error "Operand to 'not' must be boolean, got %s" (string_of_ty te.te_ty))
 
   | Perform (eff, arg) ->
     let (eff_name, eff_procs) = eff in
@@ -315,7 +346,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
 
     let _targ = typecheck_expr env arg in
     if not (is_subtype _targ.te_ty _ty_in) then
-      type_error "Effect argument type mismatch: expected %s, got %s" (string_of_ty _ty_in) (string_of_ty _targ.te_ty);
+      type_error "Effect argument type mismatch: \n\texpected:\t%s\n\tgot:\t\t%s" (string_of_ty _ty_in) (string_of_ty _targ.te_ty);
     {
       te_desc = TEPerform (eff, _targ);
       te_ty = _ty_out;
@@ -332,7 +363,7 @@ and typecheck_hdl (env : tc_env) (procs: process list) (mentioned_procs: ProcSet
   if not (is_processes_unique eff_procs) then
     type_error "Duplicate processes in handler for effect %s: %s" eff_name (String.concat ", " eff_procs);
   if not (ProcSet.equal (ProcSet.of_list eff_procs) (ProcSet.of_list procs)) then
-    type_error "Processes in handler for effect %s do not match those in try: expected %s, got %s" eff_name (String.concat ", " procs) (String.concat ", " eff_procs);
+    type_error "Processes in handler for effect %s do not match those in try: \n\texpected:\t%s\n\tgot:\t\t%s" eff_name (String.concat ", " procs) (String.concat ", " eff_procs);
   let (proc_params, ty_in, ty_out) = lookup_effdef env eff_name in
   let _ty_in = substitute_process_in_ty (List.combine proc_params eff_procs) ty_in in
   let _ty_out = substitute_process_in_ty (List.combine proc_params eff_procs) ty_out in
@@ -384,9 +415,9 @@ let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
     let _tbody = typecheck_expr (set_procs env procs) body in
     let effsig_set = (EffSigSet.of_list effsigs) in
     if not (is_subtype _tbody.te_ty t) then
-      type_error "Type of definition body for %s does not match declared type: expected %s, got %s" def_name (string_of_ty t) (string_of_ty _tbody.te_ty);
+      type_error "Type of definition body for %s does not match declared type: \n\texpected:\t%s\n\tgot:\t\t%s" def_name (string_of_ty t) (string_of_ty _tbody.te_ty);
     if not (is_subeffect _tbody.te_effects effsig_set) then
-      type_error "Effects of definition body for %s are not a subeffect of the declared effects: expected { %s }, got { %s }" 
+      type_error "Effects of definition body for %s are not a subeffect of the declared effects: \n\texpected:\t{ %s }\n\tgot:\t\t{ %s }" 
         def_name 
         (String.concat ", " (List.map string_of_effsig (EffSigSet.to_list effsig_set)))
         (String.concat ", " (List.map string_of_effsig (EffSigSet.to_list _tbody.te_effects)));

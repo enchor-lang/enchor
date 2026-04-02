@@ -31,6 +31,8 @@ and typed_expr_desc =
   }
   | TEBinOp of binop * typed_expr * typed_expr
   | TECmpOp of cmpop * typed_expr * typed_expr
+  | TEBoolOp of boolop * typed_expr * typed_expr
+  | TENot of typed_expr
   | TEPerform of effsig * typed_expr
 
 and typed_hdl = {

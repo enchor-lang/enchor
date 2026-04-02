@@ -46,6 +46,13 @@ let rec emit_expr = function
     let sop = match op with
       | NEq -> "=" | NNeq -> "<>" | NLt -> "<" | NGt -> ">" | NLte -> "<=" | NGte -> ">=" in
     Printf.sprintf "(%s %s %s)" (emit_expr e1) sop (emit_expr e2)
+  | NBoolOp (op, e1, e2) ->
+    let sop = match op with
+      | NAnd -> "&&" | NOr -> "||" in
+    (* NB: Prevent short-circuit evaluation *)
+    Printf.sprintf "(let __bool1 = %s in let __bool2 = %s in __bool1 %s __bool2)" (emit_expr e1) (emit_expr e2) sop
+  | NNot e ->
+    Printf.sprintf "(not %s)" (emit_expr e)
   | NTry {handle_body; handlers; return=(ret_name, ret_expr)} ->
       let handlers_str = String.concat " | " (List.map (fun h ->
         let cont_name = Printf.sprintf "__%s" h.ncont in

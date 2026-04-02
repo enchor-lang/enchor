@@ -5,8 +5,8 @@ type process = string
 type label = string
 
 type binop = Add | Sub | Mul | Div | Mod
-
 type cmpop = Eq | Neq | Lt | Gt | Lte | Gte
+type boolop = And | Or
 
 type hdl = {
   effect_sig : effsig;
@@ -37,6 +37,8 @@ and expr =
   }
   | BinOp of binop * expr * expr
   | CmpOp of cmpop * expr * expr
+  | BoolOp of boolop * expr * expr
+  | Not of expr
   | Perform of effsig * expr
 
 and basety = 

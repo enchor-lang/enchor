@@ -47,6 +47,9 @@ rule token = parse
   | "<>"        { NEQ }
   | "->"        { ARROW }
   | "="         { EQ }
+  | "&&"        { AND }
+  | "||"        { OR }
+  | "not"       { NOT }
   | "("         { LPAREN }
   | ")"         { RPAREN }
   | "["         { LBRACKET }

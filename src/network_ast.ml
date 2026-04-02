@@ -5,8 +5,8 @@ type process = string
 type label = string
 
 type nbinop = NAdd | NSub | NMul | NDiv | NMod
-
 type ncmpop = NEq | NNeq | NLt | NGt | NLte | NGte
+type nboolop = NAnd | NOr
 
 type network_hdl = {
   neffect_sig : neffsig;
@@ -40,6 +40,8 @@ and network_expr =
   }
   | NBinOp of nbinop * network_expr * network_expr
   | NCmpOp of ncmpop * network_expr * network_expr
+  | NBoolOp of nboolop * network_expr * network_expr
+  | NNot of network_expr
   | NPerform of neffsig * network_expr
 
 and network_basety = 
