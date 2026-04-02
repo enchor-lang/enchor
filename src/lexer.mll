@@ -34,6 +34,17 @@ rule token = parse
   | "with"      { WITH }
   | "perform"   { PERFORM }
   | "effect"    { EFFECT }
+
+  | "+"         { PLUS }
+  | "-"         { MINUS }
+  | "*"         { STAR }
+  | "/"         { SLASH }
+  | "%"         { PERCENT }
+  | "<"         { LTS }
+  | ">"         { GTS }
+  | "<="        { LTE }
+  | ">="        { GTE }
+  | "<>"        { NEQ }
   | "->"        { ARROW }
   | "="         { EQ }
   | "("         { LPAREN }

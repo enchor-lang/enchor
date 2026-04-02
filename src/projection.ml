@@ -185,10 +185,38 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
         let nhdl_body = project_expr p h.teh_hdl_body in
         merge acc nhdl_body)
         _pret te_handlers in
-      NLetRec ("k", x, project_ty p te_handle_body.te_ty, _phandlers_merged, NApp (NVar "k", _pbody))
+
+      (* Rename __hdl to cont variable in each handler *)
+      let _phandlers_adjusted = (match _phandlers_merged with
+        | NBranch (q, ls) -> 
+          let ret_l = List.hd ls in
+          let hdl_ls = List.tl ls in
+          let adjusted_hdl_ls = List.map2 (fun (l, e) hdl -> (l, NLet (hdl.teh_cont, NVar "__hdl", e))) hdl_ls te_handlers in
+          NBranch (q, ret_l::adjusted_hdl_ls)
+        | _ -> NBot) in
+
+      NLetRec ("__hdl", x, project_ty p te_handle_body.te_ty, _phandlers_adjusted, NApp (NVar "__hdl", _pbody))
 
     else
       NBot
+
+  | TEBinOp (op, e1, e2) ->
+    if ProcSet.mem p te.te_mentioned_procs then
+      let pe1 = project_expr p e1 in
+      let pe2 = project_expr p e2 in
+      let nop = match op with
+        | Add -> NAdd | Sub -> NSub | Mul -> NMul | Div -> NDiv | Mod -> NMod in
+      NBinOp (nop, pe1, pe2)
+    else NBot
+
+  | TECmpOp (op, e1, e2) ->
+    if ProcSet.mem p te.te_mentioned_procs then
+      let pe1 = project_expr p e1 in
+      let pe2 = project_expr p e2 in
+      let nop = match op with
+        | Eq -> NEq | Neq -> NNeq | Lt -> NLt | Gt -> NGt | Lte -> NLte | Gte -> NGte in
+      NCmpOp (nop, pe1, pe2)
+    else NBot
 
   | TEPerform ((eff, ps), e) ->
     if List.mem p ps then 

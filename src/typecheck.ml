@@ -121,6 +121,8 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
 
   | Var x ->
     let ty = lookup_var env x in
+    if not (ProcSet.subset (mentioned_procs_of_ty ty) env.procs) then
+      type_error "Variable %s has type %s mentioning processes not in scope: %s" x (string_of_ty ty) (String.concat ", " (ProcSet.elements (ProcSet.diff (mentioned_procs_of_ty ty) env.procs)));
     { te_desc = TEVar x; te_ty = ty; te_effects = EffSigSet.empty; te_mentioned_procs = mentioned_procs_of_ty ty }
 
   | Lambda (param, ty, body) ->
@@ -144,15 +146,14 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let _tf  = typecheck_expr env f   in
     let _targ = typecheck_expr env arg in
     (match _tf.te_ty with
-    | TyFun (param_ty, proc_params, effs, ret_ty) -> 
+    | TyFun (param_ty, _, effs, ret_ty) -> 
       if not (is_subtype _targ.te_ty param_ty) then 
         type_error "Argument type mismatch: expected %s, got %s" (string_of_ty param_ty) (string_of_ty _targ.te_ty);
-      let return_ty_mentioned_procs = mentioned_procs_of_ty ret_ty in
       { 
         te_desc = TEApp (_tf, _targ);
         te_ty = ret_ty;
         te_effects = EffSigSet.union (EffSigSet.of_list effs) _targ.te_effects;
-        te_mentioned_procs = ProcSet.union (ProcSet.of_list proc_params) (ProcSet.union _targ.te_mentioned_procs return_ty_mentioned_procs)
+        te_mentioned_procs = ProcSet.union _tf.te_mentioned_procs _targ.te_mentioned_procs
       }
     | _ -> type_error "Expected a function type in application, got %s" (string_of_ty _tf.te_ty))
 
@@ -269,6 +270,32 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
       te_effects;
       te_mentioned_procs = ProcSet.union (ProcSet.of_list procs) (ProcSet.union _handlers_mentioned_procs _treturn.te_mentioned_procs)
     }
+
+  | BinOp (op, e1, e2) ->
+    let te1 = typecheck_expr env e1 in
+    let te2 = typecheck_expr env e2 in
+    (match te1.te_ty, te2.te_ty with
+    | TyBase (TyInt, p1), TyBase (TyInt, p2) when p1 = p2 ->
+      { te_desc = TEBinOp (op, te1, te2);
+        te_ty   = TyBase (TyInt, p1);
+        te_effects = EffSigSet.union te1.te_effects te2.te_effects;
+        te_mentioned_procs = ProcSet.singleton p1 }
+    | _ ->
+      type_error "Arithmetic operands must both be int at the same process, got %s and %s"
+        (string_of_ty te1.te_ty) (string_of_ty te2.te_ty))
+
+  | CmpOp (op, e1, e2) ->
+    let te1 = typecheck_expr env e1 in
+    let te2 = typecheck_expr env e2 in
+    (match te1.te_ty, te2.te_ty with
+    | TyBase (TyInt, p1), TyBase (TyInt, p2) when p1 = p2 ->
+      { te_desc = TECmpOp (op, te1, te2);
+        te_ty   = TyBase (TyBool, p1);
+        te_effects = EffSigSet.union te1.te_effects te2.te_effects;
+        te_mentioned_procs = ProcSet.singleton p1}
+    | _ ->
+      type_error "Arithmetic operands must both be int at the same process, got %s and %s"
+        (string_of_ty te1.te_ty) (string_of_ty te2.te_ty))
 
   | Perform (eff, arg) ->
     let (eff_name, eff_procs) = eff in

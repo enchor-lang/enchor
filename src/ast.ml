@@ -4,6 +4,10 @@ type name = string
 type process = string
 type label = string
 
+type binop = Add | Sub | Mul | Div | Mod
+
+type cmpop = Eq | Neq | Lt | Gt | Lte | Gte
+
 type hdl = {
   effect_sig : effsig;
   param : name;
@@ -31,6 +35,8 @@ and expr =
     handlers : hdl list;
     return : name * expr;
   }
+  | BinOp of binop * expr * expr
+  | CmpOp of cmpop * expr * expr
   | Perform of effsig * expr
 
 and basety = 

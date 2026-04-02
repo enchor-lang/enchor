@@ -38,17 +38,26 @@ let rec emit_expr = function
       (String.concat " " (List.map (fun (lbl, e) -> Printf.sprintf "| \"%s\" -> (%s)" lbl (emit_expr e)) branches))
   | NCall (f, ps) ->
       Printf.sprintf "(%s %s)" f (String.concat " " (List.map process_name ps))
+  | NBinOp (op, e1, e2) ->
+    let sop = match op with
+      | NAdd -> "+" | NSub -> "-" | NMul -> "*" | NDiv -> "/" | NMod -> "mod" in
+    Printf.sprintf "(%s %s %s)" (emit_expr e1) sop (emit_expr e2)
+  | NCmpOp (op, e1, e2) ->
+    let sop = match op with
+      | NEq -> "=" | NNeq -> "<>" | NLt -> "<" | NGt -> ">" | NLte -> "<=" | NGte -> ">=" in
+    Printf.sprintf "(%s %s %s)" (emit_expr e1) sop (emit_expr e2)
   | NTry {handle_body; handlers; return=(ret_name, ret_expr)} ->
       let handlers_str = String.concat " | " (List.map (fun h ->
+        let cont_name = Printf.sprintf "__%s" h.ncont in
         let (eff_name, eff_procs) = h.neffect_sig in
         if List.is_empty eff_procs then
-          Printf.sprintf "effect (%s %s), %s -> %s"
+          Printf.sprintf "effect (%s %s), %s -> let %s = fun __v -> continue %s __v in %s"
             eff_name
             h.nparam 
-            h.ncont 
+            cont_name
+            h.ncont cont_name
             (emit_expr h.nhdl_body)
         else
-          let cont_name = Printf.sprintf "%s_cont" h.ncont in
           let temp_proc_names = String.concat ", " (List.mapi (fun i _ -> Printf.sprintf "__proc_%d" i) eff_procs) in
           let when_clauses = String.concat " && " (List.mapi (fun i p -> Printf.sprintf "__proc_%d = %s" i (process_name p)) eff_procs) in
           Printf.sprintf 
@@ -82,7 +91,7 @@ and emit_type = function
   | TyNBase (TyNString) -> "string"
   | TyNBase (TyNLocal t) -> t
   | TyNFun (arg, _, ret) ->
-      Printf.sprintf "%s -> %s"
+      Printf.sprintf "(%s) -> %s"
         (emit_type arg)
         (emit_type ret)
   | TyNBot -> "bot"

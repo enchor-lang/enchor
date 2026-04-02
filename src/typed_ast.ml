@@ -29,6 +29,8 @@ and typed_expr_desc =
     te_handlers : typed_hdl list;
     te_return : name * typed_expr;
   }
+  | TEBinOp of binop * typed_expr * typed_expr
+  | TECmpOp of cmpop * typed_expr * typed_expr
   | TEPerform of effsig * typed_expr
 
 and typed_hdl = {

@@ -9,6 +9,8 @@
 %token FN LET IN IF THEN ELSE
 %token COM SELECT
 %token TRY WITH PERFORM EFFECT
+%token PLUS MINUS STAR SLASH PERCENT
+%token NEQ LTS GTS LTE GTE
 %token ARROW EQ
 %token LPAREN RPAREN LBRACKET RBRACKET LBRACE RBRACE
 %token COMMA DOT COLON SEMICOLON
@@ -20,6 +22,10 @@
 %right ARROW
 %nonassoc below_BAR
 %nonassoc BAR
+%nonassoc ELSE
+%nonassoc EQ NEQ LTS GTS LTE GTE
+%left PLUS MINUS
+%left STAR SLASH PERCENT
 
 %start <Ast.toplevel list> program
 
@@ -78,8 +84,21 @@ hdl_list:
   | hdl = hdl_def %prec below_BAR { [hdl] }
 
 expr:
+  | e1 = expr PLUS    e2 = expr { BinOp (Add, e1, e2) }
+  | e1 = expr MINUS   e2 = expr { BinOp (Sub, e1, e2) }
+  | e1 = expr STAR    e2 = expr { BinOp (Mul, e1, e2) }
+  | e1 = expr SLASH   e2 = expr { BinOp (Div, e1, e2) }
+  | e1 = expr PERCENT e2 = expr { BinOp (Mod, e1, e2) }
+
+  | e1 = expr EQ   e2 = expr { CmpOp (Eq, e1, e2) }
+  | e1 = expr NEQ  e2 = expr { CmpOp (Neq, e1, e2) }
+  | e1 = expr LTS   e2 = expr { CmpOp (Lt, e1, e2) }
+  | e1 = expr GTS   e2 = expr { CmpOp (Gt, e1, e2) }
+  | e1 = expr LTE  e2 = expr { CmpOp (Lte, e1, e2) }
+  | e1 = expr GTE  e2 = expr { CmpOp (Gte, e1, e2) }
+
   | FN xs = separated_list(COMMA, param) ARROW e = expr  { List.fold_right (fun (x, ty) acc -> Lambda (x, ty, acc)) xs e }
-  | LET x = IDENT EQ e1 = expr IN e2 = expr { Let (x, e1, e2) }
+  | LET x = IDENT EQ e1 = expr IN e2 = expr %prec below_BAR { Let (x, e1, e2) }
   | IF c = expr THEN t = expr ELSE f = expr { If (c, t, f) }
   | TRY 
       LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET 
@@ -93,7 +112,7 @@ expr:
       WITH BAR? hdls = hdl_list 
     { Try { procs; handle_body = e1; handlers = hdls; return = ("v", Var "v") } }
   | PERFORM LPAREN eff = effectsig e = expr RPAREN { Perform (eff, e) }
-  | COM LBRACKET p1 = CAP_IDENT COMMA p2 = CAP_IDENT RBRACKET e = expr { Com (p1, p2, e) }
+  | COM LBRACKET p1 = CAP_IDENT COMMA p2 = CAP_IDENT RBRACKET e = atom_expr { Com (p1, p2, e) }
   | SELECT LBRACKET p1 = CAP_IDENT COMMA p2 = CAP_IDENT RBRACKET l = STRING SEMICOLON e = expr { Select (p1, p2, l, e) }
   | m = CAP_IDENT AT p = CAP_IDENT DOT f = IDENT 
       LPAREN args = separated_list(COMMA, expr) RPAREN
