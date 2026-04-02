@@ -22,6 +22,7 @@
 %right ARROW
 %nonassoc below_BAR
 %nonassoc BAR
+%left SEMICOLON
 %nonassoc ELSE
 %nonassoc EQ NEQ LTS GTS LTE GTE
 %left PLUS MINUS
@@ -123,7 +124,6 @@ expr:
 
 app_expr:
   | f = app_expr arg = atom_expr  { App (f, arg) }
-  | f = IDENT LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET  { Call (f, procs) }
   | e = atom_expr { e }
 
 atom_expr:
@@ -131,4 +131,5 @@ atom_expr:
   | b = BOOL AT p = CAP_IDENT   { Bool (b, p) }
   | x = IDENT                   { Var x }
   | s = STRING AT p = CAP_IDENT { String (s, p) }
+  | f = IDENT LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET  { Call (f, procs) }
   | LPAREN e = expr RPAREN      { e }

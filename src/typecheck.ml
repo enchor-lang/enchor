@@ -130,11 +130,14 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let _tbody = typecheck_expr _env body in
     let _param_ty_mentioned_procs = mentioned_procs_of_ty ty in
     let _return_ty_mentioned_procs = mentioned_procs_of_ty _tbody.te_ty in
+    let _effs_mentioned_procs = EffSigSet.fold (fun (_, ps) acc ->
+         ProcSet.union acc (ProcSet.of_list ps))
+        _tbody.te_effects ProcSet.empty in
     { 
       te_desc = TELambda (param, ty, _tbody);
       te_ty = TyFun (
         ty,
-        ProcSet.to_list (ProcSet.diff (ProcSet.diff _tbody.te_mentioned_procs _return_ty_mentioned_procs) _param_ty_mentioned_procs), 
+        ProcSet.to_list (ProcSet.diff (ProcSet.diff (ProcSet.diff _tbody.te_mentioned_procs _return_ty_mentioned_procs) _param_ty_mentioned_procs) _effs_mentioned_procs), 
         EffSigSet.to_list _tbody.te_effects,
         _tbody.te_ty
       );
@@ -181,7 +184,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
       te_desc = TEIf (_tcond, _ttb, _tfb);
       te_ty = branches_type;
       te_effects = effs;
-      te_mentioned_procs = ProcSet.union _tcond.te_mentioned_procs (mentioned_procs_of_ty branches_type)
+      te_mentioned_procs = ProcSet.union _tcond.te_mentioned_procs (ProcSet.union _ttb.te_mentioned_procs _tfb.te_mentioned_procs)
     }
 
   | Local (mod_name, p, f, ty, args) ->
@@ -249,16 +252,17 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     let _treturn  = typecheck_expr (add_var env x _tbody.te_ty) body in
     let _body_unhandled_effects = EffSigSet.diff _tbody.te_effects (EffSigSet.of_list (List.map (fun h -> h.effect_sig) handlers)) in
     
-    let _thandlers = List.map (typecheck_hdl env procs _body_unhandled_effects _treturn.te_ty) handlers in
+    let _thandlers = List.map (typecheck_hdl env procs (ProcSet.of_list procs) _body_unhandled_effects _treturn.te_ty) handlers in
     let _ty = List.fold_left (fun acc h -> 
       type_compat acc h.teh_hdl_body.te_ty)
     _treturn.te_ty _thandlers in
 
     let _handlers_unhandled_effects = List.fold_left (fun acc h -> EffSigSet.union acc h.teh_hdl_body.te_effects) EffSigSet.empty _thandlers in
+    let mentioned_procs = List.fold_left (fun acc h -> ProcSet.union acc h.teh_hdl_body.te_mentioned_procs) _tbody.te_mentioned_procs _thandlers in
     let te_effects = EffSigSet.union _body_unhandled_effects (EffSigSet.union _handlers_unhandled_effects _treturn.te_effects) in
 
-    (* Do another pass to unify the effects *)
-    let _thandlers = List.map (typecheck_hdl env procs te_effects _treturn.te_ty) handlers in
+    (* Do another pass to unify the effects and mentioned processes *)
+    let _thandlers = List.map (typecheck_hdl env procs mentioned_procs te_effects _treturn.te_ty) handlers in
     let te_ty = List.fold_left (fun acc h -> 
       type_compat acc h.teh_hdl_body.te_ty)
     _treturn.te_ty _thandlers in
@@ -323,7 +327,7 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
 (** [typecheck_hdl env hdl] elaborates a single handler clause.
     The judgement is roughly:
       [env.procs | env.vars, params:ty_in, cont:(ty_out→τ) ⊢ hdl_body : τ | effs] *)
-and typecheck_hdl (env : tc_env) (procs: process list) (unhandled_effects : EffSigSet.t) (return_ty : ty) (hdl : hdl): typed_hdl =
+and typecheck_hdl (env : tc_env) (procs: process list) (mentioned_procs: ProcSet.t) (unhandled_effects : EffSigSet.t) (return_ty : ty) (hdl : hdl): typed_hdl =
   let (eff_name, eff_procs) = hdl.effect_sig in
   if not (is_processes_unique eff_procs) then
     type_error "Duplicate processes in handler for effect %s: %s" eff_name (String.concat ", " eff_procs);
@@ -333,7 +337,7 @@ and typecheck_hdl (env : tc_env) (procs: process list) (unhandled_effects : EffS
   let _ty_in = substitute_process_in_ty (List.combine proc_params eff_procs) ty_in in
   let _ty_out = substitute_process_in_ty (List.combine proc_params eff_procs) ty_out in
 
-  let cont_proxy_procs = ProcSet.diff (ProcSet.diff (ProcSet.of_list eff_procs) (mentioned_procs_of_ty _ty_out)) (mentioned_procs_of_ty return_ty) in
+  let cont_proxy_procs = ProcSet.diff (ProcSet.diff mentioned_procs (mentioned_procs_of_ty _ty_out)) (mentioned_procs_of_ty return_ty) in
   let _env = add_vars env [
     (hdl.param, _ty_in); 
     (hdl.cont, TyFun (
