@@ -49,14 +49,14 @@ let () =
   (* Emit a dune file next to the generated .ml so it can be built immediately. *)
   let output_base = Filename.remove_extension (Filename.basename output_file) in
   let dune_file   = Filename.concat output_dir "dune" in
-  if not (Sys.file_exists dune_file) then begin
-    let dune_oc = open_out dune_file in
-    Printf.fprintf dune_oc
+  (* if not (Sys.file_exists dune_file) then begin *)
+  let dune_oc = open_out dune_file in
+  Printf.fprintf dune_oc
 {|(executable
- (name %s)
- (libraries choreff_runtime)
- (ocamlopt_flags (:standard -rectypes))
- (ocamlc_flags (:standard -rectypes)))
+(name %s)
+(libraries choreff_runtime multicont)
+(ocamlopt_flags (:standard -rectypes))
+(ocamlc_flags (:standard -rectypes)))
 |} output_base;
-    close_out dune_oc
-  end;
+  close_out dune_oc
+  (* end; *)

@@ -61,11 +61,17 @@ let rec emit_expr = function
         let cont_name = Printf.sprintf "__%s" h.ncont in
         let (eff_name, eff_procs) = h.neffect_sig in
         if List.is_empty eff_procs then
-          Printf.sprintf "effect (%s %s), %s -> let %s = fun __v -> continue %s __v in %s"
+          Printf.sprintf "effect (%s %s), %s -> %s %s"
             eff_name
             h.nparam 
             cont_name
-            h.ncont cont_name
+            (if h.nmultishot then 
+              Printf.sprintf 
+{|let %s = Multicont.Deep.promote %s in 
+let %s = fun __v -> Multicont.Deep.resume %s __v in|} 
+              cont_name cont_name h.ncont cont_name
+            else 
+              Printf.sprintf "let %s = fun __v -> continue %s __v in" h.ncont cont_name)
             (emit_expr h.nhdl_body)
         else
           let temp_proc_names = String.concat ", " (List.mapi (fun i _ -> Printf.sprintf "__proc_%d" i) eff_procs) in

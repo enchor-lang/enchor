@@ -8,7 +8,7 @@
 %token <string> STRING
 %token FN LET IN IF THEN ELSE
 %token COM SELECT
-%token TRY WITH PERFORM EFFECT
+%token TRY WITH PERFORM EFFECT MULTISHOT
 %token PLUS MINUS STAR SLASH PERCENT
 %token NEQ LTS GTS LTE GTE
 %token AND OR NOT
@@ -82,7 +82,12 @@ hdl_def:
       LPAREN eff = effectsig param = IDENT RPAREN COMMA 
       cont = IDENT ARROW 
       e = expr  
-    { { effect_sig = eff; param; cont = cont; hdl_body = e } }
+    { { multishot = false; effect_sig = eff; param; cont = cont; hdl_body = e } }
+  | MULTISHOT EFFECT 
+      LPAREN eff = effectsig param = IDENT RPAREN COMMA 
+      cont = IDENT ARROW 
+      e = expr  
+    { { multishot = true; effect_sig = eff; param; cont = cont; hdl_body = e } }
 
 return_def:
   | x = IDENT ARROW e = expr { (x, e) }

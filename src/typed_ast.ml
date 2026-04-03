@@ -38,6 +38,7 @@ and typed_expr_desc =
   | TEPerform of effsig * typed_expr
 
 and typed_hdl = {
+  teh_multishot : bool;
   teh_effect_sig : effsig;
   teh_param : name;
   teh_cont : name;

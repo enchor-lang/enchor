@@ -9,6 +9,7 @@ type ncmpop = NEq | NNeq | NLt | NGt | NLte | NGte
 type nboolop = NAnd | NOr
 
 type network_hdl = {
+  nmultishot : bool;
   neffect_sig : neffsig;
   nparam : name;
   ncont : name;

@@ -410,6 +410,7 @@ and typecheck_hdl (env : tc_env) (procs: process list) (mentioned_procs: ProcSet
   ] in
   let _tbody = typecheck_expr _env hdl.hdl_body in
   {
+    teh_multishot = hdl.multishot;
     teh_effect_sig = hdl.effect_sig;
     teh_param = hdl.param;
     teh_cont = hdl.cont;

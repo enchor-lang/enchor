@@ -9,6 +9,7 @@ type cmpop = Eq | Neq | Lt | Gt | Lte | Gte
 type boolop = And | Or
 
 type hdl = {
+  multishot : bool;
   effect_sig : effsig;
   param : name;
   cont : name;

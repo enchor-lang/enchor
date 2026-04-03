@@ -34,6 +34,7 @@ rule token = parse
   | "with"      { WITH }
   | "perform"   { PERFORM }
   | "effect"    { EFFECT }
+  | "multishot" { MULTISHOT }
 
   | "+"         { PLUS }
   | "-"         { MINUS }

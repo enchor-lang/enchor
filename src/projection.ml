@@ -191,7 +191,7 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
       let _phandlers = List.map (fun h -> 
         let neffect_sig = project_effsig p h.teh_effect_sig in
         let nhdl_body = project_expr p h.teh_hdl_body in
-        { neffect_sig; nparam = h.teh_param; ncont = h.teh_cont; nhdl_body })
+        { nmultishot = h.teh_multishot; neffect_sig; nparam = h.teh_param; ncont = h.teh_cont; nhdl_body })
         te_handlers in
       let _pret = project_expr p _treturn in
       NTry { handle_body = _pbody; handlers = _phandlers; return = (x, _pret) }
