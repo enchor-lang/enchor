@@ -18,6 +18,7 @@
 %token AT
 %token BAR
 %token TUNIT TINT TBOOL TSTRING
+%token FAT_ARROW
 %token EOF
 
 %right ARROW
@@ -65,11 +66,15 @@ proxy_proc_set:
 effsig_set:
   | LBRACE effs = separated_list(COMMA, effectsig) RBRACE { effs }
   | eff = effectsig { [eff] }
+  | { [] }
 
 toplevel:
-  | LET x = IDENT LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET COLON t = type_exp EQ e = expr  { Def (x, ps, t, [], e) }
-  | LET x = IDENT LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET COLON effs = effsig_set t = type_exp EQ e = expr  { Def (x, ps, t, effs, e) }
-  | EFFECT x = CAP_IDENT LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET COLON t1 = type_exp ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
+  | LET x = IDENT 
+      LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET params = list(param) COLON 
+      effs = effsig_set t = type_exp EQ 
+      e = expr  
+    { Def (x, ps, params, t, effs, e) }
+  | EFFECT x = CAP_IDENT LBRACKET ps = separated_list(COMMA, CAP_IDENT) RBRACKET COLON t1 = type_exp FAT_ARROW t2 = type_exp { Effect (x, ps, t1, t2) }
 
 hdl_def:
   | EFFECT 

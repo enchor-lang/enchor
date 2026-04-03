@@ -396,11 +396,16 @@ let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
       type_error "Effect definition %s mentions processes not in its parameter list: %s" eff_name (String.concat ", " (ProcSet.to_list (ProcSet.diff mentioned_procs (ProcSet.of_list procs))));
     TEffect (eff_name, procs, ty_in, ty_out)
 
-  | Def (def_name, procs, t, effsigs, body) ->
+  | Def (def_name, procs, params, t, effsigs, body) ->
     if not (is_processes_unique procs) then
       type_error "Definition %s has duplicate process parameters: %s" def_name (String.concat ", " procs);
     if not (ProcSet.subset (mentioned_procs_of_ty t) (ProcSet.of_list procs)) then
       type_error "Definition %s has return type mentioning processes not in parameter list: %s" def_name (String.concat ", " (ProcSet.to_list (ProcSet.diff (mentioned_procs_of_ty t) (ProcSet.of_list procs))));
+
+    List.iter (fun (param_name, param_ty) ->
+      if not (ProcSet.subset (mentioned_procs_of_ty param_ty) (ProcSet.of_list procs)) then
+        type_error "Definition %s has parameter %s with type mentioning processes not in parameter list: %s" def_name param_name (String.concat ", " (ProcSet.to_list (ProcSet.diff (mentioned_procs_of_ty param_ty) (ProcSet.of_list procs))));) params;
+
     List.iter (fun (eff_name, eff_procs) ->
       if not (ProcSet.subset (ProcSet.of_list eff_procs) (ProcSet.of_list procs)) then
         type_error "Effect signature %s in definition %s mentions processes not in the parameter list: %s" eff_name def_name (String.concat ", " (ProcSet.to_list (ProcSet.diff (ProcSet.of_list eff_procs) (ProcSet.of_list procs))));
@@ -412,7 +417,8 @@ let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
         type_error "Effect signature %s in definition %s has duplicate process parameters" eff_name def_name
     ) effsigs;
     
-    let _tbody = typecheck_expr (set_procs env procs) body in
+    let _env = add_vars env params in
+    let _tbody = typecheck_expr (set_procs _env procs) body in
     let effsig_set = (EffSigSet.of_list effsigs) in
     if not (is_subtype _tbody.te_ty t) then
       type_error "Type of definition body for %s does not match declared type: \n\texpected:\t%s\n\tgot:\t\t%s" def_name (string_of_ty t) (string_of_ty _tbody.te_ty);
@@ -421,12 +427,21 @@ let typecheck_toplevel (env : tc_env) (tl : toplevel) : typed_toplevel =
         def_name 
         (String.concat ", " (List.map string_of_effsig (EffSigSet.to_list effsig_set)))
         (String.concat ", " (List.map string_of_effsig (EffSigSet.to_list _tbody.te_effects)));
-    TDef (def_name, procs, t, effsig_set, _tbody)
+    TDef (def_name, procs, params, t, effsig_set, _tbody)
 
 (** [typecheck_program decls] type-checks a whole program. *)
 let typecheck_program (decls : toplevel list) : typed_toplevel list =
   let topdefs, effdefs = List.partition_map (function
-    | Def (name, ps, ty, effsigs, _) -> Left (name, (ps, ty, EffSigSet.of_list effsigs))
+    | Def (name, ps, params, ty, effsigs, _) ->
+      let proxy_procs = ProcSet.(diff 
+        (diff
+          (diff (ProcSet.of_list ps) (mentioned_procs_of_ty ty)) 
+          (List.fold_left (fun acc (_, eff_procs) -> union acc (of_list eff_procs)) empty effsigs))
+        (List.fold_left (fun acc (_, param_ty) -> union acc (mentioned_procs_of_ty param_ty)) empty params)) in
+        (* Add proxy processes and effect in the innermost TyFun *)
+      let (topdef_ty, _, _effsigs) = List.fold_right (fun (_, param_ty) (acc, procs, eff) -> (TyFun (param_ty, procs, eff, acc), [], []))
+        params (ty, ProcSet.to_list proxy_procs, effsigs) in
+      Left (name, (ps, topdef_ty, EffSigSet.of_list _effsigs))
     | Effect (name, ps, ty_in, ty_out) -> Right (name, (ps, ty_in, ty_out)))
     decls in
   let empty_env = { procs = ProcSet.empty; vars = []; topdefs; effdefs } in

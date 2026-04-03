@@ -59,5 +59,5 @@ and network_ty =
 and neffsig = name * process list
 
 type network_toplevel =
-  | NDef of name * process list * network_ty * network_expr
+  | NDef of name * process list * (name * network_ty) list * network_ty * network_expr
   | NEffect of name * process list * network_ty * network_ty

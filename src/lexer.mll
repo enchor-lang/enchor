@@ -46,6 +46,7 @@ rule token = parse
   | ">="        { GTE }
   | "<>"        { NEQ }
   | "->"        { ARROW }
+  | "=>"        { FAT_ARROW }
   | "="         { EQ }
   | "&&"        { AND }
   | "||"        { OR }

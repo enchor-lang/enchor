@@ -308,7 +308,7 @@ let project_toplevel (decl : typed_toplevel) : network_toplevel list =
       NEffect (projected_name eff_name i, remove_nth i procs, pty_in, pty_out))
       procs
  
-  | TDef (f, procs, ty, _, _body) ->
+  | TDef (f, procs, params, ty, _, _body) ->
     if f = "main" then 
       List.iteri (fun i p ->
         Codegen.main_process := (p, projected_name f i)::(!Codegen.main_process))
@@ -316,7 +316,8 @@ let project_toplevel (decl : typed_toplevel) : network_toplevel list =
     List.mapi (fun i p ->
       let _pbody = project_expr p _body in
       let pty = project_ty p ty in
-      NDef (projected_name f i, remove_nth i procs, pty, _pbody))
+      let _pparams = List.map (fun (param_name, param_ty) -> (param_name, project_ty p param_ty)) params in
+      NDef (projected_name f i, remove_nth i procs, _pparams, pty, _pbody))
       procs
 
 (** [project_program decls] projects a complete choreographic program. *)

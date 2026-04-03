@@ -55,5 +55,5 @@ and ty =
 and effsig = name * process list
 
 type toplevel =
-  | Def of name * process list * ty * effsig list * expr
+  | Def of name * process list * (name * ty) list * ty * effsig list * expr
   | Effect of name * process list * ty * ty
