@@ -87,6 +87,13 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
     | _ ->
        proj_error "Type error: expected type TyString, got %s" p (string_of_ty te.te_ty))
 
+  | TETuple es ->
+    if ProcSet.mem p te.te_mentioned_procs then
+      let _pes = List.map (project_expr p) es in
+      NTuple _pes
+    else
+      NBot
+
   | TEVar x ->
     if ProcSet.mem p (mentioned_procs_of_ty te.te_ty) then
       NVar x
@@ -114,6 +121,17 @@ let rec project_expr (p : process) (te : typed_expr) : network_expr =
     let _pe2 = project_expr p e2 in
     if ProcSet.mem p e1.te_mentioned_procs then
       NLet (x, _pe1, _pe2)
+    else
+      _pe2
+
+  | TELetTuple (xs, e1, e2) ->
+    let _pe1 = project_expr p e1 in
+    let _pe2 = project_expr p e2 in
+    if ProcSet.mem p e1.te_mentioned_procs then
+      if ProcSet.mem p (mentioned_procs_of_ty e1.te_ty) then
+        NLetTuple (xs, _pe1, _pe2)
+      else
+        NLet ("_", _pe1, _pe2)
     else
       _pe2
 
@@ -283,6 +301,13 @@ and project_ty (p : process) (ty : ty) : network_ty =
         else acc)
        [] effs in
       TyNFun (_parg, _peffs, _pret)
+    else
+      TyNBot
+
+  | TyTuple tys ->
+    if ProcSet.mem p (mentioned_procs_of_ty ty) then
+      let _ptys = List.map (project_ty p) tys in
+      TyNTuple _ptys
     else
       TyNBot
 

@@ -66,6 +66,11 @@ let rec type_compat t1 t2 =
     let lc_procs = ProcSet.(to_list (union (of_list procs1) (of_list procs2))) in
     let lc_effs  = EffSigSet.(to_list (union (of_list effs1) (of_list effs2))) in
     TyFun (lc_arg, lc_procs, lc_effs, lc_ret)
+  | TyTuple tys1, TyTuple tys2 ->
+    if List.length tys1 <> List.length tys2 then
+      type_error "Tuple length mismatch: %s vs %s" (string_of_ty t1) (string_of_ty t2);
+    let lc_tys = List.map2 type_compat tys1 tys2 in
+    TyTuple lc_tys
   | _ ->
     type_error "Incompatible types: %s vs %s" (string_of_ty t1) (string_of_ty t2)
 
@@ -82,6 +87,9 @@ let rec is_subtype t1 t2 =
     && is_subtype ret1 ret2
     && ProcSet.(subset (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2))
     && EffSigSet.(subset (of_list effs1) (of_list effs2))
+  | TyTuple tys1, TyTuple tys2 ->
+    List.length tys1 = List.length tys2
+    && List.for_all2 is_subtype tys1 tys2
   | _ -> false
 
 let is_subeffect e1 e2 = EffSigSet.subset e1 e2
@@ -117,6 +125,13 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
     if not (ProcSet.mem p env.procs) then
       type_error "Process %s not in environment" p;
     { te_desc = TEString s; te_ty = ty; te_effects = EffSigSet.empty; te_mentioned_procs = ProcSet.singleton p }
+
+  | Tuple es ->
+    let tes = List.map (typecheck_expr env) es in
+    let tys = List.map (fun te -> te.te_ty) tes in
+    let effs = List.fold_left EffSigSet.union EffSigSet.empty (List.map (fun te -> te.te_effects) tes) in
+    let mentioned_procs = List.fold_left ProcSet.union ProcSet.empty (List.map (fun te -> te.te_mentioned_procs) tes) in
+    { te_desc = TETuple tes; te_ty = TyTuple tys; te_effects = effs; te_mentioned_procs = mentioned_procs }
 
   | Var x ->
     let ty = lookup_var env x in
@@ -170,6 +185,25 @@ let rec typecheck_expr (env : tc_env) (e : expr): typed_expr =
       te_effects = effs;
       te_mentioned_procs = ProcSet.union te1.te_mentioned_procs te2.te_mentioned_procs
     }
+
+  | LetTuple (xs, e1, e2) ->
+    let te1 = typecheck_expr env e1 in
+    (match te1.te_ty with
+    | TyTuple tys ->
+      if List.length xs <> List.length tys then
+        type_error "Expected %d variables in let-tuple, got %d" (List.length tys) (List.length xs);
+      if List.length xs <> List.length (List.sort_uniq compare xs) then
+        type_error "Duplicate variables in let-tuple: %s" (String.concat ", " xs);
+      let env' = add_vars env (List.combine xs tys) in
+      let te2 = typecheck_expr env' e2 in
+      let effs = EffSigSet.union te1.te_effects te2.te_effects in
+      { 
+        te_desc = TELetTuple (xs, te1, te2);
+        te_ty = te2.te_ty; 
+        te_effects = effs;
+        te_mentioned_procs = ProcSet.union te1.te_mentioned_procs te2.te_mentioned_procs
+      }
+    | _ -> type_error "Expected a tuple type in let-tuple, got %s" (string_of_ty te1.te_ty))
 
   | If (cond, tb, fb) ->
     let _tcond = typecheck_expr env cond in

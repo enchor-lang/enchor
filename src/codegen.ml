@@ -11,6 +11,7 @@ let rec emit_expr = function
   | NInt n  -> string_of_int n
   | NBool b -> string_of_bool b
   | NString s -> Printf.sprintf "\"%s\"" s
+  | NTuple es -> Printf.sprintf "(%s)" (String.concat ", " (List.map emit_expr es))
   | NVar x -> x
   | NLambda (x, ty, body) ->
     Printf.sprintf "(fun (%s: %s) -> %s)" x (emit_type ty)
@@ -19,6 +20,8 @@ let rec emit_expr = function
       Printf.sprintf "(%s %s)" (emit_expr f) (emit_expr arg)
   | NLet (x, e1, e2) ->
       Printf.sprintf "(let %s = %s in %s)" x (emit_expr e1) (emit_expr e2)
+  | NLetTuple (xs, e1, e2) ->
+      Printf.sprintf "(let (%s) = %s in %s)" (String.concat ", " xs) (emit_expr e1) (emit_expr e2)
   | NLetRec (f, x, ty, e1, e2) ->
       Printf.sprintf "(let rec %s (%s: %s) = %s in %s)" f x (emit_type ty) (emit_expr e1) (emit_expr e2)
   | NIf (c, t, f) ->
@@ -101,6 +104,7 @@ and emit_type = function
       Printf.sprintf "(%s) -> %s"
         (emit_type arg)
         (emit_type ret)
+  | TyNTuple tys -> Printf.sprintf "(%s)" (String.concat " * " (List.map emit_type tys))
   | TyNBot -> "bot"
 
 

@@ -57,6 +57,7 @@ type_exp:
       effs = effsig_set
       t2 = type_exp
     { TyFun (t1, ps, effs, t2) }
+  | LPAREN ty1 = type_exp STAR tys = separated_nonempty_list(STAR, type_exp) RPAREN { TyTuple (ty1::tys) }
   | LPAREN ty = type_exp RPAREN { ty }
 
 proxy_proc_set:
@@ -93,6 +94,10 @@ hdl_list:
   | hdl = hdl_def BAR hdls = hdl_list { hdl :: hdls }
   | hdl = hdl_def %prec below_BAR { [hdl] }
 
+ident_tuple:
+  | LPAREN x = IDENT COMMA xs = separated_list(COMMA, IDENT) RPAREN { x::xs }
+  | x = IDENT COMMA xs = separated_list(COMMA, IDENT) { x::xs }
+
 expr:
   | e1 = expr PLUS    e2 = expr { BinOp (Add, e1, e2) }
   | e1 = expr MINUS   e2 = expr { BinOp (Sub, e1, e2) }
@@ -113,6 +118,7 @@ expr:
 
   | FN xs = nonempty_list(param) ARROW e = expr  { List.fold_right (fun (x, ty) acc -> Lambda (x, ty, acc)) xs e }
   | LET x = IDENT EQ e1 = expr IN e2 = expr %prec below_BAR { Let (x, e1, e2) }
+  | e1 = expr SEMICOLON e2 = expr %prec below_BAR { Let ("_",e1, e2) }
   | IF c = expr THEN t = expr ELSE f = expr { If (c, t, f) }
   | TRY 
       LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET 
@@ -132,7 +138,7 @@ expr:
       LPAREN args = separated_list(COMMA, expr) RPAREN
       COLON t = type_exp
     { Local (m, p, f, t, args) }
-  | LPAREN RPAREN AT p = CAP_IDENT { Unit p }
+  | LET xs = ident_tuple EQ e1 = expr IN e2 = expr %prec below_BAR { LetTuple (xs, e1, e2) }
   | e = app_expr { e }
 
 app_expr:
@@ -140,9 +146,11 @@ app_expr:
   | e = atom_expr { e }
 
 atom_expr:
+  | LPAREN RPAREN AT p = CAP_IDENT { Unit p }
   | n = INT AT p = CAP_IDENT    { Int (n, p) }
   | b = BOOL AT p = CAP_IDENT   { Bool (b, p) }
   | x = IDENT                   { Var x }
   | s = STRING AT p = CAP_IDENT { String (s, p) }
   | f = IDENT LBRACKET procs = separated_list(COMMA, CAP_IDENT) RBRACKET  { Call (f, procs) }
+  | LPAREN e1 = expr COMMA es = separated_list(COMMA, expr) RPAREN { Tuple (e1::es) }
   | LPAREN e = expr RPAREN      { e }

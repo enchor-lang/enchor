@@ -20,10 +20,12 @@ and expr =
   | Int of int * process
   | Bool of bool * process
   | String of string * process
+  | Tuple of expr list
   | Var of name
   | Lambda of name * ty * expr
   | App of expr * expr
   | Let of name * expr * expr
+  | LetTuple of name list * expr * expr
   | If of expr * expr * expr
   | Local of process * name * name * ty * expr list
   | Com of process * process * expr
@@ -51,6 +53,7 @@ and basety =
 and ty =
   | TyBase of basety * process
   | TyFun of ty * process list * effsig list * ty
+  | TyTuple of ty list
 
 and effsig = name * process list
 

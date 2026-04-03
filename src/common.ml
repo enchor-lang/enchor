@@ -21,6 +21,7 @@ and string_of_ty = function
       proc_str
       effs_str
       (string_of_ty ret)
+  | TyTuple tys -> Printf.sprintf "(%s)" (String.concat " * " (List.map string_of_ty tys))
 
 (** {1 Mentioned processes} *)
 
@@ -31,6 +32,7 @@ let rec mentioned_procs_of_ty (ty : ty) : ProcSet.t =
     ProcSet.union (mentioned_procs_of_ty arg)
     (ProcSet.union (mentioned_procs_of_ty ret) 
     (ProcSet.union (ProcSet.of_list procs) (List.fold_left ProcSet.union ProcSet.empty (List.map (Fun.compose ProcSet.of_list snd) effs))))
+  | TyTuple tys -> List.fold_left (fun acc ty -> ProcSet.union acc (mentioned_procs_of_ty ty)) ProcSet.empty tys
 
 
 (** {1 Process Substitution} *)
@@ -48,6 +50,8 @@ let rec substitute_process_in_ty (subst : (process * process) list) (ty : ty) : 
       let new_eff_procs = List.map (fun p -> Option.value (List.assoc_opt p subst) ~default:p) eff_procs in 
       (eff_name, new_eff_procs)) effs in
     TyFun (new_arg, new_procs, new_effs, new_ret)
+  | TyTuple tys ->
+    TyTuple (List.map (substitute_process_in_ty subst) tys)
 
 
 (** {1 Auxiliary helpers} *)

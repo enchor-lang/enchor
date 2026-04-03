@@ -21,11 +21,13 @@ and network_expr =
   | NInt of int
   | NBool of bool
   | NString of string
+  | NTuple of network_expr list
   | NVar of name
   | NLambda of name * network_ty * network_expr
   | NApp of network_expr * network_expr
   | NLet of name * network_expr * network_expr
   | NLetRec of name * name * network_ty * network_expr * network_expr
+  | NLetTuple of name list * network_expr * network_expr
   | NIf of network_expr * network_expr * network_expr
   | NLocal of  name * name * network_expr list
   | NSend of process * network_expr
@@ -55,6 +57,7 @@ and network_ty =
   | TyNBot
   | TyNBase of network_basety
   | TyNFun of network_ty * neffsig list * network_ty
+  | TyNTuple of network_ty list
 
 and neffsig = name * process list
 
