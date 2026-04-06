@@ -1,0 +1,294 @@
+(** Helpers for deconstructing choreographic syntax within the ppxlib AST.
+
+    The surface syntax for [let%choreff] uses two annotation mechanisms:
+
+    {ul
+      {li [[@at P]] attributes on types:  [n : int [@at A]]}
+      {li [[%at P expr]] extensions on expressions: [[%at A (Int.to_string i)]]}
+    }
+
+    and special function-call idioms recognised by name:
+
+    {ul
+      {li [com (P, Q) e]              — value communication from P to Q}
+      {li [select (P, Q) "lbl"; rest] — label selection from P to Q}
+      {li [perform (Eff (P, Q) arg)]  — choreographic effect perform}
+    }
+
+    A full [let%choreff] binding looks like:
+
+    {[
+      let%choreff f (A, B) (n : int [@at A]) (i : int [@at A]) : unit [@at A] =
+        body
+    ]}
+
+    Note: this code targets OCaml 5.x / ppxlib 0.37 where functions are
+    represented as [Pexp_function (params, constraint, body)] rather than the
+    older [Pexp_fun (label, default, pat, body)].
+*)
+
+open Ppxlib
+
+exception Parse_error of string
+
+(* ------------------------------------------------------------------ *)
+(** {1 Attribute helpers} *)
+
+(** [get_at_attribute attrs] searches [attrs] for [[@at P]] where [P] is a
+    capitalised constructor name (e.g. [A], [Alice]).
+    Returns [Some "A"] on success, [None] if no such attribute is present. *)
+let get_at_attribute (attrs : attributes) : string option =
+  List.find_map (fun attr ->
+    if attr.attr_name.txt = "at" then
+      match attr.attr_payload with
+      | PStr [{ pstr_desc = Pstr_eval (
+          { pexp_desc = Pexp_construct ({ txt = Lident proc; _ }, None); _ }, _); _ }] ->
+        Some proc
+      | _ -> None
+    else None
+  ) attrs
+
+(* ------------------------------------------------------------------ *)
+(** {1 Extension helpers} *)
+
+(** [deconstruct_at_ext expr] matches [[%at P inner_expr]] and returns
+    [Some ("P", inner_expr)], or [None] for any other expression.
+
+    The payload of [[%at P body]] is parsed as the application [P body] when
+    [body] is non-empty, or just the constructor [P] for [[%at P ()]] (unit). *)
+let deconstruct_at_ext (expr : expression) : (string * expression) option =
+  match expr.pexp_desc with
+  | Pexp_extension ({ txt = "at"; _ }, PStr [{ pstr_desc = Pstr_eval (inner, _); _ }]) ->
+    (* Printf.eprintf "deconstruct_at_ext: found @at with inner expression: %s\n%!" (Pprintast.string_of_expression inner); *)
+    begin match inner.pexp_desc with
+    (* [%at P body]  →  application "P body" *)
+    | Pexp_apply
+        ( { pexp_desc = Pexp_construct ({ txt = Lident proc; _ }, None); _ }
+        , [(Nolabel, body)] ) ->
+      (* Printf.eprintf "deconstruct_at_ext: matched application form with proc=%s\n%!" proc; *)
+      Some (proc, body)
+    (* [%at P ()]  →  just the constructor "P" with no body; treat body as unit *)
+    | Pexp_construct ({ txt = Lident proc; _ }, None) ->
+      (* Printf.eprintf "deconstruct_at_ext: matched constructor form with proc=%s\n%!" proc; *)
+      Some (proc, Ast_builder.Default.eunit ~loc:inner.pexp_loc)
+    | Pexp_construct ({ txt = Lident proc; _ }, Some expr) ->
+      (* Printf.eprintf "deconstruct_at_ext: matched constructor with argument form with proc=%s\n%!" proc; *)
+      Some (proc, expr)
+    | Pexp_apply _ -> 
+      (* Printf.eprintf "deconstruct_at_ext: inner expression is an application but does not match expected form\n%!"; *)
+      None
+    | Pexp_construct _ -> 
+      (* Printf.eprintf "deconstruct_at_ext: inner expression is a constructor but does not match expected form\n%!"; *)
+      None
+    | _ ->
+      (* Printf.eprintf "deconstruct_at_ext: inner expression is not an application or constructor\n%!"; *)
+      None
+    end
+  | _ -> None
+
+(* ------------------------------------------------------------------ *)
+(** {1 Choreographic call helpers} *)
+
+let ident_name (expr : expression) : string option =
+  match expr.pexp_desc with
+  | Pexp_ident { txt = Lident name; _ } -> Some name
+  | _ -> None
+
+(** [proc_tuple expr] returns the list of process names if [expr] is a tuple
+    (or single constructor) of constructor identifiers — e.g. [(A, B)].
+    ppxlib's internal [Pexp_tuple] carries a plain [expression list]. *)
+let proc_tuple (expr : expression) : string list option =
+  match expr.pexp_desc with
+  | Pexp_tuple elems ->
+    let names = List.filter_map (fun e ->
+      match e.pexp_desc with
+      | Pexp_construct ({ txt = Lident p; _ }, None) -> Some p
+      | _ -> None
+    ) elems in
+    if List.length names = List.length elems then Some names else None
+  | Pexp_construct ({ txt = Lident p; _ }, None) -> Some [p]
+  | _ -> None
+
+(** [deconstruct_com expr] matches [com (P, Q) body] → [Some (P, Q, body)]. *)
+let deconstruct_com (expr : expression) : (string * string * expression) option =
+  match expr.pexp_desc with
+  | Pexp_apply (f, [(Nolabel, procs_expr); (Nolabel, body)]) ->
+    begin match ident_name f, proc_tuple procs_expr with
+    | Some "com", Some [p; q] -> Some (p, q, body)
+    | _ -> None
+    end
+  | _ -> None
+
+(** [deconstruct_select expr] matches [select (P, Q) "label"] → [Some (P, Q, lbl)].
+    The continuation is a separate sequence expression handled by the caller. *)
+let deconstruct_select (expr : expression) : (string * string * string) option =
+  match expr.pexp_desc with
+  | Pexp_apply (f, [(Nolabel, procs_expr); (Nolabel, lbl_expr)]) ->
+    begin match ident_name f, proc_tuple procs_expr with
+    | Some "select", Some [p; q] ->
+      begin match lbl_expr.pexp_desc with
+      | Pexp_constant (Pconst_string (lbl, _, _)) -> Some (p, q, lbl)
+      | _ -> None
+      end
+    | _ -> None
+    end
+  | _ -> None
+
+(** [deconstruct_perform expr] matches [perform (Eff (P, Q) arg)] →
+    [Some (("Eff", ["P"; "Q"]), arg)].  Also handles single-process effects. *)
+let deconstruct_perform (expr : expression) : ((string * string list) * expression) option =
+  match expr.pexp_desc with
+  | Pexp_apply (f, [(Nolabel, eff_app)]) when ident_name f = Some "perform" ->
+    begin match eff_app.pexp_desc with
+    (* Multi-process: Eff (procs, arg)  where procs is a tuple/constructor *)
+    | Pexp_apply (eff_ctor, [(Nolabel, procs_expr); (Nolabel, arg)]) ->
+      begin match eff_ctor.pexp_desc with
+      | Pexp_construct ({ txt = Lident eff_name; _ }, None) ->
+        begin match proc_tuple procs_expr with
+        | Some procs -> Some ((eff_name, procs), arg)
+        | None -> None
+        end
+      | _ -> None
+      end
+    (* Single-process: Eff arg — constructor applied to one argument *)
+    | Pexp_apply (eff_ctor, [(Nolabel, arg)]) ->
+      begin match eff_ctor.pexp_desc with
+      | Pexp_construct ({ txt = Lident eff_name; _ }, None) ->
+        Some ((eff_name, []), arg)
+      | _ -> None
+      end
+    | _ -> None
+    end
+  | _ -> None
+
+(* ------------------------------------------------------------------ *)
+(** {1 Top-level let%choreff deconstruction} *)
+
+type choreff_param = {
+  param_name : string;
+  param_type : core_type;       (** OCaml type, possibly carrying [[@at P]] *)
+  param_proc : string option;   (** Process annotation [P], extracted from [[@at P]] *)
+}
+
+type choreff_def = {
+  def_name     : string;
+  def_procs    : string list;         (** E.g. [["A"; "B"]] *)
+  def_params   : choreff_param list;
+  def_ret_type : core_type;
+  def_ret_proc : string option;
+  def_body     : expression;
+  def_loc      : location;
+}
+
+(* [extract_procs_from_param param] returns Some procs if [param] looks like
+   a process-name tuple (A, B).  ppxlib's Ppat_tuple is a plain pattern list. *)
+let extract_procs_from_param (param : function_param) : string list option =
+  match param.pparam_desc with
+  | Pparam_val (Nolabel, None, pat) ->
+    begin match pat.ppat_desc with
+    | Ppat_tuple elems ->
+      let names = List.filter_map (fun p ->
+        match p.ppat_desc with
+        | Ppat_var { txt; _ } -> Some txt
+        | Ppat_construct ({ txt = Lident txt; _ }, None) -> Some txt
+        | _ -> None
+      ) elems in
+      if List.length names = List.length elems then Some names else None
+    | Ppat_var { txt; _ } -> Some [txt]
+    | Ppat_construct ({ txt = Lident txt; _ }, None) -> Some [txt]
+    | _ -> None
+    end
+  | _ -> None
+
+(** [param_to_choreff_param p] converts a single value [function_param] to a
+    {!choreff_param}.  Raises {!Parse_error} for unsupported patterns. *)
+let param_to_choreff_param (param : function_param) : choreff_param =
+  match param.pparam_desc with
+  | Pparam_val (Nolabel, None, pat) ->
+    begin match pat.ppat_desc with
+    (* (n : ty)  — constrained pattern carries the type annotation *)
+    | Ppat_constraint ({ ppat_desc = Ppat_var { txt = name; _ }; _ }, ty) ->
+      { param_name = name; param_type = ty; param_proc = get_at_attribute ty.ptyp_attributes }
+    (* plain n   — no type annotation *)
+    | Ppat_var { txt = name; _ } ->
+      let any_ty = Ast_builder.Default.ptyp_any ~loc:pat.ppat_loc in
+      { param_name = name; param_type = any_ty; param_proc = None }
+    | _ ->
+      raise (Parse_error "let%choreff: unsupported parameter pattern (only plain or constrained variable patterns are supported)")
+    end
+  | _ ->
+    raise (Parse_error "let%choreff: only unlabelled value parameters are supported")
+
+(** [deconstruct_let_choreff stri] parses the payload of [let%choreff ...] and
+    returns a {!choreff_def}.  Raises {!Parse_error} on malformed input.
+
+    Expected shape (OCaml 5.x):
+    {[
+      Pstr_value (_, [{ pvb_expr = Pexp_function ([proc_param; ...], None,
+                          Pfunction_body body); ... }])
+    ]}
+*)
+let deconstruct_let_choreff (stri : structure_item) : choreff_def =
+  let vb = match stri.pstr_desc with
+    | Pstr_value (_, [vb]) -> vb
+    | _ -> raise (Parse_error "let%choreff: expected a single value binding")
+  in
+  let def_name = match vb.pvb_pat.ppat_desc with
+    | Ppat_var { txt; _ } -> txt
+    | _ -> raise (Parse_error "let%choreff: expected a plain function name")
+  in
+  (* In OCaml 5.x, [fun p1 p2 ... -> body] is [Pexp_function ([p1;p2;...], None, Pfunction_body body)] *)
+  let (params, constr, body_with_ret) = match vb.pvb_expr.pexp_desc with
+    | Pexp_function (params, constr, Pfunction_body body) -> (params, constr, body)
+    | _ -> raise (Parse_error "let%choreff: expected a function expression")
+  in
+
+  (* First parameter must be the process-list tuple (A, B) *)
+  let (proc_param, rest_params) = match params with
+    | [] -> raise (Parse_error "let%choreff: missing process-list parameter, e.g. (A, B)")
+    | first :: rest -> (first, rest)
+  in
+  let def_procs = match extract_procs_from_param proc_param with
+    | Some ps -> ps
+    | None -> raise (Parse_error "let%choreff: first parameter must be a process-name tuple, e.g. (A, B)")
+  in
+
+  (* The body may be wrapped in a return-type constraint from the [pvb_constraint] field
+     or from a [Pexp_constraint] node at the top of the body. *)
+  let (def_ret_type, def_ret_proc, def_body) =
+    match body_with_ret.pexp_desc with
+    | Pexp_constraint (body, ret_ty) ->
+      (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body)
+    | _ ->
+      
+      match constr with
+      | Some (Pconstraint ret_ty) ->
+        (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body_with_ret)
+      | _ ->
+        raise (Parse_error "let%choreff: missing return type annotation, expected syntax like `let%choreff f (A, B) (x : int [@at A]) : int [@at A] = body`")
+
+  (* Return type comes from one of three places (checked in order):
+       1. [pvb_constraint]            — [let%choreff f (A,B) : ty = body]
+       2. [Pexp_function] constraint  — [fun (A,B) : ty -> body]  (uncommon)
+       3. [Pexp_constraint] on body   — [let%choreff f (A,B) = (body : ty)]
+     In all cases we strip the [@at P] attribute to find the owning process. *)
+  (* let (def_ret_type, def_ret_proc, def_body) =
+    match vb.pvb_constraint with
+    | Some (Pvc_constraint { typ = ret_ty; _ }) ->
+      Printf.eprintf "deconstruct_let_choreff: found return type constraint on value binding: %s\n%!" (Format.asprintf "%a" Pprintast.core_type ret_ty);
+      (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body_with_ret)
+    | _ ->
+      match body_with_ret.pexp_desc with
+      | Pexp_constraint (body, ret_ty) ->
+        Printf.eprintf "deconstruct_let_choreff: found return type constraint on function body: %s\n%!" (Format.asprintf "%a" Pprintast.core_type ret_ty);
+        (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body)
+      | _ ->
+        raise (Parse_error "let%choreff: missing return type annotation, expected syntax like `let%choreff f (A, B) (x : int [@at A]) : int [@at A] = body`")
+        (* let unit_ty = Ast_builder.Default.ptyp_constr ~loc:stri.pstr_loc *)
+                        { txt = Lident "unit"; loc = stri.pstr_loc } [] in
+        (unit_ty, None, body_with_ret) *)
+  in
+
+  let def_params = List.map param_to_choreff_param rest_params in
+
+  { def_name; def_procs; def_params; def_ret_type; def_ret_proc; def_body; def_loc = stri.pstr_loc }

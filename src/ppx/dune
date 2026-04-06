@@ -1,0 +1,5 @@
+(library
+ (name choreff_ppx)
+ (kind ppx_rewriter)
+ (libraries ppxlib)
+ (modules choreff_ppx ast_of_ocaml choreo_tc choreo_proj))
