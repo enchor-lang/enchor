@@ -134,6 +134,16 @@ let deconstruct_select (expr : expression) : (string * string * string) option =
     end
   | _ -> None
 
+(** [deconstruct_toplevel_fun expr] matches [[fun] (P, ...)] → [Some ([fun], (P, ...))]. *)
+let deconstruct_toplevel_fun (expr : expression) : (string * string list) option =
+  match expr.pexp_desc with
+  | Pexp_apply (f, [(Nolabel, procs_expr)]) ->
+    begin match ident_name f, proc_tuple procs_expr with
+    | Some fun_name, Some procs -> Some (fun_name, procs)
+    | _ -> None
+    end
+  | _ -> None
+
 (** [deconstruct_perform expr] matches [perform (Eff (P, Q) arg)] →
     [Some (("Eff", ["P"; "Q"]), arg)].  Also handles single-process effects. *)
 let deconstruct_perform (expr : expression) : ((string * string list) * expression) option =
@@ -219,6 +229,43 @@ let param_to_choreff_param (param : function_param) : choreff_param =
   | _ ->
     raise (Parse_error "let%choreff: only unlabelled value parameters are supported")
 
+(* [vb_to_choreff_def loc vb] converts a single [value_binding] to a
+   [choreff_def].  [loc] is the enclosing structure item location. *)
+let vb_to_choreff_def (loc : location) (vb : value_binding) : choreff_def =
+  let def_name = match vb.pvb_pat.ppat_desc with
+    | Ppat_var { txt; _ } -> txt
+    | _ -> raise (Parse_error "let%choreff: expected a plain function name")
+  in
+  (* In OCaml 5.x, [fun p1 p2 ... -> body] is [Pexp_function ([p1;p2;...], None, Pfunction_body body)] *)
+  let (params, constr, body_with_ret) = match vb.pvb_expr.pexp_desc with
+    | Pexp_function (params, constr, Pfunction_body body) -> (params, constr, body)
+    | _ -> raise (Parse_error "let%choreff: expected a function expression")
+  in
+  (* First parameter must be the process-list tuple (A, B) *)
+  let (proc_param, rest_params) = match params with
+    | [] -> raise (Parse_error "let%choreff: missing process-list parameter, e.g. (A, B)")
+    | first :: rest -> (first, rest)
+  in
+  let def_procs = match extract_procs_from_param proc_param with
+    | Some ps -> ps
+    | None -> raise (Parse_error "let%choreff: first parameter must be a process-name tuple, e.g. (A, B)")
+  in
+  (* The body may be wrapped in a return-type constraint from the [pvb_constraint] field
+     or from a [Pexp_constraint] node at the top of the body. *)
+  let (def_ret_type, def_ret_proc, def_body) =
+    match body_with_ret.pexp_desc with
+    | Pexp_constraint (body, ret_ty) ->
+      (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body)
+    | _ ->
+      match constr with
+      | Some (Pconstraint ret_ty) ->
+        (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body_with_ret)
+      | _ ->
+        raise (Parse_error "let%choreff: missing return type annotation, expected syntax like `let%choreff f (A, B) (x : int [@at A]) : int [@at A] = body`")
+  in
+  let def_params = List.map param_to_choreff_param rest_params in
+  { def_name; def_procs; def_params; def_ret_type; def_ret_proc; def_body; def_loc = loc }
+
 (** [deconstruct_let_choreff stri] parses the payload of [let%choreff ...] and
     returns a {!choreff_def}.  Raises {!Parse_error} on malformed input.
 
@@ -229,45 +276,19 @@ let param_to_choreff_param (param : function_param) : choreff_param =
     ]}
 *)
 let deconstruct_let_choreff (stri : structure_item) : choreff_def =
-  let vb = match stri.pstr_desc with
-    | Pstr_value (_, [vb]) -> vb
-    | _ -> raise (Parse_error "let%choreff: expected a single value binding")
-  in
-  let def_name = match vb.pvb_pat.ppat_desc with
-    | Ppat_var { txt; _ } -> txt
-    | _ -> raise (Parse_error "let%choreff: expected a plain function name")
-  in
-  (* In OCaml 5.x, [fun p1 p2 ... -> body] is [Pexp_function ([p1;p2;...], None, Pfunction_body body)] *)
-  let (params, constr, body_with_ret) = match vb.pvb_expr.pexp_desc with
-    | Pexp_function (params, constr, Pfunction_body body) -> (params, constr, body)
-    | _ -> raise (Parse_error "let%choreff: expected a function expression")
-  in
+  match stri.pstr_desc with
+  | Pstr_value (_, [vb]) -> vb_to_choreff_def stri.pstr_loc vb
+  | Pstr_value (_, []) -> raise (Parse_error "let%choreff: empty binding group")
+  | Pstr_value (_, _) -> raise (Parse_error "let%choreff: use deconstruct_let_choreff_group for multiple bindings")
+  | _ -> raise (Parse_error "let%choreff: expected a value binding")
 
-  (* First parameter must be the process-list tuple (A, B) *)
-  let (proc_param, rest_params) = match params with
-    | [] -> raise (Parse_error "let%choreff: missing process-list parameter, e.g. (A, B)")
-    | first :: rest -> (first, rest)
-  in
-  let def_procs = match extract_procs_from_param proc_param with
-    | Some ps -> ps
-    | None -> raise (Parse_error "let%choreff: first parameter must be a process-name tuple, e.g. (A, B)")
-  in
-
-  (* The body may be wrapped in a return-type constraint from the [pvb_constraint] field
-     or from a [Pexp_constraint] node at the top of the body. *)
-  let (def_ret_type, def_ret_proc, def_body) =
-    match body_with_ret.pexp_desc with
-    | Pexp_constraint (body, ret_ty) ->
-      (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body)
-    | _ ->
-      
-      match constr with
-      | Some (Pconstraint ret_ty) ->
-        (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body_with_ret)
-      | _ ->
-        raise (Parse_error "let%choreff: missing return type annotation, expected syntax like `let%choreff f (A, B) (x : int [@at A]) : int [@at A] = body`")
-  in
-
-  let def_params = List.map param_to_choreff_param rest_params in
-
-  { def_name; def_procs; def_params; def_ret_type; def_ret_proc; def_body; def_loc = stri.pstr_loc }
+(** [deconstruct_let_choreff_group stri] parses the payload of
+    [let%choreff (rec)? f ... (and g ...)*] and returns the list of
+    {!choreff_def} values — one per binding.
+    Raises {!Parse_error} on malformed input. *)
+let deconstruct_let_choreff_group (stri : structure_item) : rec_flag * choreff_def list =
+  match stri.pstr_desc with
+  | Pstr_value (_, []) -> raise (Parse_error "let%choreff: empty binding group")
+  | Pstr_value (flag, bindings) ->
+    (flag, List.map (vb_to_choreff_def stri.pstr_loc) bindings)
+  | _ -> raise (Parse_error "let%choreff: expected a value binding")

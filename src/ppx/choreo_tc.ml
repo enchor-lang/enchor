@@ -55,14 +55,45 @@ let rec type_equals t1 t2 =
     && type_equals ret1 ret2
   | _ -> false
 
+let rec subst_procs_in_ty (subst: (string * string) list) (ty: choreo_ty) : choreo_ty =
+  match ty with
+  | TyAt p ->
+    begin match List.assoc_opt p subst with
+    | Some p' -> TyAt p'
+    | None -> ty
+    end
+  | TyFun (param_tys, proxy_procs, ret_ty) ->
+    let param_tys' = List.map (subst_procs_in_ty subst) param_tys in
+    let proxy_procs' = List.map (fun p ->
+      match List.assoc_opt p subst with
+      | Some p' -> p'
+      | None -> p) proxy_procs in
+    let ret_ty' = subst_procs_in_ty subst ret_ty in
+    TyFun (param_tys', proxy_procs', ret_ty')
+
+let rec string_of_choreo_ty ty =
+  match ty with
+  | TyAt p -> Printf.sprintf "[@at %s]" p
+  | TyFun (param_tys, proxy_procs, ret_ty) ->
+    let params_str = String.concat " -> " (List.map string_of_choreo_ty param_tys) in
+    let proxy_str = match proxy_procs with
+      | [] -> ""
+      | ps -> Printf.sprintf " [@via %s]" (String.concat ", " ps)
+    in
+    Printf.sprintf "(%s -> %s) %s" params_str (string_of_choreo_ty ret_ty) proxy_str
+
+
 type tc_env = {
   procs : string list;
   (** Choreographic participants in scope. *)
-  vars  : (string * choreo_ty) list;
+  vars : (string * choreo_ty) list;
   (** Variable → type, most-recent binding first. *)
+  topdefs : (string * (string list * choreo_ty)) list;
+  (** Top-level choreographic function definitions visible from this scope.
+      Maps each function name to its [(proc_params, choreo_ty)]. *)
 }
 
-let empty_env = { procs = []; vars = [] }
+let empty_env = { procs = []; vars = []; topdefs = [] }
 
 let add_var env x ty = { env with vars = (x, ty) :: env.vars }
 
@@ -287,7 +318,11 @@ let tc_let ~loc (env : tc_env)
       (* Collect the projected bindings that involve this process. *)
       let proj_bindings = List.filter_map (fun (vb, rhs_res) ->
         if StringSet.mem proc rhs_res.mentioned_procs then
-          Some { vb with pvb_expr = proj_of ~loc rhs_res.projections proc; pvb_loc = loc }
+          let expr_proj = proj_of ~loc rhs_res.projections proc in 
+          if StringSet.mem proc (mentioned_procs_of_ty rhs_res.expr_ty) then
+            Some { vb with pvb_expr = expr_proj; pvb_loc = loc }
+          else
+            Some (value_binding ~loc ~pat:(ppat_any ~loc) ~expr:expr_proj)
         else
           None
       ) vb_results in
@@ -326,6 +361,27 @@ let tc_if ~loc (env : tc_env) (cond_res : tc_res) (tb_res : tc_res) (fb_res : tc
         (* Process has no stake in either condition or result: just merge. *)
         merge ~loc tb_proj fb_proj) }
 
+let tc_toplevel_fun ~loc (env : tc_env) (fun_name : string) (procs: string list) 
+    (proc_params : string list) (return_ty : choreo_ty) : tc_res =
+  if (List.length procs <> List.length proc_params) then
+    type_error "Top-level function %s: expected %d process parameters but got %d"
+      fun_name (List.length proc_params) (List.length procs);
+  if List.length (List.sort_uniq compare procs) <> List.length procs then
+    type_error "Top-level function %s: duplicate process parameters" fun_name;
+  let subst = List.combine proc_params procs in
+  {
+    expr_ty = subst_procs_in_ty subst return_ty;
+    mentioned_procs = StringSet.of_list procs;
+    projections = make_projections env (fun proc ->
+      if List.mem proc procs then
+        let i = List.find_index (fun p -> p = proc) procs |> Option.value ~default:0 in
+        let other_procs = List.filteri (fun j _ -> j <> i) procs in
+        let fname = projected_name fun_name i in
+        eapply ~loc (evar ~loc fname) (List.map (fun p -> evar ~loc (proc_var p)) other_procs)
+      else
+        bottom ~loc)
+  }
+
 (* ================================================================== *)
 (** {1 Main typechecker} *)
 (* ================================================================== *)
@@ -352,6 +408,16 @@ let rec typecheck_expr ~loc (env : tc_env) (expr : expression) : tc_res =
     if not (List.mem q env.procs) then type_error "com: process %s not in scope" q;
     tc_com ~loc env p q (typecheck_expr ~loc env body)
   | None ->
+
+  match deconstruct_toplevel_fun expr with
+  | Some (fun_name, procs) ->
+    begin match List.assoc_opt fun_name env.topdefs with
+    | None ->
+      type_error "Top-level function %s not found" fun_name
+    | Some (proc_params, return_ty) ->
+      tc_toplevel_fun ~loc env fun_name procs proc_params return_ty
+    end
+    | None ->
 
   (* select (P, Q) "lbl"; rest — label selection followed by continuation *)
   match expr.pexp_desc with
@@ -450,19 +516,26 @@ let rec typecheck_expr ~loc (env : tc_env) (expr : expression) : tc_res =
 (** {1 Top-level entry point} *)
 (* ================================================================== *)
 
-(** [typecheck_def ~loc def] type-checks and projects a {!Ast_of_ocaml.choreff_def},
-    returning a [structure_item list] containing one [let rec ... and ...]
-    group with one binding per participant process. *)
-let typecheck_def ~loc (def : choreff_def) : structure_item list =
-  let env =
-    List.fold_left (fun acc { param_name; param_type; _ } ->
-      add_var acc param_name (choreo_ty_of_core_type param_type)
-    ) { empty_env with procs = def.def_procs }
-      def.def_params
-  in
-  let tc_res = typecheck_expr ~loc env def.def_body in
+(** [def_signature def] computes the choreographic type of a top-level
+    definition from its declared parameter and return type annotations.
+    Proxy processes are set to [[]] here; they are refined during typechecking. *)
+let def_signature (def : choreff_def) : choreo_ty =
+  let param_tys = List.map (fun p -> choreo_ty_of_core_type p.param_type) def.def_params in
+  let ret_ty    = choreo_ty_of_core_type def.def_ret_type in
+  if List.is_empty param_tys then
+    (* No parameters: just the return value *)
+    ret_ty
+  else
+    let proxy_procs = StringSet.diff 
+      (StringSet.of_list def.def_procs)
+      (List.fold_left (fun acc t -> StringSet.union acc (mentioned_procs_of_ty t)) (mentioned_procs_of_ty ret_ty) param_tys)
+    in
+    TyFun (param_tys, StringSet.to_list proxy_procs, ret_ty)
 
-  let bindings = List.mapi (fun i (proc, body_proj) ->
+(** [bindings_of_def ~loc def tc_res] builds the list of per-process
+    [value_binding]s for [def] using the already-computed [tc_res]. *)
+let bindings_of_def ~loc (def : choreff_def) (tc_res : tc_res) : value_binding list =
+  List.mapi (fun i (proc, body_proj) ->
     let other_procs = List.filteri (fun j _ -> j <> i) def.def_procs in
     let fname = projected_name def.def_name i in
 
@@ -490,6 +563,32 @@ let typecheck_def ~loc (def : choreff_def) : structure_item list =
     value_binding ~loc
       ~pat:(ppat_var ~loc { txt = fname; loc })
       ~expr:fn_expr
-  ) tc_res.projections in
+  ) tc_res.projections
 
-  [ pstr_value ~loc Nonrecursive bindings ]
+(** [typecheck_defs ~loc defs] type-checks and projects a group of
+    {!Ast_of_ocaml.choreff_def} values (from a single [let%choreff (rec)? ... and ...]
+    block), returning a [structure_item list] containing one [let rec ... and ...]
+    group with one binding per (def × participant) pair.
+
+    All definitions in [defs] are pre-loaded into [topdefs] so their bodies can
+    reference each other (mutual recursion / forward references). *)
+let typecheck_defs ~loc (flag: rec_flag) (defs : choreff_def list) : structure_item list =
+  (* Pre-compute each def's declared type for topdefs. *)
+  let topdefs =
+    List.map (fun def -> (def.def_name, (def.def_procs, def_signature def))) defs
+  in
+  let all_bindings = List.concat_map (fun def ->
+    let env =
+      List.fold_left (fun acc { param_name; param_type; _ } ->
+        add_var acc param_name (choreo_ty_of_core_type param_type)
+      ) { empty_env with procs = def.def_procs; topdefs }
+        def.def_params
+    in
+    let res = typecheck_expr ~loc env def.def_body in
+    bindings_of_def ~loc def res
+  ) defs in
+  [ pstr_value ~loc flag all_bindings ]
+
+(** [typecheck_def ~loc def] is a convenience wrapper for a single definition. *)
+let typecheck_def ~loc (flag: rec_flag) (def : choreff_def) : structure_item list =
+  typecheck_defs ~loc flag [def]

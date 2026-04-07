@@ -19,12 +19,12 @@ let wrap_in_include ~loc items =
 
 let expand_choreff ~ctxt (stri : structure_item) : structure_item =
   let loc = Expansion_context.Extension.extension_point_loc ctxt in
-  match Ast_of_ocaml.deconstruct_let_choreff stri with
+  match Ast_of_ocaml.deconstruct_let_choreff_group stri with
   | exception Ast_of_ocaml.Parse_error msg ->
     Ast_builder.Default.pstr_extension ~loc
       (Location.error_extensionf ~loc "%s" msg) []
-  | def ->
-    match Choreo_tc.typecheck_def ~loc def with
+  | (flag, defs) ->
+    match Choreo_tc.typecheck_defs ~loc flag defs with
     | exception Choreo_tc.Type_error msg ->
       Ast_builder.Default.pstr_extension ~loc
         (Location.error_extensionf ~loc "%s" msg) []
