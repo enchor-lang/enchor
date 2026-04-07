@@ -25,7 +25,7 @@ let expand_choreff ~ctxt (stri : structure_item) : structure_item =
       (Location.error_extensionf ~loc "%s" msg) []
   | (flag, defs) ->
     match Choreo_tc.typecheck_defs ~loc flag defs with
-    | exception Choreo_tc.Type_error msg ->
+    | exception Choreo_common.Type_error msg ->
       Ast_builder.Default.pstr_extension ~loc
         (Location.error_extensionf ~loc "%s" msg) []
     | projections ->

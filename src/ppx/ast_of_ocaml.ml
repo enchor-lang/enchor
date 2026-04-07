@@ -48,6 +48,23 @@ let get_at_attribute (attrs : attributes) : string option =
     else None
   ) attrs
 
+let get_via_attribute (attrs : attributes) : string list option =
+  List.find_map (fun attr ->
+    if attr.attr_name.txt = "via" then
+      match attr.attr_payload with
+      | PStr [{ pstr_desc = Pstr_eval (e, _); _ }] ->
+
+        let rec extract_procs acc expr =
+          match expr.pexp_desc with
+          | Pexp_sequence (e1, e2) -> extract_procs (extract_procs acc e1) e2
+          | Pexp_construct ({ txt = Lident proc; _ }, None) -> proc::acc
+          | _ -> acc
+        in
+        Some (List.rev (extract_procs [] e))
+      | _ -> None
+    else None
+  ) attrs
+
 (* ------------------------------------------------------------------ *)
 (** {1 Extension helpers} *)
 
@@ -59,32 +76,24 @@ let get_at_attribute (attrs : attributes) : string option =
 let deconstruct_at_ext (expr : expression) : (string * expression) option =
   match expr.pexp_desc with
   | Pexp_extension ({ txt = "at"; _ }, PStr [{ pstr_desc = Pstr_eval (inner, _); _ }]) ->
-    (* Printf.eprintf "deconstruct_at_ext: found @at with inner expression: %s\n%!" (Pprintast.string_of_expression inner); *)
     begin match inner.pexp_desc with
     (* [%at P body]  →  application "P body" *)
     | Pexp_apply
         ( { pexp_desc = Pexp_construct ({ txt = Lident proc; _ }, None); _ }
         , [(Nolabel, body)] ) ->
-      (* Printf.eprintf "deconstruct_at_ext: matched application form with proc=%s\n%!" proc; *)
       Some (proc, body)
     (* [%at P ()]  →  just the constructor "P" with no body; treat body as unit *)
     | Pexp_construct ({ txt = Lident proc; _ }, None) ->
-      (* Printf.eprintf "deconstruct_at_ext: matched constructor form with proc=%s\n%!" proc; *)
       Some (proc, Ast_builder.Default.eunit ~loc:inner.pexp_loc)
-    | Pexp_construct ({ txt = Lident proc; _ }, Some expr) ->
-      (* Printf.eprintf "deconstruct_at_ext: matched constructor with argument form with proc=%s\n%!" proc; *)
-      Some (proc, expr)
-    | Pexp_apply _ -> 
-      (* Printf.eprintf "deconstruct_at_ext: inner expression is an application but does not match expected form\n%!"; *)
-      None
-    | Pexp_construct _ -> 
-      (* Printf.eprintf "deconstruct_at_ext: inner expression is a constructor but does not match expected form\n%!"; *)
-      None
-    | _ ->
-      (* Printf.eprintf "deconstruct_at_ext: inner expression is not an application or constructor\n%!"; *)
-      None
+    | Pexp_construct ({ txt = Lident proc; _ }, Some expr) -> Some (proc, expr)
+    | _ -> None
     end
-  | _ -> None
+  | _  -> 
+    match get_at_attribute expr.pexp_attributes with
+    | Some proc -> 
+      let expr_without_at = { expr with pexp_attributes = List.filter (fun attr -> attr.attr_name.txt <> "at") expr.pexp_attributes } in
+      Some (proc, expr_without_at)
+    | None -> None
 
 (* ------------------------------------------------------------------ *)
 (** {1 Choreographic call helpers} *)

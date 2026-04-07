@@ -22,65 +22,10 @@
     process ownership. *)
 
 open Ppxlib
-open Ast_of_ocaml
 open Ast_builder.Default
+open Ast_of_ocaml
 open Choreo_proj
-
-(* ================================================================== *)
-(** {1 Types and environment} *)
-(* ================================================================== *)
-
-exception Type_error of string
-
-let type_error fmt = Printf.ksprintf (fun s -> raise (Type_error s)) fmt
-
-module StringSet = Set.Make(String)
-
-(** Choreographic type — process ownership only; base types are left to OCaml. *)
-type choreo_ty =
-  | TyAt  of string
-    (** Value at a single process. *)
-  | TyFun of choreo_ty list * string list * choreo_ty
-    (** [TyFun (param_tys, proxy_procs, ret_ty)] — a choreographic function.
-        [proxy_procs] are processes mentioned in the body but not in [param_tys]
-        or [ret_ty]; they must be passed as extra channel arguments. *)
-
-let rec type_equals t1 t2 =
-  match t1, t2 with
-  | TyAt p1, TyAt p2 -> p1 = p2
-  | TyFun (args1, ps1, ret1), TyFun (args2, ps2, ret2) ->
-    List.length args1 = List.length args2
-    && List.for_all2 type_equals args1 args2
-    && List.sort String.compare ps1 = List.sort String.compare ps2
-    && type_equals ret1 ret2
-  | _ -> false
-
-let rec subst_procs_in_ty (subst: (string * string) list) (ty: choreo_ty) : choreo_ty =
-  match ty with
-  | TyAt p ->
-    begin match List.assoc_opt p subst with
-    | Some p' -> TyAt p'
-    | None -> ty
-    end
-  | TyFun (param_tys, proxy_procs, ret_ty) ->
-    let param_tys' = List.map (subst_procs_in_ty subst) param_tys in
-    let proxy_procs' = List.map (fun p ->
-      match List.assoc_opt p subst with
-      | Some p' -> p'
-      | None -> p) proxy_procs in
-    let ret_ty' = subst_procs_in_ty subst ret_ty in
-    TyFun (param_tys', proxy_procs', ret_ty')
-
-let rec string_of_choreo_ty ty =
-  match ty with
-  | TyAt p -> Printf.sprintf "[@at %s]" p
-  | TyFun (param_tys, proxy_procs, ret_ty) ->
-    let params_str = String.concat " -> " (List.map string_of_choreo_ty param_tys) in
-    let proxy_str = match proxy_procs with
-      | [] -> ""
-      | ps -> Printf.sprintf " [@via %s]" (String.concat ", " ps)
-    in
-    Printf.sprintf "(%s -> %s) %s" params_str (string_of_choreo_ty ret_ty) proxy_str
+open Choreo_common
 
 
 type tc_env = {
@@ -112,29 +57,6 @@ type tc_res = {
   (** Association list mapping each process in [env.procs] to its
       projected [expression]. *)
 }
-
-(* ================================================================== *)
-(** {1 Type utilities} *)
-(* ================================================================== *)
-
-(** [choreo_ty_of_core_type ty] extracts the process annotation from an
-    OCaml type, raising {!Type_error} if [[\@at P]] is absent. *)
-let choreo_ty_of_core_type (ty : core_type) : choreo_ty =
-  match get_at_attribute ty.ptyp_attributes with
-  | Some p -> TyAt p
-  | None   ->
-    type_error "Type %s must be annotated with [@at P]"
-      (Format.asprintf "%a" Pprintast.core_type ty)
-
-(** [mentioned_procs_of_ty ty] returns the processes structurally mentioned
-    by the type.  Used to compute proxy-process sets for lambdas. *)
-let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
-  match ty with
-  | TyAt p -> StringSet.singleton p
-  | TyFun (params, proxy, ret) ->
-    List.fold_left (fun acc t -> StringSet.union acc (mentioned_procs_of_ty t))
-      (StringSet.union (StringSet.of_list proxy) (mentioned_procs_of_ty ret))
-      params
 
 (* ================================================================== *)
 (** {1 Projection utilities} *)
@@ -176,7 +98,7 @@ let tc_at_ext ~loc (env : tc_env) (proc : string) (base_expr : expression) : tc_
 
 (** Handle [com (P, Q)]: communication from [P] to [Q]. *)
 let tc_com ~loc (env : tc_env) p q : tc_res =
-  let expr_ty = TyFun ([TyAt p], [], TyAt q) in
+  let expr_ty = TyFun (TyAt p, [], TyAt q) in
   { 
     expr_ty;
     mentioned_procs = StringSet.of_list [p; q];
@@ -240,63 +162,74 @@ let param_name_of (param : function_param) : string =
     [param_tys] must have been extracted from the same [params] list and
     already validated.  [body_res] is the tc_res of the body under the
     extended environment. *)
-let tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys : choreo_ty list)
+let rec tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys : choreo_ty list)
     (body_res : tc_res) : tc_res =
+  let param = List.hd params in
+  let param_ty = List.hd param_tys in
+
   let ret_mentioned   = mentioned_procs_of_ty body_res.expr_ty in
-  let param_mentioned = List.fold_left (fun acc t -> StringSet.union acc (mentioned_procs_of_ty t))
-      StringSet.empty param_tys in
+  let param_mentioned = mentioned_procs_of_ty param_ty in
   let proxy_procs = StringSet.(diff (diff body_res.mentioned_procs ret_mentioned) param_mentioned |> elements) in
-  let expr_ty = TyFun (param_tys, proxy_procs, body_res.expr_ty) in
+  let expr_ty = TyFun (param_ty, proxy_procs, body_res.expr_ty) in
   let mentioned_procs = StringSet.union body_res.mentioned_procs param_mentioned in
   (* For each process, if it participates in the lambda, rebuild the function
      with bare (untyped) parameter patterns.  Otherwise emit [bottom]. *)
-  let param_pats = List.map (fun param ->
-    let x = param_name_of param in
-    pparam_val ~loc Nolabel None (ppat_var ~loc { txt = x; loc })
-  ) params in
-  { 
+  let x = param_name_of param in
+  let param_pat = pparam_val ~loc Nolabel None (ppat_var ~loc { txt = x; loc }) in
+  let res = { 
     expr_ty; 
     mentioned_procs; 
     projections = make_projections env (fun proc ->
       if StringSet.mem proc mentioned_procs then
         let body_proj = proj_of ~loc body_res.projections proc in
-        pexp_function ~loc param_pats None (Pfunction_body body_proj)
+        pexp_function ~loc [param_pat] None (Pfunction_body body_proj)
       else
         bottom ~loc)
-  }
+  } in
+  if List.length params > 1 then
+    tc_lambda ~loc env (List.tl params) (List.tl param_tys) res
+  else
+    res
 
 (** Handle [f arg1 arg2 ...]: function application.
 
     [f_res] is the tc_res for the function expression; [args_res] is the
     list of tc_res values for each argument (in order).
     TODO: curried application (where [List.length param_tys < List.length args_res]). *)
-let tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) : tc_res =
-  let (param_tys, ret_ty) = match f_res.expr_ty with
-    | TyFun (pts, _, rt) -> (pts, rt)
+let rec tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) : tc_res =
+  let arg_res = List.hd args_res in
+  let args_res_rest = List.tl args_res in
+  let (param_ty, ret_ty) = match f_res.expr_ty with
+    | TyFun (pt, _, rt) -> (pt, rt)
     | _ -> type_error "Attempting to apply a non-function value"
   in
   
-  if List.length param_tys <> List.length args_res then
+  (* if List.length param_tys <> List.length args_res then
     type_error "Function application: expected %d argument(s) but got %d"
-      (List.length param_tys) (List.length args_res);
-  List.iter2 (fun param_ty arg_res ->
+      (List.length param_tys) (List.length args_res); *)
+  (* List.iter2 (fun param_ty arg_res -> *)
     if not (type_equals param_ty arg_res.expr_ty) then
-      type_error "Function application: argument type mismatch"
-  ) param_tys args_res;
+      type_error "Function application: argument type mismatch";
+  (* ) param_tys args_res; *)
 
-  let args_mentioned = union_mentioned args_res in
-  let all_mentioned = StringSet.union f_res.mentioned_procs args_mentioned in
-  { 
+  (* let args_mentioned = union_mentioned args_res in *)
+  let all_mentioned = StringSet.union f_res.mentioned_procs arg_res.mentioned_procs in
+  let res = { 
     expr_ty = ret_ty; 
     mentioned_procs = all_mentioned; 
     projections = make_projections env (fun proc ->
       if StringSet.mem proc all_mentioned then
         let f_proj = proj_of ~loc f_res.projections proc in
-        let arg_projs = List.map (fun r -> proj_of ~loc r.projections proc) args_res in
-        eapply ~loc f_proj arg_projs
+        let arg_proj = proj_of ~loc arg_res.projections proc in
+        eapply ~loc f_proj [arg_proj]
       else
         bottom ~loc)
-  }
+  } in
+
+  if List.is_empty args_res_rest then
+    res
+  else
+    tc_apply ~loc env res args_res_rest
 
 (** Handle [let x = rhs in body]: non-recursive let.
 
@@ -336,7 +269,6 @@ let tc_if ~loc (env : tc_env) (cond_res : tc_res) (tb_res : tc_res) (fb_res : tc
     type_error "Branches of if-then-else have mismatched types";
   let all_mentioned = StringSet.union cond_res.mentioned_procs (StringSet.union tb_res.mentioned_procs fb_res.mentioned_procs) in
   let cond_ty_procs = mentioned_procs_of_ty cond_res.expr_ty in
-  let tb_ty_procs = mentioned_procs_of_ty tb_res.expr_ty in
   { 
     expr_ty = tb_res.expr_ty;
     mentioned_procs = all_mentioned; 
@@ -347,7 +279,7 @@ let tc_if ~loc (env : tc_env) (cond_res : tc_res) (tb_res : tc_res) (fb_res : tc
       if StringSet.mem proc cond_ty_procs then
         (* Condition owner: straightforward if-then-else. *)
         pexp_ifthenelse ~loc cond_proj tb_proj (Some fb_proj)
-      else if StringSet.mem proc tb_ty_procs then
+      else if StringSet.mem proc cond_res.mentioned_procs then
         (* Process participates in the result but not the condition:
            evaluate condition for its side-effects, then merge. *)
         pexp_let ~loc Nonrecursive
@@ -529,20 +461,19 @@ let rec typecheck_expr ~loc (env : tc_env) (expr : expression) : tc_res =
 (* ================================================================== *)
 
 (** [def_signature def] computes the choreographic type of a top-level
-    definition from its declared parameter and return type annotations.
-    Proxy processes are set to [[]] here; they are refined during typechecking. *)
+    definition from its declared parameter and return type annotations. *)
 let def_signature (def : choreff_def) : choreo_ty =
   let param_tys = List.map (fun p -> choreo_ty_of_core_type p.param_type) def.def_params in
   let ret_ty    = choreo_ty_of_core_type def.def_ret_type in
-  if List.is_empty param_tys then
-    (* No parameters: just the return value *)
-    ret_ty
-  else
+
+  List.fold_right (fun param_ty acc ->
     let proxy_procs = StringSet.diff 
       (StringSet.of_list def.def_procs)
-      (List.fold_left (fun acc t -> StringSet.union acc (mentioned_procs_of_ty t)) (mentioned_procs_of_ty ret_ty) param_tys)
+      (StringSet.union (mentioned_procs_of_ty param_ty) (mentioned_procs_of_ty acc))
     in
-    TyFun (param_tys, StringSet.to_list proxy_procs, ret_ty)
+    TyFun (param_ty, StringSet.to_list proxy_procs, acc)
+  ) param_tys ret_ty
+
 
 (** [bindings_of_def ~loc def tc_res] builds the list of per-process
     [value_binding]s for [def] using the already-computed [tc_res]. *)
@@ -597,6 +528,10 @@ let typecheck_defs ~loc (flag: rec_flag) (defs : choreff_def list) : structure_i
         def.def_params
     in
     let res = typecheck_expr ~loc env def.def_body in
+    let expected_ty = (choreo_ty_of_core_type def.def_ret_type) in
+    if not (type_equals res.expr_ty expected_ty) then
+      type_error "Definition %s: body type does not match declared signature\nexpected: \t%s\nactual: \t%s" 
+      def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty);
     bindings_of_def ~loc def res
   ) defs in
   [ pstr_value ~loc flag all_bindings ]

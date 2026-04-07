@@ -5,6 +5,7 @@
 
 open Ppxlib
 open Ast_builder.Default
+open Choreo_common
 
 (* ------------------------------------------------------------------ *)
 (** {1 Name helpers} *)
@@ -65,12 +66,21 @@ let merge ~loc (e1 : expression) (e2 : expression) : expression =
     - If [ty] carries [[\@at P]] and [P = proc]: strip the attribute, return the bare type.
     - If [ty] carries [[\@at P]] and [P ≠ proc]: return [bot].
     - If [ty] has no [[\@at]] attribute: return [ty] unchanged. *)
-let project_type (proc : string) (ty : core_type) : core_type =
-  match Ast_of_ocaml.get_at_attribute ty.ptyp_attributes with
-  | Some p when p = proc ->
+let rec project_type (proc : string) (ty : core_type) : core_type =
+  let chor_ty = choreo_ty_of_core_type ty in
+  match chor_ty with
+  | TyAt p when p = proc ->
     { ty with ptyp_attributes =
         List.filter (fun a -> a.attr_name.txt <> "at") ty.ptyp_attributes }
-  | Some _ ->
+  | TyAt _ ->
     ptyp_constr ~loc:ty.ptyp_loc { txt = Lident "bot"; loc = ty.ptyp_loc } []
-  | None ->
-    ty
+  | TyFun _ ->
+    match ty with
+    | { ptyp_desc = Ptyp_arrow (lbl, pty, rty); _ } ->
+      if StringSet.mem proc (mentioned_procs_of_ty chor_ty) then
+        let param_ty' = project_type proc pty in
+        let ret_ty' = project_type proc rty in
+        ptyp_arrow ~loc:ty.ptyp_loc lbl param_ty' ret_ty'
+      else
+        ptyp_constr ~loc:ty.ptyp_loc { txt = Lident "bot"; loc = ty.ptyp_loc } []
+    | _ -> ty
