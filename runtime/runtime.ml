@@ -7,6 +7,8 @@
 
 type process = string
 type label   = string
+type bot = bot -> bot
+let rec (bottom : bot) = fun _ -> bottom
 
 (* ---------------------------------------------------------------------- *)
 (*  Rendezvous channel                                                     *)
@@ -118,9 +120,10 @@ let get_channel tbl src dst =
 let send (dst : process) (v : 'a) =
   let src = self () in
   let ch  = get_channel value_channels src dst in
-  rdv_put ch (Marshal.to_bytes v [])
+  rdv_put ch (Marshal.to_bytes v []);
+  bottom
 
-let recv (src : process) : 'a =
+let recv (src : process) (_: bot) : 'a =
   let dst = self () in
   let ch  = get_channel value_channels src dst in
   Marshal.from_bytes (rdv_get ch) 0

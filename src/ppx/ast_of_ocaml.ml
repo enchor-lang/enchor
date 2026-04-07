@@ -110,11 +110,11 @@ let proc_tuple (expr : expression) : string list option =
   | _ -> None
 
 (** [deconstruct_com expr] matches [com (P, Q) body] → [Some (P, Q, body)]. *)
-let deconstruct_com (expr : expression) : (string * string * expression) option =
+let deconstruct_com (expr : expression) : (string * string * (arg_label * expression) list) option =
   match expr.pexp_desc with
-  | Pexp_apply (f, [(Nolabel, procs_expr); (Nolabel, body)]) ->
+  | Pexp_apply (f, (Nolabel, procs_expr)::args) ->
     begin match ident_name f, proc_tuple procs_expr with
-    | Some "com", Some [p; q] -> Some (p, q, body)
+    | Some "com", Some [p; q] -> Some (p, q, args)
     | _ -> None
     end
   | _ -> None
@@ -134,12 +134,12 @@ let deconstruct_select (expr : expression) : (string * string * string) option =
     end
   | _ -> None
 
-(** [deconstruct_toplevel_fun expr] matches [[fun] (P, ...)] → [Some ([fun], (P, ...))]. *)
-let deconstruct_toplevel_fun (expr : expression) : (string * string list) option =
+(** [deconstruct_toplevel_fun expr] matches [[fun] (P...) (args...)] → [Some ([fun], (P...), args...)]. *)
+let deconstruct_toplevel_fun (expr : expression) : (string * string list * (arg_label * expression) list) option =
   match expr.pexp_desc with
-  | Pexp_apply (f, [(Nolabel, procs_expr)]) ->
+  | Pexp_apply (f, (Nolabel, procs_expr)::args) ->
     begin match ident_name f, proc_tuple procs_expr with
-    | Some fun_name, Some procs -> Some (fun_name, procs)
+    | Some fun_name, Some procs -> Some (fun_name, procs, args)
     | _ -> None
     end
   | _ -> None

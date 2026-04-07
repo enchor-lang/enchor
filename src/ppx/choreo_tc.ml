@@ -174,21 +174,15 @@ let tc_at_ext ~loc (env : tc_env) (proc : string) (base_expr : expression) : tc_
     projections = make_projections env (fun p -> if p = proc then base_expr else bottom ~loc)
   }
 
-(** Handle [com (P, Q) body]: communication from [P] to [Q]. *)
-let tc_com ~loc (env : tc_env) p q (body_res : tc_res) : tc_res =
-  let expr_ty = match body_res.expr_ty with
-    | TyAt r when r = p -> TyAt q
-    | _ -> type_error "com (%s, %s): body must be a value at %s" p q p
-  in
+(** Handle [com (P, Q)]: communication from [P] to [Q]. *)
+let tc_com ~loc (env : tc_env) p q : tc_res =
+  let expr_ty = TyFun ([TyAt p], [], TyAt q) in
   { 
     expr_ty;
-    mentioned_procs = StringSet.add q body_res.mentioned_procs;
+    mentioned_procs = StringSet.of_list [p; q];
     projections = make_projections env (fun proc ->
-      let body_proj = proj_of ~loc body_res.projections proc in
       if proc = p then
-        esequence ~loc
-          [ eapply ~loc (evar ~loc "send") [evar ~loc (proc_var q); body_proj]
-          ; bottom ~loc ]
+        eapply ~loc (evar ~loc "send") [evar ~loc (proc_var q)]
       else if proc = q then
         eapply ~loc (evar ~loc "recv") [evar ~loc (proc_var p)]
       else
@@ -268,7 +262,7 @@ let tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys : ch
         let body_proj = proj_of ~loc body_res.projections proc in
         pexp_function ~loc param_pats None (Pfunction_body body_proj)
       else
-        bottom ~loc) 
+        bottom ~loc)
   }
 
 (** Handle [f arg1 arg2 ...]: function application.
@@ -281,6 +275,7 @@ let tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) : tc_
     | TyFun (pts, _, rt) -> (pts, rt)
     | _ -> type_error "Attempting to apply a non-function value"
   in
+  
   if List.length param_tys <> List.length args_res then
     type_error "Function application: expected %d argument(s) but got %d"
       (List.length param_tys) (List.length args_res);
@@ -288,6 +283,7 @@ let tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) : tc_
     if not (type_equals param_ty arg_res.expr_ty) then
       type_error "Function application: argument type mismatch"
   ) param_tys args_res;
+
   let args_mentioned = union_mentioned args_res in
   let all_mentioned = StringSet.union f_res.mentioned_procs args_mentioned in
   { 
@@ -361,6 +357,10 @@ let tc_if ~loc (env : tc_env) (cond_res : tc_res) (tb_res : tc_res) (fb_res : tc
         (* Process has no stake in either condition or result: just merge. *)
         merge ~loc tb_proj fb_proj) }
 
+(** Handle [[fun] (P...)]: top-level function application.
+
+    [procs] is the list of process argumetns; 
+    [proc_params] is the list of process parameters in the function's definition (same length as [procs]).*)
 let tc_toplevel_fun ~loc (env : tc_env) (fun_name : string) (procs: string list) 
     (proc_params : string list) (return_ty : choreo_ty) : tc_res =
   if (List.length procs <> List.length proc_params) then
@@ -401,21 +401,33 @@ let rec typecheck_expr ~loc (env : tc_env) (expr : expression) : tc_res =
     tc_at_ext ~loc env proc base_expr
   | None ->
 
-  (* com (P, Q) body — value communication *)
+  (* com (P, Q) — value communication *)
   match deconstruct_com expr with
-  | Some (p, q, body) ->
+  | Some (p, q, args) ->
     if not (List.mem p env.procs) then type_error "com: process %s not in scope" p;
     if not (List.mem q env.procs) then type_error "com: process %s not in scope" q;
-    tc_com ~loc env p q (typecheck_expr ~loc env body)
+    let c_res = tc_com ~loc env p q in
+    if List.is_empty args then
+      c_res
+    else
+      let args_res = List.map (fun (_, a) -> typecheck_expr ~loc env a) args in
+      tc_apply ~loc env c_res args_res
   | None ->
 
+  (* [fun] (P...) - top-level function application *)
   match deconstruct_toplevel_fun expr with
-  | Some (fun_name, procs) ->
+  | Some (fun_name, procs, args) ->
     begin match List.assoc_opt fun_name env.topdefs with
     | None ->
       type_error "Top-level function %s not found" fun_name
     | Some (proc_params, return_ty) ->
-      tc_toplevel_fun ~loc env fun_name procs proc_params return_ty
+      let f_res = tc_toplevel_fun ~loc env fun_name procs proc_params return_ty in
+      if List.is_empty args then
+        f_res
+      else
+        (* If the toplevel function is partially applied, check the argument types and project. *)
+        let arg_res = List.map (fun (_, a) -> typecheck_expr ~loc env a) args in
+        tc_apply ~loc env f_res arg_res
     end
     | None ->
 

@@ -8,6 +8,8 @@
 
 type process = string
 type label   = string
+type bot = bot -> bot
+val bottom : bot
 
 (** {1 Lifecycle}
 
@@ -45,11 +47,11 @@ val wait_all : unit -> unit
 
 (** [send dst v] sends value [v] to process [dst].  Blocks until [dst] calls
     [recv self_name_of_dst]. *)
-val send : process -> 'a -> unit
+val send : process -> 'a -> bot
 
 (** [recv src] blocks until [src] calls [send self_name_of_src] and returns
     the transmitted value. *)
-val recv : process -> 'a
+val recv : process -> bot -> 'a
 
 (** {1 Label selection}
 
