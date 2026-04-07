@@ -266,27 +266,6 @@ let deconstruct_let_choreff (stri : structure_item) : choreff_def =
         (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body_with_ret)
       | _ ->
         raise (Parse_error "let%choreff: missing return type annotation, expected syntax like `let%choreff f (A, B) (x : int [@at A]) : int [@at A] = body`")
-
-  (* Return type comes from one of three places (checked in order):
-       1. [pvb_constraint]            — [let%choreff f (A,B) : ty = body]
-       2. [Pexp_function] constraint  — [fun (A,B) : ty -> body]  (uncommon)
-       3. [Pexp_constraint] on body   — [let%choreff f (A,B) = (body : ty)]
-     In all cases we strip the [@at P] attribute to find the owning process. *)
-  (* let (def_ret_type, def_ret_proc, def_body) =
-    match vb.pvb_constraint with
-    | Some (Pvc_constraint { typ = ret_ty; _ }) ->
-      Printf.eprintf "deconstruct_let_choreff: found return type constraint on value binding: %s\n%!" (Format.asprintf "%a" Pprintast.core_type ret_ty);
-      (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body_with_ret)
-    | _ ->
-      match body_with_ret.pexp_desc with
-      | Pexp_constraint (body, ret_ty) ->
-        Printf.eprintf "deconstruct_let_choreff: found return type constraint on function body: %s\n%!" (Format.asprintf "%a" Pprintast.core_type ret_ty);
-        (ret_ty, get_at_attribute ret_ty.ptyp_attributes, body)
-      | _ ->
-        raise (Parse_error "let%choreff: missing return type annotation, expected syntax like `let%choreff f (A, B) (x : int [@at A]) : int [@at A] = body`")
-        (* let unit_ty = Ast_builder.Default.ptyp_constr ~loc:stri.pstr_loc *)
-                        { txt = Lident "unit"; loc = stri.pstr_loc } [] in
-        (unit_ty, None, body_with_ret) *)
   in
 
   let def_params = List.map param_to_choreff_param rest_params in

@@ -65,13 +65,13 @@ let bottom ~loc = evar ~loc "bottom"
     Both branches must project to [bottom] (neither participates) or both must
     be a [match (branch proc_P) with ...] expression (label selection). *)
 let merge ~loc (e1 : expression) (e2 : expression) : expression =
-  (* TODO: implement merge.
-     For now, raise a PPX error at projection time if merge is needed but
-     the branches cannot be reconciled statically. *)
-  ignore (e1, e2);
-  pexp_extension ~loc (Location.error_extensionf ~loc
-    "choreff projection: cannot merge branches — \
-     add explicit select/branch annotations to guide non-owning participants")
+  match e1.pexp_desc, e2.pexp_desc with
+  | Pexp_ident { txt = Lident "bottom"; _ }, Pexp_ident { txt = Lident "bottom"; _ } ->
+    bottom ~loc
+  | _, _ -> 
+    pexp_extension ~loc (Location.error_extensionf ~loc
+      "choreff projection: cannot merge branches — \
+      add explicit select/branch annotations to guide non-owning participants")
 
 (* ------------------------------------------------------------------ *)
 (** {1 Expression projection} *)

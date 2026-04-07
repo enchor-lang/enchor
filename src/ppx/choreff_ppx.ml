@@ -24,13 +24,12 @@ let expand_choreff ~ctxt (stri : structure_item) : structure_item =
     Ast_builder.Default.pstr_extension ~loc
       (Location.error_extensionf ~loc "%s" msg) []
   | def ->
-    match Choreo_tc.typecheck_def def with
+    match Choreo_tc.typecheck_def ~loc def with
     | exception Choreo_tc.Type_error msg ->
       Ast_builder.Default.pstr_extension ~loc
         (Location.error_extensionf ~loc "%s" msg) []
-    | () ->
-      Printf.eprintf "expand_choreff: typechecking succeeded, proceeding to projection\n%!";
-      wrap_in_include ~loc (Choreo_proj.project_def ~loc def)
+    | projections ->
+      wrap_in_include ~loc projections
 
 let my_extension =
   Extension.V3.declare

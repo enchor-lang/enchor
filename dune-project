@@ -7,6 +7,7 @@
  (depends 
   ocaml
   dune
+  ppx_rewriter
   multicont)
  )
 
