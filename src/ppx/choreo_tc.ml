@@ -612,7 +612,31 @@ let typecheck_module ~loc (items : choreff_item list) : structure_item list =
       in
       let all_bindings = List.concat_map (tc_def topdefs') defs in
       acc @ [ pstr_value ~loc flag all_bindings ], topdefs'
+
+    | ChoreffEffectDefs defs -> 
+      let effdefs = List.map (fun (name, _, param_tys, ret_ty) ->
+        let type_ext = {
+          ptyext_path = { txt = Ldot (Lident "Effect", "t"); loc };
+          ptyext_params = [(ptyp_any ~loc, (NoVariance, NoInjectivity))];
+          ptyext_constructors = [{ 
+            pext_name = { txt = name; loc }; 
+            pext_kind = Pext_decl ([], Pcstr_tuple param_tys, Some ret_ty);
+            pext_loc = loc; 
+            pext_attributes = []
+          }];
+          ptyext_private = Public;
+          ptyext_loc = loc;
+          ptyext_attributes = [];
+        } in
+        let res = pstr_typext ~loc type_ext in
+        Pprintast.structure_item Format.std_formatter res;
+        res
+      ) defs in
+      acc @ effdefs, topdefs  (* TODO: project effect definitions *)
+
     | ChoreffPassthrough item ->
-      acc @ [item], topdefs
+      let warning_attr = Ppxlib.attribute_of_warning item.pstr_loc "Choreff: unsupported top-level definition" in
+      let item' = pstr_attribute ~loc warning_attr in
+      acc @ [item'], topdefs
   ) ([], []) items in
   items'

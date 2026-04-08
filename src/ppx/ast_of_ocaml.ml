@@ -52,15 +52,31 @@ let get_via_attribute (attrs : attributes) : string list option =
   List.find_map (fun attr ->
     if attr.attr_name.txt = "via" then
       match attr.attr_payload with
-      | PStr [{ pstr_desc = Pstr_eval (e, _); _ }] ->
-
+        | PStr [{ pstr_desc = Pstr_eval (e, _); _ }] ->
         let rec extract_procs acc expr =
           match expr.pexp_desc with
-          | Pexp_sequence (e1, e2) -> extract_procs (extract_procs acc e1) e2
-          | Pexp_construct ({ txt = Lident proc; _ }, None) -> proc::acc
-          | _ -> acc
+          | Pexp_construct ({ txt = Lident "::"; _ }, 
+            (Some { pexp_desc = Pexp_tuple 
+              ({ pexp_desc = Pexp_construct ({ txt = Lident proc; _ }, None); _}::[e2]); _ })) -> extract_procs (proc::acc) e2
+          | Pexp_construct ({ txt = Lident "[]"; _ }, None) -> acc
+          | _ -> []
         in
         Some (List.rev (extract_procs [] e))
+      | _ -> None
+    else None
+  ) attrs
+
+let get_procs_attribute (attrs : attributes) : string list option =
+  List.find_map (fun attr ->
+    if attr.attr_name.txt = "procs" then
+      match attr.attr_payload with
+      | PStr [{ pstr_desc = Pstr_eval ( { pexp_desc = Pexp_construct ({ txt = Lident proc; _ }, None); _ }, _); _ }] ->
+        Some [proc]
+      | PStr [{ pstr_desc = Pstr_eval ( { pexp_desc = Pexp_tuple procs; _ }, _); _ }] ->
+        Some (List.filter_map (fun e ->
+          match e.pexp_desc with
+          | Pexp_construct ({ txt = Lident proc; _ }, None) -> Some proc
+          | _ -> None) procs)
       | _ -> None
     else None
   ) attrs
@@ -310,6 +326,8 @@ let deconstruct_let_choreff_group (stri : structure_item) : rec_flag * choreff_d
 type choreff_item =
   | ChoreffDefs of rec_flag * choreff_def list
     (** A [let (rec)? f ... (and g ...)*] group, fully deconstructed. *)
+  | ChoreffEffectDefs of (string * string list * core_type list * core_type) list
+    (** A [type _ Effect.t += Eff : (arg_ty [@at P]) -> (ret_ty [@at P]) t [@@procs P]] effect definition. *)
   | ChoreffPassthrough of structure_item
     (** Anything else — type definitions, open statements, etc. — emitted
         verbatim into the output. *)
@@ -322,9 +340,33 @@ let deconstruct_choreff_module (items : structure_item list) : choreff_item list
   List.map (fun item ->
     match item.pstr_desc with
     | Pstr_value (_, []) ->
-      raise (Parse_error "choreff: empty value binding group")
+      raise (Parse_error "Choreff: empty value binding group")
+
+    (* Let bindings *)
     | Pstr_value (flag, bindings) ->
       ChoreffDefs (flag, List.map (vb_to_choreff_def item.pstr_loc) bindings)
+
+    (* Effect definitions *)
+    | Pstr_typext {
+        ptyext_path = { txt = Ldot (Lident "Effect", "t"); _ };
+        ptyext_constructors = ext_cstrs;
+        _
+      } ->
+      let effdefs = List.map (fun cstr ->
+        match cstr.pext_kind with
+        | Pext_decl ([], args, ret_ty_opt) ->
+          begin match args, ret_ty_opt with
+          | Pcstr_tuple arg_tys, Some ret_ty ->
+            let procs = match get_procs_attribute cstr.pext_attributes with
+              | Some ps -> ps
+              | None -> raise (Parse_error "Choreff: effect definition missing process parameters\nHint: annotate with [@@procs (P1, P2, ...)]")
+            in
+            (cstr.pext_name.txt, procs, arg_tys, ret_ty)
+          | _ -> raise (Parse_error "Choreff: effect constructor must have both argument and return type")
+          end
+        | _ -> raise (Parse_error "Choreff: expected an effect constructor declaration")
+      ) ext_cstrs in
+      ChoreffEffectDefs effdefs
     | _ ->
       ChoreffPassthrough item
   ) items
