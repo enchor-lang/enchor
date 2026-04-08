@@ -55,8 +55,7 @@ let merge ~loc (e1 : expression) (e2 : expression) : expression =
     { e1 with pexp_desc = Pexp_match (scrutinee1, non_wildcard @ cases2) }
   | _ ->
     pexp_extension ~loc (Location.error_extensionf ~loc
-      "choreff: cannot merge branches. \
-      Hint: add explicit select annotations to guide non-owning participants")
+      "Choreff: cannot merge branches.\nHint: add explicit select annotations to guide non-owning participants")
 
 (* ------------------------------------------------------------------ *)
 (** {1 Type projection} *)
