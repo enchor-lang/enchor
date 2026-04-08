@@ -301,3 +301,30 @@ let deconstruct_let_choreff_group (stri : structure_item) : rec_flag * choreff_d
   | Pstr_value (flag, bindings) ->
     (flag, List.map (vb_to_choreff_def stri.pstr_loc) bindings)
   | _ -> raise (Parse_error "let%choreff: expected a value binding")
+
+(* ------------------------------------------------------------------ *)
+(** {1 Module-level [%%choreff] deconstruction} *)
+
+(** An item inside a [[%%choreff ...]] block: either a choreographic
+    let-group or a non-choreographic item that is passed through verbatim. *)
+type choreff_item =
+  | ChoreffDefs of rec_flag * choreff_def list
+    (** A [let (rec)? f ... (and g ...)*] group, fully deconstructed. *)
+  | ChoreffPassthrough of structure_item
+    (** Anything else — type definitions, open statements, etc. — emitted
+        verbatim into the output. *)
+    (* TODO: implement other variants *)
+
+(** [deconstruct_choreff_module items] classifies each structure item in the
+    [[%%choreff ...]] payload as either a {!ChoreffDefs} group or a
+    {!ChoreffPassthrough}.  Raises {!Parse_error} on malformed let-bindings. *)
+let deconstruct_choreff_module (items : structure_item list) : choreff_item list =
+  List.map (fun item ->
+    match item.pstr_desc with
+    | Pstr_value (_, []) ->
+      raise (Parse_error "choreff: empty value binding group")
+    | Pstr_value (flag, bindings) ->
+      ChoreffDefs (flag, List.map (vb_to_choreff_def item.pstr_loc) bindings)
+    | _ ->
+      ChoreffPassthrough item
+  ) items

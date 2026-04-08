@@ -1,41 +1,60 @@
-(** PPX entry point for [let%choreff].
+(** PPX entry point for choreographic extensions.
 
-    Pipeline:
-      1. {!Ast_of_ocaml.deconstruct_let_choreff} — parse payload into a {!Ast_of_ocaml.choreff_def}
-      2. {!Choreo_tc.typecheck_def}              — validate choreographic constraints
-      3. {!Choreo_proj.project_def}              — project per-process; returns multiple structure items
-         wrapped in [include struct ... end] so the expander returns a single [structure_item].
-*)
+    Two surface syntaxes are supported, both handled by a single ppxlib
+    extension registered under the name ["choreff"]:
+
+    {ul
+      {li [let%choreff (rec)? f (Procs) params : ret = body]
+          (and [g ...])* — one or more mutually-defined bindings.
+          The payload contains a single [Pstr_value] item.}
+      {li [[%%choreff let f ... let g ... type t = ... ]] — a module-level
+          block mixing choreographic let-groups and ordinary definitions.
+          The payload may contain many [structure_item]s.}}
+
+    Both cases share the same pipeline:
+      1. {!Ast_of_ocaml.deconstruct_choreff_module} — classify each structure
+         item as a {!Ast_of_ocaml.ChoreffDefs} group or a passthrough.
+      2. {!Choreo_tc.typecheck_module} — two-pass typecheck/projection:
+         collect all signatures, then check all bodies with full mutual
+         visibility.
+      3. Wrap the resulting [structure_item list] in [include struct ... end]
+         so the expander (which must return a single [structure_item]) can
+         emit many bindings. *)
 
 open Ppxlib
 
-(** Wrap a list of structure items in [include struct items end] so the ppxlib
-    expander, which must return a single [structure_item], can produce many bindings. *)
+(** Wrap [items] in [include struct items end] so the expander,
+    which must return a single [structure_item], can produce many bindings. *)
 let wrap_in_include ~loc items =
   Ast_builder.Default.pstr_include ~loc
     { pincl_mod = Ast_builder.Default.pmod_structure ~loc items
     ; pincl_loc = loc
     ; pincl_attributes = [] }
 
-let expand_choreff ~ctxt (stri : structure_item) : structure_item =
+(** Common expander: receives the list of [structure_item]s in the extension
+    payload (either from [let%choreff] or [[%%choreff ...]]) and returns a
+    single [structure_item] containing the projected bindings. *)
+let expand_choreff ~ctxt (items : structure_item list) : structure_item =
   let loc = Expansion_context.Extension.extension_point_loc ctxt in
-  match Ast_of_ocaml.deconstruct_let_choreff_group stri with
-  | exception Ast_of_ocaml.Parse_error msg ->
+  let error msg =
     Ast_builder.Default.pstr_extension ~loc
       (Location.error_extensionf ~loc "%s" msg) []
-  | (flag, defs) ->
-    match Choreo_tc.typecheck_defs ~loc flag defs with
-    | exception Choreo_common.Type_error msg ->
-      Ast_builder.Default.pstr_extension ~loc
-        (Location.error_extensionf ~loc "%s" msg) []
-    | projections ->
-      wrap_in_include ~loc projections
+  in
+  match Ast_of_ocaml.deconstruct_choreff_module items with
+  | exception Ast_of_ocaml.Parse_error msg -> error msg
+  | choreff_items ->
+    match Choreo_tc.typecheck_module ~loc choreff_items with
+    | exception Choreo_common.Type_error msg -> error msg
+    | output -> wrap_in_include ~loc output
 
-let my_extension =
+let choreff_extension =
   Extension.V3.declare
     "choreff"
     Extension.Context.structure_item
-    Ast_pattern.(pstr (__ ^:: nil))
+    Ast_pattern.(pstr __)
     expand_choreff
 
-let () = Driver.register_transformation ~rules:[Context_free.Rule.extension my_extension] "choreff_ppx"
+let () =
+  Driver.register_transformation
+    ~rules:[ Context_free.Rule.extension choreff_extension ]
+    "choreff_ppx"

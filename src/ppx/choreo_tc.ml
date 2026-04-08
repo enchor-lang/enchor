@@ -539,3 +539,31 @@ let typecheck_defs ~loc (flag: rec_flag) (defs : choreff_def list) : structure_i
 (** [typecheck_def ~loc def] is a convenience wrapper for a single definition. *)
 let typecheck_def ~loc (flag: rec_flag) (def : choreff_def) : structure_item list =
   typecheck_defs ~loc flag [def]
+
+(** [typecheck_module ~loc items] type-checks and projects an entire
+    [[%%choreff ...]] block. *)
+let typecheck_module ~loc (items : choreff_item list) : structure_item list =
+  let items', _ = List.fold_left (fun (acc, topdefs) item ->
+    match item with
+    | ChoreffDefs (flag, defs) ->
+      let topdefs' = (List.map (fun def -> (def.def_name, (def.def_procs, def_signature def))) defs)@topdefs in
+      let all_bindings = List.concat_map (fun def ->
+        let env =
+          List.fold_left (fun acc { param_name; param_type; _ } ->
+            add_var acc param_name (choreo_ty_of_core_type param_type)
+          ) { empty_env with procs = def.def_procs; topdefs = topdefs' }
+            def.def_params
+        in
+        let res = typecheck_expr ~loc env def.def_body in
+        let expected_ty = choreo_ty_of_core_type def.def_ret_type in
+        if not (type_equals res.expr_ty expected_ty) then
+          type_error "Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
+            def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty);
+        bindings_of_def ~loc def res
+      ) defs in
+      acc@[ pstr_value ~loc flag all_bindings ],
+      topdefs'
+    | ChoreffPassthrough item ->
+      acc @ [item], topdefs
+  ) ([], []) items in
+  items'
