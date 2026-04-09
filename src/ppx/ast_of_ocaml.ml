@@ -30,6 +30,7 @@
 open Ppxlib
 
 exception Parse_error of string
+let parse_error fmt = Printf.ksprintf (fun msg -> raise (Parse_error msg)) fmt
 
 (* ------------------------------------------------------------------ *)
 (** {1 Attribute helpers} *)
@@ -169,28 +170,24 @@ let deconstruct_toplevel_fun (expr : expression) : (string * string list * (arg_
     end
   | _ -> None
 
-(** [deconstruct_perform expr] matches [perform (Eff (P, Q) arg)] →
-    [Some (("Eff", ["P"; "Q"]), arg)].  Also handles single-process effects. *)
-let deconstruct_perform (expr : expression) : ((string * string list) * expression) option =
+(** [deconstruct_perform expr] matches [perform (Eff (P, Q) args)] →
+    [Some (("Eff", ["P"; "Q"]), args)].  Also handles single-process effects. *)
+let deconstruct_perform (expr : expression) : ((string * string list) * expression list) option =
   match expr.pexp_desc with
   | Pexp_apply (f, [(Nolabel, eff_app)]) when ident_name f = Some "perform" ->
+    Printf.eprintf "Found perform: %s\n" (Pprintast.string_of_expression eff_app);
     begin match eff_app.pexp_desc with
-    (* Multi-process: Eff (procs, arg)  where procs is a tuple/constructor *)
-    | Pexp_apply (eff_ctor, [(Nolabel, procs_expr); (Nolabel, arg)]) ->
-      begin match eff_ctor.pexp_desc with
-      | Pexp_construct ({ txt = Lident eff_name; _ }, None) ->
-        begin match proc_tuple procs_expr with
-        | Some procs -> Some ((eff_name, procs), arg)
-        | None -> None
-        end
-      | _ -> None
-      end
-    (* Single-process: Eff arg — constructor applied to one argument *)
-    | Pexp_apply (eff_ctor, [(Nolabel, arg)]) ->
-      begin match eff_ctor.pexp_desc with
-      | Pexp_construct ({ txt = Lident eff_name; _ }, None) ->
-        Some ((eff_name, []), arg)
-      | _ -> None
+    (* Multi-process: (Eff (procs)) arg  where procs is a tuple/constructor *)
+    | Pexp_apply (
+        { pexp_desc = Pexp_construct ({ txt = Lident eff_name; _ }, Some procs_exp);_ },
+        [(Nolabel, args_expr)]) ->
+      let args = match args_expr.pexp_desc with
+        | Pexp_tuple arg_list -> arg_list
+        | _ -> [args_expr]
+      in
+      begin match proc_tuple procs_exp with
+      | Some procs -> Some ((eff_name, procs), args)
+      | None -> None
       end
     | _ -> None
     end
@@ -213,6 +210,14 @@ type choreff_def = {
   def_ret_proc : string option;
   def_body     : expression;
   def_loc      : location;
+}
+
+type choreff_effect_def = {
+  effect_name : string;
+  effect_procs : string list;
+  effect_arg_types : core_type list;
+  effect_ret_type : core_type;
+  effect_loc : location;
 }
 
 (* [extract_procs_from_param param] returns Some procs if [param] looks like
@@ -326,7 +331,7 @@ let deconstruct_let_choreff_group (stri : structure_item) : rec_flag * choreff_d
 type choreff_item =
   | ChoreffDefs of rec_flag * choreff_def list
     (** A [let (rec)? f ... (and g ...)*] group, fully deconstructed. *)
-  | ChoreffEffectDefs of (string * string list * core_type list * core_type) list
+  | ChoreffEffectDefs of choreff_effect_def list
     (** A [type _ Effect.t += Eff : (arg_ty [@at P]) -> (ret_ty [@at P]) t [@@procs P]] effect definition. *)
   | ChoreffPassthrough of structure_item
     (** Anything else — type definitions, open statements, etc. — emitted
@@ -356,13 +361,19 @@ let deconstruct_choreff_module (items : structure_item list) : choreff_item list
         match cstr.pext_kind with
         | Pext_decl ([], args, ret_ty_opt) ->
           begin match args, ret_ty_opt with
-          | Pcstr_tuple arg_tys, Some ret_ty ->
+          | Pcstr_tuple arg_tys, Some { ptyp_desc = Ptyp_constr(_, [ret_ty]); _ } -> 
             let procs = match get_procs_attribute cstr.pext_attributes with
               | Some ps -> ps
-              | None -> raise (Parse_error "Choreff: effect definition missing process parameters\nHint: annotate with [@@procs (P1, P2, ...)]")
+              | None -> parse_error "Choreff: effect definition %s missing process parameters\nHint: annotate with [@@procs (P1, P2, ...)]" cstr.pext_name.txt
             in
-            (cstr.pext_name.txt, procs, arg_tys, ret_ty)
-          | _ -> raise (Parse_error "Choreff: effect constructor must have both argument and return type")
+            {
+              effect_name = cstr.pext_name.txt;
+              effect_procs = procs;
+              effect_arg_types = arg_tys;
+              effect_ret_type = ret_ty;
+              effect_loc = cstr.pext_loc;
+            }
+          | _ -> parse_error "Choreff: effect constructor %s must have both argument and return type" cstr.pext_name.txt
           end
         | _ -> raise (Parse_error "Choreff: expected an effect constructor declaration")
       ) ext_cstrs in

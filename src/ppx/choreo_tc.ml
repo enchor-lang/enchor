@@ -36,16 +36,14 @@ type tc_env = {
   topdefs : (string * (string list * choreo_ty)) list;
   (** Top-level choreographic function definitions visible from this scope.
       Maps each function name to its [(proc_params, choreo_ty)]. *)
+  effectdefs : (string * (string list * choreo_ty list * choreo_ty)) list;
+  (** Top-level effect definitions visible from this scope.
+      Maps each effect name to its [(proc_params, param_ty list, ret_ty)]. *)
 }
 
-let empty_env = { procs = []; vars = []; topdefs = [] }
+let empty_env = { procs = []; vars = []; topdefs = []; effectdefs = [] }
 
 let add_var env x ty = { env with vars = (x, ty) :: env.vars }
-
-let lookup_var env x =
-  match List.assoc_opt x env.vars with
-  | Some ty -> ty
-  | None    -> type_error "Unbound variable: %s" x
 
 (** Result of the combined typecheck/project pass. *)
 type tc_res = {
@@ -303,6 +301,68 @@ let tc_if ~loc (env : tc_env) (cond_res : tc_res) (tb_res : tc_res) (fb_res : tc
         (* Process has no stake in either condition or result: just merge. *)
         merge ~loc tb_proj fb_proj) }
 
+let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list) (args_res : tc_res list) : tc_res =
+  match List.assoc_opt eff_name env.effectdefs with
+  | None -> make_error_res ~loc env (Printf.sprintf "Effect %s not found" eff_name)
+  | Some (proc_params, param_tys, ret_ty) ->
+    if List.length proc_args <> List.length proc_params then
+      make_error_res ~loc env
+        (Printf.sprintf "Effect %s: expected %d process argument(s) but got %d"
+           eff_name (List.length proc_params) (List.length proc_args))
+
+    else if List.length (List.sort_uniq compare proc_args) <> List.length proc_args then
+      make_error_res ~loc env
+        (Printf.sprintf "Effect %s: duplicate process arguments" eff_name)
+    
+    else if not (List.for_all (fun p -> List.mem p env.procs) proc_args) then
+      let unknown_procs = List.filter (fun p -> not (List.mem p env.procs)) proc_args in
+      make_error_res ~loc env
+        (Printf.sprintf "Effect %s: process arguments not in scope: %s"
+           eff_name (String.concat ", " unknown_procs))
+
+    else
+      let subst = List.combine proc_params proc_args in
+      let param_tys' = List.map (fun ty -> subst_procs_in_ty subst ty) param_tys in
+      let ret_ty' = subst_procs_in_ty subst ret_ty in
+      let args_tys = List.map (fun res -> res.expr_ty) args_res in
+      if List.exists2 (fun param_ty arg_ty -> not (type_equals param_ty arg_ty)) param_tys' args_tys then
+        make_error_res ~loc env
+          (Printf.sprintf "Effect %s: argument type mismatch\nexpected: (%s)\nactual:   (%s)"
+            eff_name
+            (String.concat ", " (List.map string_of_choreo_ty param_tys'))
+            (String.concat ", " (List.map string_of_choreo_ty args_tys)))
+
+      else
+        let mentioned_procs = StringSet.(union (List.fold_left union empty (List.map (fun res -> res.mentioned_procs) args_res)) (of_list proc_args)) in
+        { 
+          expr_ty = ret_ty';
+          mentioned_procs;
+          projections = make_projections env (fun proc ->
+            if List.mem proc proc_args then
+              let i = List.find_index (fun p -> p = proc) proc_args |> Option.value ~default:0 in
+              let arg_projs = List.map (fun res -> proj_of ~loc res.projections proc) args_res in
+              let proc_args' = List.filteri (fun j _ -> j <> i) proc_args in
+              let proc_args_exprs = List.map (fun p -> evar ~loc (proc_var p)) proc_args' in
+              let proc_tuple = 
+                if List.is_empty proc_args_exprs then
+                  pexp_construct ~loc { txt = Lident "()"; loc } None
+                else if List.length proc_args_exprs = 1 then 
+                  List.hd proc_args_exprs 
+                else 
+                  pexp_tuple ~loc proc_args_exprs in
+              let args_tuple = if List.length arg_projs = 1 then List.hd arg_projs else pexp_tuple ~loc arg_projs in
+              let eff_name = projected_name eff_name i in
+              
+              eapply ~loc (evar ~loc "perform") 
+              [pexp_construct ~loc { txt = Lident eff_name; loc } (Some (pexp_tuple ~loc [ proc_tuple ; args_tuple ]))]
+            else if StringSet.mem proc mentioned_procs then
+              let arg_projs = List.map (fun res -> proj_of ~loc res.projections proc) args_res in
+              eapply ~loc (bottom ~loc) arg_projs
+            else
+              bottom ~loc)
+        }
+
+
 (** Handle [[fun] (P...)]: top-level function application.
 
     [procs] is the list of process argumetns; 
@@ -380,6 +440,15 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
         tc_apply ~loc env f_res arg_res
     end
   | None ->
+
+  match deconstruct_perform expr with
+  | Some ((eff_name, proc_args), arg_exprs) -> 
+    let args_res = List.map (fun arg_expr -> typecheck_expr env arg_expr) arg_exprs in
+    if List.exists is_error_res args_res then 
+      List.find is_error_res args_res
+    else
+      tc_perform ~loc env eff_name proc_args args_res
+  | None -> 
 
   (* select (P, Q) "lbl"; rest — label selection followed by continuation *)
   match expr.pexp_desc with
@@ -556,18 +625,20 @@ let error_bindings_of_def ~loc (def : choreff_def) (msg : string) : value_bindin
     value_binding ~loc ~pat:(ppat_var ~loc { txt = fname; loc }) ~expr:fn_expr
   ) def.def_procs
 
-(** [tc_def ~loc topdefs def] type-checks and projects a single definition,
+(** [tc_def topdefs def] type-checks and projects a single definition,
     returning its projected value bindings.  Structural errors (raised by the
     parameter/annotation parsers) are caught and turned into error bindings
     via {!error_bindings_of_def}. *)
-let tc_def (topdefs : (string * (string list * choreo_ty)) list) (def : choreff_def)
+let tc_def (topdefs : (string * (string list * choreo_ty)) list) 
+    (effectdefs : (string * (string list * choreo_ty list * choreo_ty)) list)
+    (def : choreff_def)
     : value_binding list =
   let loc = def.def_loc in
   try
     let env =
       List.fold_left (fun acc { param_name; param_type; _ } ->
         add_var acc param_name (choreo_ty_of_core_type param_type)
-      ) { empty_env with procs = def.def_procs; topdefs } def.def_params
+      ) { empty_env with procs = def.def_procs; topdefs; effectdefs } def.def_params
     in
     let res = typecheck_expr env def.def_body in
     let expected_ty = choreo_ty_of_core_type def.def_ret_type in
@@ -582,18 +653,34 @@ let tc_def (topdefs : (string * (string list * choreo_ty)) list) (def : choreff_
   with
   | Type_error msg -> error_bindings_of_def ~loc def msg
 
-(** [typecheck_defs ~loc flag defs] is a legacy entry-point for the
-    single-group [let%choreff] path. *)
-let typecheck_defs ~loc (flag : rec_flag) (defs : choreff_def list) : structure_item list =
-  let topdefs =
-    List.map (fun def -> (def.def_name, (def.def_procs, def_signature def))) defs
-  in
-  let all_bindings = List.concat_map (tc_def topdefs) defs in
-  [ pstr_value ~loc flag all_bindings ]
 
-(** [typecheck_def ~loc def] is a convenience wrapper for a single definition. *)
-let typecheck_def ~loc (flag: rec_flag) (def : choreff_def) : structure_item list =
-  typecheck_defs ~loc flag [def]
+let tc_effect_def (effdef : choreff_effect_def): type_extension =
+  let loc = effdef.effect_loc in
+  let proc_params = if List.length effdef.effect_procs > 1 then
+    ptyp_tuple ~loc (List.init (List.length effdef.effect_procs - 1) (fun _ ->
+      ptyp_constr ~loc { txt = Lident "process"; loc } []
+    )) 
+  else
+    ptyp_constr ~loc { txt = Lident "unit"; loc } []
+  in
+  let type_ctrs = List.mapi (fun i proc ->
+    let effect_name = projected_name effdef.effect_name i in
+    let param_tys_proj = List.map (fun ty -> project_type proc ty) effdef.effect_arg_types in
+    let return_ty_proj = project_type proc effdef.effect_ret_type in
+      { 
+        pext_name = { txt = effect_name; loc }; 
+        pext_kind = Pext_decl ([], Pcstr_tuple (proc_params::param_tys_proj), Some (ptyp_constr ~loc { txt = Lident "t"; loc } [return_ty_proj]));
+        pext_loc = loc; 
+        pext_attributes = []
+      }) effdef.effect_procs in
+    {
+      ptyext_path = { txt = Ldot (Lident "Effect", "t"); loc };
+      ptyext_params = [(ptyp_any ~loc, (NoVariance, NoInjectivity))];
+      ptyext_constructors = type_ctrs;
+      ptyext_private = Public;
+      ptyext_loc = loc;
+      ptyext_attributes = [];
+    }
 
 (** [typecheck_module ~loc items] type-checks and projects an entire
     [[%%choreff ...]] block.
@@ -603,40 +690,35 @@ let typecheck_def ~loc (flag: rec_flag) (def : choreff_def) : structure_item lis
     own scoping semantics.  Errors in one definition do not abort
     typechecking of the rest. *)
 let typecheck_module ~loc (items : choreff_item list) : structure_item list =
-  let items', _ = List.fold_left (fun (acc, topdefs) item ->
+  let items', _, _ = List.fold_left (fun (acc, topdefs, effectdefs) item ->
     match item with
     | ChoreffDefs (flag, defs) ->
       let topdefs' =
         List.map (fun def -> (def.def_name, (def.def_procs, def_signature def))) defs
         @ topdefs
       in
-      let all_bindings = List.concat_map (tc_def topdefs') defs in
-      acc @ [ pstr_value ~loc flag all_bindings ], topdefs'
+      let all_bindings = begin match flag with
+      | Nonrecursive -> List.concat_map (tc_def topdefs effectdefs) defs
+      | _ -> List.concat_map (tc_def topdefs' effectdefs) defs
+      end in
+      acc @ [ pstr_value ~loc flag all_bindings ], topdefs', effectdefs
 
     | ChoreffEffectDefs defs -> 
-      let effdefs = List.map (fun (name, _, param_tys, ret_ty) ->
-        let type_ext = {
-          ptyext_path = { txt = Ldot (Lident "Effect", "t"); loc };
-          ptyext_params = [(ptyp_any ~loc, (NoVariance, NoInjectivity))];
-          ptyext_constructors = [{ 
-            pext_name = { txt = name; loc }; 
-            pext_kind = Pext_decl ([], Pcstr_tuple param_tys, Some ret_ty);
-            pext_loc = loc; 
-            pext_attributes = []
-          }];
-          ptyext_private = Public;
-          ptyext_loc = loc;
-          ptyext_attributes = [];
-        } in
-        let res = pstr_typext ~loc type_ext in
-        Pprintast.structure_item Format.std_formatter res;
-        res
+      let effdefs = List.map (fun effdef ->
+        let type_ext = tc_effect_def effdef in
+        pstr_typext ~loc type_ext
       ) defs in
-      acc @ effdefs, topdefs  (* TODO: project effect definitions *)
+      let effectdefs' = List.map (fun effdef -> 
+        (effdef.effect_name, 
+          (effdef.effect_procs, 
+          List.map choreo_ty_of_core_type effdef.effect_arg_types, 
+          choreo_ty_of_core_type effdef.effect_ret_type))) 
+        defs @ effectdefs in
+      acc @ effdefs, topdefs, effectdefs'
 
     | ChoreffPassthrough item ->
       let warning_attr = Ppxlib.attribute_of_warning item.pstr_loc "Choreff: unsupported top-level definition" in
       let item' = pstr_attribute ~loc warning_attr in
-      acc @ [item'], topdefs
-  ) ([], []) items in
+      acc @ [item'], topdefs, effectdefs
+  ) ([], [], []) items in
   items'
