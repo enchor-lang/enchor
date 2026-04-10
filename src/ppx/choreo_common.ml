@@ -21,14 +21,19 @@ type choreo_ty =
         [proxy_procs] are processes mentioned in the body but not in [param_ty]
         or [ret_ty]; they must be passed as extra channel arguments. *)
 
-let rec type_equals t1 t2 =
-  match t1, t2 with
-  | TyAt p1, TyAt p2 -> p1 = p2
-  | TyFun (arg1, ps1, ret1), TyFun (arg2, ps2, ret2) ->
-    type_equals arg1 arg2
-    && List.sort compare ps1 = List.sort compare ps2
-    && type_equals ret1 ret2
-  | _ -> Printf.eprintf "Types do not match\n"; false
+(* ================================================================== *)
+(** {1 Projection} *)
+(* ================================================================== *)
+
+(** [merge ~loc e1 e2] merges two projected branches of a conditional or match.
+    The branches must have the same shape (both bottom, or both start with selection from the same process);
+    otherwise this is a choreographic type error at projection time.
+
+    The merge is defined as follows:
+      - If both branches are bottom: return bottom.
+      - If both branches start with selection from the same process P: merge the cases,
+        keeping only one selection from P and merging the corresponding cases pointwise.
+      - Otherwise: choreographic type error. *)
 
 let rec subst_procs_in_ty (subst: (string * string) list) (ty: choreo_ty) : choreo_ty =
   match ty with
@@ -90,3 +95,46 @@ let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
   | TyAt p -> StringSet.singleton p
   | TyFun (param, proxy, ret) ->
     StringSet.(union (mentioned_procs_of_ty param) (union (StringSet.of_list proxy) (mentioned_procs_of_ty ret)))
+
+
+let rec type_equals t1 t2 =
+  match t1, t2 with
+  | TyAt p1, TyAt p2 -> p1 = p2
+  | TyFun (arg1, ps1, ret1), TyFun (arg2, ps2, ret2) ->
+    type_equals arg1 arg2
+    && List.sort compare ps1 = List.sort compare ps2
+    && type_equals ret1 ret2
+  | _ -> false
+
+let rec is_subtype t1 t2 = 
+  match t1, t2 with
+  | TyAt p1, TyAt p2 -> p1 = p2
+  | TyFun (arg1, _, ret1), TyFun (arg2, _, ret2) ->
+    is_subtype arg2 arg1 (* contravariant in arg *)
+    && StringSet.subset (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2) (* proxy procs can only be added, not removed *)
+    && is_subtype ret1 ret2 (* covariant in return *)
+  | _ -> false
+
+let rec least_common_supertype t1 t2 =
+  match t1, t2 with
+  | TyAt p1, TyAt p2 when p1 = p2 -> Some (TyAt p1)
+  | TyFun (arg1, ps1, ret1), TyFun (arg2, ps2, ret2) ->
+    let arg_super = greatest_common_subtype arg1 arg2 in
+    let ret_super = least_common_supertype ret1 ret2 in
+    let proxy_super = List.sort_uniq compare (ps1 @ ps2) in
+    (match arg_super, ret_super with
+    | Some arg_super, Some ret_super -> Some (TyFun (arg_super, proxy_super, ret_super))
+    | _ -> None)
+  | _ -> None
+
+and greatest_common_subtype t1 t2 =
+  match t1, t2 with
+  | TyAt p1, TyAt p2 when p1 = p2 -> Some (TyAt p1)
+  | TyFun (arg1, ps1, ret1), TyFun (arg2, ps2, ret2) ->
+    let arg_sub = least_common_supertype arg1 arg2 in
+    let ret_sub = greatest_common_subtype ret1 ret2 in
+    let proxy_sub = List.filter (fun p -> List.mem p ps1 && List.mem p ps2) (List.sort_uniq compare (ps1 @ ps2)) in
+    (match arg_sub, ret_sub with
+    | Some arg_sub, Some ret_sub -> Some (TyFun (arg_sub, proxy_sub, ret_sub))
+    | _ -> None)
+  | _ -> None

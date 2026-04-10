@@ -92,8 +92,13 @@ let make_error_res ~loc (env : tc_env) msg : tc_res =
       pexp_extension ~loc (Location.error_extensionf ~loc "%s" msg))
   }
 
-let is_error_res (r : tc_res) =
-  match r.expr_ty with TyAt "_error" -> true | _ -> false
+let rec is_error_type (ty : choreo_ty) =
+  match ty with
+  | TyAt "_error" -> true
+  | TyFun (param_ty, _, ret_ty) -> is_error_type param_ty || is_error_type ret_ty
+  | _ -> false
+
+let is_error_res (r : tc_res) = is_error_type r.expr_ty
 
 (* ================================================================== *)
 (** {1 Per-case helpers} *)
@@ -175,7 +180,7 @@ let param_name_of (param : function_param) : string =
     | Ppat_var { txt = x; _ } -> x
     | _ -> type_error "Unsupported parameter pattern in function definition"
     end
-  | _ -> type_error "Only unlabelled value parameters are supported in let%%choreff"
+  | _ -> type_error "Only unlabelled value parameters are supported in Choreff"
 
 (** Handle [fun params -> body]: lambda abstraction.
 
@@ -224,7 +229,7 @@ let rec tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) :
   | TyFun (param_ty, _, ret_ty) ->
     let res =
       if is_error_res arg_res then arg_res
-      else if not (type_equals param_ty arg_res.expr_ty) then
+      else if not (is_subtype arg_res.expr_ty param_ty) then
         make_error_res ~loc env
           (Printf.sprintf "Function application: argument type mismatch\nexpected: %s\nactual:   %s"
              (string_of_choreo_ty param_ty) (string_of_choreo_ty arg_res.expr_ty))
@@ -281,32 +286,34 @@ let tc_let ~loc (env : tc_env)
     [cond_res] is the tc_res of the condition (must have type [TyAt p]);
     [cond_p] is that owning process [p]; [tb_res]/[fb_res] are the branch results. *)
 let tc_if ~loc (env : tc_env) (cond_res : tc_res) (tb_res : tc_res) (fb_res : tc_res) : tc_res =
-  if not (type_equals tb_res.expr_ty fb_res.expr_ty) then
+  match greatest_common_subtype tb_res.expr_ty fb_res.expr_ty with
+  | None ->
     make_error_res ~loc env
       (Printf.sprintf "Branches of if-then-else have mismatched types\nthen: %s\nelse: %s"
          (string_of_choreo_ty tb_res.expr_ty) (string_of_choreo_ty fb_res.expr_ty))
-  else
-  let all_mentioned = StringSet.union cond_res.mentioned_procs (StringSet.union tb_res.mentioned_procs fb_res.mentioned_procs) in
-  let cond_ty_procs = mentioned_procs_of_ty cond_res.expr_ty in
-  { 
-    expr_ty = tb_res.expr_ty;
-    mentioned_procs = all_mentioned; 
-    projections = make_projections env (fun proc ->
-      let cond_proj = proj_of ~loc cond_res.projections proc in
-      let tb_proj = proj_of ~loc tb_res.projections proc in
-      let fb_proj = proj_of ~loc fb_res.projections proc in
-      if StringSet.mem proc cond_ty_procs then
-        (* Condition owner: straightforward if-then-else. *)
-        pexp_ifthenelse ~loc cond_proj tb_proj (Some fb_proj)
-      else if StringSet.mem proc cond_res.mentioned_procs then
-        (* Process participates in the result but not the condition:
-           evaluate condition for its side-effects, then merge. *)
-        pexp_let ~loc Nonrecursive
-          [value_binding ~loc ~pat:(ppat_any ~loc) ~expr:cond_proj]
-          (merge ~loc tb_proj fb_proj)
-      else
-        (* Process has no stake in either condition or result: just merge. *)
-        merge ~loc tb_proj fb_proj) }
+  | Some expr_ty ->
+    let all_mentioned = StringSet.union cond_res.mentioned_procs (StringSet.union tb_res.mentioned_procs fb_res.mentioned_procs) in
+    let cond_ty_procs = mentioned_procs_of_ty cond_res.expr_ty in
+    { 
+      expr_ty;
+      mentioned_procs = all_mentioned; 
+      projections = make_projections env (fun proc ->
+        let cond_proj = proj_of ~loc cond_res.projections proc in
+        let tb_proj = proj_of ~loc tb_res.projections proc in
+        let fb_proj = proj_of ~loc fb_res.projections proc in
+        if StringSet.mem proc cond_ty_procs then
+          (* Condition owner: straightforward if-then-else. *)
+          pexp_ifthenelse ~loc cond_proj tb_proj (Some fb_proj)
+        else if StringSet.mem proc cond_res.mentioned_procs then
+          (* Process participates in the result but not the condition:
+            evaluate condition for its side-effects, then merge. *)
+          pexp_let ~loc Nonrecursive
+            [value_binding ~loc ~pat:(ppat_any ~loc) ~expr:cond_proj]
+            (merge ~loc tb_proj fb_proj)
+        else
+          (* Process has no stake in either condition or result: just merge. *)
+          merge ~loc tb_proj fb_proj)
+      }
 
 let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list) (args_res : tc_res list) : tc_res =
   match List.assoc_opt eff_name env.effectdefs with
@@ -332,7 +339,7 @@ let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list)
       let param_tys' = List.map (fun ty -> subst_procs_in_ty subst ty) param_tys in
       let ret_ty' = subst_procs_in_ty subst ret_ty in
       let args_tys = List.map (fun res -> res.expr_ty) args_res in
-      if List.exists2 (fun param_ty arg_ty -> not (type_equals param_ty arg_ty)) param_tys' args_tys then
+      if List.exists2 (fun param_ty arg_ty -> not (is_subtype arg_ty param_ty)) param_tys' args_tys then
         make_error_res ~loc env
           (Printf.sprintf "Effect %s: argument type mismatch\nexpected: (%s)\nactual:   (%s)"
             eff_name
@@ -400,18 +407,18 @@ let tc_toplevel_fun ~loc (env : tc_env) (fun_name : string) (procs: string list)
 let tc_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) handle_infos : tc_res =
   (* ── Validate proc_args across all handler branches ───────────── *)
   (* All branches must share the same proc_args set. *)
-  let common_proc_args, common_cont = match handle_infos with
+  let common_proc_args = body_res.mentioned_procs |> StringSet.elements in
+  let common_cont = match handle_infos with
     | [] -> type_error "This case should not happen"
-    | (first_name, first_procs, _, first_cont, _) :: rest ->
-      let sorted_first = List.sort compare first_procs in
-      List.iter (fun (name, pa, _, cont, _) ->
+    | (_, _, _, first_cont, _) :: rest ->
+      let sorted_first = List.sort compare common_proc_args in
+      List.iter (fun (_, pa, _, cont, _) ->
         if List.sort compare pa <> sorted_first then
-          type_error "Choreff: handler branch for %s has different process arguments than branch for %s"
-            name first_name
+          type_error "Choreff: handler branch has different process arguments from the match scrutinee"
         else if cont <> first_cont then
           type_error "Choreff: handler branches have different continuation name"
       ) rest;
-      first_procs, first_cont
+      first_cont
   in
   (* Within each branch, proc_args must be distinct. *)
   List.iter (fun (name, pa, _, _, _) ->
@@ -452,7 +459,6 @@ let tc_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) handle_info
       (union_mentioned (ret_res :: handle_results))
   in
   let common_proc_args_set = StringSet.of_list common_proc_args in
-  Printf.eprintf "Handler mentioned processes: %s\n" (String.concat ", " (StringSet.elements all_mentioned));
 
   (* ── Projection ──────────────────────────────────────────────── *)
   { 
@@ -460,7 +466,6 @@ let tc_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) handle_info
     mentioned_procs = all_mentioned;
     projections = make_projections env (fun proc ->
       if StringSet.mem proc common_proc_args_set then begin
-        Printf.eprintf "Projecting handler for process %s\n" proc;
         (* Owner: project the match expression part-by-part,
            replacing each effect constructor with its projected name. *)
         let body_proj = proj_of ~loc body_res.projections proc in
@@ -540,7 +545,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
   match deconstruct_at_ext expr with
   | Some (proc, base_expr) ->
     if not (List.mem proc env.procs) then
-      err "[%%%%at %s]: process not in scope" proc
+      err "Choreff: process %s not in scope" proc
     else
       tc_at_ext ~loc env proc base_expr
   | None ->
@@ -548,8 +553,8 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
   (* com (P, Q) — value communication *)
   match deconstruct_com expr with
   | Some (p, q, args) ->
-    if not (List.mem p env.procs) then err "com: process %s not in scope" p
-    else if not (List.mem q env.procs) then err "com: process %s not in scope" q
+    if not (List.mem p env.procs) then err "Choreff: process %s not in scope" p
+    else if not (List.mem q env.procs) then err "Choreff: process %s not in scope" q
     else
       let c_res = tc_com ~loc env p q in
       if List.is_empty args then c_res
@@ -585,8 +590,8 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
   | Pexp_sequence (sel_expr, rest)
     when Option.is_some (deconstruct_select sel_expr) ->
     let (p, q, lbl) = Option.get (deconstruct_select sel_expr) in
-    if not (List.mem p env.procs) then err "select: process %s not in scope" p
-    else if not (List.mem q env.procs) then err "select: process %s not in scope" q
+    if not (List.mem p env.procs) then err "Choreff: process %s not in scope" p
+    else if not (List.mem q env.procs) then err "Choreff: process %s not in scope" q
     else tc_select ~loc env p q lbl (typecheck_expr env rest)
   | _ ->
 
@@ -605,7 +610,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     let handle_cases_res = List.map (fun (eff_name, proc_args, pat, cont, handler_body) -> 
       let eff_def_opt = List.assoc_opt eff_name env.effectdefs in
         if eff_def_opt = None then 
-          (eff_name, proc_args, pat, cont, err "Effect %s not found" eff_name)
+          (eff_name, proc_args, pat, cont, err "Choreff: effect %s not found" eff_name)
       else
         let eff_def = Option.get eff_def_opt in
         let subst = List.combine (let (proc_params, _, _) = eff_def in proc_params) proc_args in
@@ -614,9 +619,9 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
         | Ppat_tuple pats, (_, param_tys, _) when List.length pats = List.length param_tys ->
           List.fold_left2 (fun acc pat ty -> match pat.ppat_desc with
             | Ppat_var { txt = x; _ } -> add_var acc x ty
-            | _ -> type_error "Handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
+            | _ -> type_error "Choreff: handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
           ) env pats (List.map (subst_procs_in_ty subst) param_tys)
-        | _ -> type_error "Handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
+        | _ -> type_error "Choreff: handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
         in
         let cont_type = TyFun (eff_def |> (fun (_, _, ret_ty) -> (subst_procs_in_ty subst ret_ty)), proc_args, ret_res.expr_ty) in
         let handler_body_res = typecheck_expr (add_var handler_env cont cont_type) handler_body in
@@ -628,7 +633,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     let handle_cases_res = List.map (fun (eff_name, proc_args, pat, cont, handler_body) ->
       let eff_def_opt = List.assoc_opt eff_name env.effectdefs in
         if eff_def_opt = None then 
-          (eff_name, proc_args, pat, cont, err "Effect %s not found" eff_name)
+          (eff_name, proc_args, pat, cont, err "Choreff: effect %s not found" eff_name)
       else
         let eff_def = Option.get eff_def_opt in
         let subst = List.combine (let (proc_params, _, _) = eff_def in proc_params) proc_args in
@@ -637,9 +642,9 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
         | Ppat_tuple pats, (_, param_tys, _) when List.length pats = List.length param_tys ->
           List.fold_left2 (fun acc pat ty -> match pat.ppat_desc with
             | Ppat_var { txt = x; _ } -> add_var acc x (subst_procs_in_ty subst ty)
-            | _ -> type_error "Handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
+            | _ -> type_error "Choreff: handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
           ) env pats (List.map (subst_procs_in_ty subst) param_tys)
-        | _ -> type_error "Handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
+        | _ -> type_error "Choreff: handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
         in
         let cont_type = TyFun (eff_def |> (fun (_, _, ret_ty) -> (subst_procs_in_ty subst ret_ty)), StringSet.to_list (initial_res.mentioned_procs), ret_res.expr_ty) in
         let handler_body_res = typecheck_expr (add_var handler_env cont cont_type) handler_body in
@@ -652,10 +657,10 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
   match expr.pexp_desc with
 
   | Pexp_constant _ ->
-    err "Bare constant — annotate with [@at P]: %s" (Pprintast.string_of_expression expr)
+    err "Choreff: bare constant — annotate with [@at P]: %s" (Pprintast.string_of_expression expr)
 
   | Pexp_construct _ ->
-    err "Bare constructor (e.g. (), true) — annotate with [@at P]: %s"
+    err "Choreff: bare constructor (e.g. (), true) — annotate with [@at P]: %s"
       (Pprintast.string_of_expression expr)
 
   | Pexp_ident { txt = Lident x; _ } ->
@@ -668,9 +673,9 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
       | Pparam_val (Nolabel, None, { ppat_desc = Ppat_constraint (_, ty); _ }) ->
         choreo_ty_of_core_type ty
       | Pparam_val (Nolabel, None, { ppat_desc = Ppat_var _; _ }) ->
-        type_error "Parameter must carry a type annotation: (x : ty [@at P])"
+        type_error "Choreff: parameter must carry a type annotation: (x : ty [@at P])"
       | _ ->
-        type_error "Unsupported parameter form in Choreff"
+        type_error "Choreff: unsupported parameter form"
     ) params in
     let env' = List.fold_left2 (fun acc param ty ->
       add_var acc (param_name_of param) ty
@@ -678,7 +683,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     tc_lambda ~loc env params param_tys (typecheck_expr env' body)
 
   | Pexp_function (_, _, Pfunction_cases _) ->
-    err "[function | pat -> ...] is not supported in Choreff"
+    err "Choreff: [function | pat -> ...] is not supported"
 
   | Pexp_apply (f, args) ->
     let f_res    = typecheck_expr env f in
@@ -691,7 +696,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
         let rhs_res = typecheck_expr env_acc vb.pvb_expr in
         let x = match vb.pvb_pat.ppat_desc with
           | Ppat_var { txt; _ } -> txt
-          | _ -> type_error "Only plain variable patterns are supported in Choreff bindings"
+          | _ -> type_error "Choreff: only plain variable patterns are supported in Choreff bindings"
         in
         (add_var env_acc x rhs_res.expr_ty, acc @ [(vb, rhs_res)])
       ) (env, []) bindings
@@ -699,7 +704,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     tc_let ~loc env vb_results (typecheck_expr env' body)
 
   | Pexp_let (Recursive, _, _) ->
-    err "Recursive let is not supported in Choreff\nHint: use a top-level let for recursive definitions"
+    err "Choreff: recursive let is not supported\nHint: use a top-level let for recursive definitions"
 
   | Pexp_ifthenelse (cond, tb, fb_opt) ->
     let cond_res = typecheck_expr env cond in
@@ -717,10 +722,10 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
       | _ ->  tc_if ~loc env cond_res tb_res fb_res
       end
     | _ ->
-      err "Condition of if-then-else must be a local value at some process"
+      err "Choreff: condition of if-then-else must be a local value at some process"
     end
 
-  | _ -> err "Unsupported expression form in Choreff: %s" (Pprintast.string_of_expression expr)
+  | _ -> err "Choreff: unsupported expression form: %s" (Pprintast.string_of_expression expr)
 
 (* ================================================================== *)
 (** {1 Top-level entry point} *)
@@ -820,7 +825,7 @@ let tc_def (topdefs : (string * (string list * choreo_ty)) list)
     in
     let res = typecheck_expr env def.def_body in
     let expected_ty = choreo_ty_of_core_type def.def_ret_type in
-    if not (type_equals res.expr_ty expected_ty) && not (is_error_res res) then
+    if not (is_subtype res.expr_ty expected_ty) && not (is_error_res res) then
       let err_res = make_error_res ~loc env
         (Printf.sprintf "Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
            def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty))

@@ -271,8 +271,12 @@ let extract_procs_from_param (param : function_param) : string list option =
     ~on_error:(fun () -> None)
     (fun pat -> 
       parse (ppat_tuple (many (proc_param ()))) pat.ppat_loc pat
-        ~on_error:(fun () -> None)
-        (fun procs -> Some procs))
+        (fun procs -> Some procs)
+        ~on_error:(fun () -> 
+          
+      parse (ppat_construct (lident __) none) pat.ppat_loc pat
+        (fun proc -> Some [proc])
+        ~on_error:(fun () -> None)))
 
 
 (** [param_to_choreff_param p] converts a single value [function_param] to a
@@ -304,14 +308,11 @@ let vb_to_choreff_def (loc : location) (vb : value_binding) : choreff_def =
     parse (pexp_function __ __ (pfunction_body __)) vb.pvb_expr.pexp_loc vb.pvb_expr
       ~on_error:(fun () -> raise (Parse_error "Choreff: expected a function body expression"))
       (fun params constr body -> 
-        parse (pexp_constraint __ __) body.pexp_loc body
-        (fun body ret_ty -> (params, ret_ty, get_at_attribute ret_ty.ptyp_attributes, body))
-        ~on_error:(fun () -> 
-          match constr with
-          | Some (Pconstraint ret_ty) ->
-            (params, ret_ty, get_at_attribute ret_ty.ptyp_attributes, body)
-          | _ ->
-            raise (Parse_error "Choreff: missing return type annotation")))
+        match constr with
+        | Some (Pconstraint ret_ty) ->
+          (params, ret_ty, get_at_attribute ret_ty.ptyp_attributes, body)
+        | _ ->
+          raise (Parse_error "Choreff: missing return type annotation"))
   in
   (* First parameter must be the process-list tuple (A, B) *)
   let (proc_param, rest_params) = match params with
