@@ -56,6 +56,10 @@ type tc_res = {
       projected [expression]. *)
 }
 
+type handler_branch_res_type = 
+  | ReturnRes of tc_res
+  | HandleRes of string * (string list) * pattern * string * tc_res
+
 (* ================================================================== *)
 (** {1 Projection utilities} *)
 (* ================================================================== *)
@@ -85,7 +89,7 @@ let make_error_res ~loc (env : tc_env) msg : tc_res =
     expr_ty = TyAt "_error";
     mentioned_procs = StringSet.of_list env.procs;
     projections = make_projections env (fun _ ->
-      Ast_helper.Exp.extension ~loc (Location.error_extensionf ~loc "%s" msg))
+      pexp_extension ~loc (Location.error_extensionf ~loc "%s" msg))
   }
 
 let is_error_res (r : tc_res) =
@@ -155,10 +159,12 @@ let tc_var ~loc (env : tc_env) (x : string) : tc_res =
   | None -> make_error_res ~loc env (Printf.sprintf "Unbound variable: %s" x)
   | Some expr_ty ->
     let mentioned_procs = mentioned_procs_of_ty expr_ty in
-    { expr_ty
-    ; mentioned_procs
-    ; projections = make_projections env (fun proc ->
-        if StringSet.mem proc mentioned_procs then evar ~loc x else bottom ~loc) }
+    { 
+      expr_ty;
+      mentioned_procs;
+      projections = make_projections env (fun proc ->
+        if StringSet.mem proc mentioned_procs then evar ~loc x else bottom ~loc)
+    }
 
 (** Extract the variable name from a [function_param], for use in projections. *)
 let param_name_of (param : function_param) : string =
@@ -189,7 +195,7 @@ let rec tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys 
   (* For each process, if it participates in the lambda, rebuild the function
      with bare (untyped) parameter patterns.  Otherwise emit [bottom]. *)
   let x = param_name_of param in
-  let param_pat = pparam_val ~loc Nolabel None (ppat_var ~loc { txt = x; loc }) in
+  let param_pat = pparam_val ~loc Nolabel None (ppat_var ~loc (Located.mk ~loc x)) in
   let res = { 
     expr_ty; 
     mentioned_procs; 
@@ -224,9 +230,10 @@ let rec tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) :
              (string_of_choreo_ty param_ty) (string_of_choreo_ty arg_res.expr_ty))
       else
         let all_mentioned = StringSet.union f_res.mentioned_procs arg_res.mentioned_procs in
-        { expr_ty = ret_ty
-        ; mentioned_procs = all_mentioned
-        ; projections = make_projections env (fun proc ->
+        { 
+          expr_ty = ret_ty; 
+          mentioned_procs = all_mentioned; 
+          projections = make_projections env (fun proc ->
             if StringSet.mem proc all_mentioned then
               let f_proj = proj_of ~loc f_res.projections proc in
               let arg_proj = proj_of ~loc arg_res.projections proc in
@@ -345,7 +352,7 @@ let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list)
               let proc_args_exprs = List.map (fun p -> evar ~loc (proc_var p)) proc_args' in
               let proc_tuple = 
                 if List.is_empty proc_args_exprs then
-                  pexp_construct ~loc { txt = Lident "()"; loc } None
+                  pexp_construct ~loc (Located.mk ~loc (Lident "()")) None
                 else if List.length proc_args_exprs = 1 then 
                   List.hd proc_args_exprs 
                 else 
@@ -354,14 +361,13 @@ let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list)
               let eff_name = projected_name eff_name i in
               
               eapply ~loc (evar ~loc "perform") 
-              [pexp_construct ~loc { txt = Lident eff_name; loc } (Some (pexp_tuple ~loc [ proc_tuple ; args_tuple ]))]
+              [pexp_construct ~loc (Located.mk ~loc (Lident eff_name)) (Some (pexp_tuple ~loc [ proc_tuple ; args_tuple ]))]
             else if StringSet.mem proc mentioned_procs then
               let arg_projs = List.map (fun res -> proj_of ~loc res.projections proc) args_res in
               eapply ~loc (bottom ~loc) arg_projs
             else
               bottom ~loc)
         }
-
 
 (** Handle [[fun] (P...)]: top-level function application.
 
@@ -388,6 +394,130 @@ let tc_toplevel_fun ~loc (env : tc_env) (fun_name : string) (procs: string list)
         let fname = projected_name fun_name i in
         eapply ~loc (evar ~loc fname) (List.map (fun p -> evar ~loc (proc_var p)) other_procs)
       else
+        bottom ~loc)
+  }
+
+let tc_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) handle_infos : tc_res =
+  (* ── Validate proc_args across all handler branches ───────────── *)
+  (* All branches must share the same proc_args set. *)
+  let common_proc_args, common_cont = match handle_infos with
+    | [] -> type_error "This case should not happen"
+    | (first_name, first_procs, _, first_cont, _) :: rest ->
+      let sorted_first = List.sort compare first_procs in
+      List.iter (fun (name, pa, _, cont, _) ->
+        if List.sort compare pa <> sorted_first then
+          type_error "Choreff: handler branch for %s has different process arguments than branch for %s"
+            name first_name
+        else if cont <> first_cont then
+          type_error "Choreff: handler branches have different continuation name"
+      ) rest;
+      first_procs, first_cont
+  in
+  (* Within each branch, proc_args must be distinct. *)
+  List.iter (fun (name, pa, _, _, _) ->
+    if List.length (List.sort_uniq compare pa) <> List.length pa then
+      type_error "Choreff: duplicate process arguments in handler branch for %s" name
+  ) handle_infos;
+  (* All proc_args must be in scope. *)
+  List.iter (fun p ->
+    if not (List.mem p env.procs) then
+      type_error "Choreff: process %s not in scope" p
+  ) common_proc_args;
+  
+  (* ── Propagate handler errors ────────────────────────────────── *)
+  let handle_results = List.map (fun (_, _, _, _, res) -> res) handle_infos in
+  match List.find_opt is_error_res handle_results with
+  | Some err_res -> err_res
+  | None ->
+
+  (* ── Check all handler branches share ret_ty ─────────────────── *)
+  let type_mismatch =
+    List.fold_left2 (fun acc (eff_name, _, _, _, _) res ->
+      match acc with
+      | Some _ -> acc
+      | None ->
+        if not (is_error_res res) && not (type_equals res.expr_ty ret_res.expr_ty) then
+          Some (Printf.sprintf "effect handler: branch for %s has type %s but expected %s"
+                  eff_name (string_of_choreo_ty res.expr_ty) (string_of_choreo_ty ret_res.expr_ty))
+        else None
+    ) None handle_infos handle_results
+  in
+  match type_mismatch with
+  | Some msg -> make_error_res ~loc env msg
+  | None ->
+
+  (* ── Mentioned processes ─────────────────────────────────────── *)
+  let all_mentioned =
+    StringSet.union body_res.mentioned_procs
+      (union_mentioned (ret_res :: handle_results))
+  in
+  let common_proc_args_set = StringSet.of_list common_proc_args in
+  Printf.eprintf "Handler mentioned processes: %s\n" (String.concat ", " (StringSet.elements all_mentioned));
+
+  (* ── Projection ──────────────────────────────────────────────── *)
+  { 
+    expr_ty = ret_res.expr_ty;
+    mentioned_procs = all_mentioned;
+    projections = make_projections env (fun proc ->
+      if StringSet.mem proc common_proc_args_set then begin
+        Printf.eprintf "Projecting handler for process %s\n" proc;
+        (* Owner: project the match expression part-by-part,
+           replacing each effect constructor with its projected name. *)
+        let body_proj = proj_of ~loc body_res.projections proc in
+        let ret_proj = proj_of ~loc ret_res.projections proc in
+        let handle_cases =
+          List.map2 (fun (eff_name, proc_args, eff_arg_pat, cont_name, _) h_res ->
+            let i = List.find_index (fun p -> p = proc) proc_args |> Option.value ~default:0 in
+            let eff_proj_name = projected_name eff_name i in
+            let h_proj = proj_of ~loc h_res.projections proc in
+            
+            let proc_args' = List.filteri (fun j _ -> j <> i) proc_args in
+            let proc_args_exp = if List.is_empty proc_args' then
+                pexp_construct ~loc (Located.mk ~loc (Lident "()")) None
+              else if List.length proc_args' = 1 then
+                evar ~loc (proc_var (List.hd proc_args'))
+              else
+                pexp_tuple ~loc (List.map (fun p -> evar ~loc (proc_var p)) proc_args') in
+
+            let eff_ctor_pat =
+              ppat_construct ~loc
+                (Located.mk ~loc (Lident eff_proj_name))
+                (Some (ppat_tuple ~loc [ppat_var ~loc (Located.mk ~loc "__procs"); eff_arg_pat]))
+            in
+
+            let eff_handler_pat = ppat_effect ~loc eff_ctor_pat (ppat_var ~loc (Located.mk ~loc "__cont")) in
+            let eff_handler_guard = pexp_apply ~loc (evar ~loc "=") [(Nolabel, evar ~loc "__procs"); (Nolabel, proc_args_exp)] in
+            let cont_expr =
+              pexp_fun ~loc Nolabel None (ppat_var ~loc (Located.mk ~loc "__arg")) 
+              (pexp_apply ~loc (evar ~loc "continue") [Nolabel, (evar ~loc "__cont"); Nolabel, (evar ~loc "__arg")]) in
+            case 
+              ~lhs:eff_handler_pat 
+              ~guard:(Some eff_handler_guard) 
+              ~rhs:(pexp_let ~loc Nonrecursive [(value_binding ~loc ~pat:(ppat_var ~loc (Located.mk ~loc cont_name)) ~expr:cont_expr )] h_proj)
+          ) handle_infos handle_results
+        in
+        let ret_case = case ~lhs:(ppat_any ~loc) ~guard:None ~rhs:ret_proj in
+        pexp_match ~loc body_proj (handle_cases @ [ret_case])
+
+      end else if StringSet.mem proc all_mentioned then begin
+        let all_branch_projs =
+          List.map (fun res -> proj_of ~loc res.projections proc)
+            (ret_res :: handle_results)
+        in
+        let merged =
+          List.fold_left (merge ~loc)
+            (List.hd all_branch_projs) (List.tl all_branch_projs)
+        in
+        let h_param   = pparam_val ~loc Nolabel None (ppat_any ~loc) in
+        let h_body    = pexp_function ~loc [h_param] None (Pfunction_body merged) in
+        let h_binding = value_binding ~loc
+          ~pat:(ppat_var ~loc (Located.mk ~loc common_cont))
+          ~expr:h_body
+        in
+        pexp_let ~loc Recursive [h_binding]
+          (eapply ~loc (evar ~loc common_cont) [bottom ~loc])
+
+      end else
         bottom ~loc)
   }
 
@@ -459,6 +589,64 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     else if not (List.mem q env.procs) then err "select: process %s not in scope" q
     else tc_select ~loc env p q lbl (typecheck_expr env rest)
   | _ ->
+
+  match deconstruct_match_with expr with
+  | Some (body, parsed_cases) ->
+    let body_res = typecheck_expr env body in
+    let ret_case = match List.filter_map (function Return e -> Some e | _ -> None) parsed_cases with
+    | [e] -> e
+    | []  -> type_error "Choreff: missing wildcard return case in match expression"
+    | _   -> type_error "Choreff: multiple wildcard return cases not supported"
+    in
+    let handle_cases = List.filter_map (fun case -> 
+      match case with Return _ -> None| Handle (a,b,c,d,e) -> Some (a,b,c,d,e)) parsed_cases in
+    let ret_res = typecheck_expr env ret_case in
+
+    let handle_cases_res = List.map (fun (eff_name, proc_args, pat, cont, handler_body) -> 
+      let eff_def_opt = List.assoc_opt eff_name env.effectdefs in
+        if eff_def_opt = None then 
+          (eff_name, proc_args, pat, cont, err "Effect %s not found" eff_name)
+      else
+        let eff_def = Option.get eff_def_opt in
+        let subst = List.combine (let (proc_params, _, _) = eff_def in proc_params) proc_args in
+        let handler_env = match pat.ppat_desc, eff_def with
+        | Ppat_var { txt = x; _ }, (_, ty::[], _) -> add_var env x ty
+        | Ppat_tuple pats, (_, param_tys, _) when List.length pats = List.length param_tys ->
+          List.fold_left2 (fun acc pat ty -> match pat.ppat_desc with
+            | Ppat_var { txt = x; _ } -> add_var acc x ty
+            | _ -> type_error "Handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
+          ) env pats (List.map (subst_procs_in_ty subst) param_tys)
+        | _ -> type_error "Handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
+        in
+        let cont_type = TyFun (eff_def |> (fun (_, _, ret_ty) -> (subst_procs_in_ty subst ret_ty)), proc_args, ret_res.expr_ty) in
+        let handler_body_res = typecheck_expr (add_var handler_env cont cont_type) handler_body in
+        (eff_name, proc_args, pat, cont, handler_body_res)
+    ) handle_cases in
+    let initial_res = tc_match ~loc env body_res ret_res handle_cases_res in
+
+    (* Type check again to unify processes in cont type *)
+    let handle_cases_res = List.map (fun (eff_name, proc_args, pat, cont, handler_body) ->
+      let eff_def_opt = List.assoc_opt eff_name env.effectdefs in
+        if eff_def_opt = None then 
+          (eff_name, proc_args, pat, cont, err "Effect %s not found" eff_name)
+      else
+        let eff_def = Option.get eff_def_opt in
+        let subst = List.combine (let (proc_params, _, _) = eff_def in proc_params) proc_args in
+        let handler_env = match pat.ppat_desc, eff_def with
+        | Ppat_var { txt = x; _ }, (_, ty::[], _) -> add_var env x (subst_procs_in_ty subst ty)
+        | Ppat_tuple pats, (_, param_tys, _) when List.length pats = List.length param_tys ->
+          List.fold_left2 (fun acc pat ty -> match pat.ppat_desc with
+            | Ppat_var { txt = x; _ } -> add_var acc x (subst_procs_in_ty subst ty)
+            | _ -> type_error "Handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
+          ) env pats (List.map (subst_procs_in_ty subst) param_tys)
+        | _ -> type_error "Handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
+        in
+        let cont_type = TyFun (eff_def |> (fun (_, _, ret_ty) -> (subst_procs_in_ty subst ret_ty)), StringSet.to_list (initial_res.mentioned_procs), ret_res.expr_ty) in
+        let handler_body_res = typecheck_expr (add_var handler_env cont cont_type) handler_body in
+        (eff_name, proc_args, pat, cont, handler_body_res)
+    ) handle_cases in
+    tc_match ~loc env body_res ret_res handle_cases_res
+  | None ->
 
   (* ── Structural dispatch ─────────────────────────────────────── *)
   match expr.pexp_desc with
@@ -532,17 +720,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
       err "Condition of if-then-else must be a local value at some process"
     end
 
-  | Pexp_tuple _ ->
-    err "Tuples are not yet supported in let%%%%choreff"
-
-  | Pexp_constraint _ ->
-    err "Type constraints inside the body are not yet supported in let%%%%choreff"
-
-  | Pexp_extension _ ->
-    err "Unrecognised extension in let%%%%choreff body — only [%%%%at P expr] is supported"
-
-  | _ ->
-    err "Unsupported expression form in let%%%%choreff: %s" (Pprintast.string_of_expression expr)
+  | _ -> err "Unsupported expression form in Choreff: %s" (Pprintast.string_of_expression expr)
 
 (* ================================================================== *)
 (** {1 Top-level entry point} *)
@@ -573,14 +751,14 @@ let bindings_of_def ~loc (def : choreff_def) (tc_res : tc_res) : value_binding l
     (* Process-channel parameters: (proc_Q : process) for each other participant. *)
     let proc_params = List.map (fun q ->
       ppat_constraint ~loc
-        (ppat_var ~loc { txt = proc_var q; loc })
-        (ptyp_constr ~loc { txt = Lident "process"; loc } [])
+        (ppat_var ~loc (Located.mk ~loc (proc_var q)))
+        (ptyp_constr ~loc (Located.mk ~loc (Lident "process")) [])
     ) other_procs in
 
     (* Value parameters: project each type annotation. *)
     let val_params = List.map (fun { param_name; param_type; _ } ->
       ppat_constraint ~loc
-        (ppat_var ~loc { txt = param_name; loc })
+        (ppat_var ~loc (Located.mk ~loc param_name))
         (project_type proc param_type)
     ) def.def_params in
 
@@ -592,7 +770,7 @@ let bindings_of_def ~loc (def : choreff_def) (tc_res : tc_res) : value_binding l
         (proc_params @ val_params) body_constrained
     in
     value_binding ~loc
-      ~pat:(ppat_var ~loc { txt = fname; loc })
+      ~pat:(ppat_var ~loc (Located.mk ~loc fname))
       ~expr:fn_expr
   ) tc_res.projections
 
@@ -607,12 +785,12 @@ let error_bindings_of_def ~loc (def : choreff_def) (msg : string) : value_bindin
     let fname = projected_name def.def_name i in
     let proc_params = List.map (fun q ->
       ppat_constraint ~loc
-        (ppat_var ~loc { txt = proc_var q; loc })
-        (ptyp_constr ~loc { txt = Lident "process"; loc } [])
+        (ppat_var ~loc (Located.mk ~loc (proc_var q)))
+        (ptyp_constr ~loc (Located.mk ~loc (Lident "process")) [])
     ) other_procs in
     let val_params = List.map (fun { param_name; param_type; _ } ->
       ppat_constraint ~loc
-        (ppat_var ~loc { txt = param_name; loc })
+        (ppat_var ~loc (Located.mk ~loc param_name))
         (project_type proc param_type)
     ) def.def_params in
     let error_body =
@@ -622,7 +800,7 @@ let error_bindings_of_def ~loc (def : choreff_def) (msg : string) : value_bindin
       List.fold_right (fun pat acc -> pexp_fun ~loc Nolabel None pat acc)
         (proc_params @ val_params) error_body
     in
-    value_binding ~loc ~pat:(ppat_var ~loc { txt = fname; loc }) ~expr:fn_expr
+    value_binding ~loc ~pat:(ppat_var ~loc (Located.mk ~loc fname)) ~expr:fn_expr
   ) def.def_procs
 
 (** [tc_def topdefs def] type-checks and projects a single definition,
@@ -658,29 +836,24 @@ let tc_effect_def (effdef : choreff_effect_def): type_extension =
   let loc = effdef.effect_loc in
   let proc_params = if List.length effdef.effect_procs > 1 then
     ptyp_tuple ~loc (List.init (List.length effdef.effect_procs - 1) (fun _ ->
-      ptyp_constr ~loc { txt = Lident "process"; loc } []
+      ptyp_constr ~loc (Located.mk ~loc (Lident "process")) []
     )) 
   else
-    ptyp_constr ~loc { txt = Lident "unit"; loc } []
+    ptyp_constr ~loc (Located.mk ~loc (Lident "unit")) []
   in
   let type_ctrs = List.mapi (fun i proc ->
     let effect_name = projected_name effdef.effect_name i in
     let param_tys_proj = List.map (fun ty -> project_type proc ty) effdef.effect_arg_types in
     let return_ty_proj = project_type proc effdef.effect_ret_type in
-      { 
-        pext_name = { txt = effect_name; loc }; 
-        pext_kind = Pext_decl ([], Pcstr_tuple (proc_params::param_tys_proj), Some (ptyp_constr ~loc { txt = Lident "t"; loc } [return_ty_proj]));
-        pext_loc = loc; 
-        pext_attributes = []
-      }) effdef.effect_procs in
-    {
-      ptyext_path = { txt = Ldot (Lident "Effect", "t"); loc };
-      ptyext_params = [(ptyp_any ~loc, (NoVariance, NoInjectivity))];
-      ptyext_constructors = type_ctrs;
-      ptyext_private = Public;
-      ptyext_loc = loc;
-      ptyext_attributes = [];
-    }
+      extension_constructor ~loc 
+        ~name:(Located.mk ~loc effect_name)
+        ~kind:(Pext_decl ([], Pcstr_tuple (proc_params::param_tys_proj), Some (ptyp_constr ~loc (Located.mk ~loc (Lident "t")) [return_ty_proj])))
+      ) effdef.effect_procs in
+    type_extension ~loc
+      ~path:(Located.mk ~loc (Ldot (Lident "Effect", "t")))
+      ~params:[(ptyp_any ~loc, (NoVariance, NoInjectivity))]
+      ~constructors:type_ctrs
+      ~private_:Public
 
 (** [typecheck_module ~loc items] type-checks and projects an entire
     [[%%choreff ...]] block.

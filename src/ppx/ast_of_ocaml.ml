@@ -33,6 +33,10 @@ open Ast_pattern
 exception Parse_error of string
 let parse_error fmt = Printf.ksprintf (fun msg -> raise (Parse_error msg)) fmt
 
+type handler_branch_type = 
+  | Return of expression
+  | Handle of string * (string list) * pattern * string * expression
+
 (* ------------------------------------------------------------------ *)
 (** {1 Common sub-patterns}
 
@@ -108,42 +112,26 @@ let get_procs_attribute (attrs : attributes) : string list option =
     The payload of [[%at P body]] is parsed as the application [P body] when
     [body] is non-empty, or just the constructor [P] for [[%at P ()]] (unit). *)
 let deconstruct_at_ext (expr : expression) : (string * expression) option =
-  let loc = expr.pexp_loc in
-  (* [%at P body]  — [P] applied to a single nolabel argument *)
-  let p_apply =
-    pexp_extension (extension (string "at") (single_expr_payload
-      (pexp_apply (pexp_construct (lident __) none)
-        (no_label __ ^:: nil)))) in
-  (* [%at P expr]  — constructor with a parenthesised sub-expression *)
-  let p_ctor_arg =
-    pexp_extension (extension (string "at") (single_expr_payload
-      (pexp_construct (lident __) (some __)))) in
-  (* [%at P ()]    — bare constructor, no body; treat body as unit *)
-  let p_ctor_unit =
-    pexp_extension (extension (string "at") (single_expr_payload
-      (pexp_construct (lident __) none))) in
-  (* Try [%at P body] *)
-  match parse p_apply loc expr ~on_error:(fun () -> None)
-      (fun proc body -> Some (proc, body)) with
-  | Some r -> Some r
-  | None ->
-  (* Try [%at P expr] *)
-  match parse p_ctor_arg loc expr ~on_error:(fun () -> None)
-      (fun proc arg -> Some (proc, arg)) with
-  | Some r -> Some r
-  | None ->
-  (* Try [%at P ()] *)
-  match parse p_ctor_unit loc expr ~on_error:(fun () -> None)
-      (fun proc -> Some (proc, Ast_builder.Default.eunit ~loc)) with
-  | Some r -> Some r
-  | None ->
-  (* Fall back to [@at P] attribute form on the expression itself *)
-  match get_at_attribute expr.pexp_attributes with
-  | Some proc ->
-    let expr' = { expr with pexp_attributes =
-      List.filter (fun a -> a.attr_name.txt <> "at") expr.pexp_attributes } in
-    Some (proc, expr')
-  | None -> None
+  match expr.pexp_desc with
+  | Pexp_extension ({ txt = "at"; _ }, PStr [{ pstr_desc = Pstr_eval (inner, _); _ }]) ->
+    begin match inner.pexp_desc with
+    (* [%at P body]  →  application "P body" *)
+    | Pexp_apply
+        ( { pexp_desc = Pexp_construct ({ txt = Lident proc; _ }, None); _ }
+        , [(Nolabel, body)] ) ->
+      Some (proc, body)
+    (* [%at P ()]  →  just the constructor "P" with no body; treat body as unit *)
+    | Pexp_construct ({ txt = Lident proc; _ }, None) ->
+      Some (proc, Ast_builder.Default.eunit ~loc:inner.pexp_loc)
+    | Pexp_construct ({ txt = Lident proc; _ }, Some expr) -> Some (proc, expr)
+    | _ -> None
+    end
+  | _  -> 
+    match get_at_attribute expr.pexp_attributes with
+    | Some proc -> 
+      let expr_without_at = { expr with pexp_attributes = List.filter (fun attr -> attr.attr_name.txt <> "at") expr.pexp_attributes } in
+      Some (proc, expr_without_at)
+    | None -> None
 
 (* ------------------------------------------------------------------ *)
 (** {1 Choreographic call helpers} *)
@@ -151,6 +139,11 @@ let deconstruct_at_ext (expr : expression) : (string * expression) option =
 (** [parse_proc_tuple expr] returns the list of process names if [expr] is a
     tuple or single Lident constructor — e.g. [(A, B)] or [A]. *)
 let parse_proc_tuple (expr : expression) : string list option =
+  (* pexp_* patterns assert empty attributes before matching; a process
+     tuple can never carry attributes, so bail out early to avoid an
+     unrecoverable Location.Error from assert_no_attributes. *)
+  if expr.pexp_attributes <> [] then None
+  else
   (* Tuple of constructors *)
   parse (pexp_tuple __) expr.pexp_loc expr
     (fun elems ->
@@ -190,7 +183,6 @@ let deconstruct_select (expr : expression) : (string * string * string) option =
 
 (** [deconstruct_toplevel_fun expr] matches [[fun] (P...) (args...)] → [Some ([fun], (P...), args...)]. *)
 let deconstruct_toplevel_fun (expr : expression) : (string * string list * (arg_label * expression) list) option =
-  (* Any ident applied to a proc-tuple, followed by value args. *)
   let p_fun_app = pexp_apply (pexp_ident (lident __))
     (no_label __ ^:: __) in
   parse p_fun_app expr.pexp_loc expr ~on_error:(fun () -> None)
@@ -217,6 +209,31 @@ let deconstruct_perform (expr : expression) : ((string * string list) * expressi
           match parse_proc_tuple procs_exp with
           | Some procs -> Some ((eff_name, procs), args)
           | None -> None))
+
+let deconstruct_match_with (expr: expression) =
+  match expr.pexp_desc with
+  | Pexp_match (body, cases) ->
+    let parsed_cases =
+      List.map (fun cs ->
+        let pat, case_expr = cs.pc_lhs, cs.pc_rhs in
+          (* Handler case *)
+          parse (ppat_attributes __
+              (ppat_effect (ppat_construct (lident __) (some (nil ** __))) (ppat_var __))) case_expr.pexp_loc pat
+            (fun attrs eff_name eff_arg cont ->
+              match get_procs_attribute attrs with
+              | Some proc_args -> Some (Handle (eff_name, proc_args, eff_arg, cont, case_expr))
+              | None -> None)
+            ~on_error:(fun () ->
+          (* Return case *)
+          parse ppat_any case_expr.pexp_loc pat
+            (Some (Return case_expr))
+            ~on_error:(fun () -> None))
+      ) cases in
+      if List.for_all (function Some _ -> true | None -> false) parsed_cases 
+        then Some (body, List.map Option.get parsed_cases)
+        else None
+  | _ -> None
+    
 
 (* ------------------------------------------------------------------ *)
 (** {1 Top-level Choreff deconstruction} *)
@@ -339,8 +356,7 @@ type choreff_item =
 (** [deconstruct_choreff_module items] classifies each structure item in the
     [[%%choreff ...]] payload as either a {!ChoreffDefs} group or a
     {!ChoreffPassthrough}.  Raises {!Parse_error} on malformed let-bindings. *)
-
-let deconstruct_choreff_module (items : structure_item list) =
+let deconstruct_choreff_module (items : structure_item list) : choreff_item list =
   List.map (fun item ->
     (* Let bindings *)
     parse (pstr_value __ __) item.pstr_loc item

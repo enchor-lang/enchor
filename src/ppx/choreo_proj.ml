@@ -27,6 +27,12 @@ let bottom ~loc = evar ~loc "bottom"
 (* ------------------------------------------------------------------ *)
 (** {1 Merge} *)
 
+let bottom_pattern = Ast_pattern.(pexp_ident (lident (string "bottom")))
+let branch_pattern = Ast_pattern.(pexp_match 
+  (pexp_apply (pexp_ident (lident (string "branch"))) (no_label (pexp_ident (lident __)) ^:: nil))
+  __)
+(* let merge_error_pattern = Ast_pattern.(pexp_extension (extension (string "ocaml.error") __)) *)
+
 (** [merge ~loc e1 e2] reconciles the projections of the two branches of a
     conditional for a participant who does not own the condition.
 
@@ -37,25 +43,38 @@ let bottom ~loc = evar ~loc "bottom"
 
     Any other combination is a choreographic type error at projection time. *)
 let merge ~loc (e1 : expression) (e2 : expression) : expression =
-  match e1.pexp_desc, e2.pexp_desc with
-  | Pexp_ident { txt = Lident "bottom"; _ },
-    Pexp_ident { txt = Lident "bottom"; _ } ->
-    bottom ~loc
-  | Pexp_match (scrutinee1, cases1),
-    Pexp_match ({ pexp_desc = Pexp_apply (branch2, _); _ }, cases2)
-    when (match scrutinee1.pexp_desc with
-          | Pexp_apply ({ pexp_desc = Pexp_ident { txt = Lident "branch"; _ }; _ }, _) -> true
-          | _ -> false)
-      && (match branch2 with
-          | { pexp_desc = Pexp_ident { txt = Lident "branch"; _ }; _ } -> true
-          | _ -> false) ->
-    (* Both are branch-style matches — merge their case lists. *)
-    let non_wildcard = List.filter (fun c ->
-      match c.pc_lhs.ppat_desc with Ppat_any -> false | _ -> true) cases1 in
-    { e1 with pexp_desc = Pexp_match (scrutinee1, non_wildcard @ cases2) }
-  | _ ->
-    pexp_extension ~loc (Location.error_extensionf ~loc
-      "Choreff: cannot merge branches.\nHint: add explicit select annotations to guide non-owning participants")
+  (* Both are bottom *)
+  Ast_pattern.parse bottom_pattern e1.pexp_loc e1 
+    (Ast_pattern.parse bottom_pattern e2.pexp_loc e2 
+      (bottom ~loc)
+      ~on_error:(fun () -> 
+
+    match e2.pexp_desc with
+    | Pexp_extension ({ txt = "ocaml.error"; _ }, _) -> e2
+    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches of different forms.\nHint: add explicit select annotations to guide non-owning participants")))
+    ~on_error:(fun () ->
+      
+  (* Both start with selection from same process *)
+  Ast_pattern.parse branch_pattern e1.pexp_loc e1
+    (fun proc1 cases1 ->
+    Ast_pattern.parse branch_pattern e2.pexp_loc e2
+      (fun proc2 cases2 ->
+        if proc1 = proc2 then
+          let non_wildcard = List.filter (fun c ->
+            match c.pc_lhs.ppat_desc with Ppat_any -> false | _ -> true) cases1 in
+          pexp_match ~loc (pexp_apply ~loc (evar ~loc "branch") [(Nolabel, evar ~loc proc1)]) (non_wildcard @ cases2)
+        else
+          pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches with selection from different processes."))
+    ~on_error:(fun () ->
+    
+    match e2.pexp_desc with
+    | Pexp_extension ({ txt = "ocaml.error"; _ }, _) -> e2
+    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches of different forms.\nHint: add explicit select annotations to guide non-owning participants")))
+
+    ~on_error:(fun () ->
+      match e1.pexp_desc with
+    | Pexp_extension ({ txt = "ocaml.error"; _ }, _) -> e1
+    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches.\nHint: add explicit select annotations to guide non-owning participants")))
 
 (* ------------------------------------------------------------------ *)
 (** {1 Type projection} *)
