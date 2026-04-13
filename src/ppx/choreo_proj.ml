@@ -93,7 +93,7 @@ let rec project_type (proc : string) (ty : core_type) : core_type =
   | TyAt _ ->
     ptyp_constr ~loc:ty.ptyp_loc { txt = Lident "bot"; loc = ty.ptyp_loc } []
   | TyFun _ ->
-    match ty with
+    (match ty with
     | { ptyp_desc = Ptyp_arrow (lbl, pty, rty); _ } ->
       if StringSet.mem proc (mentioned_procs_of_ty chor_ty) then
         let param_ty' = project_type proc pty in
@@ -101,4 +101,13 @@ let rec project_type (proc : string) (ty : core_type) : core_type =
         ptyp_arrow ~loc:ty.ptyp_loc lbl param_ty' ret_ty'
       else
         ptyp_constr ~loc:ty.ptyp_loc { txt = Lident "bot"; loc = ty.ptyp_loc } []
+    | _ -> ty)
+  | TyTuple _ ->
+    match ty with
+    | { ptyp_desc = Ptyp_tuple tys; _ } ->
+      let projected_tys = List.map (project_type proc) tys in
+      if StringSet.mem proc (mentioned_procs_of_ty chor_ty) then
+        ptyp_constr ~loc:ty.ptyp_loc { txt = Lident "bot"; loc = ty.ptyp_loc } []
+      else
+        ptyp_tuple ~loc:ty.ptyp_loc projected_tys
     | _ -> ty

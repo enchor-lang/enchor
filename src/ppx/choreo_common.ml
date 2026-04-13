@@ -20,6 +20,8 @@ type choreo_ty =
     (** [TyFun (param_ty, proxy_procs, ret_ty)] — a choreographic function.
         [proxy_procs] are processes mentioned in the body but not in [param_ty]
         or [ret_ty]; they must be passed as extra channel arguments. *)
+  | TyTuple of choreo_ty list
+    (** Tuple of choreographic types. *)
 
 (* ================================================================== *)
 (** {1 Projection} *)
@@ -50,6 +52,8 @@ let rec subst_procs_in_ty (subst: (string * string) list) (ty: choreo_ty) : chor
       | None -> p) proxy_procs in
     let ret_ty' = subst_procs_in_ty subst ret_ty in
     TyFun (param_ty', proxy_procs', ret_ty')
+  | TyTuple tys ->
+    TyTuple (List.map (subst_procs_in_ty subst) tys)
 
 let rec string_of_choreo_ty ty =
   match ty with
@@ -61,6 +65,9 @@ let rec string_of_choreo_ty ty =
       | ps -> Printf.sprintf " [@via {%s}]" (String.concat ", " ps)
     in
     Printf.sprintf "(%s -> %s)%s" param_str (string_of_choreo_ty ret_ty) proxy_str
+  | TyTuple tys ->
+    let ty_strs = List.map string_of_choreo_ty tys in
+    Printf.sprintf "(%s)" (String.concat " * " ty_strs)
 
 
 (* ================================================================== *)
@@ -95,6 +102,8 @@ let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
   | TyAt p -> StringSet.singleton p
   | TyFun (param, proxy, ret) ->
     StringSet.(union (mentioned_procs_of_ty param) (union (StringSet.of_list proxy) (mentioned_procs_of_ty ret)))
+  | TyTuple tys ->
+    List.fold_left (fun acc ty -> StringSet.union acc (mentioned_procs_of_ty ty)) StringSet.empty tys
 
 
 let rec type_equals t1 t2 =
@@ -104,6 +113,8 @@ let rec type_equals t1 t2 =
     type_equals arg1 arg2
     && List.sort compare ps1 = List.sort compare ps2
     && type_equals ret1 ret2
+  | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
+    List.for_all2 type_equals tys1 tys2
   | _ -> false
 
 let rec is_subtype t1 t2 = 
@@ -113,6 +124,8 @@ let rec is_subtype t1 t2 =
     is_subtype arg2 arg1 (* contravariant in arg *)
     && StringSet.subset (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2) (* proxy procs can only be added, not removed *)
     && is_subtype ret1 ret2 (* covariant in return *)
+  | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
+    List.for_all2 is_subtype tys1 tys2
   | _ -> false
 
 let rec least_common_supertype t1 t2 =
@@ -125,6 +138,12 @@ let rec least_common_supertype t1 t2 =
     (match arg_super, ret_super with
     | Some arg_super, Some ret_super -> Some (TyFun (arg_super, proxy_super, ret_super))
     | _ -> None)
+  | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
+    let super_tys = List.map2 least_common_supertype tys1 tys2 in
+    if List.for_all Option.is_some super_tys then
+      Some (TyTuple (List.map Option.get super_tys))
+    else
+      None
   | _ -> None
 
 and greatest_common_subtype t1 t2 =
