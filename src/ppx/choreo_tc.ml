@@ -33,15 +33,25 @@ type tc_env = {
   (** Choreographic participants in scope. *)
   vars : (string * choreo_ty) list;
   (** Variable → type, most-recent binding first. *)
-  topdefs : (string * (string list * choreo_ty)) list;
-  (** Top-level choreographic function definitions visible from this scope.
-      Maps each function name to its [(proc_params, choreo_ty)]. *)
+  topdefs : (string * (string list * choreo_ty * eff_call list)) list;
+  (** Top-level choreographic definitions visible from this scope.
+      Maps each name to [(proc_params, choreo_ty, topdef_effects)] where:
+      - [choreo_ty] is the full signature (possibly a [TyFun] chain for defs
+        with value parameters, or a plain type for zero-parameter defs).
+      - [topdef_effects] is the effect set raised when the definition is
+        invoked — only meaningful for zero-parameter (deferred) defs;
+        defs with value parameters carry their effects inside the [TyFun] chain. *)
   effectdefs : (string * (string list * choreo_ty list * choreo_ty)) list;
   (** Top-level effect definitions visible from this scope.
       Maps each effect name to its [(proc_params, param_ty list, ret_ty)]. *)
+  effects_check : bool;
+  (** When [true] (enabled by [[@effects_check]] on the [[%%choreff]] block),
+      functions without [[@effects ...]] are treated as effect-free and
+      [raised_effects] is validated against the declaration at each [tc_def].
+      When [false], all effect annotations and [raised_effects] are ignored. *)
 }
 
-let empty_env = { procs = []; vars = []; topdefs = []; effectdefs = [] }
+let empty_env = { procs = []; vars = []; topdefs = []; effectdefs = []; effects_check = false }
 
 let add_var env x ty = { env with vars = (x, ty) :: env.vars }
 
@@ -62,9 +72,12 @@ type tc_res = {
   projections     : (string * expression) list;
   (** Association list mapping each process in [env.procs] to its
       projected [expression]. *)
+  raised_effects  : eff_call list;
+  (** Effects raised by evaluating this expression (only meaningful when
+      [env.effects_check = true]). *)
 }
 
-type handler_branch_res_type = 
+type handler_branch_res_type =
   | ReturnRes of tc_res
   | HandleRes of string * (string list) * pattern * string * tc_res
 
@@ -93,9 +106,10 @@ let union_mentioned res_list =
     type errors at the right source location instead of raising an exception
     that would escape to the enclosing [[%%choreff]] boundary. *)
 let make_error_res ~loc (env : tc_env) msg : tc_res =
-  { 
+  {
     expr_ty = TyAt "_error";
     mentioned_procs = StringSet.of_list env.procs;
+    raised_effects = [];
     projections = make_projections env (fun _ ->
       pexp_extension ~loc (Location.error_extensionf ~loc "%s" msg))
   }
@@ -103,7 +117,7 @@ let make_error_res ~loc (env : tc_env) msg : tc_res =
 let rec is_error_type (ty : choreo_ty) =
   match ty with
   | TyAt "_error" -> true
-  | TyFun (param_ty, _, ret_ty) -> is_error_type param_ty || is_error_type ret_ty
+  | TyFun (param_ty, _, _, ret_ty) -> is_error_type param_ty || is_error_type ret_ty
   | _ -> false
 
 let is_error_res (r : tc_res) = is_error_type r.expr_ty
@@ -120,32 +134,35 @@ let is_error_res (r : tc_res) = is_error_type r.expr_ty
 
 (** Handle [[%at P body]]: a value localised to process [P]. *)
 let tc_at_ext ~loc (env : tc_env) (proc : string) (base_expr : expression) : tc_res =
-  { 
+  {
     expr_ty = TyAt proc;
     mentioned_procs = StringSet.singleton proc;
+    raised_effects = [];
     projections = make_projections env (fun p -> if p = proc then base_expr else bottom ~loc)
   }
 
 (** Handle [com (P, Q)]: communication from [P] to [Q]. *)
 let tc_com ~loc (env : tc_env) p q : tc_res =
-  let expr_ty = TyFun (TyAt p, [], TyAt q) in
-  { 
+  let expr_ty = TyFun (TyAt p, [], [], TyAt q) in
+  {
     expr_ty;
     mentioned_procs = StringSet.of_list [p; q];
+    raised_effects = [];
     projections = make_projections env (fun proc ->
       if proc = p then
         eapply ~loc (evar ~loc "send") [evar ~loc (proc_var q)]
       else if proc = q then
         eapply ~loc (evar ~loc "recv") [evar ~loc (proc_var p)]
       else
-        bottom ~loc) 
+        bottom ~loc)
   }
 
 (** Handle [select (P, Q) "lbl"; rest]: label selection followed by continuation. *)
 let tc_select ~loc (env : tc_env) p q lbl (rest_res : tc_res) : tc_res =
-  { 
+  {
     expr_ty = rest_res.expr_ty;
-    mentioned_procs = StringSet.(add p (add q rest_res.mentioned_procs)); 
+    mentioned_procs = StringSet.(add p (add q rest_res.mentioned_procs));
+    raised_effects = rest_res.raised_effects;
     projections = make_projections env (fun proc ->
       let rest_proj = proj_of ~loc rest_res.projections proc in
       if proc = p then
@@ -163,7 +180,7 @@ let tc_select ~loc (env : tc_env) p q lbl (rest_res : tc_res) : tc_res =
                  ~rhs:(eapply ~loc (evar ~loc "failwith")
                          [estring ~loc ("Unexpected label in branch from " ^ p)]) ]
       else
-        rest_proj) 
+        rest_proj)
   }
 
 (** Handle a variable reference [x]. *)
@@ -172,9 +189,10 @@ let tc_var ~loc (env : tc_env) (x : string) : tc_res =
   | None -> make_error_res ~loc env (Printf.sprintf "Unbound variable: %s" x)
   | Some expr_ty ->
     let mentioned_procs = mentioned_procs_of_ty expr_ty in
-    { 
+    {
       expr_ty;
       mentioned_procs;
+      raised_effects = [];
       projections = make_projections env (fun proc ->
         if StringSet.mem proc mentioned_procs then evar ~loc x else bottom ~loc)
     }
@@ -203,15 +221,18 @@ let rec tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys 
   let ret_mentioned   = mentioned_procs_of_ty body_res.expr_ty in
   let param_mentioned = mentioned_procs_of_ty param_ty in
   let proxy_procs = StringSet.(diff (diff body_res.mentioned_procs ret_mentioned) param_mentioned |> elements) in
-  let expr_ty = TyFun (param_ty, proxy_procs, body_res.expr_ty) in
+
+  (* The effect set on the lambda's arrow: derived from the body's raised effects. *)
+  let eff_set = if env.effects_check then body_res.raised_effects else [] in
+
+  let expr_ty = TyFun (param_ty, proxy_procs, eff_set, body_res.expr_ty) in
   let mentioned_procs = StringSet.union body_res.mentioned_procs param_mentioned in
-  (* For each process, if it participates in the lambda, rebuild the function
-     with bare (untyped) parameter patterns.  Otherwise emit [bottom]. *)
   let x = param_name_of param in
   let param_pat = pparam_val ~loc Nolabel None (ppat_var ~loc (Located.mk ~loc x)) in
-  let res = { 
-    expr_ty; 
-    mentioned_procs; 
+  let res = {
+    expr_ty;
+    mentioned_procs;
+    raised_effects = [];
     projections = make_projections env (fun proc ->
       if StringSet.mem proc mentioned_procs then
         let body_proj = proj_of ~loc body_res.projections proc in
@@ -234,7 +255,7 @@ let rec tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) :
   let args_res_rest = List.tl args_res in
   match f_res.expr_ty with
   | TyAt "_error" -> f_res  (* propagate upstream error *)
-  | TyFun (param_ty, _, ret_ty) ->
+  | TyFun (param_ty, _, eff_set, ret_ty) ->
     let res =
       if is_error_res arg_res then arg_res
       else if not (is_subtype arg_res.expr_ty param_ty) then
@@ -243,9 +264,18 @@ let rec tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) :
              (string_of_choreo_ty param_ty) (string_of_choreo_ty arg_res.expr_ty))
       else
         let all_mentioned = StringSet.union f_res.mentioned_procs arg_res.mentioned_procs in
-        { 
-          expr_ty = ret_ty; 
-          mentioned_procs = all_mentioned; 
+        (* Consuming this arrow raises the effects declared on it. *)
+        let arrow_effects =
+          if env.effects_check then eff_set else []
+        in
+        let raised_effects =
+          List.sort_uniq compare_eff_call
+            (f_res.raised_effects @ arg_res.raised_effects @ arrow_effects)
+        in
+        {
+          expr_ty = ret_ty;
+          mentioned_procs = all_mentioned;
+          raised_effects;
           projections = make_projections env (fun proc ->
             if StringSet.mem proc all_mentioned then
               let f_proj = proj_of ~loc f_res.projections proc in
@@ -269,14 +299,19 @@ let tc_let ~loc (env : tc_env)
   let all_mentioned =
     List.fold_left (fun acc (_, r) -> StringSet.union acc r.mentioned_procs)
       body_res.mentioned_procs vb_results in
-  { 
-    expr_ty = body_res.expr_ty; 
-    mentioned_procs = all_mentioned; 
+  let raised_effects =
+    List.sort_uniq compare_eff_call
+      (body_res.raised_effects @
+       List.concat_map (fun (_, r) -> r.raised_effects) vb_results)
+  in
+  {
+    expr_ty = body_res.expr_ty;
+    mentioned_procs = all_mentioned;
+    raised_effects;
     projections = make_projections env (fun proc ->
-      (* Collect the projected bindings that involve this process. *)
       let proj_bindings = List.filter_map (fun (vb, rhs_res) ->
         if StringSet.mem proc rhs_res.mentioned_procs then
-          let expr_proj = proj_of ~loc rhs_res.projections proc in 
+          let expr_proj = proj_of ~loc rhs_res.projections proc in
           if StringSet.mem proc (mentioned_procs_of_ty rhs_res.expr_ty) then
             Some { vb with pvb_expr = expr_proj; pvb_loc = loc }
           else
@@ -287,7 +322,8 @@ let tc_let ~loc (env : tc_env)
       let body_proj = proj_of ~loc body_res.projections proc in
       match proj_bindings with
       | [] -> body_proj
-      | _  -> pexp_let ~loc Nonrecursive proj_bindings body_proj) }
+      | _  -> pexp_let ~loc Nonrecursive proj_bindings body_proj)
+  }
 
 (** Handle [if cond then tb else fb]: conditional.
 
@@ -302,26 +338,27 @@ let tc_if ~loc (env : tc_env) (cond_res : tc_res) (tb_res : tc_res) (fb_res : tc
   | Some expr_ty ->
     let all_mentioned = StringSet.union cond_res.mentioned_procs (StringSet.union tb_res.mentioned_procs fb_res.mentioned_procs) in
     let cond_ty_procs = mentioned_procs_of_ty cond_res.expr_ty in
-    { 
+    let raised_effects =
+      List.sort_uniq compare_eff_call
+        (cond_res.raised_effects @ tb_res.raised_effects @ fb_res.raised_effects)
+    in
+    {
       expr_ty;
-      mentioned_procs = all_mentioned; 
+      mentioned_procs = all_mentioned;
+      raised_effects;
       projections = make_projections env (fun proc ->
         let cond_proj = proj_of ~loc cond_res.projections proc in
         let tb_proj = proj_of ~loc tb_res.projections proc in
         let fb_proj = proj_of ~loc fb_res.projections proc in
         if StringSet.mem proc cond_ty_procs then
-          (* Condition owner: straightforward if-then-else. *)
           pexp_ifthenelse ~loc cond_proj tb_proj (Some fb_proj)
         else if StringSet.mem proc cond_res.mentioned_procs then
-          (* Process participates in the result but not the condition:
-            evaluate condition for its side-effects, then merge. *)
           pexp_let ~loc Nonrecursive
             [value_binding ~loc ~pat:(ppat_any ~loc) ~expr:cond_proj]
             (merge ~loc tb_proj fb_proj)
         else
-          (* Process has no stake in either condition or result: just merge. *)
           merge ~loc tb_proj fb_proj)
-      }
+    }
 
 let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list) (args_res : tc_res list) : tc_res =
   match List.assoc_opt eff_name env.effectdefs with
@@ -356,27 +393,34 @@ let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list)
 
       else
         let mentioned_procs = StringSet.(union (List.fold_left union empty (List.map (fun res -> res.mentioned_procs) args_res)) (of_list proc_args)) in
-        { 
+        let this_eff = { eff_name; eff_proc_args = proc_args } in
+        let raised_effects =
+          if env.effects_check then
+            List.sort_uniq compare_eff_call
+              (this_eff :: List.concat_map (fun r -> r.raised_effects) args_res)
+          else []
+        in
+        {
           expr_ty = ret_ty';
           mentioned_procs;
+          raised_effects;
           projections = make_projections env (fun proc ->
             if List.mem proc proc_args then
               let i = List.find_index (fun p -> p = proc) proc_args |> Option.value ~default:0 in
               let arg_projs = List.map (fun res -> proj_of ~loc res.projections proc) args_res in
               let proc_args' = List.filteri (fun j _ -> j <> i) proc_args in
               let proc_args_exprs = List.map (fun p -> evar ~loc (proc_var p)) proc_args' in
-              let proc_tuple = 
+              let proc_tuple =
                 if List.is_empty proc_args_exprs then
                   pexp_construct ~loc (Located.mk ~loc (Lident "()")) None
-                else if List.length proc_args_exprs = 1 then 
-                  List.hd proc_args_exprs 
-                else 
+                else if List.length proc_args_exprs = 1 then
+                  List.hd proc_args_exprs
+                else
                   pexp_tuple ~loc proc_args_exprs in
               let args_tuple = if List.length arg_projs = 1 then List.hd arg_projs else pexp_tuple ~loc arg_projs in
               let eff_name = projected_name eff_name i in
-              
-              eapply ~loc (evar ~loc "perform") 
-              [pexp_construct ~loc (Located.mk ~loc (Lident eff_name)) (Some (pexp_tuple ~loc [ proc_tuple ; args_tuple ]))]
+              eapply ~loc (evar ~loc "perform")
+                [pexp_construct ~loc (Located.mk ~loc (Lident eff_name)) (Some (pexp_tuple ~loc [ proc_tuple ; args_tuple ]))]
             else if StringSet.mem proc mentioned_procs then
               let arg_projs = List.map (fun res -> proj_of ~loc res.projections proc) args_res in
               eapply ~loc (bottom ~loc) arg_projs
@@ -389,7 +433,7 @@ let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list)
     [procs] is the list of process argumetns; 
     [proc_params] is the list of process parameters in the function's definition (same length as [procs]).*)
 let tc_toplevel_fun ~loc (env : tc_env) (fun_name : string) (procs: string list)
-    (proc_params : string list) (return_ty : choreo_ty) : tc_res =
+    (proc_params : string list) (return_ty : choreo_ty) (topdef_effects : eff_call list) : tc_res =
   if List.length procs <> List.length proc_params then
     make_error_res ~loc env
       (Printf.sprintf "Top-level function %s: expected %d process argument(s) but got %d"
@@ -399,9 +443,15 @@ let tc_toplevel_fun ~loc (env : tc_env) (fun_name : string) (procs: string list)
       (Printf.sprintf "Top-level function %s: duplicate process arguments" fun_name)
   else
   let subst = List.combine proc_params procs in
+  (* For zero-parameter (deferred) definitions, the effects are raised at
+     invocation time and are stored in [topdef_effects] (process-substituted). *)
+  let raised_effects =
+    if env.effects_check then List.map (subst_eff_call subst) topdef_effects else []
+  in
   {
     expr_ty = subst_procs_in_ty subst return_ty;
     mentioned_procs = StringSet.of_list procs;
+    raised_effects;
     projections = make_projections env (fun proc ->
       if List.mem proc procs then
         let i = List.find_index (fun p -> p = proc) procs |> Option.value ~default:0 in
@@ -469,10 +519,29 @@ let tc_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) handle_info
   in
   let common_proc_args_set = StringSet.of_list common_proc_args in
 
+  (* ── Raised effects ──────────────────────────────────────────── *)
+  (* Body effects minus the ones handled here, plus effects from all branches. *)
+  let handled_eff_calls =
+    List.map (fun (eff_name, proc_args, _, _, _) -> { eff_name; eff_proc_args = proc_args })
+      handle_infos
+  in
+  let unhandled_body_effects =
+    List.filter (fun ec ->
+      not (List.exists (fun h -> compare_eff_call ec h = 0) handled_eff_calls))
+      body_res.raised_effects
+  in
+  let raised_effects =
+    List.sort_uniq compare_eff_call
+      (unhandled_body_effects
+       @ List.concat_map (fun r -> r.raised_effects) handle_results
+       @ ret_res.raised_effects)
+  in
+
   (* ── Projection ──────────────────────────────────────────────── *)
-  { 
+  {
     expr_ty = ret_res.expr_ty;
     mentioned_procs = all_mentioned;
+    raised_effects;
     projections = make_projections env (fun proc ->
       if StringSet.mem proc common_proc_args_set then begin
         (* Owner: project the match expression part-by-part,
@@ -538,9 +607,14 @@ let tc_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) handle_info
 let tc_tuple ~loc (env : tc_env) (components_res : tc_res list) : tc_res =
   let expr_ty = TyTuple (List.map (fun r -> r.expr_ty) components_res) in
   let mentioned_procs = union_mentioned components_res in
-  { 
-    expr_ty; 
-    mentioned_procs; 
+  let raised_effects =
+    List.sort_uniq compare_eff_call
+      (List.concat_map (fun r -> r.raised_effects) components_res)
+  in
+  {
+    expr_ty;
+    mentioned_procs;
+    raised_effects;
     projections = make_projections env (fun proc ->
       if StringSet.mem proc mentioned_procs then
         let comp_projs = List.map (fun r -> proj_of ~loc r.projections proc) components_res in
@@ -590,8 +664,8 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     begin match List.assoc_opt fun_name env.topdefs with
     | None ->
       err "Top-level function %s not found" fun_name
-    | Some (proc_params, return_ty) ->
-      let f_res = tc_toplevel_fun ~loc env fun_name procs proc_params return_ty in
+    | Some (proc_params, return_ty, topdef_effects) ->
+      let f_res = tc_toplevel_fun ~loc env fun_name procs proc_params return_ty topdef_effects in
       if List.is_empty args then f_res
       else
         let arg_res = List.map (fun (_, a) -> typecheck_expr env a) args in
@@ -640,20 +714,26 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
         if List.length proc_args <> List.length proc_params then
           (eff_name, proc_args, pat, cont, err "Choreff: effect %s expected %d arguments, got %d" eff_name (List.length proc_params) (List.length proc_args))
         else
+
         let subst = List.combine proc_params proc_args in
         let (eff_param_ty, eff_ret_ty) = match eff_def with
           | (_, param_tys, ret_ty) -> 
             let eff_param_tys = List.map (subst_procs_in_ty subst) param_tys in
-            (TyTuple eff_param_tys, subst_procs_in_ty subst ret_ty) in
+            if List.length eff_param_tys = 1 then
+              (List.hd eff_param_tys, subst_procs_in_ty subst ret_ty)
+            else
+              (TyTuple eff_param_tys, subst_procs_in_ty subst ret_ty) in
         let handler_env = add_vars_from_pattern env pat eff_param_ty in
-        let cont_type = TyFun (eff_ret_ty, proc_args, ret_res.expr_ty) in
+
+        (* let unhandled_effects = if env.effects_check then Some body_res.raised_effects else None in *)
+        let cont_type = TyFun (eff_ret_ty, proc_args, [], ret_res.expr_ty) in
         let handler_body_res = typecheck_expr (add_var handler_env cont cont_type) handler_body in
         (eff_name, proc_args, pat, cont, handler_body_res)
     ) handle_cases in
     if is_error_res body_res then body_res else
     let initial_res = tc_match ~loc env body_res ret_res handle_cases_res in
 
-    (* Type check again to unify processes in cont type *)
+    (* Type check again to unify processes and effects in cont type *)
     let handle_cases_res = List.map (fun (eff_name, proc_args, pat, cont, handler_body) ->
       let eff_def_opt = List.assoc_opt eff_name env.effectdefs in
         if eff_def_opt = None then 
@@ -664,17 +744,19 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
         if List.length proc_args <> List.length proc_params then
           (eff_name, proc_args, pat, cont, err "Choreff: effect %s expected %d arguments, got %d" eff_name (List.length proc_params) (List.length proc_args))
         else
+
         let subst = List.combine proc_params proc_args in
-        let handler_env = match pat.ppat_desc, eff_def with
-        | Ppat_var { txt = x; _ }, (_, ty::[], _) -> add_var env x (subst_procs_in_ty subst ty)
-        | Ppat_tuple pats, (_, param_tys, _) when List.length pats = List.length param_tys ->
-          List.fold_left2 (fun acc pat ty -> match pat.ppat_desc with
-            | Ppat_var { txt = x; _ } -> add_var acc x (subst_procs_in_ty subst ty)
-            | _ -> type_error "Choreff: handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
-          ) env pats (List.map (subst_procs_in_ty subst) param_tys)
-        | _ -> type_error "Choreff: handler case pattern must be a variable: %s" (Format.asprintf "%a" Pprintast.pattern pat)
-        in
-        let cont_type = TyFun (eff_def |> (fun (_, _, ret_ty) -> (subst_procs_in_ty subst ret_ty)), StringSet.to_list (initial_res.mentioned_procs), ret_res.expr_ty) in
+        let (eff_param_ty, eff_ret_ty) = match eff_def with
+          | (_, param_tys, ret_ty) -> 
+            let eff_param_tys = List.map (subst_procs_in_ty subst) param_tys in
+            if List.length eff_param_tys = 1 then
+              (List.hd eff_param_tys, subst_procs_in_ty subst ret_ty)
+            else
+              (TyTuple eff_param_tys, subst_procs_in_ty subst ret_ty) in
+        let handler_env = add_vars_from_pattern env pat eff_param_ty in
+
+        let unhandled_effects = if env.effects_check then initial_res.raised_effects else [] in
+        let cont_type = TyFun (eff_ret_ty, StringSet.to_list (initial_res.mentioned_procs), unhandled_effects, ret_res.expr_ty) in
         let handler_body_res = typecheck_expr (add_var handler_env cont cont_type) handler_body in
         (eff_name, proc_args, pat, cont, handler_body_res)
     ) handle_cases in
@@ -762,18 +844,34 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
 (** {1 Top-level entry point} *)
 (* ================================================================== *)
 
-(** [def_signature def] computes the choreographic type of a top-level
-    definition from its declared parameter and return type annotations. *)
-let def_signature (def : choreff_def) : choreo_ty =
+(** [def_signature ~effects_check def] computes the choreographic type of a
+    top-level definition from its declared parameter and return type annotations.
+
+    When [effects_check = true] and the definition has value parameters, the
+    declared effect set ([def.def_effects], defaulting to [[]] if absent) is
+    placed on the *innermost* arrow of the curried chain — the one consumed
+    when the last argument is applied.  All outer arrows carry [None].
+
+    Zero-parameter definitions return a plain [TyAt] (or [TyTuple]) type, not
+    a [TyFun].  Their effects are stored separately in [tc_env.topdefs] and
+    raised at invocation time in [tc_toplevel_fun]. *)
+let def_signature ~effects_check (def : choreff_def) : choreo_ty =
   let param_tys = List.map (fun p -> choreo_ty_of_core_type p.param_type) def.def_params in
   let ret_ty    = choreo_ty_of_core_type def.def_ret_type in
-
+  (* [fold_right] processes right-to-left, so the first call is the innermost arrow. *)
+  let is_innermost = ref true in
   List.fold_right (fun param_ty acc ->
-    let proxy_procs = StringSet.diff 
+    let proxy_procs = StringSet.diff
       (StringSet.of_list def.def_procs)
       (StringSet.union (mentioned_procs_of_ty param_ty) (mentioned_procs_of_ty acc))
     in
-    TyFun (param_ty, StringSet.to_list proxy_procs, acc)
+    let eff =
+      if !is_innermost then begin
+        is_innermost := false;
+        if effects_check then def.def_effects else []
+      end else []
+    in
+    TyFun (param_ty, StringSet.to_list proxy_procs, eff, acc)
   ) param_tys ret_ty
 
 
@@ -839,11 +937,13 @@ let error_bindings_of_def ~loc (def : choreff_def) (msg : string) : value_bindin
     value_binding ~loc ~pat:(ppat_var ~loc (Located.mk ~loc fname)) ~expr:fn_expr
   ) def.def_procs
 
-(** [tc_def topdefs def] type-checks and projects a single definition,
-    returning its projected value bindings.  Structural errors (raised by the
-    parameter/annotation parsers) are caught and turned into error bindings
-    via {!error_bindings_of_def}. *)
-let tc_def (topdefs : (string * (string list * choreo_ty)) list) 
+(** [tc_def ~effects_check topdefs effectdefs def] type-checks and projects a
+    single definition, returning its projected value bindings.  Structural
+    errors are caught and turned into error bindings via
+    {!error_bindings_of_def}. *)
+let tc_def
+    ~effects_check
+    (topdefs    : (string * (string list * choreo_ty * eff_call list)) list)
     (effectdefs : (string * (string list * choreo_ty list * choreo_ty)) list)
     (def : choreff_def)
     : value_binding list =
@@ -852,17 +952,34 @@ let tc_def (topdefs : (string * (string list * choreo_ty)) list)
     let env =
       List.fold_left (fun acc { param_name; param_type; _ } ->
         add_var acc param_name (choreo_ty_of_core_type param_type)
-      ) { empty_env with procs = def.def_procs; topdefs; effectdefs } def.def_params
+      ) { empty_env with procs = def.def_procs; topdefs; effectdefs; effects_check }
+        def.def_params
     in
     let res = typecheck_expr env def.def_body in
     let expected_ty = choreo_ty_of_core_type def.def_ret_type in
     if not (is_subtype res.expr_ty expected_ty) && not (is_error_res res) then
-      let err_res = make_error_res ~loc env
-        (Printf.sprintf "Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
-           def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty))
+      bindings_of_def ~loc def
+        (make_error_res ~loc env
+           (Printf.sprintf "Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
+              def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty)))
+    else if effects_check && not (is_error_res res) then begin
+      (* Verify that every raised effect was declared. *)
+      let undeclared =
+        List.filter (fun ec ->
+          not (List.exists (fun d -> compare_eff_call ec d = 0) def.def_effects))
+          res.raised_effects
       in
-      bindings_of_def ~loc def err_res
-    else
+      if List.is_empty undeclared then
+        bindings_of_def ~loc def res
+      else
+        bindings_of_def ~loc def
+          (make_error_res ~loc env
+             (Printf.sprintf
+                "Definition %s raises undeclared effects: [%s]\ndeclared: [%s]"
+                def.def_name
+                (String.concat ", " (List.map string_of_eff_call undeclared))
+                (String.concat ", " (List.map string_of_eff_call def.def_effects))))
+    end else
       bindings_of_def ~loc def res
   with
   | Type_error msg -> error_bindings_of_def ~loc def msg
@@ -900,36 +1017,49 @@ let tc_effect_def (effdef : choreff_effect_def): type_extension =
     each group can see all previously defined groups, matching OCaml's
     own scoping semantics.  Errors in one definition do not abort
     typechecking of the rest. *)
-let typecheck_module ~loc (items : choreff_item list) : structure_item list =
+let typecheck_module ~loc ~effects_check (items : choreff_item list) : structure_item list =
+  (* Build a topdefs entry for [def].
+     - [sig_ty]: full choreographic signature (TyFun chain for defs with params,
+       plain type for zero-parameter defs).
+     - [topdef_effects]: effects raised at invocation — only non-empty for
+       zero-parameter (deferred) defs; defs with params store effects in TyFun. *)
+  let def_to_topdef def =
+    let sig_ty = def_signature ~effects_check def in
+    let topdef_effects =
+      match def.def_params with
+      | [] -> if effects_check then def.def_effects else []
+      | _  -> []
+    in
+    (def.def_name, (def.def_procs, sig_ty, topdef_effects))
+  in
   let items', _, _ = List.fold_left (fun (acc, topdefs, effectdefs) item ->
     match item with
     | ChoreffDefs (flag, defs) ->
-      let topdefs' =
-        List.map (fun def -> (def.def_name, (def.def_procs, def_signature def))) defs
-        @ topdefs
-      in
+      let topdefs' = List.map def_to_topdef defs @ topdefs in
       let all_bindings = begin match flag with
-      | Nonrecursive -> List.concat_map (tc_def topdefs effectdefs) defs
-      | _ -> List.concat_map (tc_def topdefs' effectdefs) defs
+      | Nonrecursive -> List.concat_map (tc_def ~effects_check topdefs  effectdefs) defs
+      | _            -> List.concat_map (tc_def ~effects_check topdefs' effectdefs) defs
       end in
       acc @ [ pstr_value ~loc flag all_bindings ], topdefs', effectdefs
 
-    | ChoreffEffectDefs defs -> 
+    | ChoreffEffectDefs defs ->
       let effdefs = List.map (fun effdef ->
-        let type_ext = tc_effect_def effdef in
-        pstr_typext ~loc type_ext
+        pstr_typext ~loc (tc_effect_def effdef)
       ) defs in
-      let effectdefs' = List.map (fun effdef -> 
-        (effdef.effect_name, 
-          (effdef.effect_procs, 
-          List.map choreo_ty_of_core_type effdef.effect_arg_types, 
-          choreo_ty_of_core_type effdef.effect_ret_type))) 
-        defs @ effectdefs in
+      let effectdefs' =
+        List.map (fun effdef ->
+          (effdef.effect_name,
+           (effdef.effect_procs,
+            List.map choreo_ty_of_core_type effdef.effect_arg_types,
+            choreo_ty_of_core_type effdef.effect_ret_type)))
+          defs @ effectdefs
+      in
       acc @ effdefs, topdefs, effectdefs'
 
     | ChoreffPassthrough item ->
-      let warning_attr = Ppxlib.attribute_of_warning item.pstr_loc "Choreff: unsupported top-level definition" in
-      let item' = pstr_attribute ~loc warning_attr in
-      acc @ [item'], topdefs, effectdefs
+      let warning_attr =
+        Ppxlib.attribute_of_warning item.pstr_loc "Choreff: unsupported top-level definition"
+      in
+      acc @ [pstr_attribute ~loc warning_attr], topdefs, effectdefs
   ) ([], [], []) items in
   items'

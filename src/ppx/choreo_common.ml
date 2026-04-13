@@ -16,8 +16,8 @@ module StringSet = Set.Make(String)
 type choreo_ty =
   | TyAt  of string
     (** Value at a single process. *)
-  | TyFun of choreo_ty * string list * choreo_ty
-    (** [TyFun (param_ty, proxy_procs, ret_ty)] — a choreographic function.
+  | TyFun of choreo_ty * string list * eff_set * choreo_ty
+    (** [TyFun (param_ty, proxy_procs, eff_set, ret_ty)] — a choreographic function.
         [proxy_procs] are processes mentioned in the body but not in [param_ty]
         or [ret_ty]; they must be passed as extra channel arguments. *)
   | TyTuple of choreo_ty list
@@ -37,6 +37,15 @@ type choreo_ty =
         keeping only one selection from P and merging the corresponding cases pointwise.
       - Otherwise: choreographic type error. *)
 
+let subst_proc (subst : (string * string) list) (p : string) : string =
+  Option.value ~default:p (List.assoc_opt p subst)
+
+let subst_eff_call (subst : (string * string) list) ({eff_name; eff_proc_args} : eff_call) : eff_call =
+  { eff_name; eff_proc_args = List.map (subst_proc subst) eff_proc_args }
+
+let subst_eff_set (subst : (string * string) list) (es : eff_set) : eff_set =
+  List.map (subst_eff_call subst) es
+
 let rec subst_procs_in_ty (subst: (string * string) list) (ty: choreo_ty) : choreo_ty =
   match ty with
   | TyAt p ->
@@ -44,27 +53,29 @@ let rec subst_procs_in_ty (subst: (string * string) list) (ty: choreo_ty) : chor
     | Some p' -> TyAt p'
     | None -> ty
     end
-  | TyFun (param_ty, proxy_procs, ret_ty) ->
-    let param_ty' = subst_procs_in_ty subst param_ty in
-    let proxy_procs' = List.map (fun p ->
-      match List.assoc_opt p subst with
-      | Some p' -> p'
-      | None -> p) proxy_procs in
-    let ret_ty' = subst_procs_in_ty subst ret_ty in
-    TyFun (param_ty', proxy_procs', ret_ty')
+  | TyFun (param_ty, proxy_procs, eff_set, ret_ty) ->
+    let param_ty'    = subst_procs_in_ty subst param_ty in
+    let proxy_procs' = List.map (subst_proc subst) proxy_procs in
+    let eff_set'     = subst_eff_set subst eff_set in
+    let ret_ty'      = subst_procs_in_ty subst ret_ty in
+    TyFun (param_ty', proxy_procs', eff_set', ret_ty')
   | TyTuple tys ->
     TyTuple (List.map (subst_procs_in_ty subst) tys)
 
 let rec string_of_choreo_ty ty =
   match ty with
   | TyAt p -> Printf.sprintf "[@at %s]" p
-  | TyFun (param_ty, proxy_procs, ret_ty) ->
+  | TyFun (param_ty, proxy_procs, eff_set, ret_ty) ->
     let param_str = string_of_choreo_ty param_ty in
     let proxy_str = match proxy_procs with
       | [] -> ""
       | ps -> Printf.sprintf " [@via {%s}]" (String.concat ", " ps)
     in
-    Printf.sprintf "(%s -> %s)%s" param_str (string_of_choreo_ty ret_ty) proxy_str
+    let eff_str = match eff_set with
+      | [] -> ""
+      | effs -> Printf.sprintf " [!{%s}]" (String.concat ", " (List.map string_of_eff_call effs))
+    in
+    Printf.sprintf "(%s -> %s)%s%s" param_str (string_of_choreo_ty ret_ty) proxy_str eff_str
   | TyTuple tys ->
     let ty_strs = List.map string_of_choreo_ty tys in
     Printf.sprintf "(%s)" (String.concat " * " ty_strs)
@@ -74,10 +85,12 @@ let rec string_of_choreo_ty ty =
 (** {1 Type utilities} *)
 (* ================================================================== *)
 
-(** [choreo_ty_of_core_type ty] extracts the process annotation from an OCaml type. *)
+(** [choreo_ty_of_core_type ty] extracts the process annotation from an OCaml type.
+    Arrow types always get [None] for their effect set — effects are supplied
+    separately via [[\@effects ...]] attributes on [let] bindings. *)
 let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
   match ty.ptyp_desc with
-  | Ptyp_constr (_, []) -> 
+  | Ptyp_constr (_, []) ->
     begin match get_at_attribute ty.ptyp_attributes with
     | Some p -> TyAt p
     | None ->
@@ -87,12 +100,9 @@ let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
   | Ptyp_arrow (_, param_ty, ret_ty) ->
     let param_choreo_ty = choreo_ty_of_core_type param_ty in
     let ret_choreo_ty = choreo_ty_of_core_type ret_ty in
-    begin match get_via_attribute ty.ptyp_attributes with
-    | Some proxy_procs ->
-      TyFun (param_choreo_ty, proxy_procs, ret_choreo_ty)
-    | None ->
-      TyFun (param_choreo_ty, [], ret_choreo_ty)
-    end
+    let proxy_procs = Option.value (get_via_attribute ty.ptyp_attributes) ~default:[] in
+    let eff_set = get_effects_attribute ty.ptyp_attributes in
+      TyFun (param_choreo_ty, proxy_procs, eff_set, ret_choreo_ty)
   | _ -> type_error "Unsupported type form: %s" (Format.asprintf "%a" Pprintast.core_type ty)
 
 (** [mentioned_procs_of_ty ty] returns the processes structurally mentioned
@@ -100,43 +110,55 @@ let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
 let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
   match ty with
   | TyAt p -> StringSet.singleton p
-  | TyFun (param, proxy, ret) ->
+  | TyFun (param, proxy, _eff, ret) ->
     StringSet.(union (mentioned_procs_of_ty param) (union (StringSet.of_list proxy) (mentioned_procs_of_ty ret)))
   | TyTuple tys ->
     List.fold_left (fun acc ty -> StringSet.union acc (mentioned_procs_of_ty ty)) StringSet.empty tys
 
+(** [eff_subset e1 e2] is [true] when every element of [e1] appears in [e2]. *)
+let eff_subset (e1 : eff_call list) (e2 : eff_call list) : bool =
+  List.for_all (fun ec -> List.exists (fun ec2 -> compare_eff_call ec ec2 = 0) e2) e1
 
 let rec type_equals t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 -> p1 = p2
-  | TyFun (arg1, ps1, ret1), TyFun (arg2, ps2, ret2) ->
+  | TyFun (arg1, ps1, eff1, ret1), TyFun (arg2, ps2, eff2, ret2) ->
     type_equals arg1 arg2
     && List.sort compare ps1 = List.sort compare ps2
+    && List.sort compare_eff_call eff1 = List.sort compare_eff_call eff2
     && type_equals ret1 ret2
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
     List.for_all2 type_equals tys1 tys2
   | _ -> false
 
-let rec is_subtype t1 t2 = 
+let rec is_subtype t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 -> p1 = p2
-  | TyFun (arg1, _, ret1), TyFun (arg2, _, ret2) ->
+  | TyFun (arg1, _, eff1, ret1), TyFun (arg2, _, eff2, ret2) ->
     is_subtype arg2 arg1 (* contravariant in arg *)
-    && StringSet.subset (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2) (* proxy procs can only be added, not removed *)
+    && StringSet.subset (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2) (* proxy procs can only be added *)
+    && eff_subset eff1 eff2 (* effects can only be removed *)
     && is_subtype ret1 ret2 (* covariant in return *)
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
     List.for_all2 is_subtype tys1 tys2
   | _ -> false
 
+let merge_eff_sets (es1 : eff_set) (es2 : eff_set) ~(union : bool) : eff_set =
+  if union then
+    List.sort_uniq compare_eff_call (es1 @ es2)
+  else
+    List.filter (fun ec -> List.exists (fun ec2 -> compare_eff_call ec ec2 = 0) es2) es1
+
 let rec least_common_supertype t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 when p1 = p2 -> Some (TyAt p1)
-  | TyFun (arg1, ps1, ret1), TyFun (arg2, ps2, ret2) ->
+  | TyFun (arg1, ps1, eff1, ret1), TyFun (arg2, ps2, eff2, ret2) ->
     let arg_super = greatest_common_subtype arg1 arg2 in
     let ret_super = least_common_supertype ret1 ret2 in
     let proxy_super = List.sort_uniq compare (ps1 @ ps2) in
+    let eff_super = merge_eff_sets eff1 eff2 ~union:true in
     (match arg_super, ret_super with
-    | Some arg_super, Some ret_super -> Some (TyFun (arg_super, proxy_super, ret_super))
+    | Some arg_super, Some ret_super -> Some (TyFun (arg_super, proxy_super, eff_super, ret_super))
     | _ -> None)
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
     let super_tys = List.map2 least_common_supertype tys1 tys2 in
@@ -149,11 +171,12 @@ let rec least_common_supertype t1 t2 =
 and greatest_common_subtype t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 when p1 = p2 -> Some (TyAt p1)
-  | TyFun (arg1, ps1, ret1), TyFun (arg2, ps2, ret2) ->
+  | TyFun (arg1, ps1, eff1, ret1), TyFun (arg2, ps2, eff2, ret2) ->
     let arg_sub = least_common_supertype arg1 arg2 in
     let ret_sub = greatest_common_subtype ret1 ret2 in
     let proxy_sub = List.filter (fun p -> List.mem p ps1 && List.mem p ps2) (List.sort_uniq compare (ps1 @ ps2)) in
+    let eff_sub = merge_eff_sets eff1 eff2 ~union:false in
     (match arg_sub, ret_sub with
-    | Some arg_sub, Some ret_sub -> Some (TyFun (arg_sub, proxy_sub, ret_sub))
+    | Some arg_sub, Some ret_sub -> Some (TyFun (arg_sub, proxy_sub, eff_sub, ret_sub))
     | _ -> None)
   | _ -> None

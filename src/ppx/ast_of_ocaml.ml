@@ -33,7 +33,28 @@ open Ast_pattern
 exception Parse_error of string
 let parse_error fmt = Printf.ksprintf (fun msg -> raise (Parse_error msg)) fmt
 
-type handler_branch_type = 
+(** A single choreographic effect call — an effect name applied to concrete
+    process arguments.  E.g. [Log(A,B)] becomes [{eff_name="Log"; eff_proc_args=["A";"B"]}]. *)
+type eff_call = {
+  eff_name     : string;
+  eff_proc_args: string list;
+}
+
+let compare_eff_call a b =
+  let c = String.compare a.eff_name b.eff_name in
+  if c <> 0 then c
+  else List.compare String.compare a.eff_proc_args b.eff_proc_args
+
+let string_of_eff_call {eff_name; eff_proc_args} =
+  match eff_proc_args with
+  | [] -> eff_name
+  | ps -> Printf.sprintf "%s(%s)" eff_name (String.concat ", " ps)
+
+(** [None] = unannotated (no [[@effects ...]] present).
+    [Some calls] = explicitly declared effect set (possibly empty). *)
+type eff_set = eff_call list
+
+type handler_branch_type =
   | Return of expression
   | Handle of string * (string list) * pattern * string * expression
 
@@ -74,6 +95,51 @@ let get_at_attribute (attrs : attributes) : string option =
         (fun proc -> Some proc)
     else None
   ) attrs
+
+(** [parse_single_eff_call e] parses a single effect call expression of the
+    form [(Eff, P, Q, ...)] — a tuple whose first element is a constructor name
+    and the rest are process-name constructors. *)
+let parse_single_eff_call (e : expression) : eff_call option =
+  parse (pexp_tuple __) e.pexp_loc e ~on_error:(fun () -> None)
+    (fun elems ->
+      match elems with
+      | [] -> None
+      | eff_name_expr :: proc_exprs ->
+        let eff_name_opt =
+          parse (lident_ctor ()) eff_name_expr.pexp_loc eff_name_expr
+            ~on_error:(fun () -> None) (fun n -> Some n)
+        in
+        let proc_args = List.filter_map (fun pe ->
+          parse (lident_ctor ()) pe.pexp_loc pe
+            ~on_error:(fun () -> None) (fun p -> Some p)
+        ) proc_exprs in
+        match eff_name_opt with
+        | Some n when List.length proc_args = List.length proc_exprs ->
+          Some { eff_name = n; eff_proc_args = proc_args }
+        | _ -> None)
+
+(** [get_effects_attribute attrs] parses [[@effects (Eff, P, Q)]] (single) or
+    [[@effects [(Eff, P, Q); ...]]] (list) from [attrs].
+    Returns [Some calls] on success, [None] if no such attribute is present. *)
+let get_effects_attribute (attrs : attributes) : eff_set =
+  let eff_set_opt =List.find_map (fun attr ->
+    if attr.attr_name.txt = "effects" then
+      parse (single_expr_payload __) attr.attr_name.loc attr.attr_payload
+        ~on_error:(fun () -> None)
+        (fun expr ->
+          (* List form: [(Eff, P, Q); ...] *)
+          parse (elist __) expr.pexp_loc expr
+            (fun elems ->
+              let calls = List.filter_map parse_single_eff_call elems in
+              if List.length calls = List.length elems then Some calls else None)
+            ~on_error:(fun () ->
+              (* Single tuple form: (Eff, P, Q) *)
+              match parse_single_eff_call expr with
+              | Some ec -> Some [ec]
+              | None -> None))
+    else None
+  ) attrs in
+  Option.value ~default:[] eff_set_opt
 
 let get_via_attribute (attrs : attributes) : string list option =
   List.find_map (fun attr ->
@@ -252,6 +318,9 @@ type choreff_def = {
   def_ret_proc : string option;
   def_body     : expression;
   def_loc      : location;
+  def_effects  : eff_set;
+  (** [None] = no [[@effects]] attribute present;
+      [Some calls] = explicitly declared effect set. *)
 }
 
 type choreff_effect_def = {
@@ -325,7 +394,8 @@ let vb_to_choreff_def (loc : location) (vb : value_binding) : choreff_def =
   in
 
   let def_params = List.map param_to_choreff_param rest_params in
-  { def_name; def_procs; def_params; def_ret_type; def_ret_proc; def_body; def_loc = loc }
+  let def_effects = get_effects_attribute vb.pvb_attributes in
+  { def_name; def_procs; def_params; def_ret_type; def_ret_proc; def_body; def_loc = loc; def_effects }
 
 
 (** [deconstruct_let_choreff_group stri] parses the payload of

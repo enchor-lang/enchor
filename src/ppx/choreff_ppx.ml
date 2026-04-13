@@ -40,10 +40,17 @@ let expand_choreff ~ctxt (items : structure_item list) : structure_item =
     Ast_builder.Default.pstr_extension ~loc
       (Location.error_extensionf ~loc "%s" msg) []
   in
+  (* Detect an optional leading [[@@@effects_check]] attribute in the block. *)
+  let effects_check, items =
+    match items with
+    | { pstr_desc = Pstr_attribute { attr_name = { txt = "effects_check"; _ }; _ }; _ }
+      :: rest -> (true, rest)
+    | _ -> (false, items)
+  in
   match Ast_of_ocaml.deconstruct_choreff_module items with
   | exception Ast_of_ocaml.Parse_error msg -> error msg
   | choreff_items ->
-    match Choreo_tc.typecheck_module ~loc choreff_items with
+    match Choreo_tc.typecheck_module ~loc ~effects_check choreff_items with
     | exception Choreo_common.Type_error msg -> error msg
     | output -> wrap_in_include ~loc output
 
