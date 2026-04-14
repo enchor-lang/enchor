@@ -103,6 +103,9 @@ let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
     let proxy_procs = Option.value (get_via_attribute ty.ptyp_attributes) ~default:[] in
     let eff_set = get_effects_attribute ty.ptyp_attributes in
       TyFun (param_choreo_ty, proxy_procs, eff_set, ret_choreo_ty)
+  | Ptyp_tuple param_tys ->
+    let param_choreo_tys = List.map choreo_ty_of_core_type param_tys in
+    TyTuple param_choreo_tys
   | _ -> type_error "Unsupported type form: %s" (Format.asprintf "%a" Pprintast.core_type ty)
 
 (** [mentioned_procs_of_ty ty] returns the processes structurally mentioned

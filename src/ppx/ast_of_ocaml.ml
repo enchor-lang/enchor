@@ -305,9 +305,8 @@ let deconstruct_match_with (expr: expression) =
 (** {1 Top-level Choreff deconstruction} *)
 
 type choreff_param = {
-  param_name : string;
+  param_pat  : pattern;
   param_type : core_type;       (** OCaml type, possibly carrying [[@at P]] *)
-  param_proc : string option;   (** Process annotation [P], extracted from [[@at P]] *)
 }
 
 type choreff_def = {
@@ -352,17 +351,11 @@ let extract_procs_from_param (param : function_param) : string list option =
     {!choreff_param}.  Raises {!Parse_error} for unsupported patterns. *)
 let param_to_choreff_param (param : function_param) : choreff_param =
   parse (p_param()) param.pparam_loc param
-    ~on_error:(fun () -> raise (Parse_error "Choreff: only unlabelled value parameters are supported"))
+    ~on_error:(fun () -> raise (Parse_error "Choreff: unsupported parameter pattern (only unlabelled value parameters are supported)"))
     (fun pat ->
-      parse (ppat_constraint (ppat_var __) __) pat.ppat_loc pat
-        (fun name ty -> { param_name = name; param_type = ty; param_proc = get_at_attribute ty.ptyp_attributes })
-        ~on_error:(fun () -> 
-          parse (ppat_var __) pat.ppat_loc pat
-              (fun name ->
-                let any_ty = Ast_builder.Default.ptyp_any ~loc:pat.ppat_loc in
-                { param_name = name; param_type = any_ty; param_proc = None })
-              ~on_error:(fun () -> 
-                raise (Parse_error "Choreff: unsupported parameter pattern (only plain or constrained variable patterns are supported)"))))
+      parse (ppat_constraint __ __) pat.ppat_loc pat
+        ~on_error:(fun () -> raise (Parse_error "Choreff: unsupported parameter pattern (only constrained variable patterns are supported)")))
+        (fun pat ty -> { param_pat = pat; param_type = ty })
 
 (* [vb_to_choreff_def loc vb] converts a single [value_binding] to a
    [choreff_def].  [loc] is the enclosing structure item location. *)

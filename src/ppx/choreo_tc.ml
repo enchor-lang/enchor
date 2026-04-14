@@ -61,6 +61,7 @@ let rec add_vars_from_pattern env pat ty =
   | Ppat_var { txt = x; _ }, _ -> add_var env x ty
   | Ppat_tuple pats, TyTuple tys when List.length pats = List.length tys ->
     List.fold_left2 add_vars_from_pattern env pats tys
+  | Ppat_constraint (p, _), _ -> add_vars_from_pattern env p ty
   | _ -> type_error "Unsupported binding pattern: %s" (Format.asprintf "%a" Pprintast.pattern pat)
 
 (** Result of the combined typecheck/project pass. *)
@@ -313,7 +314,8 @@ let tc_let ~loc (env : tc_env)
         if StringSet.mem proc rhs_res.mentioned_procs then
           let expr_proj = proj_of ~loc rhs_res.projections proc in
           if StringSet.mem proc (mentioned_procs_of_ty rhs_res.expr_ty) then
-            Some { vb with pvb_expr = expr_proj; pvb_loc = loc }
+            let pat_proj = project_pattern proc vb.pvb_pat rhs_res.expr_ty in
+            Some { vb with pvb_pat = pat_proj; pvb_expr = expr_proj; pvb_loc = loc }
           else
             Some (value_binding ~loc ~pat:(ppat_any ~loc) ~expr:expr_proj)
         else
@@ -384,6 +386,13 @@ let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list)
       let param_tys' = List.map (fun ty -> subst_procs_in_ty subst ty) param_tys in
       let ret_ty' = subst_procs_in_ty subst ret_ty in
       let args_tys = List.map (fun res -> res.expr_ty) args_res in
+
+      (* If the function has a single parameter and multiple arguments, wrap them in a tuple *)
+      let args_tys = if List.length param_tys' = 1 && List.length args_tys > 1 then
+        [TyTuple args_tys]
+      else
+        args_tys in
+
       if List.exists2 (fun param_ty arg_ty -> not (is_subtype arg_ty param_ty)) param_tys' args_tys then
         make_error_res ~loc env
           (Printf.sprintf "Effect %s: argument type mismatch\nexpected: (%s)\nactual:   (%s)"
@@ -408,6 +417,16 @@ let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list)
             if List.mem proc proc_args then
               let i = List.find_index (fun p -> p = proc) proc_args |> Option.value ~default:0 in
               let arg_projs = List.map (fun res -> proj_of ~loc res.projections proc) args_res in
+
+              (* If the function has a single parameter and multiple arguments, wrap them in a tuple *)
+              let arg_projs = if List.length param_tys = 1 && List.length args_res > 1 then
+                if List.for_all (fun res -> not (StringSet.mem proc (mentioned_procs_of_ty res.expr_ty))) args_res then
+                  [bottom ~loc]
+                else
+                  [pexp_tuple ~loc arg_projs]
+              else
+                arg_projs in
+
               let proc_args' = List.filteri (fun j _ -> j <> i) proc_args in
               let proc_args_exprs = List.map (fun p -> evar ~loc (proc_var p)) proc_args' in
               let proc_tuple =
@@ -562,10 +581,14 @@ let tc_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) handle_info
               else
                 pexp_tuple ~loc (List.map (fun p -> evar ~loc (proc_var p)) proc_args') in
 
+            let (proc_params, eff_args_ty, _) = List.assoc eff_name env.effectdefs in
+            let eff_args_ty' = List.map (subst_procs_in_ty (List.combine proc_params proc_args)) eff_args_ty in
+            let projected_arg_pat = project_pattern proc eff_arg_pat 
+              (if List.length eff_args_ty' = 1 then List.hd eff_args_ty' else TyTuple eff_args_ty') in
             let eff_ctor_pat =
               ppat_construct ~loc
                 (Located.mk ~loc (Lident eff_proj_name))
-                (Some (ppat_tuple ~loc [ppat_var ~loc (Located.mk ~loc "__procs"); eff_arg_pat]))
+                (Some (ppat_tuple ~loc [ppat_var ~loc (Located.mk ~loc "__procs"); projected_arg_pat]))
             in
 
             let eff_handler_pat = ppat_effect ~loc eff_ctor_pat (ppat_var ~loc (Located.mk ~loc "__cont")) in
@@ -619,6 +642,26 @@ let tc_tuple ~loc (env : tc_env) (components_res : tc_res list) : tc_res =
       if StringSet.mem proc mentioned_procs then
         let comp_projs = List.map (fun r -> proj_of ~loc r.projections proc) components_res in
         pexp_tuple ~loc comp_projs
+      else
+        bottom ~loc)
+  }
+
+let tc_sequence ~loc (env : tc_env) (first_res : tc_res) (second_res : tc_res) : tc_res =
+  let expr_ty = second_res.expr_ty in
+  let mentioned_procs = StringSet.union first_res.mentioned_procs second_res.mentioned_procs in
+  let raised_effects =
+    List.sort_uniq compare_eff_call
+      (first_res.raised_effects @ second_res.raised_effects)
+  in
+  {
+    expr_ty;
+    mentioned_procs;
+    raised_effects;
+    projections = make_projections env (fun proc ->
+      let first_proj = proj_of ~loc first_res.projections proc in
+      let second_proj = proj_of ~loc second_res.projections proc in
+      if StringSet.mem proc mentioned_procs then
+        esequence ~loc [first_proj; second_proj]
       else
         bottom ~loc)
   }
@@ -838,6 +881,13 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     else
       tc_tuple ~loc env exprs_res
 
+  | Pexp_sequence (e1, e2) ->
+    let e1_res = typecheck_expr env e1 in
+    if is_error_res e1_res then e1_res else
+    let e2_res = typecheck_expr env e2 in
+    if is_error_res e2_res then e2_res else
+    tc_sequence ~loc env e1_res e2_res
+
   | _ -> err "Choreff: unsupported expression form: %s" (Pprintast.string_of_expression expr)
 
 (* ================================================================== *)
@@ -890,10 +940,11 @@ let bindings_of_def ~loc (def : choreff_def) (tc_res : tc_res) : value_binding l
     ) other_procs in
 
     (* Value parameters: project each type annotation. *)
-    let val_params = List.map (fun { param_name; param_type; _ } ->
+    let val_params = List.map (fun { param_pat; param_type } ->
+      let projected_type = project_type proc param_type in
       ppat_constraint ~loc
-        (ppat_var ~loc (Located.mk ~loc param_name))
-        (project_type proc param_type)
+        (project_pattern_from_core_ty param_pat projected_type)
+        projected_type
     ) def.def_params in
 
     let ret_ty = project_type proc def.def_ret_type in
@@ -922,10 +973,11 @@ let error_bindings_of_def ~loc (def : choreff_def) (msg : string) : value_bindin
         (ppat_var ~loc (Located.mk ~loc (proc_var q)))
         (ptyp_constr ~loc (Located.mk ~loc (Lident "process")) [])
     ) other_procs in
-    let val_params = List.map (fun { param_name; param_type; _ } ->
+    let val_params = List.map (fun { param_pat; param_type; _ } ->
+      let projected_type = project_type proc param_type in
       ppat_constraint ~loc
-        (ppat_var ~loc (Located.mk ~loc param_name))
-        (project_type proc param_type)
+        (project_pattern_from_core_ty param_pat projected_type)
+        projected_type
     ) def.def_params in
     let error_body =
       Ast_helper.Exp.extension ~loc (Location.error_extensionf ~loc "%s" msg)
@@ -950,8 +1002,8 @@ let tc_def
   let loc = def.def_loc in
   try
     let env =
-      List.fold_left (fun acc { param_name; param_type; _ } ->
-        add_var acc param_name (choreo_ty_of_core_type param_type)
+      List.fold_left (fun acc { param_pat; param_type; _ } ->
+          add_vars_from_pattern acc param_pat (choreo_ty_of_core_type param_type)
       ) { empty_env with procs = def.def_procs; topdefs; effectdefs; effects_check }
         def.def_params
     in
