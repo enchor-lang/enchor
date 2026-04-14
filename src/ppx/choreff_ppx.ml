@@ -51,7 +51,7 @@ let expand_choreff ~ctxt (items : structure_item list) : structure_item =
   | exception Ast_of_ocaml.Parse_error msg -> error msg
   | choreff_items ->
     match Choreo_tc.typecheck_module ~loc ~effects_check choreff_items with
-    | exception Choreo_common.Type_error msg -> error msg
+    | exception Choreo_types.Type_error msg -> error msg
     | output -> wrap_in_include ~loc output
 
 let choreff_extension =

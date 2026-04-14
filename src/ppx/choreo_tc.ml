@@ -25,7 +25,7 @@ open Ppxlib
 open Ast_builder.Default
 open Ast_of_ocaml
 open Choreo_proj
-open Choreo_common
+open Choreo_types
 
 
 type tc_env = {

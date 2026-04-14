@@ -5,7 +5,7 @@
 
 open Ppxlib
 open Ast_builder.Default
-open Choreo_common
+open Choreo_types
 
 (* ------------------------------------------------------------------ *)
 (** {1 Name helpers} *)
