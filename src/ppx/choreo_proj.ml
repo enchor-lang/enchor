@@ -99,34 +99,168 @@ let rec project_type (proc : string) (ty : core_type) : core_type =
         ptyp_constr ~loc:ty.ptyp_loc { txt = Lident "bot"; loc = ty.ptyp_loc } []
     | _ -> ty)
   | TyTuple _ ->
-    match ty with
+    (match ty with
     | { ptyp_desc = Ptyp_tuple tys; _ } ->
       let projected_tys = List.map (project_type proc) tys in
       if StringSet.mem proc (mentioned_procs_of_ty chor_ty) then
         ptyp_tuple ~loc:ty.ptyp_loc projected_tys
       else
         ptyp_constr ~loc:ty.ptyp_loc { txt = Lident "bot"; loc = ty.ptyp_loc } []
-    | _ -> ty
+    | _ -> ty)
+  | TyADT (adt_name, proc_args) ->
+    begin match List.find_index (fun p -> p = proc) proc_args with
+    | None ->
+      ptyp_constr ~loc:ty.ptyp_loc { txt = Lident "bot"; loc = ty.ptyp_loc } []
+    | Some i ->
+      ptyp_constr ~loc:ty.ptyp_loc
+        { txt = Lident (projected_name adt_name i); loc = ty.ptyp_loc } []
+    end
 
 (** [project_pattern proc pat ty] projects the OCaml pattern [pat] for participant [proc],
   based on the choreography type [ty]. *)
-let rec project_pattern (proc : string) (pat : pattern) (chor_ty : choreo_ty) : pattern =
+let rec project_pattern_opt (adt_defs: adt_def list) (proc : string) (pat : pattern) (chor_ty : choreo_ty) : pattern option =  
   match pat.ppat_desc, chor_ty with
-  | _, ty when not (StringSet.mem proc (mentioned_procs_of_ty ty)) -> ppat_any ~loc:pat.ppat_loc
-  | Ppat_any, _ -> pat
-  | Ppat_var { txt = name; loc }, _ -> ppat_var ~loc:pat.ppat_loc { txt = name; loc }
+  | _, ty when not (StringSet.mem proc (mentioned_procs_of_ty ty)) -> Some (ppat_any ~loc:pat.ppat_loc)
+  | Ppat_any, _ -> Some pat
+  | Ppat_var { txt = name; loc }, _ -> Some (ppat_var ~loc:pat.ppat_loc { txt = name; loc })
   | Ppat_tuple pats, TyTuple chor_tys ->
-    ppat_tuple ~loc:pat.ppat_loc (List.map2 (project_pattern proc) pats chor_tys)
-  | _ -> pat
+    let projected_pats_opt = List.map2 (project_pattern_opt adt_defs proc) pats chor_tys in
+    if List.exists Option.is_none projected_pats_opt then None
+    else
+      Some (ppat_tuple ~loc:pat.ppat_loc (List.map Option.get projected_pats_opt))
+  | Ppat_construct ({ txt = Lident ctor_name; _ }, pat_opt), TyADT (adt_name, proc_args) ->
+    begin match List.find_index (fun p -> p = proc) proc_args with
+    | None -> Some (ppat_any ~loc:pat.ppat_loc)
+    | Some i ->
+      let ctor_proj_name = projected_name ctor_name i in
+
+      let adt_def_opt = List.find_opt (fun ad -> ad.adt_name = adt_name) adt_defs in
+      if Option.is_none adt_def_opt then None 
+      else let adt_def = Option.get adt_def_opt in
+
+      let ctor_def_opt = List.find_opt (fun cd -> cd.ctor_name = ctor_name) adt_def.adt_ctors in
+      if Option.is_none ctor_def_opt then None
+      else let ctor_def = Option.get ctor_def_opt in
+      let subst = List.combine adt_def.adt_proc_params proc_args in
+
+      (match pat_opt, ctor_def.ctor_args with
+      | None, [] -> Some (ppat_construct ~loc:pat.ppat_loc { txt = Lident ctor_proj_name; loc = pat.ppat_loc } None)
+
+      | Some (_, pat), [arg_ty] ->
+        let pat_proj = project_pattern_opt adt_defs proc pat (subst_procs_in_ty subst arg_ty) in
+        (match pat_proj with
+        | Some p -> Some (ppat_construct ~loc:pat.ppat_loc { txt = Lident ctor_proj_name; loc = pat.ppat_loc } (Some p))
+        | None -> None)
+
+      | Some (_, pat), arg_tys ->
+        let pat_proj = project_pattern_opt adt_defs proc pat (TyTuple (List.map (subst_procs_in_ty subst) arg_tys)) in
+        (match pat_proj with
+        | Some p -> Some (ppat_construct ~loc:pat.ppat_loc { txt = Lident ctor_proj_name; loc = pat.ppat_loc } (Some p))
+        | None -> None)
+
+      | _ -> None)
+    end
+  | _ -> None
+
+let project_pattern ?(adt_defs = []) (proc : string) (pat : pattern) (chor_ty : choreo_ty) : pattern =
+  (* Printf.eprintf "Projecting pattern for process %s, adt_defs: %d\n" proc (List.length adt_defs); *)
+  match project_pattern_opt adt_defs proc pat chor_ty with
+  | Some p -> p
+  | None -> ppat_extension ~loc:pat.ppat_loc (Location.error_extensionf ~loc:pat.ppat_loc 
+    "Choreff: Pattern does not match the choreographic type %s." (string_of_choreo_ty chor_ty))
 
 
 (** [project_pattern_from_core_ty pat ty] projects the OCaml pattern [pat]
   given the projected type [ty]. *)
-let rec project_pattern_from_core_ty (pat : pattern) (ty: core_type) : pattern =
+
+let rec project_pattern_from_core_ty_opt (pat : pattern) (ty: core_type) : pattern option =
   match pat.ppat_desc, ty.ptyp_desc with
-  | _, Ptyp_constr ({ txt = Lident "bot"; _ }, _) -> ppat_any ~loc:pat.ppat_loc
-  | Ppat_any, _ -> pat
-  | Ppat_var { txt = name; loc }, _ -> ppat_var ~loc:pat.ppat_loc { txt = name; loc }
+  | _, Ptyp_constr ({ txt = Lident "bot"; _ }, _) -> Some (ppat_any ~loc:pat.ppat_loc)
+  | Ppat_any, _ -> Some pat
+  | Ppat_var { txt = name; loc }, _ -> Some (ppat_var ~loc:pat.ppat_loc { txt = name; loc })
   | Ppat_tuple pats, Ptyp_tuple tys ->
-    ppat_tuple ~loc:pat.ppat_loc (List.map2 (project_pattern_from_core_ty) pats tys)
-  | _ -> pat
+    let projected_pats_opt = List.map2 project_pattern_from_core_ty_opt pats tys in
+    if List.exists Option.is_none projected_pats_opt then None
+    else
+      Some (ppat_tuple ~loc:pat.ppat_loc (List.map Option.get projected_pats_opt))
+  (* | Ppat_construct ({ txt = Lident ctor_name; _ }, pat_opt), Ptyp_constr ({ txt = Lident adt_name; _ }, _) 
+      when ctor_name = adt_name ->
+    begin match pat_opt with
+    | None -> Some (ppat_construct ~loc:pat.ppat_loc { txt = Lident ctor_name; loc = pat.ppat_loc } None)
+    | Some (_, pat) ->
+      let pat_proj = project_pattern_from_core_ty_opt pat ty in
+      (match pat_proj with
+      | Some p -> Some (ppat_construct ~loc:pat.ppat_loc { txt = Lident ctor_name; loc = pat.ppat_loc } (Some p))
+      | None -> None)
+    end *)
+  | _ -> None
+
+let project_pattern_from_core_ty (pat : pattern) (ty: core_type) : pattern =
+  match project_pattern_from_core_ty_opt pat ty with
+  | Some p -> p
+  | None -> ppat_extension ~loc:pat.ppat_loc (Location.error_extensionf ~loc:pat.ppat_loc 
+    "Choreff: Pattern does not match the projected type.")
+
+(* ------------------------------------------------------------------ *)
+(** {1 ADT projection helpers} *)
+
+(** [make_other_procs_exp ~loc other_procs] builds the expression representing
+    the process channel(s) stored inside a projected ADT constructor.
+    - 0 others → [unit]
+    - 1 other  → [(evar "proc_Q")]
+    - N others → [(tuple [proc_Q; proc_R; ...])] *)
+let make_other_procs_exp ~loc (other_procs : string list) : expression =
+  match other_procs with
+  | []  -> eunit ~loc
+  | [q] -> evar ~loc (proc_var q)
+  | qs  -> pexp_tuple ~loc (List.map (fun q -> evar ~loc (proc_var q)) qs)
+
+(** [make_other_procs_pat ~loc n] builds the pattern that binds the stored
+    process channel(s) in a projected ADT constructor match.
+    - 0 others → [None]
+    - 1+ others → [Some (ppat_var "__procs")] *)
+let make_other_procs_pat ~loc (n_others : int) : pattern option =
+  if n_others = 0 then None
+  else Some (ppat_var ~loc (Located.mk ~loc "__procs"))
+
+(** [make_other_procs_ty ~loc n] is the OCaml type for the stored process
+    channel(s) inside a projected ADT constructor:
+    - 0 others → [unit]
+    - 1 other  → [process]
+    - N others → [(process * process * ...)] *)
+let make_other_procs_ty ~loc (n_others : int) : core_type =
+  let process_ty = ptyp_constr ~loc (Located.mk ~loc (Lident "process")) [] in
+  match n_others with
+  | 0 -> ptyp_constr ~loc (Located.mk ~loc (Lident "unit")) []
+  | 1 -> process_ty
+  | n -> ptyp_tuple ~loc (List.init n (fun _ -> process_ty))
+
+(** [project_adt_def ~loc rec_flag raw_adt_defs] projects a list of
+    choreographic ADT definitions to a single [Pstr_type] structure item.
+    Each [choreff_adt_def] with N process parameters produces N projected
+    type declarations, one per process index. *)
+let project_adt_def ~loc (rec_flag : rec_flag)
+    (raw_adt_defs : Ast_of_ocaml.choreff_adt_def list) : structure_item =
+  let type_decls = List.concat_map (fun (ad : Ast_of_ocaml.choreff_adt_def) ->
+    let n = List.length ad.adt_proc_params in
+    List.init n (fun i ->
+      let loc = ad.adt_loc in
+      let proc_i = List.nth ad.adt_proc_params i in
+      let ctors = List.map (fun (cd : Ast_of_ocaml.choreff_ctor_def) ->
+        let ctor_proj_name = projected_name cd.ctor_name i in
+        let param_tys_proj = List.map (project_type proc_i) cd.ctor_arg_types in
+        constructor_declaration ~loc
+          ~name:(Located.mk ~loc ctor_proj_name)
+          ~args:(Pcstr_tuple param_tys_proj)
+          ~res:None
+      ) ad.adt_ctors in
+      type_declaration ~loc
+        ~name:(Located.mk ~loc (projected_name ad.adt_name i))
+        ~params:[]
+        ~cstrs:[]
+        ~kind:(Ptype_variant ctors)
+        ~private_:Public
+        ~manifest:None
+    )
+  ) raw_adt_defs in
+  pstr_type ~loc rec_flag type_decls

@@ -55,8 +55,8 @@ let string_of_eff_call {eff_name; eff_proc_args} =
 type eff_set = eff_call list
 
 type handler_branch_type =
-  | Return of expression
-  | Handle of string * (string list) * pattern * string * expression
+  | Pattern of pattern * expression
+  | Handle of string * string list * pattern * string * expression
 
 (* ------------------------------------------------------------------ *)
 (** {1 Common sub-patterns}
@@ -276,26 +276,45 @@ let deconstruct_perform (expr : expression) : ((string * string list) * expressi
           | Some procs -> Some ((eff_name, procs), args)
           | None -> None))
 
+(** [deconstruct_ctor_app expr] matches [(Ctor(P1,...)) val_arg] →
+    [Some ("Ctor", ["P1",...], val_arg)].  Handles constructors with exactly
+    one (possibly tuple) value argument.  For zero-argument constructors —
+    bare [(Ctor(P))] — use the [Pexp_construct] structural case in
+    [typecheck_expr] instead. *)
+let deconstruct_ctor_app (expr : expression) : (string * string list * expression list) option =
+  let p = pexp_apply
+    (pexp_construct (lident __) (some __))
+    (no_label __ ^:: nil) in
+  parse p expr.pexp_loc expr ~on_error:(fun () -> None)
+    (fun ctor_name procs_expr val_arg ->
+      match parse_proc_tuple procs_expr with
+      | Some procs -> 
+        (match val_arg.pexp_desc with
+        | Pexp_tuple val_args -> Some (ctor_name, procs, val_args)
+        | _ -> Some (ctor_name, procs, [val_arg]))
+      | None -> None)
+
 let deconstruct_match_with (expr: expression) =
   match expr.pexp_desc with
   | Pexp_match (body, cases) ->
     let parsed_cases =
       List.map (fun cs ->
         let pat, case_expr = cs.pc_lhs, cs.pc_rhs in
-          (* Handler case *)
+          (* Effect handler case: (effect (Eff arg), cont) [@procs (P, Q)] *)
           parse (ppat_attributes __
-              (ppat_effect (ppat_construct (lident __) (some (nil ** __))) (ppat_var __))) case_expr.pexp_loc pat
+              (ppat_effect (ppat_construct (lident __) (some (nil ** __))) (ppat_var __))) pat.ppat_loc pat
             (fun attrs eff_name eff_arg cont ->
               match get_procs_attribute attrs with
               | Some proc_args -> Some (Handle (eff_name, proc_args, eff_arg, cont, case_expr))
               | None -> None)
             ~on_error:(fun () ->
-          (* Return case *)
-          parse ppat_any case_expr.pexp_loc pat
-            (Some (Return case_expr))
+
+          (* General pattern case *)
+          parse __ pat.ppat_loc pat
+            (fun pat -> Some (Pattern (pat, case_expr)))
             ~on_error:(fun () -> None))
       ) cases in
-      if List.for_all (function Some _ -> true | None -> false) parsed_cases 
+      if List.for_all (function Some _ -> true | None -> false) parsed_cases
         then Some (body, List.map Option.get parsed_cases)
         else None
   | _ -> None
@@ -328,6 +347,22 @@ type choreff_effect_def = {
   effect_arg_types : core_type list;
   effect_ret_type : core_type;
   effect_loc : location;
+}
+
+(** A single constructor in a choreographic ADT definition, as parsed from source. *)
+type choreff_ctor_def = {
+  ctor_name      : string;
+  ctor_arg_types : core_type list;
+  (** Raw OCaml argument types, possibly carrying [[@at P]] or [[@procs (P,...)]]
+      annotations.  Converted to [choreo_ty] during typechecking. *)
+}
+
+(** A choreographic ADT definition, as parsed from source. *)
+type choreff_adt_def = {
+  adt_name        : string;
+  adt_proc_params : string list;
+  adt_ctors       : choreff_ctor_def list;
+  adt_loc         : location;
 }
 
 
@@ -412,10 +447,11 @@ type choreff_item =
     (** A [let (rec)? f ... (and g ...)*] group, fully deconstructed. *)
   | ChoreffEffectDefs of choreff_effect_def list
     (** A [type _ Effect.t += Eff : (arg_ty [@at P]) -> (ret_ty [@at P]) t [@@procs P]] effect definition. *)
+  | ChoreffADTDefs of rec_flag * choreff_adt_def list
+    (** A [type[\@procs (P,...)] name = Ctor1 of ... | Ctor2] ADT definition. *)
   | ChoreffPassthrough of structure_item
     (** Anything else — type definitions, open statements, etc. — emitted
         verbatim into the output. *)
-    (* TODO: implement other variants *)
 
 (** [deconstruct_choreff_module items] classifies each structure item in the
     [[%%choreff ...]] payload as either a {!ChoreffDefs} group or a
@@ -449,6 +485,34 @@ let deconstruct_choreff_module (items : structure_item list) : choreff_item list
             ) cstrs in
             ChoreffEffectDefs effdefs)
           ~on_error:(fun () ->
+
+        (* ADT type definitions: type[@procs (P,Q)] name = Ctor1 of ... | Ctor2 *)
+        parse (pstr_type __ __) item.pstr_loc item
+          (fun rec_flag type_decls ->
+            let adt_defs = List.filter_map (fun (td : type_declaration) ->
+              match get_procs_attribute td.ptype_attributes with
+              | None -> None
+              | Some proc_params ->
+                match td.ptype_kind with
+                | Ptype_variant cstrs ->
+                  let adt_ctors = List.map (fun (cd : constructor_declaration) ->
+                    let ctor_arg_types = match cd.pcd_args with
+                      | Pcstr_tuple tys -> tys
+                      | Pcstr_record _ ->
+                        parse_error "Choreff: record constructors not supported in choreographic ADTs"
+                    in
+                    { ctor_name = cd.pcd_name.txt; ctor_arg_types }
+                  ) cstrs in
+                  Some { adt_name = td.ptype_name.txt; adt_proc_params = proc_params;
+                         adt_ctors; adt_loc = td.ptype_loc }
+                | _ ->
+                  parse_error "Choreff: [@procs] is only valid on variant type definitions"
+            ) type_decls in
+            if adt_defs <> [] then
+              ChoreffADTDefs (rec_flag, adt_defs)
+            else
+              ChoreffPassthrough item)
+          ~on_error:(fun () ->
             (* Passthrough *)
-            ChoreffPassthrough item))
+            ChoreffPassthrough item)))
   ) items

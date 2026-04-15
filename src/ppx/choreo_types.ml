@@ -22,6 +22,24 @@ type choreo_ty =
         or [ret_ty]; they must be passed as extra channel arguments. *)
   | TyTuple of choreo_ty list
     (** Tuple of choreographic types. *)
+  | TyADT of string * string list
+    (** [TyADT(name, proc_args)] — a choreographic ADT instantiated with concrete
+        process arguments.  E.g. [sum_chor(A, B)] is [TyADT("sum_chor", ["A";"B"])]. *)
+
+(** A single constructor in a choreographic ADT definition. *)
+type ctor_def = {
+  ctor_name : string;
+  ctor_args : choreo_ty list;
+  (** Argument types using formal proc-param names (e.g. "P", "Q").
+      Substituted with concrete processes at use sites. *)
+}
+
+(** A choreographic ADT definition. *)
+type adt_def = {
+  adt_name        : string;
+  adt_proc_params : string list;  (** Formal process parameters, e.g. ["P"; "Q"]. *)
+  adt_ctors       : ctor_def list;
+}
 
 (* ================================================================== *)
 (** {1 Projection} *)
@@ -61,6 +79,8 @@ let rec subst_procs_in_ty (subst: (string * string) list) (ty: choreo_ty) : chor
     TyFun (param_ty', proxy_procs', eff_set', ret_ty')
   | TyTuple tys ->
     TyTuple (List.map (subst_procs_in_ty subst) tys)
+  | TyADT (name, proc_args) ->
+    TyADT (name, List.map (subst_proc subst) proc_args)
 
 let rec string_of_choreo_ty ty =
   match ty with
@@ -79,6 +99,10 @@ let rec string_of_choreo_ty ty =
   | TyTuple tys ->
     let ty_strs = List.map string_of_choreo_ty tys in
     Printf.sprintf "(%s)" (String.concat " * " ty_strs)
+  | TyADT (name, proc_args) ->
+    match proc_args with
+    | [] -> name
+    | ps -> Printf.sprintf "%s(%s)" name (String.concat ", " ps)
 
 
 (* ================================================================== *)
@@ -90,6 +114,17 @@ let rec string_of_choreo_ty ty =
     separately via [[\@effects ...]] attributes on [let] bindings. *)
 let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
   match ty.ptyp_desc with
+  | Ptyp_constr ({ txt = Lident name; _ }, []) ->
+    begin match get_procs_attribute ty.ptyp_attributes with
+    | Some procs -> TyADT (name, procs)
+    | None ->
+      begin match get_at_attribute ty.ptyp_attributes with
+      | Some p -> TyAt p
+      | None ->
+        type_error "Primitive type %s must be annotated with [@at P] or [@procs (P,...)]"
+          (Format.asprintf "%a" Pprintast.core_type ty)
+      end
+    end
   | Ptyp_constr (_, []) ->
     begin match get_at_attribute ty.ptyp_attributes with
     | Some p -> TyAt p
@@ -117,6 +152,8 @@ let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
     StringSet.(union (mentioned_procs_of_ty param) (union (StringSet.of_list proxy) (mentioned_procs_of_ty ret)))
   | TyTuple tys ->
     List.fold_left (fun acc ty -> StringSet.union acc (mentioned_procs_of_ty ty)) StringSet.empty tys
+  | TyADT (_, proc_args) ->
+    StringSet.of_list proc_args
 
 (** [eff_subset e1 e2] is [true] when every element of [e1] appears in [e2]. *)
 let eff_subset (e1 : eff_call list) (e2 : eff_call list) : bool =
@@ -132,6 +169,7 @@ let rec type_equals t1 t2 =
     && type_equals ret1 ret2
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
     List.for_all2 type_equals tys1 tys2
+  | TyADT (n1, ps1), TyADT (n2, ps2) -> n1 = n2 && ps1 = ps2
   | _ -> false
 
 let rec is_subtype t1 t2 =
@@ -144,6 +182,7 @@ let rec is_subtype t1 t2 =
     && is_subtype ret1 ret2 (* covariant in return *)
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
     List.for_all2 is_subtype tys1 tys2
+  | TyADT (n1, ps1), TyADT (n2, ps2) -> n1 = n2 && ps1 = ps2  (* ADTs are invariant *)
   | _ -> false
 
 let merge_eff_sets (es1 : eff_set) (es2 : eff_set) ~(union : bool) : eff_set =
@@ -169,6 +208,7 @@ let rec least_common_supertype t1 t2 =
       Some (TyTuple (List.map Option.get super_tys))
     else
       None
+  | TyADT (n1, ps1), TyADT (n2, ps2) when n1 = n2 && ps1 = ps2 -> Some (TyADT (n1, ps1))
   | _ -> None
 
 and greatest_common_subtype t1 t2 =
@@ -182,4 +222,5 @@ and greatest_common_subtype t1 t2 =
     (match arg_sub, ret_sub with
     | Some arg_sub, Some ret_sub -> Some (TyFun (arg_sub, proxy_sub, eff_sub, ret_sub))
     | _ -> None)
+  | TyADT (n1, ps1), TyADT (n2, ps2) when n1 = n2 && ps1 = ps2 -> Some (TyADT (n1, ps1))
   | _ -> None
