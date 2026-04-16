@@ -99,27 +99,37 @@ let get_at_attribute (attrs : attributes) : string option =
     else None
   ) attrs
 
+(** [parse_proc_tuple expr] returns the list of process names if [expr] is a
+    tuple or single Lident constructor — e.g. [(A, B)] or [A]. *)
+let parse_proc_tuple (expr : expression) : string list option =
+  (* pexp_* patterns assert empty attributes before matching; a process
+     tuple can never carry attributes, so bail out early to avoid an
+     unrecoverable Location.Error from assert_no_attributes. *)
+  if expr.pexp_attributes <> [] then None
+  else
+  (* Tuple of constructors *)
+  parse (pexp_tuple __) expr.pexp_loc expr
+    (fun elems ->
+      let names = List.filter_map (fun e ->
+        parse (lident_ctor ()) e.pexp_loc e ~on_error:(fun () -> None) (fun p -> Some p)
+      ) elems in
+      if List.length names = List.length elems then Some names else None)
+    ~on_error:(fun () -> 
+  
+  (* Single constructor *)
+  parse (lident_ctor ()) expr.pexp_loc expr
+    ~on_error:(fun () -> None) (fun p -> Some [p]))
+
 (** [parse_single_eff_call e] parses a single effect call expression of the
-    form [(Eff, P, Q, ...)] — a tuple whose first element is a constructor name
+    form [(Eff (P, Q, ...))] — a tuple whose first element is a constructor name
     and the rest are process-name constructors. *)
 let parse_single_eff_call (e : expression) : eff_call option =
-  parse (pexp_tuple __) e.pexp_loc e ~on_error:(fun () -> None)
-    (fun elems ->
-      match elems with
-      | [] -> None
-      | eff_name_expr :: proc_exprs ->
-        let eff_name_opt =
-          parse (lident_ctor ()) eff_name_expr.pexp_loc eff_name_expr
-            ~on_error:(fun () -> None) (fun n -> Some n)
-        in
-        let proc_args = List.filter_map (fun pe ->
-          parse (lident_ctor ()) pe.pexp_loc pe
-            ~on_error:(fun () -> None) (fun p -> Some p)
-        ) proc_exprs in
-        match eff_name_opt with
-        | Some n when List.length proc_args = List.length proc_exprs ->
-          Some { eff_name = n; eff_proc_args = proc_args }
-        | _ -> None)
+  parse (pexp_construct (lident __) (some __)) e.pexp_loc e ~on_error:(fun () -> None)
+  (fun eff_name procs_expr ->
+    let eff_name_str = eff_name in
+    match parse_proc_tuple procs_expr with
+    | Some procs -> Some { eff_name = eff_name_str; eff_proc_args = procs }
+    | None -> None)
 
 (** [get_effects_attribute attrs] parses [[@effects (Eff, P, Q)]] (single) or
     [[@effects [(Eff, P, Q); ...]]] (list) from [attrs].
@@ -210,27 +220,6 @@ let deconstruct_at_ext (expr : expression) : (string * expression) option =
 
 (* ------------------------------------------------------------------ *)
 (** {1 Choreographic call helpers} *)
-
-(** [parse_proc_tuple expr] returns the list of process names if [expr] is a
-    tuple or single Lident constructor — e.g. [(A, B)] or [A]. *)
-let parse_proc_tuple (expr : expression) : string list option =
-  (* pexp_* patterns assert empty attributes before matching; a process
-     tuple can never carry attributes, so bail out early to avoid an
-     unrecoverable Location.Error from assert_no_attributes. *)
-  if expr.pexp_attributes <> [] then None
-  else
-  (* Tuple of constructors *)
-  parse (pexp_tuple __) expr.pexp_loc expr
-    (fun elems ->
-      let names = List.filter_map (fun e ->
-        parse (lident_ctor ()) e.pexp_loc e ~on_error:(fun () -> None) (fun p -> Some p)
-      ) elems in
-      if List.length names = List.length elems then Some names else None)
-    ~on_error:(fun () -> 
-  
-  (* Single constructor *)
-  parse (lident_ctor ()) expr.pexp_loc expr
-    ~on_error:(fun () -> None) (fun p -> Some [p]))
 
 
 (** [deconstruct_com expr] matches [com (P, Q) body] → [Some (P, Q, body)]. *)
