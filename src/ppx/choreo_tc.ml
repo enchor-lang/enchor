@@ -157,14 +157,119 @@ let is_error_res (r : tc_res) = is_error_type r.expr_ty
 *)
 (* ================================================================== *)
 
+(** Collect all variable names bound by a pattern (does not recurse into sub-expressions). *)
+let rec bound_in_pattern (pat : pattern) : StringSet.t =
+  match pat.ppat_desc with
+  | Ppat_var { txt = name; _ } -> StringSet.singleton name
+  | Ppat_alias (p, { txt = name; _ }) -> StringSet.add name (bound_in_pattern p)
+  | Ppat_tuple pats ->
+    List.fold_left (fun acc p -> StringSet.union acc (bound_in_pattern p)) StringSet.empty pats
+  | Ppat_construct (_, Some (_, p)) -> bound_in_pattern p
+  | Ppat_record (fields, _) ->
+    List.fold_left (fun acc (_, p) -> StringSet.union acc (bound_in_pattern p)) StringSet.empty fields
+  | Ppat_or (p1, p2) -> StringSet.union (bound_in_pattern p1) (bound_in_pattern p2)
+  | Ppat_constraint (p, _) -> bound_in_pattern p
+  | _ -> StringSet.empty
+
+(** Collect free identifiers in [expr] — names referenced but not locally bound within it.
+    Accumulator is [(free, bound)] where [bound] is the set of locally-introduced names. *)
+let free_idents_in_expr (expr : expression) : StringSet.t =
+  let folder = object (self)
+    inherit [StringSet.t * StringSet.t] Ast_traverse.fold as super
+
+    (* Prevent the default fold from descending into patterns — we handle binding
+       extraction via [bound_in_pattern] to keep [bound] accurate. *)
+    method! pattern _ acc = acc
+
+    method! expression e ((free, bound) as acc) =
+      match e.pexp_desc with
+      | Pexp_ident { txt = Lident name; _ } ->
+        if StringSet.mem name bound then acc
+        else (StringSet.add name free, bound)
+      | Pexp_ident _ -> acc (* qualified names like M.x are never choreo vars *)
+      | Pexp_function (params, _, Pfunction_body body) ->
+        let acc = List.fold_left (fun (f, b) param ->
+          match param.pparam_desc with
+          | Pparam_val (_, Some default, pat) ->
+            (* default is evaluated in outer scope, then pat extends bound for subsequent params *)
+            let (f', _) = self#expression default (f, b) in
+            (f', StringSet.union b (bound_in_pattern pat))
+          | Pparam_val (_, None, pat) ->
+            (f, StringSet.union b (bound_in_pattern pat))
+          | Pparam_newtype _ -> (f, b)
+        ) acc params in
+        self#expression body acc
+      | Pexp_function (_, _, Pfunction_cases (cases, _, _)) ->
+        List.fold_left (fun (f, b) case ->
+          let case_bound = StringSet.union b (bound_in_pattern case.pc_lhs) in
+          let acc = Option.fold ~none:(f, case_bound) ~some:(fun g -> self#expression g (f, case_bound)) case.pc_guard in
+          self#expression case.pc_rhs acc
+        ) (free, bound) cases
+      | Pexp_let (Nonrecursive, vbs, body) ->
+        let acc = List.fold_left (fun a vb -> self#expression vb.pvb_expr a) (free, bound) vbs in
+        let (f, b) = acc in
+        let new_bound = List.fold_left (fun nb vb -> StringSet.union nb (bound_in_pattern vb.pvb_pat)) b vbs in
+        self#expression body (f, new_bound)
+      | Pexp_let (Recursive, vbs, body) ->
+        let new_bound = List.fold_left
+          (fun nb vb -> StringSet.union nb (bound_in_pattern vb.pvb_pat)) bound vbs in
+        let acc = List.fold_left (fun a vb -> self#expression vb.pvb_expr a) (free, new_bound) vbs in
+        self#expression body acc
+      | Pexp_match (scrutinee, cases) | Pexp_try (scrutinee, cases) ->
+        let acc = self#expression scrutinee (free, bound) in
+        List.fold_left (fun (f, b) case ->
+          let case_bound = StringSet.union b (bound_in_pattern case.pc_lhs) in
+          let acc = Option.fold ~none:(f, case_bound) ~some:(fun g -> self#expression g (f, case_bound)) case.pc_guard in
+          self#expression case.pc_rhs acc
+        ) acc cases
+      | Pexp_for (pat, e1, e2, _, body) ->
+        let acc = self#expression e1 (free, bound) in
+        let (f, b) = self#expression e2 acc in
+        self#expression body (f, StringSet.union b (bound_in_pattern pat))
+      | _ ->
+        (* All other forms don't introduce bindings — let super recurse. *)
+        super#expression e acc
+  end in
+  fst (folder#expression expr (StringSet.empty, StringSet.empty))
+
+(** Check that all free choreographic variables in [base_expr] have types
+    involving only [proc]. Returns [None] on success or [Some msg] on failure. *)
+let check_local_expr_free_vars (env : tc_env) (proc : string) (base_expr : expression) : string option =
+  let free = free_idents_in_expr base_expr in
+  let violations =
+    StringSet.fold (fun name acc ->
+      match List.assoc_opt name env.vars with
+      | None -> acc
+      | Some ty ->
+        let extra = StringSet.diff (mentioned_procs_of_ty ty) (StringSet.singleton proc) in
+        if StringSet.is_empty extra then acc
+        else (name, ty, extra) :: acc
+    ) free []
+  in
+  match violations with
+  | [] -> None
+  | _ ->
+    let lines = List.map (fun (name, ty, extra) ->
+      Printf.sprintf "'%s' has type '%s' involving process(es) {%s}"
+        name
+        (string_of_choreo_ty ty)
+        (String.concat ", " (StringSet.elements extra))
+    ) violations in
+    Some (Printf.sprintf
+      "Choreff: local expression at %s uses variable(s) whose types involve other processes:\n  %s"
+      proc (String.concat "\n  " lines))
+
 (** Handle [[%at P body]]: a value localised to process [P]. *)
 let tc_at_ext ~loc (env : tc_env) (proc : string) (base_expr : expression) : tc_res =
-  {
-    expr_ty = TyAt proc;
-    mentioned_procs = StringSet.singleton proc;
-    raised_effects = [];
-    projections = make_projections env (fun p -> if p = proc then base_expr else bottom ~loc)
-  }
+  match check_local_expr_free_vars env proc base_expr with
+  | Some msg -> make_error_res ~loc env msg
+  | None ->
+    {
+      expr_ty = TyAt proc;
+      mentioned_procs = StringSet.singleton proc;
+      raised_effects = [];
+      projections = make_projections env (fun p -> if p = proc then base_expr else bottom ~loc)
+    }
 
 (** Handle [com (P, Q)]: communication from [P] to [Q]. *)
 let tc_com ~loc (env : tc_env) p q : tc_res =
