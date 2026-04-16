@@ -172,16 +172,16 @@ let rec type_equals t1 t2 =
   | TyADT (n1, ps1), TyADT (n2, ps2) -> n1 = n2 && ps1 = ps2
   | _ -> false
 
-let rec is_subtype t1 t2 =
+let rec is_subtype ?(effects_check = true) t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 -> p1 = p2
   | TyFun (arg1, _, eff1, ret1), TyFun (arg2, _, eff2, ret2) ->
-    is_subtype arg2 arg1 (* contravariant in arg *)
+    is_subtype ~effects_check arg2 arg1 (* contravariant in arg *)
     && StringSet.subset (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2) (* proxy procs can only be added *)
-    && eff_subset eff1 eff2 (* effects can only be removed *)
-    && is_subtype ret1 ret2 (* covariant in return *)
+    && (not effects_check || eff_subset eff1 eff2) (* effects can only be removed *)
+    && is_subtype ~effects_check ret1 ret2 (* covariant in return *)
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
-    List.for_all2 is_subtype tys1 tys2
+    List.for_all2 (is_subtype ~effects_check) tys1 tys2
   | TyADT (n1, ps1), TyADT (n2, ps2) -> n1 = n2 && ps1 = ps2  (* ADTs are invariant *)
   | _ -> false
 
@@ -191,19 +191,19 @@ let merge_eff_sets (es1 : eff_set) (es2 : eff_set) ~(union : bool) : eff_set =
   else
     List.filter (fun ec -> List.exists (fun ec2 -> compare_eff_call ec ec2 = 0) es2) es1
 
-let rec least_common_supertype t1 t2 =
+let rec least_common_supertype ?(effects_check = true) t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 when p1 = p2 -> Some (TyAt p1)
   | TyFun (arg1, ps1, eff1, ret1), TyFun (arg2, ps2, eff2, ret2) ->
-    let arg_super = greatest_common_subtype arg1 arg2 in
-    let ret_super = least_common_supertype ret1 ret2 in
+    let arg_super = greatest_common_subtype ~effects_check arg1 arg2 in
+    let ret_super = least_common_supertype ~effects_check ret1 ret2 in
     let proxy_super = List.sort_uniq compare (ps1 @ ps2) in
-    let eff_super = merge_eff_sets eff1 eff2 ~union:true in
+    let eff_super = if effects_check then merge_eff_sets eff1 eff2 ~union:true else [] in
     (match arg_super, ret_super with
     | Some arg_super, Some ret_super -> Some (TyFun (arg_super, proxy_super, eff_super, ret_super))
     | _ -> None)
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
-    let super_tys = List.map2 least_common_supertype tys1 tys2 in
+    let super_tys = List.map2 (least_common_supertype ~effects_check) tys1 tys2 in
     if List.for_all Option.is_some super_tys then
       Some (TyTuple (List.map Option.get super_tys))
     else
@@ -211,19 +211,19 @@ let rec least_common_supertype t1 t2 =
   | TyADT (n1, ps1), TyADT (n2, ps2) when n1 = n2 && ps1 = ps2 -> Some (TyADT (n1, ps1))
   | _ -> None
 
-and greatest_common_subtype t1 t2 =
+and greatest_common_subtype ?(effects_check = true) t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 when p1 = p2 -> Some (TyAt p1)
   | TyFun (arg1, ps1, eff1, ret1), TyFun (arg2, ps2, eff2, ret2) ->
-    let arg_sub = least_common_supertype arg1 arg2 in
-    let ret_sub = greatest_common_subtype ret1 ret2 in
+    let arg_sub = least_common_supertype ~effects_check arg1 arg2 in
+    let ret_sub = greatest_common_subtype ~effects_check ret1 ret2 in
     let proxy_sub = List.filter (fun p -> List.mem p ps1 && List.mem p ps2) (List.sort_uniq compare (ps1 @ ps2)) in
-    let eff_sub = merge_eff_sets eff1 eff2 ~union:false in
+    let eff_sub = if effects_check then merge_eff_sets eff1 eff2 ~union:false else [] in
     (match arg_sub, ret_sub with
     | Some arg_sub, Some ret_sub -> Some (TyFun (arg_sub, proxy_sub, eff_sub, ret_sub))
     | _ -> None)
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
-    let sub_tys = List.map2 greatest_common_subtype tys1 tys2 in
+    let sub_tys = List.map2 (greatest_common_subtype ~effects_check) tys1 tys2 in
     if List.for_all Option.is_some sub_tys then
       Some (TyTuple (List.map Option.get sub_tys))
     else

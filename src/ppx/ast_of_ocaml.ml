@@ -56,7 +56,10 @@ type eff_set = eff_call list
 
 type handler_branch_type =
   | Pattern of pattern * expression
-  | Handle of string * string list * pattern * string * expression
+  | Handle of string * string list * pattern * string * expression * bool
+  (** [Handle (eff_name, procs, eff_arg_pat, cont_pat, handler_body, is_multishot)] represents a handler case of the form:
+      | effect (Eff eff_arg_pat), cont cont_pat [@procs (P,...)] [@multishot]? -> handler_body
+      where [is_multishot] is true if the optional [@multishot] attribute is present. *)
 
 (* ------------------------------------------------------------------ *)
 (** {1 Common sub-patterns}
@@ -168,6 +171,9 @@ let get_procs_attribute (attrs : attributes) : string list option =
           if names = [] then None else Some names))
     else None
   ) attrs
+
+let get_multishot_attribute (attrs : attributes) : bool =
+  List.exists (fun attr -> attr.attr_name.txt = "multishot") attrs
 
 (* ------------------------------------------------------------------ *)
 (** {1 Extension helpers} *)
@@ -307,7 +313,7 @@ let deconstruct_match_with (expr: expression) =
               (ppat_effect (ppat_construct (lident __) (some (nil ** __))) (ppat_var __))) pat.ppat_loc pat
             (fun attrs eff_name eff_arg cont ->
               match get_procs_attribute attrs with
-              | Some proc_args -> Some (Handle (eff_name, proc_args, eff_arg, cont, case_expr))
+              | Some proc_args -> Some (Handle (eff_name, proc_args, eff_arg, cont, case_expr, (get_multishot_attribute attrs)))
               | None -> None)
             ~on_error:(fun () ->
 
