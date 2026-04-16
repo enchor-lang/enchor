@@ -84,7 +84,7 @@ let rec subst_procs_in_ty (subst: (string * string) list) (ty: choreo_ty) : chor
 
 let rec string_of_choreo_ty ty =
   match ty with
-  | TyAt p -> Printf.sprintf "[@at %s]" p
+  | TyAt p -> Printf.sprintf "@%s" p
   | TyFun (param_ty, proxy_procs, eff_set, ret_ty) ->
     let param_str = string_of_choreo_ty param_ty in
     let proxy_str = match proxy_procs with
@@ -222,5 +222,11 @@ and greatest_common_subtype t1 t2 =
     (match arg_sub, ret_sub with
     | Some arg_sub, Some ret_sub -> Some (TyFun (arg_sub, proxy_sub, eff_sub, ret_sub))
     | _ -> None)
+  | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
+    let sub_tys = List.map2 greatest_common_subtype tys1 tys2 in
+    if List.for_all Option.is_some sub_tys then
+      Some (TyTuple (List.map Option.get sub_tys))
+    else
+      None
   | TyADT (n1, ps1), TyADT (n2, ps2) when n1 = n2 && ps1 = ps2 -> Some (TyADT (n1, ps1))
   | _ -> None

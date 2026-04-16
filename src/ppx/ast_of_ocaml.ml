@@ -193,11 +193,14 @@ let deconstruct_at_ext (expr : expression) : (string * expression) option =
     | _ -> None
     end
   | _  -> 
-    match get_at_attribute expr.pexp_attributes with
-    | Some proc -> 
+    match get_at_attribute expr.pexp_attributes, expr.pexp_desc with
+    (* at attribute can only be applied to constant expressions or unit constructor *)
+    (* | Some proc, Pexp_constant _ 
+    | Some proc, Pexp_construct ({ txt = Lident "()"; _ }, None) ->  *)
+    | Some proc, _ ->
       let expr_without_at = { expr with pexp_attributes = List.filter (fun attr -> attr.attr_name.txt <> "at") expr.pexp_attributes } in
       Some (proc, expr_without_at)
-    | None -> None
+    | _ -> None
 
 (* ------------------------------------------------------------------ *)
 (** {1 Choreographic call helpers} *)
@@ -268,10 +271,9 @@ let deconstruct_perform (expr : expression) : ((string * string list) * expressi
     (fun eff_app ->
       parse p_eff_app eff_app.pexp_loc eff_app ~on_error:(fun () -> None)
         (fun eff_name procs_exp args_expr ->
-          let args = match parse (pexp_tuple __) args_expr.pexp_loc args_expr
-              ~on_error:(fun () -> None) (fun l -> Some l) with
-            | Some arg_list -> arg_list
-            | None -> [args_expr] in
+          let args = match args_expr.pexp_desc with
+            | Pexp_tuple arg_list -> arg_list
+            | _ -> [args_expr] in
           match parse_proc_tuple procs_exp with
           | Some procs -> Some ((eff_name, procs), args)
           | None -> None))

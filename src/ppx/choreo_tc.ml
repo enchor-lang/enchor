@@ -59,7 +59,7 @@ let add_var env x ty = { env with vars = (x, ty) :: env.vars }
 
 let rec add_vars_from_pattern env pat ty = 
   match pat.ppat_desc, ty with
-  | Ppat_any, _ -> env
+  | Ppat_any, _ | Ppat_constant _, _ -> env
   | Ppat_var { txt = x; _ }, _ -> add_var env x ty
   | Ppat_tuple pats, TyTuple tys when List.length pats = List.length tys ->
     List.fold_left2 add_vars_from_pattern env pats tys
@@ -237,10 +237,10 @@ let param_name_of (param : function_param) : string =
     [param_tys] must have been extracted from the same [params] list and
     already validated.  [body_res] is the tc_res of the body under the
     extended environment. *)
-let rec tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys : choreo_ty list)
+let rec tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys : choreo_ty list) (param_core_tys : core_type list)
     (body_res : tc_res) : tc_res =
-  let param = List.hd params in
-  let param_ty = List.hd param_tys in
+  let param = List.hd (List.rev params) in
+  let param_ty = List.hd (List.rev param_tys) in
 
   let ret_mentioned   = mentioned_procs_of_ty body_res.expr_ty in
   let param_mentioned = mentioned_procs_of_ty param_ty in
@@ -251,8 +251,6 @@ let rec tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys 
 
   let expr_ty = TyFun (param_ty, proxy_procs, eff_set, body_res.expr_ty) in
   let mentioned_procs = StringSet.union body_res.mentioned_procs param_mentioned in
-  let x = param_name_of param in
-  let param_pat = pparam_val ~loc Nolabel None (ppat_var ~loc (Located.mk ~loc x)) in
   let res = {
     expr_ty;
     mentioned_procs;
@@ -260,12 +258,19 @@ let rec tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys 
     projections = make_projections env (fun proc ->
       if StringSet.mem proc mentioned_procs then
         let body_proj = proj_of ~loc body_res.projections proc in
+        let x = param_name_of param in
+        let param_core_ty = List.hd (List.rev param_core_tys) in
+        let param_pat = pparam_val ~loc Nolabel None 
+          (ppat_constraint ~loc (ppat_var ~loc (Located.mk ~loc x)) (project_type proc param_core_ty)) in
         pexp_function ~loc [param_pat] None (Pfunction_body body_proj)
       else
         bottom ~loc)
   } in
   if List.length params > 1 then
-    tc_lambda ~loc env (List.tl params) (List.tl param_tys) res
+    let params_rest = List.rev (List.tl (List.rev params)) in
+    let param_tys_rest = List.rev (List.tl (List.rev param_tys)) in
+    let param_core_tys_rest = List.rev (List.tl (List.rev param_core_tys)) in
+    tc_lambda ~loc env params_rest param_tys_rest param_core_tys_rest res
   else
     res
 
@@ -355,7 +360,7 @@ let tc_let ~loc (env : tc_env)
     [cond_res] is the tc_res of the condition (must have type [TyAt p]);
     [cond_p] is that owning process [p]; [tb_res]/[fb_res] are the branch results. *)
 let tc_if ~loc (env : tc_env) (cond_res : tc_res) (tb_res : tc_res) (fb_res : tc_res) : tc_res =
-  match greatest_common_subtype tb_res.expr_ty fb_res.expr_ty with
+  match least_common_supertype tb_res.expr_ty fb_res.expr_ty with
   | None ->
     make_error_res ~loc env
       (Printf.sprintf "Branches of if-then-else have mismatched types\nthen: %s\nelse: %s"
@@ -578,13 +583,14 @@ let tc_pattern_match ~loc (env : tc_env) (scrutinee_res : tc_res) (cases : (patt
   let branch_ty = match all_results with
     | [] -> type_error "Choreff: match branches expected"
     | first :: rest ->
-      List.iter (fun r ->
-        if not (is_error_res r) && not (type_equals r.expr_ty first.expr_ty) then
+      List.fold_left (fun acc r ->
+        let common_ty = least_common_supertype acc r.expr_ty in
+        if Option.is_none common_ty then
           type_error
             "Choreff: match branches have mismatched types\nexpected: %s\nactual: %s"
             (string_of_choreo_ty first.expr_ty) (string_of_choreo_ty r.expr_ty)
-      ) rest;
-      first.expr_ty
+        else Option.get common_ty
+      ) first.expr_ty rest
   in
 
   let all_mentioned =
@@ -622,7 +628,7 @@ let tc_pattern_match ~loc (env : tc_env) (scrutinee_res : tc_res) (cases : (patt
           cases_merged)
   }
 
-let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) handle_infos : tc_res =
+let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (match_res: tc_res) handle_infos : tc_res =
   (* ── Validate proc_args across all handler branches ───────────── *)
   (* All branches must share the same proc_args set. *)
   let common_proc_args = body_res.mentioned_procs |> StringSet.elements in
@@ -657,16 +663,17 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) han
   | None ->
 
   (* ── Check all handler branches share ret_ty ─────────────────── *)
-  let type_mismatch =
-    List.fold_left2 (fun acc (eff_name, _, _, _, _) res ->
+  let (type_mismatch, expr_ty) =
+    List.fold_left2 (fun (acc, common_type) (eff_name, _, _, _, _) res ->
       match acc with
-      | Some _ -> acc
+      | Some _ -> (acc, common_type)
       | None ->
-        if not (is_error_res res) && not (type_equals res.expr_ty ret_res.expr_ty) then
-          Some (Printf.sprintf "effect handler: branch for %s has type %s but expected %s"
-                  eff_name (string_of_choreo_ty res.expr_ty) (string_of_choreo_ty ret_res.expr_ty))
-        else None
-    ) None handle_infos handle_results
+        let common_ty = least_common_supertype res.expr_ty match_res.expr_ty in
+        if Option.is_none common_ty then
+          Some (Printf.sprintf "Choreff: effect handler: branch for %s has type %s but expected %s"
+                  eff_name (string_of_choreo_ty res.expr_ty) (string_of_choreo_ty match_res.expr_ty)), common_type
+        else (None, Option.get common_ty)
+    ) (None, match_res.expr_ty) handle_infos handle_results
   in
   match type_mismatch with
   | Some msg -> make_error_res ~loc env msg
@@ -675,7 +682,7 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) han
   (* ── Mentioned processes ─────────────────────────────────────── *)
   let all_mentioned =
     StringSet.union body_res.mentioned_procs
-      (union_mentioned (ret_res :: handle_results))
+      (union_mentioned (match_res :: handle_results))
   in
   let common_proc_args_set = StringSet.of_list common_proc_args in
 
@@ -690,16 +697,20 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) han
       not (List.exists (fun h -> compare_eff_call ec h = 0) handled_eff_calls))
       body_res.raised_effects
   in
+  let pattern_cases_effects = List.filter (fun ec ->
+    not (List.exists (fun h -> compare_eff_call ec h = 0) body_res.raised_effects))
+    match_res.raised_effects
+  in
   let raised_effects =
     List.sort_uniq compare_eff_call
       (unhandled_body_effects
        @ List.concat_map (fun r -> r.raised_effects) handle_results
-       @ ret_res.raised_effects)
+       @ pattern_cases_effects)
   in
 
   (* ── Projection ──────────────────────────────────────────────── *)
   {
-    expr_ty = ret_res.expr_ty;
+    expr_ty;
     mentioned_procs = all_mentioned;
     raised_effects;
     projections = make_projections env (fun proc ->
@@ -707,7 +718,7 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) han
         (* Owner: project the match expression part-by-part,
            replacing each effect constructor with its projected name. *)
         let body_proj = proj_of ~loc body_res.projections proc in
-        let ret_proj = proj_of ~loc ret_res.projections proc in
+        let match_proj = proj_of ~loc match_res.projections proc in
         let handle_cases =
           List.map2 (fun (eff_name, proc_args, eff_arg_pat, cont_name, _) h_res ->
             let i = List.find_index (fun p -> p = proc) proc_args |> Option.value ~default:0 in
@@ -743,13 +754,18 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (ret_res: tc_res) han
               ~rhs:(pexp_let ~loc Nonrecursive [(value_binding ~loc ~pat:(ppat_var ~loc (Located.mk ~loc cont_name)) ~expr:cont_expr )] h_proj)
           ) handle_infos handle_results
         in
-        let ret_case = case ~lhs:(ppat_any ~loc) ~guard:None ~rhs:ret_proj in
-        pexp_match ~loc body_proj (handle_cases @ [ret_case])
+
+        (* The return case might be a match expression from pattern matching - put the cases together *)
+        let ret_cases = (match match_proj.pexp_desc with
+        | Pexp_match (_, match_cases) -> match_cases
+        | Pexp_let (_, _, exp) -> [case ~lhs:(ppat_any ~loc) ~guard:None ~rhs:exp]
+        | _ -> type_error "This case should not happen") in
+        pexp_match ~loc body_proj (handle_cases @ ret_cases)
 
       end else if StringSet.mem proc all_mentioned then begin
         let all_branch_projs =
           List.map (fun res -> proj_of ~loc res.projections proc)
-            (ret_res :: handle_results)
+            (match_res :: handle_results)
         in
         let merged =
           List.fold_left (merge ~loc)
@@ -891,58 +907,26 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     if is_error_res body_res then body_res else
 
     let handle_cases   = List.filter_map (function Handle (a,b,c,d,e) -> Some (a,b,c,d,e) | _ -> None) parsed_cases in
-    let wildcard_cases  = List.filter_map (function Pattern (p, e) when p.ppat_desc = Ppat_any -> Some (p, e) | _ -> None) parsed_cases in
-    let pattern_cases  = List.filter_map (function Pattern (p, e) when p.ppat_desc != Ppat_any -> Some (p, e) | _ -> None) parsed_cases in
+    let pattern_cases  = List.filter_map (function Pattern (p, e) -> Some (p, e) | _ -> None) parsed_cases in
+    if List.is_empty pattern_cases then
+      err "Choreff: at least one pattern case is required in a match expression"
+    else
 
     (* ── Pattern match ────────────────────────────────────────────────── *)
-    if handle_cases = [] then begin
-      let typed_pattern_cases = List.map (fun (pat, case_expr) ->
-        let case_env = add_vars_from_pattern env pat body_res.expr_ty in
-        (pat, typecheck_expr case_env case_expr)
-      ) (pattern_cases @ wildcard_cases) in
+    let typed_pattern_cases = List.map (fun (pat, case_expr) ->
+      let case_env = add_vars_from_pattern env pat body_res.expr_ty in
+      (pat, typecheck_expr case_env case_expr)
+    ) pattern_cases in
 
-      tc_pattern_match ~loc env body_res typed_pattern_cases
+    let pattern_match_res = tc_pattern_match ~loc env body_res typed_pattern_cases in
+    if handle_cases = [] then pattern_match_res
+    else
 
     (* ── Effect handler match ─────────────────────────────────────── *)
-    end else if handle_cases <> [] && pattern_cases = [] then begin
-      let ret_case = match wildcard_cases with
-        | [(p, e)] when p.ppat_desc = Ppat_any -> e
-        | [_] -> type_error "Choreff: only wildcard return case supported in a handler match expression"
-        | []  -> type_error "Choreff: missing wildcard return case in a handler match expression"
-        | _   -> type_error "Choreff: multiple return cases not supported"
-      in
-      let ret_res = typecheck_expr env ret_case in
+    let ret_ty = pattern_match_res.expr_ty in
 
-      let tc_handle_cases eff_cases =
-        List.map (fun (eff_name, proc_args, pat, cont, handler_body) ->
-          let eff_def_opt = List.assoc_opt eff_name env.effectdefs in
-          if eff_def_opt = None then
-            (eff_name, proc_args, pat, cont, err "Choreff: effect %s not found" eff_name)
-          else
-            let eff_def = Option.get eff_def_opt in
-            let proc_params = let (params, _, _) = eff_def in params in
-            if List.length proc_args <> List.length proc_params then
-              (eff_name, proc_args, pat, cont,
-               err "Choreff: effect %s expected %d arguments, got %d"
-                 eff_name (List.length proc_params) (List.length proc_args))
-            else
-            let subst = List.combine proc_params proc_args in
-            let (eff_param_ty, eff_ret_ty) = match eff_def with
-              | (_, param_tys, ret_ty) ->
-                let tys = List.map (subst_procs_in_ty subst) param_tys in
-                if List.length tys = 1 then (List.hd tys, subst_procs_in_ty subst ret_ty)
-                else (TyTuple tys, subst_procs_in_ty subst ret_ty)
-            in
-            let handler_env = add_vars_from_pattern env pat eff_param_ty in
-            let cont_type = TyFun (eff_ret_ty, proc_args, [], ret_res.expr_ty) in
-            let body_res = typecheck_expr (add_var handler_env cont cont_type) handler_body in
-            (eff_name, proc_args, pat, cont, body_res)
-        ) eff_cases
-      in
-      let initial_res = tc_handler_match ~loc env body_res ret_res (tc_handle_cases handle_cases) in
-
-      (* Second pass: refine continuation type with full effect/proc info. *)
-      let handle_cases_res = List.map (fun (eff_name, proc_args, pat, cont, handler_body) ->
+    let tc_handle_cases eff_cases =
+      List.map (fun (eff_name, proc_args, pat, cont, handler_body) ->
         let eff_def_opt = List.assoc_opt eff_name env.effectdefs in
         if eff_def_opt = None then
           (eff_name, proc_args, pat, cont, err "Choreff: effect %s not found" eff_name)
@@ -951,8 +935,8 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
           let proc_params = let (params, _, _) = eff_def in params in
           if List.length proc_args <> List.length proc_params then
             (eff_name, proc_args, pat, cont,
-             err "Choreff: effect %s expected %d arguments, got %d"
-               eff_name (List.length proc_params) (List.length proc_args))
+              err "Choreff: effect %s expected %d arguments, got %d"
+                eff_name (List.length proc_params) (List.length proc_args))
           else
           let subst = List.combine proc_params proc_args in
           let (eff_param_ty, eff_ret_ty) = match eff_def with
@@ -962,18 +946,41 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
               else (TyTuple tys, subst_procs_in_ty subst ret_ty)
           in
           let handler_env = add_vars_from_pattern env pat eff_param_ty in
-          let unhandled = if env.effects_check then initial_res.raised_effects else [] in
-          let cont_type = TyFun (eff_ret_ty, StringSet.to_list initial_res.mentioned_procs,
-                                 unhandled, ret_res.expr_ty) in
+          let cont_type = TyFun (eff_ret_ty, proc_args, [], ret_ty) in
           let body_res = typecheck_expr (add_var handler_env cont cont_type) handler_body in
           (eff_name, proc_args, pat, cont, body_res)
-      ) handle_cases in
-      tc_handler_match ~loc env body_res ret_res handle_cases_res
+      ) eff_cases
+    in
+    let initial_res = tc_handler_match ~loc env body_res pattern_match_res (tc_handle_cases handle_cases) in
 
-    end else if handle_cases <> [] && pattern_cases <> [] then
-      err "Choreff: Mix effect handler cases and pattern cases is not currently supported"
-    else
-      err "Choreff: match expression has no handler or ADT cases"
+    (* Second pass: refine continuation type with full effect/proc info. *)
+    let handle_cases_res = List.map (fun (eff_name, proc_args, pat, cont, handler_body) ->
+      let eff_def_opt = List.assoc_opt eff_name env.effectdefs in
+      if eff_def_opt = None then
+        (eff_name, proc_args, pat, cont, err "Choreff: effect %s not found" eff_name)
+      else
+        let eff_def = Option.get eff_def_opt in
+        let proc_params = let (params, _, _) = eff_def in params in
+        if List.length proc_args <> List.length proc_params then
+          (eff_name, proc_args, pat, cont,
+            err "Choreff: effect %s expected %d arguments, got %d"
+              eff_name (List.length proc_params) (List.length proc_args))
+        else
+        let subst = List.combine proc_params proc_args in
+        let (eff_param_ty, eff_ret_ty) = match eff_def with
+          | (_, param_tys, ret_ty) ->
+            let tys = List.map (subst_procs_in_ty subst) param_tys in
+            if List.length tys = 1 then (List.hd tys, subst_procs_in_ty subst ret_ty)
+            else (TyTuple tys, subst_procs_in_ty subst ret_ty)
+        in
+        let handler_env = add_vars_from_pattern env pat eff_param_ty in
+        let unhandled = if env.effects_check then initial_res.raised_effects else [] in
+        let cont_type = TyFun (eff_ret_ty, StringSet.to_list initial_res.mentioned_procs,
+                                unhandled, ret_ty) in
+        let body_res = typecheck_expr (add_var handler_env cont cont_type) handler_body in
+        (eff_name, proc_args, pat, cont, body_res)
+    ) handle_cases in
+    tc_handler_match ~loc env body_res pattern_match_res handle_cases_res
   | None ->
 
   (* ── Structural dispatch ─────────────────────────────────────── *)
@@ -999,20 +1006,19 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     tc_var ~loc env x
 
   | Pexp_function (params, _constraint, Pfunction_body body) ->
-    (* Parameter type errors still raise — caught at the definition level. *)
-    let param_tys = List.map (fun param ->
+    let param_tys, param_core_tys = List.split (List.map (fun param ->
       match param.pparam_desc with
       | Pparam_val (Nolabel, None, { ppat_desc = Ppat_constraint (_, ty); _ }) ->
-        choreo_ty_of_core_type ty
+        choreo_ty_of_core_type ty, ty
       | Pparam_val (Nolabel, None, { ppat_desc = Ppat_var _; _ }) ->
         type_error "Choreff: parameter must carry a type annotation: (x : ty [@at P])"
       | _ ->
         type_error "Choreff: unsupported parameter form"
-    ) params in
+    ) params) in
     let env' = List.fold_left2 (fun acc param ty ->
       add_var acc (param_name_of param) ty
     ) env params param_tys in
-    tc_lambda ~loc env params param_tys (typecheck_expr env' body)
+    tc_lambda ~loc env params param_tys param_core_tys (typecheck_expr env' body)
 
   | Pexp_function (_, _, Pfunction_cases _) ->
     err "Choreff: [function | pat -> ...] is not supported"
