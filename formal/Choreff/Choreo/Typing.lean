@@ -97,7 +97,7 @@ mutual
     | handle (Θ ps : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler) (t t' : Ty) (ē : List Effect) :
         TypedH F D Θ Γ h t' t ē →
         TypedC F D ps Γ m t' (h.eff :: ē) →
-        TypedC F D Θ Γ (.handle ps m h) t ē
+        TypedC F D Θ Γ (.handle m h) t ē
 
     -- [TRaise]
     | raise (Θ : PCtx) (Γ : TyCtx) (ps qs rs : List PName)

@@ -2,8 +2,8 @@ import Choreff.Choreo.Subst
 
 -- Choreography language operational semantics.
 --
--- Frames           ℱ_p̄ ::= • M | V • | if • then M else M
---                         | let T = • in M | handle_p̄ • with H
+-- Frames           ℱ ::= • M | V • | if • then M else M
+--                         | let T = • in M | handle • with H
 -- Answering ctxs    𝒜   ::= let T = M in • | select_{p,q} l •
 -- Eval contexts      ℰ  ::= • | ℱ[ℰ] | 𝒜[ℰ]
 -- Steppable:  step_p(ℰ)  — process p can step inside ℰ
@@ -37,33 +37,26 @@ mutual
     | .letIn t m1 m2   => pnTy t ++ pnChoreo m1 ++ pnChoreo m2
     | .ite m1 m2 m3    => pnChoreo m1 ++ pnChoreo m2 ++ pnChoreo m3
     | .select p q _ m  => [p, q] ++ pnChoreo m
-    | .handle ps m h   => ps ++ pnChoreo m ++ pnCHandler h
+    | .handle m h      => pnChoreo m ++ pnCHandler h
     | .call _ ps       => ps
 end
 
 -- ─── Evaluation context components ───────────────────────────────────────────
 
--- Frames ℱ_p̄: each frame carries the set p̄ of participant processes.
+-- Frames ℱ: each frame carries the set of participant processes.
 inductive Frame : Type where
-  | appL   : Choreo → List PName → Frame           -- (•) M,  participants p̄
-  | appR   : Val    → List PName → Frame           -- V (•),  participants p̄
-  | ite    : Choreo → Choreo → List PName → Frame  -- if (•) then M else M
-  | letL   : Ty → Choreo → List PName → Frame      -- let T = (•) in M
-  | handle : List PName → CHandler → Frame         -- handle_p̄ (•) with H
-
-def Frame.participants : Frame → List PName
-  | .appL   _ ps     => ps
-  | .appR   _ ps     => ps
-  | .ite    _ _ ps   => ps
-  | .letL   _ _ ps   => ps
-  | .handle ps _     => ps
+  | appL   : Choreo          → Frame  -- (•) M
+  | appR   : Val             → Frame  -- V (•)
+  | ite    : Choreo → Choreo → Frame  -- if (•) then M else M
+  | letL   : Ty → Choreo     → Frame  -- let T = (•) in M
+  | handle : CHandler        → Frame  -- handle (•) with H
 
 def Frame.fill : Frame → Choreo → Choreo
-  | .appL m2 _,     hole => .app hole m2
-  | .appR v _,      hole => .app (.val v) hole
-  | .ite mt me _,   hole => .ite hole mt me
-  | .letL ty m2 _,  hole => .letIn ty hole m2
-  | .handle ps h,   hole => .handle ps hole h
+  | .appL m2,     hole => .app hole m2
+  | .appR v,      hole => .app (.val v) hole
+  | .ite mt me,   hole => .ite hole mt me
+  | .letL ty m2,  hole => .letIn ty hole m2
+  | .handle h,    hole => .handle hole h
 
 -- Answering contexts 𝒜: the hole is at the "tail" / continuation position.
 inductive AnsCtx : Type where
@@ -100,7 +93,7 @@ def EvalCtx.fill (ctx : EvalCtx) (m : Choreo) : Choreo :=
 
 def EvalCtx.boundHandlers : EvalCtx → List Effect
   | []                                  => []
-  | .frame (.handle _ h) :: rest        => h.eff :: EvalCtx.boundHandlers rest
+  | .frame (.handle h) :: rest          => h.eff :: EvalCtx.boundHandlers rest
   | _ :: rest                           => EvalCtx.boundHandlers rest
 
 -- Number of let-binders between the hole and the outside of ctx.
@@ -116,12 +109,12 @@ def EvalCtx.depth : EvalCtx → Nat
 -- the frame/AnsCtx contents must be lifted by 1 to account for the cont λ.
 
 def shiftFrame (c d : Nat) : Frame → Frame
-  | .appL m2 ps     => .appL (shiftChoreo c d m2) ps
-  | .appR v ps      => .appR (shiftVal c d v) ps
-  | .ite mt me ps   => .ite (shiftChoreo c d mt) (shiftChoreo c d me) ps
+  | .appL m2     => .appL (shiftChoreo c d m2)
+  | .appR v      => .appR (shiftVal c d v)
+  | .ite mt me   => .ite (shiftChoreo c d mt) (shiftChoreo c d me)
   -- letL: m2 is the body (under the let binder), so use cutoff c+1
-  | .letL ty m2 ps  => .letL ty (shiftChoreo (c + 1) d m2) ps
-  | .handle ps h    => .handle ps (shiftCHandler c d h)
+  | .letL ty m2  => .letL ty (shiftChoreo (c + 1) d m2)
+  | .handle h    => .handle (shiftCHandler c d h)
 
 -- letA: m is the expression (NOT under the binder), so use cutoff c
 def shiftAnsCtx (c d : Nat) : AnsCtx → AnsCtx
@@ -137,9 +130,7 @@ def shiftEvalCtx (c d : Nat) (ctx : EvalCtx) : EvalCtx :=
 
 inductive Steppable : PName → EvalCtx → Prop where
   | hole  : ∀ p, Steppable p []
-  | frame : ∀ p ps f rest,
-      p ∈ ps →
-      f.participants = ps →
+  | frame : ∀ p f rest,
       Steppable p rest →
       Steppable p (.frame f :: rest)
   | ans   : ∀ p a rest,
@@ -203,16 +194,16 @@ inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop 
       ps.length = qs.length →
       ChoreoRed D (.call f ps) (.parts ps) (substPNamesChoreo qs ps body)
 
-  -- (commute)   ℱ_p̄[𝒜[M]]  ↦^{p̄}  𝒜[shift(ℱ_p̄)[M]]   if p̄ ⊄ pn(𝒜)
+  -- (commute)   ℱ[𝒜[M]]  ↦^{p̄}  𝒜[shift(ℱ)[M]]   if pn(M) ⊄ pn(𝒜)
   --
   -- When 𝒜 = letA ty m1, the hole moves under a let binder, so free indices
   -- in the frame's contents must be lifted by a.binderCount to remain valid.
   -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
-  | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
-      ¬ (∀ p, p ∈ f.participants → p ∈ a.pn) →
+  | commute (f : Frame) (a : AnsCtx) (m : Choreo) (ps : List PName) :
+      ¬ (∀ p, p ∈ pnChoreo m → p ∈ a.pn) →
       ChoreoRed D
         (f.fill (a.fill m))
-        (.parts f.participants)
+        (.parts ps)
         (a.fill ((shiftFrame 0 a.binderCount f).fill m))
 
   -- (handle)
@@ -226,17 +217,17 @@ inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop 
       SteppableAll ps ctx →
       h.eff ∉ ctx.boundHandlers →
       ChoreoRed D
-        (.handle ps (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
+        (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
         (.parts ps)
         (substChoreo 0 v
           (substChoreo 0
             (Val.lam h.contVarTy
-              (.handle ps ((shiftEvalCtx 0 1 ctx).fill (.val (.var ctx.depth))) h))
+              (.handle ((shiftEvalCtx 0 1 ctx).fill (.val (.var ctx.depth))) h))
             h.effBody))
 
   -- (return)   handle_p̄ V with H  ↦^{p̄}  H.retBody[0 := V]
   | return_ (ps : List PName) (h : CHandler) (v : Val) :
-      ChoreoRed D (.handle ps (.val v) h) (.parts ps) (substChoreo 0 v h.retBody)
+      ChoreoRed D (.handle (.val v) h) (.parts ps) (substChoreo 0 v h.retBody)
 
 -- ─── Evaluation strategy ─────────────────────────────────────────────────────
 

@@ -54,7 +54,7 @@ mutual
     | .letIn ty m1 m2    => .letIn ty (shiftChoreo c d m1) (shiftChoreo (c + 1) d m2)
     | .ite m1 m2 m3      => .ite (shiftChoreo c d m1) (shiftChoreo c d m2) (shiftChoreo c d m3)
     | .select p q l m    => .select p q l (shiftChoreo c d m)
-    | .handle ps body h  => .handle ps (shiftChoreo c d body) (shiftCHandler c d h)
+    | .handle body h     => .handle (shiftChoreo c d body) (shiftCHandler c d h)
     | .call f ps         => .call f ps
 
   -- M_eff is under 2 extra binders; M_ret is under 1 extra binder.
@@ -84,7 +84,7 @@ mutual
     | .letIn ty m1 m2    => .letIn ty (substChoreo i v m1) (substChoreo (i + 1) v m2)
     | .ite m1 m2 m3      => .ite (substChoreo i v m1) (substChoreo i v m2) (substChoreo i v m3)
     | .select p q l m    => .select p q l (substChoreo i v m)
-    | .handle ps body h  => .handle ps (substChoreo i v body) (substCHandler i v h)
+    | .handle    body h  => .handle (substChoreo i v body) (substCHandler i v h)
     | .call f ps         => .call f ps
 
   def substCHandler (i : Nat) (v : Val) : CHandler → CHandler
@@ -113,8 +113,7 @@ mutual
                                   (substPNamesChoreo qs ps m3)
     | .select p q l m    => .select (substPName qs ps p) (substPName qs ps q) l
                                     (substPNamesChoreo qs ps m)
-    | .handle ps' body h => .handle (ps'.map (substPName qs ps))
-                                    (substPNamesChoreo qs ps body)
+    | .handle body h     => .handle (substPNamesChoreo qs ps body)
                                     (substPNamesCHandler qs ps h)
     | .call f ps'        => .call f (ps'.map (substPName qs ps))
 

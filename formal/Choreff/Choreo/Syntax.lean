@@ -36,7 +36,7 @@ mutual
     | letIn  : Ty → Choreo → Choreo → Choreo   -- let T = M in M  (binds index 0 in second M)
     | ite    : Choreo → Choreo → Choreo → Choreo
     | select : PName → PName → BrLabel → Choreo → Choreo
-    | handle : List PName → Choreo → CHandler → Choreo
+    | handle : Choreo → CHandler → Choreo
     | call   : ProcName → List PName → Choreo
 
   -- H = { F(p̄) ↦ λ(T_x, T_k). M_eff, return ↦ λ T_r. M_ret }
