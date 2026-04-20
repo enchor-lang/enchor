@@ -78,6 +78,12 @@ def AnsCtx.pn : AnsCtx → List PName
   | .letA t m   => pnTy t ++ pnChoreo m
   | .selA p q _ => [p, q]
 
+-- Number of term binders introduced between the frame and the hole.
+-- AnsCtx.letA puts the hole in the body of a let (1 binder); selA does not bind.
+def AnsCtx.binderCount : AnsCtx → Nat
+  | .letA _ _   => 1
+  | .selA _ _ _ => 0
+
 -- ─── Evaluation contexts ─────────────────────────────────────────────────────
 
 inductive EvalStep : Type where
@@ -197,13 +203,17 @@ inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop 
       ps.length = qs.length →
       ChoreoRed D (.call f ps) (.parts ps) (substPNamesChoreo qs ps body)
 
-  -- (commute)   ℱ_p̄[𝒜[M]]  ↦^{p̄}  𝒜[ℱ_p̄[M]]   if p̄ ⊄ pn(𝒜)
+  -- (commute)   ℱ_p̄[𝒜[M]]  ↦^{p̄}  𝒜[shift(ℱ_p̄)[M]]   if p̄ ⊄ pn(𝒜)
+  --
+  -- When 𝒜 = letA ty m1, the hole moves under a let binder, so free indices
+  -- in the frame's contents must be lifted by a.binderCount to remain valid.
+  -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
   | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
       ¬ (∀ p, p ∈ f.participants → p ∈ a.pn) →
       ChoreoRed D
         (f.fill (a.fill m))
         (.parts f.participants)
-        (a.fill (f.fill m))
+        (a.fill ((shiftFrame 0 a.binderCount f).fill m))
 
   -- (handle)
   --   handle_p̄ ℰ_p̄[raise_{F(p̄)} V] with H
