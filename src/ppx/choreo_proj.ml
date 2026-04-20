@@ -243,10 +243,21 @@ let project_adt_def ~loc (rec_flag : rec_flag)
     (raw_adt_defs : Ast_of_ocaml.choreff_adt_def list) : structure_item =
   let type_decls = List.concat_map (fun (ad : Ast_of_ocaml.choreff_adt_def) ->
     let n = List.length ad.adt_proc_params in
+    
+    if n = 0 then
+      type_error "Choreff: Type definition %s has no process parameters" ad.adt_name;
+    if List.length (List.sort_uniq String.compare ad.adt_proc_params) <> n then
+      type_error "Choreff: Type definition %s has duplicate process parameters" ad.adt_name;
+
     List.init n (fun i ->
       let loc = ad.adt_loc in
       let proc_i = List.nth ad.adt_proc_params i in
       let ctors = List.map (fun (cd : Ast_of_ocaml.choreff_ctor_def) ->
+        let ctor_mentioned_procs = cd.ctor_arg_types |> List.map (fun t -> mentioned_procs_of_ty (choreo_ty_of_core_type t)) |> List.fold_left StringSet.union StringSet.empty in
+        let undeclared_procs = StringSet.filter (fun p -> not (List.mem p ad.adt_proc_params)) ctor_mentioned_procs in
+        if not (StringSet.is_empty undeclared_procs) then
+          type_error "Choreff: Constructor %s of type %s has un declared process parameters: %s" cd.ctor_name ad.adt_name (StringSet.to_list undeclared_procs |> String.concat ", ");
+
         let ctor_proj_name = projected_name cd.ctor_name i in
         let param_tys_proj = List.map (project_type proc_i) cd.ctor_arg_types in
         constructor_declaration ~loc

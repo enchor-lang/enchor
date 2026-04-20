@@ -610,7 +610,12 @@ let tc_toplevel_fun ~loc (env : tc_env) (fun_name : string) (procs: string list)
         let i = List.find_index (fun p -> p = proc) procs |> Option.value ~default:0 in
         let other_procs = List.filteri (fun j _ -> j <> i) procs in
         let fname = projected_name fun_name i in
-        eapply ~loc (evar ~loc fname) (List.map (fun p -> evar ~loc (proc_var p)) other_procs)
+        let proc_vars = if List.is_empty other_procs then 
+          [eunit ~loc] 
+        else 
+          List.map (fun p -> evar ~loc (proc_var p)) other_procs 
+        in
+        eapply ~loc (evar ~loc fname) proc_vars
       else
         bottom ~loc)
   }
@@ -1232,11 +1237,14 @@ let bindings_of_def ~loc (def : choreff_def) (tc_res : tc_res) : value_binding l
     let fname = projected_name def.def_name i in
 
     (* Process-channel parameters: (proc_Q : process) for each other participant. *)
-    let proc_params = List.map (fun q ->
-      ppat_constraint ~loc
-        (ppat_var ~loc (Located.mk ~loc (proc_var q)))
-        (ptyp_constr ~loc (Located.mk ~loc (Lident "process")) [])
-    ) other_procs in
+    let proc_params = if List.length other_procs > 0 then
+      List.map (fun q ->
+        ppat_constraint ~loc
+          (ppat_var ~loc (Located.mk ~loc (proc_var q)))
+          (ptyp_constr ~loc (Located.mk ~loc (Lident "process")) [])
+      ) other_procs
+    else
+      [punit ~loc] in
 
     (* Value parameters: project each type annotation. *)
     let val_params = List.map (fun { param_pat; param_type } ->
@@ -1252,9 +1260,24 @@ let bindings_of_def ~loc (def : choreff_def) (tc_res : tc_res) : value_binding l
       List.fold_right (fun pat acc -> pexp_fun ~loc Nolabel None pat acc)
         (proc_params @ val_params) body_constrained
     in
-    value_binding ~loc
+
+    let unhandleable_effects = List.filter (fun eff ->
+      List.length eff.eff_proc_args <> List.length def.def_procs)
+      def.def_effects in
+
+    let attrs = if List.is_empty unhandleable_effects then [] else
+      let effs_str = String.concat ", " (List.map (fun eff ->
+        Printf.sprintf "%s(%s)" eff.eff_name (String.concat ", " eff.eff_proc_args)
+      ) unhandleable_effects) in
+      [Ppxlib.attribute_of_warning loc (Printf.sprintf "Choreff: Definition %s includes unhandleable effects: %s" def.def_name effs_str)]
+    in
+
+    let vb = value_binding ~loc
       ~pat:(ppat_var ~loc (Located.mk ~loc fname))
       ~expr:fn_expr
+    in
+
+    { vb with pvb_attributes = attrs }
   ) tc_res.projections
 
 (** [error_bindings_of_def ~loc def msg] produces one projected binding per
@@ -1299,6 +1322,33 @@ let tc_def
     : value_binding list =
   let loc = def.def_loc in
   try
+    (* Check parameter and return type declarations *)
+    List.iter (fun { param_type; _ } ->
+      let param_ty = choreo_ty_of_core_type param_type in
+      let undeclared_procs_in_param_ty = StringSet.filter (fun p -> not (List.mem p def.def_procs)) (mentioned_procs_of_ty param_ty) in
+      if not (StringSet.is_empty undeclared_procs_in_param_ty) then
+        type_error "Choreff: Definition %s: parameter type mentions undeclared processes: %s"
+          def.def_name (String.concat ", " (StringSet.to_list undeclared_procs_in_param_ty))
+    ) def.def_params;
+
+    let ret_ty = choreo_ty_of_core_type def.def_ret_type in
+    let undeclared_procs_in_ret_ty = StringSet.filter (fun p -> not (List.mem p def.def_procs)) (mentioned_procs_of_ty ret_ty) in
+    if not (StringSet.is_empty undeclared_procs_in_ret_ty) then
+      type_error "Choreff: Definition %s: return type mentions undeclared processes: %s"
+        def.def_name (String.concat ", " (StringSet.to_list undeclared_procs_in_ret_ty));
+
+    (* Check effect declarations *)
+    if List.exists (fun {eff_proc_args;_} -> (List.is_empty eff_proc_args)) def.def_effects then
+      type_error "Choreff: Effect %s has no process arguments" (List.find (fun {eff_proc_args;_} -> (List.is_empty eff_proc_args)) def.def_effects |> fun {eff_name;_} -> eff_name);
+    if List.exists (fun {eff_proc_args;_} -> List.length (List.sort_uniq compare eff_proc_args) <> List.length eff_proc_args) def.def_effects then
+      type_error "Choreff: Effect %s has duplicate process arguments" 
+        (List.find (fun {eff_proc_args;_} -> List.length (List.sort_uniq compare eff_proc_args) <> List.length eff_proc_args) def.def_effects |> fun {eff_name;_} -> eff_name);
+    if List.exists (fun {eff_proc_args;_} -> List.exists (fun p -> not (List.mem p def.def_procs)) eff_proc_args) def.def_effects then
+      (let malformed_effect = List.find (fun {eff_proc_args;_} -> List.exists (fun p -> not (List.mem p def.def_procs)) eff_proc_args) def.def_effects in
+      type_error "Choreff: Effect %s has undeclared process argument(s): %s" 
+        malformed_effect.eff_name
+        (String.concat ", " (List.filter (fun p -> not (List.mem p def.def_procs)) malformed_effect.eff_proc_args)));
+
     let env =
       List.fold_left (fun acc { param_pat; param_type; _ } ->
           add_vars_from_pattern acc param_pat (choreo_ty_of_core_type param_type)
@@ -1308,10 +1358,9 @@ let tc_def
     let res = typecheck_expr env def.def_body in
     let expected_ty = choreo_ty_of_core_type def.def_ret_type in
     if not (is_subtype ~effects_check:env.effects_check res.expr_ty expected_ty) && not (is_error_res res) then
-      bindings_of_def ~loc def
-        (make_error_res ~loc env
-           (Printf.sprintf "Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
-              def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty)))
+      type_error
+        "Choreff: Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
+          def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty)
     else if effects_check && not (is_error_res res) then begin
       (* Verify that every raised effect was declared. *)
       let undeclared =
@@ -1322,13 +1371,10 @@ let tc_def
       if List.is_empty undeclared then
         bindings_of_def ~loc def res
       else
-        bindings_of_def ~loc def
-          (make_error_res ~loc env
-             (Printf.sprintf
-                "Definition %s raises undeclared effects: [%s]\ndeclared: [%s]"
-                def.def_name
-                (String.concat ", " (List.map string_of_eff_call undeclared))
-                (String.concat ", " (List.map string_of_eff_call def.def_effects))))
+        type_error "Choreff: Definition %s raises undeclared effects: [%s]\ndeclared: [%s]"
+          def.def_name
+          (String.concat ", " (List.map string_of_eff_call undeclared))
+          (String.concat ", " (List.map string_of_eff_call def.def_effects))
     end else
       bindings_of_def ~loc def res
   with
@@ -1337,6 +1383,24 @@ let tc_def
 
 let tc_effect_def (effdef : choreff_effect_def): type_extension =
   let loc = effdef.effect_loc in
+  if List.is_empty effdef.effect_procs then
+    type_error "Choreff: Effect %s has no process parameters" effdef.effect_name;
+  if List.length (List.sort_uniq compare effdef.effect_procs) <> List.length effdef.effect_procs then
+    type_error "Choreff: Effect %s has duplicate process parameters" effdef.effect_name;
+
+  List.iter (fun ty ->
+    let param_ty = choreo_ty_of_core_type ty in
+    let undeclared_procs = StringSet.filter (fun p -> not (List.mem p effdef.effect_procs)) (mentioned_procs_of_ty param_ty) in
+    if not (StringSet.is_empty undeclared_procs) then
+      type_error "Choreff: Effect %s: parameter type mentions undeclared processes: %s"
+        effdef.effect_name (String.concat ", " (StringSet.to_list undeclared_procs))
+  ) effdef.effect_arg_types;
+  let ret_ty = choreo_ty_of_core_type effdef.effect_ret_type in
+  let undeclared_procs_in_ret_ty = StringSet.filter (fun p -> not (List.mem p effdef.effect_procs)) (mentioned_procs_of_ty ret_ty) in
+  if not (StringSet.is_empty undeclared_procs_in_ret_ty) then
+    type_error "Choreff: Effect %s: return type mentions undeclared processes: %s"
+      effdef.effect_name (String.concat ", " (StringSet.to_list undeclared_procs_in_ret_ty));
+
   let proc_params = if List.length effdef.effect_procs > 1 then
     ptyp_tuple ~loc (List.init (List.length effdef.effect_procs - 1) (fun _ ->
       ptyp_constr ~loc (Located.mk ~loc (Lident "process")) []
@@ -1409,12 +1473,14 @@ let typecheck_module ~loc ~effects_check (items : choreff_item list) : structure
     | ChoreffADTDefs (rec_flag, raw_adt_defs) ->
       (* Convert raw (core_type) definitions to typed (choreo_ty) ones. *)
       let new_adtdefs = List.map (fun (ad : choreff_adt_def) ->
-        { adt_name        = ad.adt_name;
+        { 
+          adt_name = ad.adt_name;
           adt_proc_params = ad.adt_proc_params;
-          adt_ctors       = List.map (fun (cd : choreff_ctor_def) ->
-            { ctor_name = cd.ctor_name;
-              ctor_args  = List.map choreo_ty_of_core_type cd.ctor_arg_types }
-          ) ad.adt_ctors }
+          adt_ctors = List.map (fun (cd : choreff_ctor_def) -> { 
+            ctor_name = cd.ctor_name;
+            ctor_args = List.map choreo_ty_of_core_type cd.ctor_arg_types 
+          }) ad.adt_ctors 
+        }
       ) raw_adt_defs in
       let adtdefs' = new_adtdefs @ adtdefs in
       (* Emit projected type declarations. *)
