@@ -1,0 +1,14 @@
+-- Lean formalization of Choreff
+-- A choreographic programming language with effect handlers
+
+import Choreff.Common
+
+import Choreff.Network.Syntax
+import Choreff.Network.Subst
+import Choreff.Network.Semantics
+import Choreff.Network.Typing
+
+import Choreff.Choreo.Syntax
+import Choreff.Choreo.Subst
+import Choreff.Choreo.Semantics
+import Choreff.Choreo.Typing

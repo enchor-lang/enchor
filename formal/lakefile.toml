@@ -1,0 +1,6 @@
+name = "Choreff"
+version = "0.1.0"
+defaultTargets = ["Choreff"]
+
+[[lean_lib]]
+name = "Choreff"

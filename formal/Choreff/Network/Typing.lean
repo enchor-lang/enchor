@@ -1,0 +1,158 @@
+import Choreff.Network.Syntax
+import Choreff.Network.Semantics
+
+-- Network language typing rules.
+--
+-- Judgment:  Θ ; Γ ⊢ P : τ | ē
+--   Θ : List PName   — process names in scope
+--   Γ : List Ty      — term context (de Bruijn; index 0 = head)
+--   P : Proc
+--   τ : Ty
+--   ē : List Effect  — effect row
+
+namespace Choreff.Network
+
+abbrev TyCtx := List Ty
+abbrev PCtx  := List PName
+
+-- Canonical type of a constant (type(c) = α)
+def constTy : Const → BaseTy
+  | .bool _ => "Bool"
+  | .unit   => "Unit"
+
+-- ─── Effect subtyping ─────────────────────────────────────────────────────────
+--
+-- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect rows are sets)
+
+def EffRow.sub (e1 e2 : List Effect) : Prop :=
+  ∀ e, e ∈ e1 → e ∈ e2
+
+-- ─── Type subtyping ───────────────────────────────────────────────────────────
+--
+--   α ≤ α
+--   ⊥ ≤ ⊥
+--   T₂ ≤ T₁   T₁' ≤ T₂'   ē₁ ≤ ē₂
+--   ────────────────────────────────
+--   T₁ →^ē₁ T₁'  ≤  T₂ →^ē₂ T₂'
+
+inductive TySub : Ty → Ty → Prop where
+  | base  (α : BaseTy) : TySub (.base α) (.base α)
+  | bot   : TySub .bot .bot
+  | arrow (t2 t1 t1' t2' : Ty) (e1 e2 : List Effect) :
+      TySub t2 t1 →
+      TySub t1' t2' →
+      EffRow.sub e1 e2 →
+      TySub (.arrow t1 e1 t1') (.arrow t2 e2 t2')
+
+-- ─── Typing judgment ──────────────────────────────────────────────────────────
+--
+-- TypedN F D Θ Γ P τ ē  :=  Θ ; Γ ⊢_F,D  P : τ | ē
+
+inductive TypedN (F : List EffSig) (D : List ProcDef)
+    : PCtx → TyCtx → Proc → Ty → List Effect → Prop where
+
+  -- [NTVar]
+  | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (τ : Ty) :
+      Γ[x]? = some τ →
+      TypedN F D Θ Γ (.val (.var x)) τ []
+
+  -- [NTConst]
+  | const (Θ : PCtx) (Γ : TyCtx) (c : Const) :
+      TypedN F D Θ Γ (.val (.const c)) (.base (constTy c)) []
+
+  -- [NTSend]   p ∈ Θ
+  | send (Θ : PCtx) (Γ : TyCtx) (p : PName) (τ : Ty) :
+      p ∈ Θ →
+      TypedN F D Θ Γ (.val (.send p)) (.arrow τ [] .bot) []
+
+  -- [NTRecv]   p ∈ Θ
+  | recv (Θ : PCtx) (Γ : TyCtx) (p : PName) (τ : Ty) :
+      p ∈ Θ →
+      TypedN F D Θ Γ (.val (.recv p)) (.arrow .bot [] τ) []
+
+  -- [NTAbs]
+  | abs (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : List Effect) (body : Proc) :
+      TypedN F D Θ (τ :: Γ) body τ' ē →
+      TypedN F D Θ Γ (.val (.lam τ body)) (.arrow τ ē τ') []
+
+  -- [NTApp]
+  | app (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (τ τ' : Ty) (ē : List Effect) :
+      TypedN F D Θ Γ P1 (.arrow τ ē τ') ē →
+      TypedN F D Θ Γ P2 τ ē →
+      TypedN F D Θ Γ (.app P1 P2) τ' ē
+
+  -- [NTIf]
+  | ite (Θ : PCtx) (Γ : TyCtx) (P P1 P2 : Proc) (τ : Ty) (ē : List Effect) :
+      TypedN F D Θ Γ P (.base "Bool") ē →
+      TypedN F D Θ Γ P1 τ ē →
+      TypedN F D Θ Γ P2 τ ē →
+      TypedN F D Θ Γ (.ite P P1 P2) τ ē
+
+  -- [NTCho]   p ∈ Θ
+  | choose (Θ : PCtx) (Γ : TyCtx) (p : PName) (l : BrLabel) (P : Proc) (τ : Ty) (ē : List Effect) :
+      p ∈ Θ →
+      TypedN F D Θ Γ P τ ē →
+      TypedN F D Θ Γ (.select p l P) τ ē
+
+  -- [NTOff]   p ∈ Θ, all branches have type τ | ē
+  | offer (Θ : PCtx) (Γ : TyCtx) (p : PName) (branches : List (BrLabel × Proc))
+          (τ : Ty) (ē : List Effect) :
+      p ∈ Θ →
+      (∀ l P, (l, P) ∈ branches → TypedN F D Θ Γ P τ ē) →
+      TypedN F D Θ Γ (.offer p branches) τ ē
+
+  -- [NTFix]
+  | fix (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : List Effect) (body : Proc) :
+      TypedN F D Θ Γ (.val (.lam τ body))
+        (.arrow (.arrow τ ē τ') ē (.arrow τ ē τ')) ē →
+      TypedN F D Θ Γ (.fix τ body) (.arrow τ ē τ') ē
+
+  -- [NTDef]   (f(q̄):τ|ē=P) ∈ D,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
+  | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)
+         (ps qs : List PName) (τ : Ty) (ē : List Effect) (body : Proc) :
+      ⟨f, qs, τ, ē, body⟩ ∈ D →
+      ps.length = qs.length →
+      ps.Nodup →
+      (∀ p, p ∈ ps → p ∈ Θ) →
+      TypedN F D Θ Γ (.call f ps) (substPNamesTy qs ps τ) (substPNamesEffRow qs ps ē)
+
+  -- [NTHandle]
+  --   In h.effBody: index 0 = k (continuation), index 1 = x (effect arg)
+  --   In h.retBody: index 0 = x (return value)
+  | handle (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName) (P : Proc) (h : Handler)
+           (τ τ₁ τ₂ τ_k : Ty) (ē : List Effect) (sig : EffSig) :
+      sig ∈ F →
+      sig.name = h.eff.name →
+      sig.params = qs →
+      ps.length = qs.length →
+      ps.Nodup →
+      (∀ p, p ∈ ps → p ∈ Θ) →
+      τ₁ = substPNamesTy qs ps sig.argType →
+      τ₂ = substPNamesTy qs ps sig.retType →
+      τ_k = .arrow τ₂ ē τ →
+      TypedN F D Θ Γ P τ (h.eff :: ē) →
+      TypedN F D Θ (τ_k :: τ₁ :: Γ) h.effBody τ ē →
+      TypedN F D Θ (τ₂ :: Γ) h.retBody τ ē →
+      TypedN F D Θ Γ (.handle ps P h) τ ē
+
+  -- [NTRaise]   (F(q̄):τ₁→τ₂) ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
+  | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName) (τ₁ τ₂ : Ty) (sig : EffSig) (eff : Effect) :
+      sig ∈ F →
+      sig.name = eff.name →
+      sig.params = qs →
+      eff.params = ps →
+      ps.length = qs.length →
+      ps.Nodup →
+      (∀ p, p ∈ ps → p ∈ Θ) →
+      τ₁ = substPNamesTy qs ps sig.argType →
+      τ₂ = substPNamesTy qs ps sig.retType →
+      TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) []
+
+  -- [Sub]   T₁ ≤ T₂,  ē₁ ≤ ē₂
+  | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+      TypedN F D Θ Γ P τ₁ ē₁ →
+      TySub τ₁ τ₂ →
+      EffRow.sub ē₁ ē₂ →
+      TypedN F D Θ Γ P τ₂ ē₂
+
+end Choreff.Network

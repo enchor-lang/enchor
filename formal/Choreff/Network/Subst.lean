@@ -1,0 +1,152 @@
+import Choreff.Network.Syntax
+
+-- Substitution for the network language.
+--
+-- Two independent operations:
+--
+--  1. Term-variable substitution (de Bruijn):
+--       shiftVal/shiftProc/shiftHandler  c d t
+--         — add d to every free index ≥ c in t
+--       substVal/substProc/substHandler  i v t
+--         — replace index i with v in t; indices > i shift down by 1
+--         — v is given at depth 0; shiftVal 0 i v is used at depth i
+--
+--  2. Process-name substitution (pointwise, capture-free):
+--       substPNamesVal/substPNamesProc/substPNamesHandler  qs ps t
+--         — replace each pname in qs with the corresponding entry in ps
+
+namespace Choreff.Network
+
+-- ─── Process-name helpers ─────────────────────────────────────────────────────
+
+-- Substitute a single process name using a parallel renaming qs → ps.
+def substPName (qs ps : List PName) (p : PName) : PName :=
+  ps.getD (qs.findIdx (· == p)) p
+
+-- Substitute process names in an effect.
+def substPNamesEffect (qs ps : List PName) (e : Effect) : Effect :=
+  ⟨e.name, e.params.map (substPName qs ps)⟩
+
+-- Substitute process names in an effect row.
+def substPNamesEffRow (qs ps : List PName) (ē : List Effect) : List Effect :=
+  ē.map (substPNamesEffect qs ps)
+
+-- Substitute process names in a network type.
+def substPNamesTy (qs ps : List PName) : Ty → Ty
+  | .arrow t1 ē t2 =>
+      .arrow (substPNamesTy qs ps t1) (substPNamesEffRow qs ps ē) (substPNamesTy qs ps t2)
+  | .base α => .base α
+  | .bot    => .bot
+
+-- ─── Shifting ────────────────────────────────────────────────────────────────
+--
+-- shiftVal c d v: add d to every free index ≥ c in v.
+-- shiftBrs is added to the mutual block to avoid termination issues with map.
+
+mutual
+  def shiftVal (c d : Nat) : Val → Val
+    | .var i       => .var (if i < c then i else i + d)
+    | .lam ty body => .lam ty (shiftProc (c + 1) d body)
+    | .send p      => .send p
+    | .recv p      => .recv p
+    | .const k     => .const k
+    | .bot         => .bot
+    | .raise e     => .raise e
+
+  def shiftProc (c d : Nat) : Proc → Proc
+    | .val v             => .val (shiftVal c d v)
+    | .app p1 p2         => .app (shiftProc c d p1) (shiftProc c d p2)
+    | .ite p1 p2 p3      => .ite (shiftProc c d p1) (shiftProc c d p2) (shiftProc c d p3)
+    | .select p l body   => .select p l (shiftProc c d body)
+    | .offer p brs       => .offer p (shiftBrs c d brs)
+    | .handle ps body h  => .handle ps (shiftProc c d body) (shiftHandler c d h)
+    | .fix ty body       => .fix ty (shiftProc (c + 1) d body)
+    | .call f ps         => .call f ps
+
+  -- P_eff is under 2 extra binders; P_ret is under 1 extra binder.
+  def shiftHandler (c d : Nat) : Handler → Handler
+    | .mk eff tx tk body_eff tr body_ret =>
+        .mk eff tx tk (shiftProc (c + 2) d body_eff) tr (shiftProc (c + 1) d body_ret)
+
+  def shiftBrs (c d : Nat) : List (BrLabel × Proc) → List (BrLabel × Proc)
+    | []             => []
+    | (l, b) :: rest => (l, shiftProc c d b) :: shiftBrs c d rest
+end
+
+-- ─── Term-variable substitution ──────────────────────────────────────────────
+--
+-- substVal i v u: replace free index i in u with v.
+-- v is given at depth 0; it is shifted by i when encountered at depth i.
+
+mutual
+  def substVal (i : Nat) (v : Val) : Val → Val
+    | .var j =>
+        if j == i then shiftVal 0 i v   -- v is lifted to the current depth
+        else if j < i then .var j
+        else .var (j - 1)               -- close the gap left by removing i
+    | .lam ty body => .lam ty (substProc (i + 1) v body)
+    | .send p      => .send p
+    | .recv p      => .recv p
+    | .const k     => .const k
+    | .bot         => .bot
+    | .raise e     => .raise e
+
+  def substProc (i : Nat) (v : Val) : Proc → Proc
+    | .val u             => .val (substVal i v u)
+    | .app p1 p2         => .app (substProc i v p1) (substProc i v p2)
+    | .ite p1 p2 p3      => .ite (substProc i v p1) (substProc i v p2) (substProc i v p3)
+    | .select p l body   => .select p l (substProc i v body)
+    | .offer p brs       => .offer p (substBrs i v brs)
+    | .handle ps body h  => .handle ps (substProc i v body) (substHandler i v h)
+    | .fix ty body       => .fix ty (substProc (i + 1) v body)
+    | .call f ps         => .call f ps
+
+  def substHandler (i : Nat) (v : Val) : Handler → Handler
+    | .mk eff tx tk body_eff tr body_ret =>
+        .mk eff tx tk (substProc (i + 2) v body_eff) tr (substProc (i + 1) v body_ret)
+
+  def substBrs (i : Nat) (v : Val) : List (BrLabel × Proc) → List (BrLabel × Proc)
+    | []             => []
+    | (l, b) :: rest => (l, substProc i v b) :: substBrs i v rest
+end
+
+-- ─── Process-name substitution over terms ────────────────────────────────────
+
+mutual
+  def substPNamesVal (qs ps : List PName) : Val → Val
+    | .var i       => .var i
+    | .lam ty body => .lam (substPNamesTy qs ps ty) (substPNamesProc qs ps body)
+    | .send p      => .send (substPName qs ps p)
+    | .recv p      => .recv (substPName qs ps p)
+    | .const k     => .const k
+    | .bot         => .bot
+    | .raise e     => .raise (substPNamesEffect qs ps e)
+
+  def substPNamesProc (qs ps : List PName) : Proc → Proc
+    | .val v             => .val (substPNamesVal qs ps v)
+    | .app p1 p2         => .app (substPNamesProc qs ps p1) (substPNamesProc qs ps p2)
+    | .ite p1 p2 p3      => .ite (substPNamesProc qs ps p1) (substPNamesProc qs ps p2)
+                                  (substPNamesProc qs ps p3)
+    | .select p l body   => .select (substPName qs ps p) l (substPNamesProc qs ps body)
+    | .offer p brs       => .offer (substPName qs ps p) (substPNamesBrs qs ps brs)
+    | .handle ps' body h => .handle (ps'.map (substPName qs ps))
+                                    (substPNamesProc qs ps body)
+                                    (substPNamesHandler qs ps h)
+    | .fix ty body       => .fix (substPNamesTy qs ps ty) (substPNamesProc qs ps body)
+    | .call f ps'        => .call f (ps'.map (substPName qs ps))
+
+  def substPNamesHandler (qs ps : List PName) : Handler → Handler
+    | .mk eff tx tk body_eff tr body_ret =>
+        .mk (substPNamesEffect qs ps eff)
+            (substPNamesTy qs ps tx)
+            (substPNamesTy qs ps tk)
+            (substPNamesProc qs ps body_eff)
+            (substPNamesTy qs ps tr)
+            (substPNamesProc qs ps body_ret)
+
+  def substPNamesBrs (qs ps : List PName) : List (BrLabel × Proc) → List (BrLabel × Proc)
+    | []             => []
+    | (l, b) :: rest => (l, substPNamesProc qs ps b) :: substPNamesBrs qs ps rest
+end
+
+end Choreff.Network
