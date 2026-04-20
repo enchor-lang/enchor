@@ -144,6 +144,7 @@ def SteppableAll (ps : List PName) (ctx : EvalCtx) : Prop :=
 -- ─── Labels ──────────────────────────────────────────────────────────────────
 
 inductive CLabel : Type where
+  | norm  : CLabel
   | parts : List PName → CLabel
   | com   : PName → PName → CLabel
   | sel   : PName → PName → BrLabel → CLabel
@@ -163,11 +164,11 @@ inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop 
   | select (p q : PName) (l : BrLabel) (m : Choreo) :
       ChoreoRed D (.select p q l m) (.sel p q l) m
 
-  -- (app)   (λ T. M) M'  ↦^{p̄}  let T = M' in M
-  | app (ty : Ty) (body m' : Choreo) (ps : List PName) :
+  -- (app)   (λ T. M) M'  ↦  let T = M' in M
+  | app (ty : Ty) (body m' : Choreo) :
       ChoreoRed D
         (.app (.val (.lam ty body)) m')
-        (.parts ps)
+        .norm
         (.letIn ty m' body)
 
   -- (let)   let T = V in M  ↦^{pn(V)}  M[0 := V]
@@ -194,16 +195,16 @@ inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop 
       ps.length = qs.length →
       ChoreoRed D (.call f ps) (.parts ps) (substPNamesChoreo qs ps body)
 
-  -- (commute)   ℱ[𝒜[M]]  ↦^{p̄}  𝒜[shift(ℱ)[M]]   if pn(M) ⊄ pn(𝒜)
+  -- (commute)   ℱ[𝒜[M]]  ↦  𝒜[shift(ℱ)[M]]   if pn(M) ⊄ pn(𝒜)
   --
   -- When 𝒜 = letA ty m1, the hole moves under a let binder, so free indices
   -- in the frame's contents must be lifted by a.binderCount to remain valid.
   -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
-  | commute (f : Frame) (a : AnsCtx) (m : Choreo) (ps : List PName) :
+  | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
       ¬ (∀ p, p ∈ pnChoreo m → p ∈ a.pn) →
       ChoreoRed D
         (f.fill (a.fill m))
-        (.parts ps)
+        .norm
         (a.fill ((shiftFrame 0 a.binderCount f).fill m))
 
   -- (handle)
@@ -228,6 +229,14 @@ inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop 
   -- (return)   handle_p̄ V with H  ↦^{p̄}  H.retBody[0 := V]
   | return_ (ps : List PName) (h : CHandler) (v : Val) :
       ChoreoRed D (.handle (.val v) h) (.parts ps) (substChoreo 0 v h.retBody)
+
+  inductive ChoreoNormRed (D : List CProcDef) : Choreo -> Choreo -> Prop where
+    | base (m : Choreo) :
+        ChoreoNormRed D m m
+    | normRed (m m'' m' : Choreo) :
+        ChoreoRed D m .norm m'' →
+        ChoreoNormRed D m'' m' →
+        ChoreoNormRed D m m'
 
 -- ─── Evaluation strategy ─────────────────────────────────────────────────────
 
