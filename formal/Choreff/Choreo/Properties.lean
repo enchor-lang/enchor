@@ -14,12 +14,6 @@ import Choreff.Choreo.Semantics
 --   Θ'    — inner process context (hole)
 --   τ₁    — hole type
 --   τ₂    — result type
---
--- Note on term context: the inner term context for the hole may extend Γ
--- due to letA binders. The number of extra binders equals ctx.depth
--- (computed from the EvalCtx, see EvalCtx.depth in Semantics.lean).
--- This is tracked implicitly: letR uses (t :: Γ) as the outer context for
--- the recursive premise, so the inner Γ is built up by the letR steps.
 
 namespace Choreff.Choreo
 
@@ -147,53 +141,84 @@ def redexAt (D: List CProcDef) (Γ : TyCtx) (Δ : Choreo) (p : PName) : Prop :=
 
 -- ─── Lemmas and Theorems ─────────────────────────────────────────────────────
 
+-- lem_varSub_choreo (Variable Substitution)
+-- If Θ ; τ₂ :: Γ ⊢ M : τ | ē  and  Θ ; Γ ⊢ V : τ₂ | [], then Θ ; Γ ⊢ M[V/x] : τ | ē.
 theorem lem_varSub_choreo
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (V : Val) (τ τ₂ : Ty) (ē : List Effect)
     (hM : TypedC F D Θ (τ₂ :: Γ) M τ ē)
     (hV : TypedC F D Θ Γ (.val V) τ₂ []) :
     TypedC F D Θ Γ (substChoreo 0 V M) τ ē := by
+    -- Proof: Structural induction on M.
+  sorry
+
+-- lem_procsub_choreo (Process Substitution)
+-- If Θ ; Γ ⊢ M : τ | ē  and
+-- ps, qs are lists of distinct process names contained in Θ,
+-- then Θ ; Γ ⊢ M[ps/qs] : τ[ps/qs] | ē[ps/qs].
+theorem lem_procsub_choreo
+    (F : List CEffSig) (D : List CProcDef)
+    (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
+    (ps qs : List PName)
+    (hM : TypedC F D Θ Γ M τ ē) :
+    TypedC F D Θ Γ (substPNamesChoreo ps qs M) (substPNamesTy ps qs τ) (ē.map (substPNamesEffect ps qs)) := by
+    -- Proof: Structural induction on M.
   sorry
 
 -- lem_varEffectFree (Values have empty effects)
--- If Θ ; Γ ⊢ V : τ | ē  (V a choreographic value),  then  ē = [].
+-- If Θ ; Γ ⊢ V : τ | ē  (V a choreographic value),  then Θ ; Γ ⊢ V : τ | [].
 theorem lem_varEffectFree
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty) (ē : List Effect)
     (h : TypedC F D Θ Γ (.val V) τ ē) :
-    ē = [] := by
+    TypedC F D Θ Γ (.val V) τ [] := by
   sorry
 
--- lem_existenceRedex (Existence of Redex)
--- For any closed choreography M (Θ = Γ = []), there exists M_r in normal form
--- such that M reduces to M_r using only (commute) and (app) reductions.
--- (Stated informally; the formal version needs a notion of "normal form".)
-theorem lem_existenceRedex
+-- lem_existenceCommuteNormalForm (Existence of Commute-Normal Form)
+-- Let ps be a (possibly empty) list of process names and q ∉ ps.
+-- Let M be a closed choreography in commute-normal form for ps.
+-- Then, there exists M' in commute-normal form for ps and q
+-- such that M reduces to M' using only (commute) reductions.
+theorem lem_existenceCommuteNormalForm
     (F : List CEffSig) (D : List CProcDef)
+    (θ: PCtx)
+    (M : Choreo) (ps : List PName) (q : PName)
+    (τ : Ty) (ē : List Effect)
+    (hM : TypedC F D θ [] M τ ē) (hN: ∀ p, p ∈ ps → commuteNormalForm M [] p) (hq: q ∉ ps) :
+    ∃ M', (∀ p, p ∈ q :: ps → commuteNormalForm M' [] p) ∧ ChoreoNormRed D [] M M' := by
+    -- TODO: replace last result with only (commute) reductions instead of full ChoreoNormRed.
+  sorry
+
+-- lem_existenceNormalForm (Existence of Normal Form)
+-- For any closed choreography M (Γ = []), there exists M_r in normal form
+-- such that M reduces to M_r using only (commute) and (app) reductions.
+theorem lem_existenceNormalForm
+    (F : List CEffSig) (D : List CProcDef)
+    (θ: PCtx)
     (M : Choreo) (τ : Ty) (ē : List Effect)
-    (hM : TypedC F D [] [] M τ ē) :
-    ∃ (M_r : Choreo),
-      normalForm D [] M_r ∧
-      ChoreoNormRed D [] M M_r := by
+    (hM : TypedC F D θ [] M τ ē) :
+    ∃ (M_r : Choreo), normalForm D [] M_r ∧ ChoreoNormRed D [] M M_r := by
+    -- Proof: Apply lem_existenceCommuteNormalForm repeatedly until M is commute-normal for all processes,
+    -- then apply (app) to get to normal form (which may introduce new commute reductions).
+    -- Repeat the above process until no more (app) redexes remain.
+    -- This process terminates since the number of (app) redexes is bounded by the number of lambda abstractions in M,
+    -- and (app) decreases this number by 1 while (commute) does not change it.
   sorry
 
 -- lem_chorNextStepEff (Next Step with Effects)
--- Let M be a closed choreography with Θ ; [] ⊢ M : τ | ē and ē ≠ [].
+-- Let M be a closed choreography with Θ ; [] ⊢ M : τ | ē.
 -- Then one of the following holds:
---   (1) M = ℰ[raise_{F(p̄)} V] for some ℰ, V where raise is a redex at p̄, or
---   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value, or
---   (3) M = ℰ[Δ] for some ℰ, Δ where Δ is a redex at p
+--   (1) M = ℰ[Δ] for some ℰ, Δ where Δ is a redex at p and ℰ is steppable at p, or
+--   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value and p ∉ pn(𝒜⋆), or
+--   (3) M = ℰ[raise_{F(p̄)} V] for some ℰ where p̄ are steppable in ℰ, F(p̄) ∈ ē, and F(p̄) ∉ ℰ.boundHandlers.
 theorem lem_chorNextStepEff
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : List Effect) (p: PName)
     (hM : TypedC F D Θ [] M τ ē) :
-    -- Case 1: M decomposes as ℰ[raise V]
-    (∃ (ctx : EvalCtx) (eff : Effect) (v : Val),
-        p ∈ eff.params ∧
-        SteppableAll eff.params [] ctx ∧
-        eff ∈ ē ∧
-        eff ∉ ctx.boundHandlers ∧
-        ctx.fill (.app (.val (.raise eff)) (.val v)) = M) ∨
+    -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
+    (∃ (ctx : EvalCtx) (Δ : Choreo),
+        redexAt D [] Δ p ∧
+        ctx.fill Δ = M) ∨
     -- Case 2: M is a handled value (stack of answering contexts around a value)
     (∃ (ansCtxs : List AnsCtx) (v : Val),
         -- build up typing context for inner answering contexts
@@ -202,23 +227,26 @@ theorem lem_chorNextStepEff
           | .letA t _ => (Γ, p ∉ a.pn Γ ∧ res)
           | .selA p q _ => (Γ, p ∉ a.pn Γ ∧ res)) ([], True)).snd ∧
         ansCtxs.foldr (fun a acc => a.fill acc) (.val v) = M) ∨
-    -- Case 3: M decomposes as ℰ[Δ] where Δ is a redex at p
-    (∃ (ctx : EvalCtx) (Δ : Choreo),
-        redexAt D [] Δ p ∧
-        ctx.fill Δ = M) := by
+    -- Case 3: M decomposes as ℰ[raise V]
+    (∃ (ctx : EvalCtx) (eff : Effect) (v : Val),
+        p ∈ eff.params ∧
+        SteppableAll eff.params [] ctx ∧
+        eff ∈ ē ∧
+        eff ∉ ctx.boundHandlers ∧
+        ctx.fill (.app (.val (.raise eff)) (.val v)) = M)
+        := by
+    -- Proof: Structural induction on M.
   sorry
-  -- cases M with
-  -- | handle ps h =>
 
 
 -- lem_chorNextStep (Next Step, effect-free)
--- Let M be a closed choreography with [] ; [] ⊢ M : τ | [].
+-- Let M be a closed choreography with θ ; [] ⊢ M : τ | [].
 -- Then one of the following holds:
---   (1) M = ℰ[Δ] for some ℰ, Δ where Δ is a redex at p
---   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value and p ∉ pn(𝒜⋆)
+--   (1) M = ℰ[Δ] for some ℰ, Δ where Δ is a redex at p and ℰ is steppable at p, or
+--   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value and p ∉ pn(𝒜⋆).
 theorem lem_chorNextStep
     (F : List CEffSig) (D : List CProcDef)
-    (M : Choreo) (τ : Ty) (p: PName)
+    (Θ : PCtx) (M : Choreo) (τ : Ty) (p: PName)
     (hM : TypedC F D Θ [] M τ []) :
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
      (∃ (ctx : EvalCtx) (Δ : Choreo),
@@ -231,37 +259,41 @@ theorem lem_chorNextStep
           | .letA t _ => (Γ, p ∉ a.pn Γ ∧ res)
           | .selA p q _ => (Γ, p ∉ a.pn Γ ∧ res)) ([], True)).snd ∧
         ansCtxs.foldr (fun a acc => a.fill acc) (.val v) = M) := by
-    -- Apply lem_chorNextStepEff and rule out the first case since ē = [].
+    -- Apply lem_chorNextStepEff and rule out the third case since ē = [].
   sorry
 
 -- lem_contextSub (Context Substitution)
 -- If  Θ ; Γ ⊢ ℰ : Θ' | τ₁ → τ₂ | ē
--- and Θ' ; Γ' ⊢ M : τ₁ | ē  (where Γ' is the inner context determined by ℰ),
--- then Θ ; Γ ⊢ ℰ.reverse.fill M : τ₂ | ē.
---
--- Note: Γ' = ctx.depth extra binders prepended to Γ, tracked by the letR steps.
--- Here we state the (Γ = Γ') case (no letR in ctx) for simplicity;
--- the general case follows by induction on ctx.
+-- and Θ' ; bv(ℰ) ++ Γ ⊢ M : τ₁ | bh(ℰ) ++ ē,
+-- then Θ ; Γ ⊢ ℰ[M] : τ₂ | ē.
 theorem lem_contextSub
     (F : List CEffSig) (D : List CProcDef)
     (Θ Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (M : Choreo) (τ₁ τ₂ : Ty) (ē : List Effect)
     (hCtx : TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē)
-    (hM   : TypedC F D Θ' Γ M τ₁ ē) :
-    TypedC F D Θ Γ (EvalCtx.fill ctx.reverse M) τ₂ ē := by
+    (hM   : TypedC F D Θ' (ctx.boundVariables ++ Γ) M τ₁ (ē ++ ctx.boundHandlers)) :
+    TypedC F D Θ Γ (ctx.fill M) τ₂ ē := by
+    -- Proof: Structural induction on ctx. Each case looks like:
+    -- 1. Using the inversion of the context typing judgment.
+    -- 2. Use the definitions for bound variables and handlers to show the typing for M w.r.t. the sub-ctx.
+    -- 3. Applying the induction hypothesis to sub-ctx[M].
+    -- 4. Use the typing rules to construct ℰ[M].
   sorry
 
 -- lem_effectsToContexts (Effects to Contexts)
--- If Θ ; Γ ⊢ M : τ | ē, then there exists ℰ such that
---   Θ ; Γ ⊢ ℰ : Θ' | τ' → τ | ē   and   Θ' ; Γ' ⊢ M_r : τ' | ē'
--- for some M_r, τ', ē', where M = ℰ.reverse.fill M_r.
+-- If Θ ; Γ ⊢ ℰ[M] : τ | ē, then there exists θ',τ' such that
+--   Θ ; Γ ⊢ ℰ : Θ' | τ' → τ | ē   and   Θ' ; bv(ℰ) ++ Γ ⊢ M : τ' | bh(ℰ) ++ ē.
 theorem lem_effectsToContexts
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
-    (hM : TypedC F D Θ Γ M τ ē) :
-    ∃ (ctx : EvalCtx) (Θ' : PCtx) (M_r : Choreo) (τ' : Ty) (ē' : List Effect),
+    (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
+    (hM : TypedC F D Θ Γ (ctx.fill M) τ ē) :
+    ∃ (Θ' : PCtx) (τ' : Ty),
       TypedEC F D Θ Γ ctx Θ' τ' τ ē ∧
-      TypedC F D Θ' Γ M_r τ' ē' ∧
-      EvalCtx.fill ctx.reverse M_r = M := by
+      TypedC F D Θ' (ctx.boundVariables ++ Γ) M τ' (ē ++ ctx.boundHandlers) := by
+    -- Proof: Structural induction on ctx. Each case looks like:
+    -- 1. Using the inversion of the typing judgment.
+    -- 2. Applying the induction hypothesis to the sub-ctx.
+    -- 3. Use the context typing rules to construct the TypedEC for the whole ctx.
+    -- 4. Use the definitions for bound variables and handlers to show the typing for M.
   sorry
 
 -- ─── Effect erasure lemmas ───────────────────────────────────────────────────
@@ -286,25 +318,34 @@ theorem lem_effectErase
 -- ─── Preservation ────────────────────────────────────────────────────────────
 
 -- lem_preservationSmall (Small Step Preservation)
--- If Θ ; Γ ⊢ M : τ | ē  and  D ⊢ M ↦^lbl M',
--- then for any p ∈ ps (where lbl = .parts ps), Θ ; Γ ⊢ M' : τ | ē.
+-- If Θ ; Γ ⊢ M : τ | ē  and  F D ⊢ M ↦^lbl M',
+-- then Θ ; Γ ⊢ M' : τ | ē.
 theorem lem_preservationSmall
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (Γ : TyCtx) (M M' : Choreo) (τ : Ty) (ē : List Effect) (lbl : CLabel)
     (hM  : TypedC F D Θ Γ M τ ē)
     (hRed : ChoreoRed D Γ M lbl M') :
     TypedC F D Θ Γ M' τ ē := by
+    -- Proof: By induction on the reduction step.
   sorry
 
 -- thm_preservation (Preservation)
--- If Θ ; Γ ⊢ M : τ | ē  and  D ⊢ M --lbl--> M',
--- then for any p (where lbl = .parts [p]), Θ ; Γ ⊢ M' : τ | ē.
+-- If Θ ; Γ ⊢ M : τ | ē  and  F D ⊢ M --lbl--> M',
+-- then Θ ; Γ ⊢ M' : τ | ē.
 theorem thm_preservation
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (M M' : Choreo) (τ : Ty) (ē : List Effect) (lbl : CLabel)
+    (Θ : PCtx) (Γ : TyCtx) (M M' : Choreo) (τ : Ty) (ē : List Effect) (lbl : EvalLabel)
     (hM   : TypedC F D Θ Γ M τ ē)
     (hStep : ChoreoStep D Γ M lbl M') :
     TypedC F D Θ Γ M' τ ē := by
+    -- Proof: Case analysis on the label lbl.
+    -- Case com p q:
+    -- 1. In this case, M = ctx[M1] and M' = ctx[M2] for some ctx, M1, M2
+    --   where M1 -com p q-> M2 and ctx is steppable at p and q.
+    -- 2. Use lem_effectsToContexts to get the context typing for ctx and the typing for M1 w.r.t. the inner context.
+    -- 3. Use lem_preservationSmall to get the typing for M2 w.r.t. the inner context.
+    -- 4. Use lem_contextSub to get the typing for ctx[M2].
+    -- Other cases are similar, using the appropriate inversion and typing rules for each label.
   sorry
 
 -- ─── Progress ────────────────────────────────────────────────────────────────
@@ -313,7 +354,7 @@ theorem thm_preservation
 -- If Θ ; [] ⊢ M : τ | ē, then one of the following holds:
 --   (1) M is a value,
 --   (2) ∃ M' lbl, ChoreoStep D [] M lbl M',
---   (3) M = ℰ[raise eff V] where eff ∈ ē, eff ∉ bh(ℰ)
+--   (3) M = ℰ[raise eff V] where eff ∈ ē, eff ∉ bh(ℰ), and the parameters of eff are steppable in ℰ.
 theorem lem_progressEff
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
@@ -321,23 +362,25 @@ theorem lem_progressEff
     -- Case 1: M is a value
     (∃ v : Val, M = .val v) ∨
     -- Case 2: M steps
-    (∃ (M' : Choreo) (lbl : CLabel), ChoreoStep D [] M lbl M') ∨
+    (∃ (M' : Choreo) (lbl : EvalLabel), ChoreoStep D [] M lbl M') ∨
     -- Case 3: M decomposes as ℰ[raise eff V] with unhandled effect
     (∃ (ctx : EvalCtx) (eff : Effect) (v : Val),
         eff ∈ ē ∧
         SteppableAll eff.params [] ctx ∧
         eff ∉ ctx.boundHandlers ∧
         ctx.fill (.app (.val (.raise eff)) (.val v)) = M) := by
+    -- Proof: Structural induction on M.
   sorry
 
 -- thm_progress (Progress)
--- If [] ; [] ⊢ M : τ | [], then either M is a value or M steps.
+-- If θ ; [] ⊢ M : τ | [], then either M is a value or M steps.
 theorem thm_progress
     (F : List CEffSig) (D : List CProcDef)
     (M : Choreo) (τ : Ty)
-    (hM : TypedC F D [] [] M τ []) :
+    (Θ : PCtx) (hM : TypedC F D Θ [] M τ []) :
     (∃ v : Val, M = .val v) ∨
-    (∃ (M' : Choreo) (lbl : CLabel), ChoreoStep D [] M lbl M') := by
+    (∃ (M' : Choreo) (lbl : EvalLabel), ChoreoStep D [] M lbl M') := by
+    -- Proof: Apply lem_progressEff and rule out the third case since ē = [].
   sorry
 
 end Choreff.Choreo

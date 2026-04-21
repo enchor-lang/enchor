@@ -60,6 +60,11 @@ def EvalCtx.fill (ctx : EvalCtx) (m : Choreo) : Choreo :=
     | .frame f => f.fill inner
     | .ans   a => a.fill inner) m
 
+def EvalCtx.boundVariables : EvalCtx -> TyCtx
+  | [] => []
+  | .frame (.letL ty _) :: rest => ty :: EvalCtx.boundVariables rest
+  | _ :: rest => EvalCtx.boundVariables rest
+
 def EvalCtx.boundHandlers : EvalCtx → List Effect
   | []                                  => []
   | .frame (.handle h) :: rest          => h.eff :: EvalCtx.boundHandlers rest
@@ -117,6 +122,11 @@ inductive CLabel : Type where
   | parts : List PName → CLabel
   | com   : PName → PName → CLabel
   | sel   : PName → PName → BrLabel → CLabel
+
+inductive EvalLabel : Type where
+  | tau   : EvalLabel
+  | com   : PName → PName → EvalLabel
+  | sel   : PName → PName → BrLabel → EvalLabel
 
 -- ─── Notions of reduction ─────────────────────────────────────────────────────
 
@@ -212,14 +222,19 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
 
 -- ─── Evaluation strategy ─────────────────────────────────────────────────────
 
-inductive ChoreoStep (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Choreo → Prop where
+inductive ChoreoStep (D : List CProcDef) (Γ : TyCtx): Choreo → EvalLabel → Choreo → Prop where
 
   -- [c-tau]
   | tau (p : PName) (ps : List PName) (ctx : EvalCtx) (m m' : Choreo) :
       ChoreoRed D Γ m (.parts ps) m' →
       p ∈ ps →
       Steppable p Γ ctx →
-      ChoreoStep D Γ (ctx.fill m) (.parts [p]) (ctx.fill m')
+      ChoreoStep D Γ (ctx.fill m) .tau (ctx.fill m')
+
+  | tau_norm (p : PName) (ctx : EvalCtx) (m m' : Choreo) :
+      ChoreoRed D Γ m .norm m' →
+      Steppable p Γ ctx →
+      ChoreoStep D Γ (ctx.fill m) .tau (ctx.fill m')
 
   -- [c-com]
   | com (p q : PName) (ctx : EvalCtx) (m m' : Choreo) :
