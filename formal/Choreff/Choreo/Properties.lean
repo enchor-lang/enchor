@@ -1,4 +1,5 @@
 import Choreff.Choreo.Typing
+import Choreff.Choreo.Semantics
 
 -- Properties of Choreography (Section 5.1)
 --
@@ -74,7 +75,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
       TypedEC F D Θ Γ rest Θ' τ₁ (.at "Bool" p) ē →
       TypedC F D Θ Γ mt τ₂ ē →
       TypedC F D Θ Γ me τ₂ ē →
-      TypedEC F D Θ Γ (.frame (.ite mt me) :: rest) Θ' τ₁ τ₂ ē
+      TypedEC F D Θ Γ (.frame (.ite p mt me) :: rest) Θ' τ₁ τ₂ ē
 
   -- [ELetL]   Θ ; Γ, t ⊢ M₂ : τ₂ | ē   Θ ; Γ ⊢ ℰ : Θ' | τ₁ → t | ē
   --           ──────────────────────────────────────────────────────────
@@ -118,30 +119,30 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
 
 -- ─── Definitions ─────────────────────────────────────────────────────────────
 
-def normalForm (D : List CProcDef) (M : Choreo) : Prop :=
+def normalForm (D : List CProcDef) (Γ : TyCtx) (M : Choreo) : Prop :=
   ∀ (ctx: EvalCtx) (Δ: Choreo),
     M = ctx.fill Δ →
     -- Δ is not a (commute) or (app) redex
-    ¬ (∃ M', ChoreoRed D Δ .norm M')
+    ¬ (∃ M', ChoreoRed D Γ Δ .norm M')
 
-def maximalCtx (M : Choreo) (ctx : EvalCtx) (p : PName) (M' : Choreo) : Prop :=
+def maximalCtx (M : Choreo) (Γ : TyCtx) (ctx : EvalCtx) (p : PName) (M' : Choreo) : Prop :=
   M = ctx.fill M' ∧
-  Steppable p ctx ∧
   ¬ (∃ (f: Frame) (M'': Choreo), M' = f.fill M'')
-  ∧ ¬ (∃ (a: AnsCtx) (M'': Choreo), M' = a.fill M'' ∧ p ∉ a.pn)
+  ∧ ¬ (∃ (a: AnsCtx) (M'': Choreo), M' = a.fill M'' ∧ p ∉ a.pn Γ)
 
-def commuteNormalForm (M : Choreo) (p : PName) : Prop :=
+def commuteNormalForm (M : Choreo) (Γ : TyCtx) (p : PName) : Prop :=
   ∀ (ctx: EvalCtx) (M': Choreo),
-    maximalCtx M ctx p M' →
+    maximalCtx M Γ ctx p M' →
     ∃ (as: List AnsCtx) (fs: List Frame),
     -- ctx = as[fs]
     ctx = fs.foldr (fun f acc => .frame f :: acc) (as.foldr (fun a acc => .ans a :: acc) [])
 
-def redexAt (D: List CProcDef) (Δ : Choreo) (p : PName) : Prop :=
-  ∃ (Δ' : Choreo), ChoreoNormRed D Δ Δ'
-  ∨ ∃ (Δ' : Choreo) (ps: List PName), ChoreoRed D Δ (.parts ps) Δ' ∧ p ∈ ps
-  ∨ ∃ (q: PName) (M: Choreo), Δ = .app (.val (.com q p)) M
-  ∨ ∃ (M M1 M2: Choreo), Δ = .ite M M1 M2 ∧ p ∈ List.filter (fun p => p ∉ pnChoreo M) (pnChoreo M1 ++ pnChoreo M2)
+def redexAt (D: List CProcDef) (Γ : TyCtx) (Δ : Choreo) (p : PName) : Prop :=
+  ∃ (Δ' : Choreo), ChoreoNormRed D Γ Δ Δ'
+  ∨ ∃ (Δ' : Choreo) (ps: List PName), ChoreoRed D Γ Δ (.parts ps) Δ' ∧ p ∈ ps
+  ∨ ∃ (q: PName) (M: Choreo), Δ = .app (.val (.com q p)) M                -- Might not need this case; could be deleted later
+  ∨ ∃ (q: PName) (M M1 M2: Choreo), Δ = .ite q M M1 M2 ∧ p ∈ List.filter (fun p => p ∉ pnChoreo Γ M) (pnChoreo Γ M1 ++ pnChoreo Γ M2)
+  ∨ ∃ (M: Choreo) (H: CHandler), Δ = .handle M H ∧ p ∈ List.filter (fun p => p ∉ pnChoreo Γ M) (pnCHandler Γ H)
 
 
 -- ─── Lemmas and Theorems ─────────────────────────────────────────────────────
@@ -172,8 +173,8 @@ theorem lem_existenceRedex
     (M : Choreo) (τ : Ty) (ē : List Effect)
     (hM : TypedC F D [] [] M τ ē) :
     ∃ (M_r : Choreo),
-      normalForm D M_r ∧
-      ChoreoNormRed D M M_r := by
+      normalForm D [] M_r ∧
+      ChoreoNormRed D [] M M_r := by
   sorry
 
 -- lem_chorNextStepEff (Next Step with Effects)
@@ -189,17 +190,21 @@ theorem lem_chorNextStepEff
     -- Case 1: M decomposes as ℰ[raise V]
     (∃ (ctx : EvalCtx) (eff : Effect) (v : Val),
         p ∈ eff.params ∧
-        SteppableAll eff.params ctx ∧
+        SteppableAll eff.params [] ctx ∧
         eff ∈ ē ∧
         eff ∉ ctx.boundHandlers ∧
         ctx.fill (.app (.val (.raise eff)) (.val v)) = M) ∨
     -- Case 2: M is a handled value (stack of answering contexts around a value)
     (∃ (ansCtxs : List AnsCtx) (v : Val),
-        List.all ansCtxs (fun a => p ∉ a.pn) ∧
+        -- build up typing context for inner answering contexts
+        (ansCtxs.foldr (fun a (Γ, res) =>
+          match a with
+          | .letA t _ => (Γ, p ∉ a.pn Γ ∧ res)
+          | .selA p q _ => (Γ, p ∉ a.pn Γ ∧ res)) ([], True)).snd ∧
         ansCtxs.foldr (fun a acc => a.fill acc) (.val v) = M) ∨
     -- Case 3: M decomposes as ℰ[Δ] where Δ is a redex at p
     (∃ (ctx : EvalCtx) (Δ : Choreo),
-        redexAt D Δ p ∧
+        redexAt D [] Δ p ∧
         ctx.fill Δ = M) := by
   sorry
   -- cases M with
@@ -210,18 +215,21 @@ theorem lem_chorNextStepEff
 -- Let M be a closed choreography with [] ; [] ⊢ M : τ | [].
 -- Then one of the following holds:
 --   (1) M = ℰ[Δ] for some ℰ, Δ where Δ is a redex at p
---   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value.
+--   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value and p ∉ pn(𝒜⋆)
 theorem lem_chorNextStep
     (F : List CEffSig) (D : List CProcDef)
     (M : Choreo) (τ : Ty) (p: PName)
     (hM : TypedC F D Θ [] M τ []) :
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
      (∃ (ctx : EvalCtx) (Δ : Choreo),
-        redexAt D Δ p ∧
+        redexAt D [] Δ p ∧
         ctx.fill Δ = M) ∨
     -- Case 2: M is a stack of answering contexts around a value
     (∃ (ansCtxs : List AnsCtx) (v : Val),
-        List.all ansCtxs (fun a => p ∉ a.pn) ∧
+       (ansCtxs.foldr (fun a (Γ, res) =>
+          match a with
+          | .letA t _ => (Γ, p ∉ a.pn Γ ∧ res)
+          | .selA p q _ => (Γ, p ∉ a.pn Γ ∧ res)) ([], True)).snd ∧
         ansCtxs.foldr (fun a acc => a.fill acc) (.val v) = M) := by
     -- Apply lem_chorNextStepEff and rule out the first case since ē = [].
   sorry
@@ -284,7 +292,7 @@ theorem lem_preservationSmall
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (Γ : TyCtx) (M M' : Choreo) (τ : Ty) (ē : List Effect) (lbl : CLabel)
     (hM  : TypedC F D Θ Γ M τ ē)
-    (hRed : ChoreoRed D M lbl M') :
+    (hRed : ChoreoRed D Γ M lbl M') :
     TypedC F D Θ Γ M' τ ē := by
   sorry
 
@@ -295,7 +303,7 @@ theorem thm_preservation
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (Γ : TyCtx) (M M' : Choreo) (τ : Ty) (ē : List Effect) (lbl : CLabel)
     (hM   : TypedC F D Θ Γ M τ ē)
-    (hStep : ChoreoStep D M lbl M') :
+    (hStep : ChoreoStep D Γ M lbl M') :
     TypedC F D Θ Γ M' τ ē := by
   sorry
 
@@ -304,8 +312,8 @@ theorem thm_preservation
 -- lem_progressEff (Progress with Effects)
 -- If Θ ; [] ⊢ M : τ | ē, then one of the following holds:
 --   (1) M is a value,
---   (2) ∃ M' lbl, ChoreoStep D M lbl M',
---   (3) M = ℰ[𝒜[V]] where eff ∈ ē, eff ∉ bh(ℰ), 𝒜 is a letA stack.
+--   (2) ∃ M' lbl, ChoreoStep D [] M lbl M',
+--   (3) M = ℰ[raise eff V] where eff ∈ ē, eff ∉ bh(ℰ)
 theorem lem_progressEff
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
@@ -313,11 +321,11 @@ theorem lem_progressEff
     -- Case 1: M is a value
     (∃ v : Val, M = .val v) ∨
     -- Case 2: M steps
-    (∃ (M' : Choreo) (lbl : CLabel), ChoreoStep D M lbl M') ∨
-    -- Case 3: M decomposes as ℰ[raise V] with unhandled effect
+    (∃ (M' : Choreo) (lbl : CLabel), ChoreoStep D [] M lbl M') ∨
+    -- Case 3: M decomposes as ℰ[raise eff V] with unhandled effect
     (∃ (ctx : EvalCtx) (eff : Effect) (v : Val),
         eff ∈ ē ∧
-        SteppableAll eff.params ctx ∧
+        SteppableAll eff.params [] ctx ∧
         eff ∉ ctx.boundHandlers ∧
         ctx.fill (.app (.val (.raise eff)) (.val v)) = M) := by
   sorry
@@ -329,7 +337,7 @@ theorem thm_progress
     (M : Choreo) (τ : Ty)
     (hM : TypedC F D [] [] M τ []) :
     (∃ v : Val, M = .val v) ∨
-    (∃ (M' : Choreo) (lbl : CLabel), ChoreoStep D M lbl M') := by
+    (∃ (M' : Choreo) (lbl : CLabel), ChoreoStep D [] M lbl M') := by
   sorry
 
 end Choreff.Choreo

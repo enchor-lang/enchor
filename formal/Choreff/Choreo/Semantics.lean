@@ -1,4 +1,4 @@
-import Choreff.Choreo.Subst
+import Choreff.Choreo.Typing
 
 -- Choreography language operational semantics.
 --
@@ -10,51 +10,20 @@ import Choreff.Choreo.Subst
 
 namespace Choreff.Choreo
 
--- ─── Process names mentioned in terms ────────────────────────────────────────
-
-def pnEff : Effect → List PName
-  | e => e.params
-
-def pnTy : Ty → List PName
-  | .arrow t1 ps ē t2 => ps ++ pnTy t1 ++ pnTy t2 ++ ē.foldl (fun acc e => acc ++ pnEff e) []
-  | .at _ p           => [p]
-
-mutual
-  def pnVal : Val → List PName
-    | .var _       => []
-    | .lam t body  => pnTy t ++ pnChoreo body
-    | .com p q     => [p, q]
-    | .const _ p   => [p]
-    | .raise eff   => pnEff eff
-
-  def pnCHandler : CHandler → List PName
-    | .mk eff tx tk body_eff tr body_ret =>
-        pnEff eff ++ pnTy tx ++ pnTy tk ++ pnChoreo body_eff ++ pnTy tr ++ pnChoreo body_ret
-
-  def pnChoreo : Choreo → List PName
-    | .val v           => pnVal v
-    | .app m1 m2       => pnChoreo m1 ++ pnChoreo m2
-    | .letIn t m1 m2   => pnTy t ++ pnChoreo m1 ++ pnChoreo m2
-    | .ite m1 m2 m3    => pnChoreo m1 ++ pnChoreo m2 ++ pnChoreo m3
-    | .select p q _ m  => [p, q] ++ pnChoreo m
-    | .handle m h      => pnChoreo m ++ pnCHandler h
-    | .call _ ps       => ps
-end
-
 -- ─── Evaluation context components ───────────────────────────────────────────
 
 -- Frames ℱ: each frame carries the set of participant processes.
 inductive Frame : Type where
   | appL   : Choreo          → Frame  -- (•) M
   | appR   : Val             → Frame  -- V (•)
-  | ite    : Choreo → Choreo → Frame  -- if (•) then M else M
+  | ite    : PName → Choreo → Choreo → Frame  -- if p.(•) then M else M
   | letL   : Ty → Choreo     → Frame  -- let T = (•) in M
   | handle : CHandler        → Frame  -- handle (•) with H
 
 def Frame.fill : Frame → Choreo → Choreo
   | .appL m2,     hole => .app hole m2
   | .appR v,      hole => .app (.val v) hole
-  | .ite mt me,   hole => .ite hole mt me
+  | .ite p mt me, hole => .ite p hole mt me
   | .letL ty m2,  hole => .letIn ty hole m2
   | .handle h,    hole => .handle hole h
 
@@ -67,8 +36,8 @@ def AnsCtx.fill : AnsCtx → Choreo → Choreo
   | .letA t m, hole => .letIn t m hole
   | .selA p q l, hole => .select p q l hole
 
-def AnsCtx.pn : AnsCtx → List PName
-  | .letA t m   => pnTy t ++ pnChoreo m
+def AnsCtx.pn (Γ : TyCtx): AnsCtx → List PName
+  | .letA t m   => pnTy t ++ pnChoreo Γ m
   | .selA p q _ => [p, q]
 
 -- Number of term binders introduced between the frame and the hole.
@@ -111,7 +80,7 @@ def EvalCtx.depth : EvalCtx → Nat
 def shiftFrame (c d : Nat) : Frame → Frame
   | .appL m2     => .appL (shiftChoreo c d m2)
   | .appR v      => .appR (shiftVal c d v)
-  | .ite mt me   => .ite (shiftChoreo c d mt) (shiftChoreo c d me)
+  | .ite p mt me => .ite p (shiftChoreo c d mt) (shiftChoreo c d me)
   -- letL: m2 is the body (under the let binder), so use cutoff c+1
   | .letL ty m2  => .letL ty (shiftChoreo (c + 1) d m2)
   | .handle h    => .handle (shiftCHandler c d h)
@@ -128,18 +97,18 @@ def shiftEvalCtx (c d : Nat) (ctx : EvalCtx) : EvalCtx :=
 
 -- ─── Steppable predicate: step_p(ℰ) ─────────────────────────────────────────
 
-inductive Steppable : PName → EvalCtx → Prop where
-  | hole  : ∀ p, Steppable p []
-  | frame : ∀ p f rest,
-      Steppable p rest →
-      Steppable p (.frame f :: rest)
-  | ans   : ∀ p a rest,
-      p ∉ a.pn →
-      Steppable p rest →
-      Steppable p (.ans a :: rest)
+inductive Steppable : PName → TyCtx → EvalCtx → Prop where
+  | hole  : ∀ p Γ, Steppable p Γ []
+  | frame : ∀ p Γ f rest,
+      Steppable p Γ rest →
+      Steppable p Γ (.frame f :: rest)
+  | ans   : ∀ p Γ a rest,
+      p ∉ a.pn Γ →
+      Steppable p Γ rest →
+      Steppable p Γ (.ans a :: rest)
 
-def SteppableAll (ps : List PName) (ctx : EvalCtx) : Prop :=
-  ∀ p, p ∈ ps → Steppable p ctx
+def SteppableAll (ps : List PName) (Γ : TyCtx) (ctx : EvalCtx) : Prop :=
+  ∀ p, p ∈ ps → Steppable p Γ ctx
 
 -- ─── Labels ──────────────────────────────────────────────────────────────────
 
@@ -151,49 +120,52 @@ inductive CLabel : Type where
 
 -- ─── Notions of reduction ─────────────────────────────────────────────────────
 
-inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop where
+inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Choreo → Prop where
 
   -- (com)   com_{p,q} (c@p)  ↦^{com_{p,q}}  c@q
   | com (p q : PName) (c : Const) :
-      ChoreoRed D
+      ChoreoRed D Γ
         (.app (.val (.com p q)) (.val (.const c p)))
         (.com p q)
         (.val (.const c q))
 
   -- (select)   select_{p,q} l M  ↦^{select_{p,q} l}  M
   | select (p q : PName) (l : BrLabel) (m : Choreo) :
-      ChoreoRed D (.select p q l m) (.sel p q l) m
+      ChoreoRed D Γ
+        (.select p q l m)
+        (.sel p q l)
+        m
 
   -- (app)   (λ T. M) M'  ↦  let T = M' in M
   | app (ty : Ty) (body m' : Choreo) :
-      ChoreoRed D
+      ChoreoRed D Γ
         (.app (.val (.lam ty body)) m')
         .norm
         (.letIn ty m' body)
 
   -- (let)   let T = V in M  ↦^{pn(V)}  M[0 := V]
   | letVal (ty : Ty) (v : Val) (m : Choreo) :
-      ChoreoRed D
+      ChoreoRed D Γ
         (.letIn ty (.val v) m)
-        (.parts (pnVal v))
+        (.parts (pnVal Γ v))
         (substChoreo 0 v m)
 
   -- (if)
   | ifTrue (p : PName) (mt me : Choreo) :
-      ChoreoRed D
-        (.ite (.val (.const (.bool true) p)) mt me)
+      ChoreoRed D Γ
+        (.ite p (.val (.const (.bool true) p)) mt me)
         (.parts [p]) mt
 
   | ifFalse (p : PName) (mt me : Choreo) :
-      ChoreoRed D
-        (.ite (.val (.const (.bool false) p)) mt me)
+      ChoreoRed D Γ
+        (.ite p (.val (.const (.bool false) p)) mt me)
         (.parts [p]) me
 
   -- (def)   f(p̄)  ↦^{p̄}  M[q̄ := p̄]   where (f(q̄):T|ē=M) ∈ D
   | def_ (f : ProcName) (ps qs : List PName) (t : Ty) (ē : List Effect) (body : Choreo) :
       ⟨f, qs, t, ē, body⟩ ∈ D →
       ps.length = qs.length →
-      ChoreoRed D (.call f ps) (.parts ps) (substPNamesChoreo qs ps body)
+      ChoreoRed D Γ (.call f ps) (.parts ps) (substPNamesChoreo qs ps body)
 
   -- (commute)   ℱ[𝒜[M]]  ↦  𝒜[shift(ℱ)[M]]   if pn(M) ⊄ pn(𝒜)
   --
@@ -201,8 +173,8 @@ inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop 
   -- in the frame's contents must be lifted by a.binderCount to remain valid.
   -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
   | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
-      ¬ (∀ p, p ∈ pnChoreo m → p ∈ a.pn) →
-      ChoreoRed D
+      ¬ (∀ p, p ∈ pnChoreo Γ m → p ∈ a.pn Γ) →
+      ChoreoRed D Γ
         (f.fill (a.fill m))
         .norm
         (a.fill ((shiftFrame 0 a.binderCount f).fill m))
@@ -215,9 +187,9 @@ inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop 
   --   In H.effBody: index 0 = k, index 1 = x.
   --   After subst 0 cont: index 0 = x.  Then subst 0 v.
   | handle (ps : List PName) (ctx : EvalCtx) (h : CHandler) (v : Val) :
-      SteppableAll ps ctx →
+      SteppableAll ps Γ ctx →
       h.eff ∉ ctx.boundHandlers →
-      ChoreoRed D
+      ChoreoRed D Γ
         (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
         (.parts ps)
         (substChoreo 0 v
@@ -228,39 +200,39 @@ inductive ChoreoRed (D : List CProcDef) : Choreo → CLabel → Choreo → Prop 
 
   -- (return)   handle_p̄ V with H  ↦^{p̄}  H.retBody[0 := V]
   | return_ (ps : List PName) (h : CHandler) (v : Val) :
-      ChoreoRed D (.handle (.val v) h) (.parts ps) (substChoreo 0 v h.retBody)
+      ChoreoRed D Γ (.handle (.val v) h) (.parts ps) (substChoreo 0 v h.retBody)
 
-  inductive ChoreoNormRed (D : List CProcDef) : Choreo -> Choreo -> Prop where
+  inductive ChoreoNormRed (D : List CProcDef) (Γ : TyCtx): Choreo -> Choreo -> Prop where
     | base (m : Choreo) :
-        ChoreoNormRed D m m
+        ChoreoNormRed D Γ m m
     | normRed (m m'' m' : Choreo) :
-        ChoreoRed D m .norm m'' →
-        ChoreoNormRed D m'' m' →
-        ChoreoNormRed D m m'
+        ChoreoRed D Γ m .norm m'' →
+        ChoreoNormRed D Γ m'' m' →
+        ChoreoNormRed D Γ m m'
 
 -- ─── Evaluation strategy ─────────────────────────────────────────────────────
 
-inductive ChoreoStep (D : List CProcDef) : Choreo → CLabel → Choreo → Prop where
+inductive ChoreoStep (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Choreo → Prop where
 
   -- [c-tau]
   | tau (p : PName) (ps : List PName) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D m (.parts ps) m' →
+      ChoreoRed D Γ m (.parts ps) m' →
       p ∈ ps →
-      Steppable p ctx →
-      ChoreoStep D (ctx.fill m) (.parts [p]) (ctx.fill m')
+      Steppable p Γ ctx →
+      ChoreoStep D Γ (ctx.fill m) (.parts [p]) (ctx.fill m')
 
   -- [c-com]
   | com (p q : PName) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D m (.com p q) m' →
-      Steppable p ctx →
-      Steppable q ctx →
-      ChoreoStep D (ctx.fill m) (.com p q) (ctx.fill m')
+      ChoreoRed D Γ m (.com p q) m' →
+      Steppable p Γ ctx →
+      Steppable q Γ ctx →
+      ChoreoStep D Γ (ctx.fill m) (.com p q) (ctx.fill m')
 
   -- [c-select]
   | sel (p q : PName) (l : BrLabel) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D m (.sel p q l) m' →
-      Steppable p ctx →
-      Steppable q ctx →
-      ChoreoStep D (ctx.fill m) (.sel p q l) (ctx.fill m')
+      ChoreoRed D Γ m (.sel p q l) m' →
+      Steppable p Γ ctx →
+      Steppable q Γ ctx →
+      ChoreoStep D Γ (ctx.fill m) (.sel p q l) (ctx.fill m')
 
 end Choreff.Choreo

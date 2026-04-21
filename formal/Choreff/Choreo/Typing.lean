@@ -1,5 +1,5 @@
 import Choreff.Choreo.Syntax
-import Choreff.Choreo.Semantics
+import Choreff.Choreo.Subst
 
 -- Choreography language typing rules.
 --
@@ -25,6 +25,39 @@ inductive TySub : Ty → Ty → Prop where
   | arrow (ps : List PName) (t2 t1 t1' t2' : Ty) (e1 e2 : List Effect) :
       TySub t2 t1 → TySub t1' t2' → EffRow.sub e1 e2 →
       TySub (.arrow t1 ps e1 t1') (.arrow t2 ps e2 t2')
+
+-- ─── Process names mentioned in terms ────────────────────────────────────────
+
+def pnEff : Effect → List PName
+  | e => e.params
+
+def pnTy : Ty → List PName
+  | .arrow t1 ps ē t2 => ps ++ pnTy t1 ++ pnTy t2 ++ ē.foldl (fun acc e => acc ++ pnEff e) []
+  | .at _ p           => [p]
+
+mutual
+  def pnVal (Γ : TyCtx) : Val → List PName
+    | .var i       => match Γ[i]? with
+                      | some t => pnTy t
+                      | none   => []  -- Unbound variable
+    | .lam t body  => pnTy t ++ pnChoreo Γ body
+    | .com p q     => [p, q]
+    | .const _ p   => [p]
+    | .raise eff   => pnEff eff
+
+  def pnCHandler (Γ : TyCtx) : CHandler → List PName
+    | .mk eff tx tk body_eff tr body_ret =>
+        pnEff eff ++ pnTy tx ++ pnTy tk ++ pnChoreo Γ body_eff ++ pnTy tr ++ pnChoreo Γ body_ret
+
+  def pnChoreo (Γ : TyCtx) : Choreo → List PName
+    | .val v           => pnVal Γ v
+    | .app m1 m2       => pnChoreo Γ m1 ++ pnChoreo Γ m2
+    | .letIn t m1 m2   => pnTy t ++ pnChoreo Γ m1 ++ pnChoreo (t :: Γ) m2
+    | .ite p m1 m2 m3  => [p] ++ pnChoreo Γ m1 ++ pnChoreo Γ m2 ++ pnChoreo Γ m3
+    | .select p q _ m  => [p, q] ++ pnChoreo Γ m
+    | .handle m h      => pnChoreo Γ m ++ pnCHandler Γ h
+    | .call _ ps       => ps
+end
 
 -- ─── Mutually recursive typing judgments ─────────────────────────────────────
 
@@ -75,7 +108,7 @@ mutual
         TypedC F D Θ Γ m (.at "Bool" p) ē →
         TypedC F D Θ Γ m1 t ē →
         TypedC F D Θ Γ m2 t ē →
-        TypedC F D Θ Γ (.ite m m1 m2) t ē
+        TypedC F D Θ Γ (.ite p m m1 m2) t ē
 
     -- [TLet]
     | letIn (Θ : PCtx) (Γ : TyCtx) (t1 t2 : Ty) (m1 m2 : Choreo) (ē : List Effect) :
