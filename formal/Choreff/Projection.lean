@@ -67,7 +67,7 @@ def projTy : Choreo.Ty → PName → Network.Ty
       if p ∈ ps ∨ p ∈ pnTy T1 ∨ p ∈ pnTy T2 ∨ ē.any (fun e => p ∈ e.params) then
         .arrow (projTy T1 p) (projEffRow ē p) (projTy T2 p)
       else .bot
-  | .at α q, p =>
+  | .baseat α q, p =>
       if p == q then .base α else .bot
 
 -- ─── Main projection (mutually recursive) ────────────────────────────────────

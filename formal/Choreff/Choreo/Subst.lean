@@ -34,7 +34,7 @@ def substPNamesTy (qs ps : List PName) : Ty → Ty
              (pnames.map (substPName qs ps))
              (substPNamesEffRow qs ps ē)
              (substPNamesTy qs ps t2)
-  | .at α p => .at α (substPName qs ps p)
+  | .baseat α p => .baseat α (substPName qs ps p)
 
 -- ─── Shifting ────────────────────────────────────────────────────────────────
 --

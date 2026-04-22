@@ -16,8 +16,8 @@ namespace Choreff.Choreo
 -- ─── Types ────────────────────────────────────────────────────────────────────
 
 inductive Ty : Type where
-  | arrow : Ty → List PName → List Effect → Ty → Ty  -- T →_p̄^ē T
-  | at    : BaseTy → PName → Ty                       -- α@p
+  | arrow  : Ty → List PName → List Effect → Ty → Ty  -- T →_p̄^ē T
+  | baseat : BaseTy → PName → Ty                       -- α@p
   deriving Repr
 
 -- ─── Terms (mutually recursive) ──────────────────────────────────────────────
