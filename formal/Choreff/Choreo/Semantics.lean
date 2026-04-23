@@ -75,7 +75,7 @@ def EvalCtx.boundVariables : EvalCtx →  TyCtx
 
 def EvalCtx.boundHandlers : EvalCtx → List Effect
   | nil                     => []
-  | .frame (.handle h) rest => h.eff :: EvalCtx.boundHandlers rest
+  | .frame (.handle h) rest => EvalCtx.boundHandlers rest ++ [h.eff]
   | .frame _ rest           => EvalCtx.boundHandlers rest
   | .ans _ rest             => EvalCtx.boundHandlers rest
 
@@ -192,7 +192,7 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
   -- in the frame's contents must be lifted by a.binderCount to remain valid.
   -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
   | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
-      ¬ (∀ p, p ∈ pnChoreo Γ m → p ∈ a.pn Γ) →
+      ¬pnChoreo Γ m ⊆ a.pn Γ →
       ChoreoRed D Γ
         (f.fill (a.fill m))
         .norm
