@@ -229,27 +229,26 @@ mutual
 
   -- ─── Out-of-scope handler projection (p ∉ h.eff.params, p ∈ pn(H)) ──────
   --
-  -- ⟦H⟧_p_out = fix Tₖ. (λT₂. shift(⟦M₁⟧_p) ⊔ ⟦M₂⟧_p)
+  -- ⟦H⟧_p_out = μ f. λ y:T₂. shift(⟦M₁⟧_p) ⊔ ⟦M₂⟧_p
+  --           = Val.fix T₂ merged
   --
-  -- de Bruijn adjustment:
-  --   ⟦M₁⟧_p is projected under (contVarTy :: effVarTy :: Γ), with k at index 0.
-  --   In the output body (λT₂. …), k is shifted to index 1 by the extra λ binder.
-  --   So we apply shiftProc 0 1 to ⟦M₁⟧_p before merging.
+  -- de Bruijn layout in merged (the body of the μ f. λ y. …):
+  --   idx 0 = y : T₂  (inner λ binder, the argument / return value)
+  --   idx 1 = f       (outer μ binder, the recursive self = continuation k)
   --
-  --   ⟦M₂⟧_p is projected under (retVarTy :: Γ), with y at index 0.
-  --   In the output body, y is also at index 0 — no shift needed.
+  -- ⟦M₁⟧_p is projected under (contVarTy :: effVarTy :: Γ), with k at index 0.
+  --   shiftProc 0 1 moves k to index 1, making room for y at index 0.
+  -- ⟦M₂⟧_p is projected under (retVarTy :: Γ), with y at index 0 — no shift needed.
   --
-  -- Applied to ⊥ at the call site to obtain the process for the out-of-scope case.
+  -- Applied to ⊥ at the call site: (.app (.val (.fix T₂ merged)) (.val .bot))
 
   partial def projHandlerOutOfScope (Γ : List Choreo.Ty) (p : PName) (h : Choreo.CHandler) :
       Option Network.Proc :=
     projChoreo (h.contVarTy :: h.effVarTy :: Γ) p h.effBody >>= fun bodyEff =>
     projChoreo (h.retVarTy :: Γ) p h.retBody >>= fun bodyRet =>
     mergeProc (Network.shiftProc 0 1 bodyEff) bodyRet >>= fun merged =>
-    let Tk := projTy h.contVarTy p
     let T2 := projTy h.retVarTy p
-    -- fix Tₖ. (λT₂. merged)
-    some (.fix Tk (.val (.lam T2 merged)))
+    some (.val (.fix T2 merged))
 
 end
 

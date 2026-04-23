@@ -101,11 +101,11 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       (∀ l P, (l, P) ∈ branches → TypedN F D Θ Γ P τ ē) →
       TypedN F D Θ Γ (.offer p branches) τ ē
 
-  -- [NTFix]
+  -- [NTFix]   μ f. λ x:τ. body  :  τ →^ē τ'
+  --   body is typed under two binders: idx 0 = x : τ, idx 1 = f : τ →^ē τ'
   | fix (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : List Effect) (body : Proc) :
-      TypedN F D Θ Γ (.val (.lam τ body))
-        (.arrow (.arrow τ ē τ') ē (.arrow τ ē τ')) ē →
-      TypedN F D Θ Γ (.fix τ body) (.arrow τ ē τ') ē
+      TypedN F D Θ (τ :: .arrow τ ē τ' :: Γ) body τ' ē →
+      TypedN F D Θ Γ (.val (.fix τ body)) (.arrow τ ē τ') []
 
   -- [NTDef]   (f(q̄):τ|ē=P) ∈ D,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
   | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)

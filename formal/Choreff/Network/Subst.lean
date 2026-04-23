@@ -47,6 +47,8 @@ mutual
   def shiftVal (c d : Nat) : Val → Val
     | .var i       => .var (if i < c then i else i + d)
     | .lam ty body => .lam ty (shiftProc (c + 1) d body)
+    -- fix has 2 binders (idx 0 = x, idx 1 = f), so free vars start at depth c+2
+    | .fix ty body => .fix ty (shiftProc (c + 2) d body)
     | .send p      => .send p
     | .recv p      => .recv p
     | .const k     => .const k
@@ -60,7 +62,6 @@ mutual
     | .select p l body   => .select p l (shiftProc c d body)
     | .offer p brs       => .offer p (shiftBrs c d brs)
     | .handle ps body h  => .handle ps (shiftProc c d body) (shiftHandler c d h)
-    | .fix ty body       => .fix ty (shiftProc (c + 1) d body)
     | .call f ps         => .call f ps
 
   -- P_eff is under 2 extra binders; P_ret is under 1 extra binder.
@@ -85,6 +86,8 @@ mutual
         else if j < i then .var j
         else .var (j - 1)               -- close the gap left by removing i
     | .lam ty body => .lam ty (substProc (i + 1) v body)
+    -- fix has 2 binders (idx 0 = x, idx 1 = f), so the outer index shifts by 2
+    | .fix ty body => .fix ty (substProc (i + 2) v body)
     | .send p      => .send p
     | .recv p      => .recv p
     | .const k     => .const k
@@ -98,7 +101,6 @@ mutual
     | .select p l body   => .select p l (substProc i v body)
     | .offer p brs       => .offer p (substBrs i v brs)
     | .handle ps body h  => .handle ps (substProc i v body) (substHandler i v h)
-    | .fix ty body       => .fix ty (substProc (i + 1) v body)
     | .call f ps         => .call f ps
 
   def substHandler (i : Nat) (v : Val) : Handler → Handler
@@ -116,6 +118,7 @@ mutual
   def substPNamesVal (qs ps : List PName) : Val → Val
     | .var i       => .var i
     | .lam ty body => .lam (substPNamesTy qs ps ty) (substPNamesProc qs ps body)
+    | .fix ty body => .fix (substPNamesTy qs ps ty) (substPNamesProc qs ps body)
     | .send p      => .send (substPName qs ps p)
     | .recv p      => .recv (substPName qs ps p)
     | .const k     => .const k
@@ -132,7 +135,6 @@ mutual
     | .handle ps' body h => .handle (ps'.map (substPName qs ps))
                                     (substPNamesProc qs ps body)
                                     (substPNamesHandler qs ps h)
-    | .fix ty body       => .fix (substPNamesTy qs ps ty) (substPNamesProc qs ps body)
     | .call f ps'        => .call f (ps'.map (substPName qs ps))
 
   def substPNamesHandler (qs ps : List PName) : Handler → Handler

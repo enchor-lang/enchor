@@ -9,9 +9,9 @@ import Choreff.Common
 --   Process  P ::= v | P P | if P then P else P
 --                | ⊕_p l P | &_p {l:P,...}
 --                | handle_p̄ P with h
---                | fix τ. P          -- binds index 0
 --                | f(p̄)
---   Value    v ::= #i | λ τ. P | send_p | recv_p | c | ⊥ | raise_{F(p̄)}
+--   Value    v ::= #i | λ x:τ. P | μ f. λ x:τ. P | send_p | recv_p | c | ⊥ | raise_{F(p̄)}
+--   (fix)    μ f. λ x:τ. P  — in P: idx 0 = x (arg), idx 1 = f (self)
 --   Handler  h ::= { F(p̄) ↦ λ(τ_x, τ_k). P_eff, return ↦ λ τ_r. P_ret }
 --                  P_eff under 2 binders: idx 0 = k, idx 1 = x
 --                  P_ret under 1 binder:  idx 0 = x
@@ -32,7 +32,8 @@ inductive Ty : Type where
 mutual
   inductive Val : Type where
     | var   : Nat    → Val              -- de Bruijn index #i
-    | lam   : Ty     → Proc → Val      -- λ τ. P  (binds index 0)
+    | lam   : Ty     → Proc → Val      -- λ x:τ. P  (binds index 0)
+    | fix   : Ty     → Proc → Val      -- μ f. λ x:τ. P; in P: idx 0 = x, idx 1 = f
     | send  : PName  → Val             -- send_p
     | recv  : PName  → Val             -- recv_p
     | const : Const  → Val             -- c
@@ -46,7 +47,6 @@ mutual
     | select : PName → BrLabel → Proc → Proc            -- ⊕_p l P
     | offer  : PName → List (BrLabel × Proc) → Proc     -- &_p {l:P,...}
     | handle : List PName → Proc → Handler → Proc       -- handle_p̄ P with h
-    | fix    : Ty → Proc → Proc                         -- fix τ. P  (binds index 0)
     | call   : ProcName → List PName → Proc             -- f(p̄)
 
   -- h = { F(p̄) ↦ λ(τ_x, τ_k). P_eff,  return ↦ λ τ_r. P_ret }

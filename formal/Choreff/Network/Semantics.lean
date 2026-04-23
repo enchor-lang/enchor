@@ -96,12 +96,14 @@ inductive ProcStep (D : List ProcDef) : Proc → PLabel → Proc → Prop where
   | pBot :
       ProcStep D (.app (.val .bot) (.val .bot)) .silent (.val .bot)
 
-  -- (fix)   fix τ. P  ↦  P[0 := λ τ. (fix τ. P) #0]
-  | pFix (ty : Ty) (body : Proc) :
+  -- (fix)   (μ f. λ x:τ. P) v  ↦  P[0 := v][1 := μ f. λ x:τ. P]
+  --   idx 0 in P = x (arg), idx 1 in P = f (self)
+  --   Substitute self first (closing idx 1), then arg (closing idx 0).
+  | pFix (ty : Ty) (body : Proc) (v : Val) :
       ProcStep D
-        (.fix ty body)
+        (.app (.val (.fix ty body)) (.val v))
         .silent
-        (substProc 0 (.lam ty (.app (.fix ty body) (.val (.var 0)))) body)
+        (substProc 0 v (substProc 1 (.fix ty body) body))
 
   -- (def)   f(p̄)  ↦  P[q̄ := p̄]
   | pDef (f : ProcName) (ps qs : List PName) (ty : Ty) (ē : List Effect) (body : Proc) :
