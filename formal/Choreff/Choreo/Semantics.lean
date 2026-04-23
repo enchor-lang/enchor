@@ -48,35 +48,44 @@ def AnsCtx.binderCount : AnsCtx → Nat
 
 -- ─── Evaluation contexts ─────────────────────────────────────────────────────
 
-inductive EvalStep : Type where
-  | frame : Frame  → EvalStep
-  | ans   : AnsCtx → EvalStep
+-- inductive EvalStep : Type where
+--   | frame : Frame  → EvalStep
+--   | ans   : AnsCtx → EvalStep
 
-abbrev EvalCtx := List EvalStep
+inductive EvalCtx : Type where
+  | nil : EvalCtx
+  | frame : Frame → EvalCtx → EvalCtx
+  | ans   : AnsCtx → EvalCtx → EvalCtx
 
 def EvalCtx.fill (ctx : EvalCtx) (m : Choreo) : Choreo :=
-  ctx.foldl (fun inner step =>
-    match step with
-    | .frame f => f.fill inner
-    | .ans   a => a.fill inner) m
+  match ctx with
+  | nil => m
+  | .frame f rest => f.fill (EvalCtx.fill rest m)
+  | .ans a rest   => a.fill (EvalCtx.fill rest m)
+  -- ctx.foldl (fun inner step =>
+  --   match step with
+  --   | .frame f => f.fill inner
+  --   | .ans   a => a.fill inner) m
 
-def EvalCtx.boundVariables : EvalCtx -> TyCtx
-  | [] => []
-  | .frame (.letL ty _) :: rest => ty :: EvalCtx.boundVariables rest
-  | _ :: rest => EvalCtx.boundVariables rest
+def EvalCtx.boundVariables : EvalCtx →  TyCtx
+  | nil => []
+  | .frame _ rest =>          EvalCtx.boundVariables rest
+  | .ans (.letA ty _) rest => EvalCtx.boundVariables rest ++ [ty]
+  | .ans _ rest => EvalCtx.boundVariables rest
 
 def EvalCtx.boundHandlers : EvalCtx → List Effect
-  | []                                  => []
-  | .frame (.handle h) :: rest          => h.eff :: EvalCtx.boundHandlers rest
-  | _ :: rest                           => EvalCtx.boundHandlers rest
+  | nil                     => []
+  | .frame (.handle h) rest => h.eff :: EvalCtx.boundHandlers rest
+  | .frame _ rest           => EvalCtx.boundHandlers rest
+  | .ans _ rest             => EvalCtx.boundHandlers rest
 
 -- Number of let-binders between the hole and the outside of ctx.
 -- Only AnsCtx.letA puts the hole under a binder.
 def EvalCtx.depth : EvalCtx → Nat
-  | []                        => 0
-  | .frame _ :: rest          => EvalCtx.depth rest
-  | .ans (.letA _ _) :: rest  => EvalCtx.depth rest + 1
-  | .ans (.selA _ _ _) :: rest => EvalCtx.depth rest
+  | nil                        => 0
+  | .frame _ rest          => EvalCtx.depth rest
+  | .ans (.letA _ _) rest  => EvalCtx.depth rest + 1
+  | .ans (.selA _ _ _) rest => EvalCtx.depth rest
 
 -- ─── Shifting for evaluation contexts ────────────────────────────────────────
 -- Used when building the delimited continuation in (handle):
@@ -95,22 +104,22 @@ def shiftAnsCtx (c d : Nat) : AnsCtx → AnsCtx
   | .letA ty m  => .letA ty (shiftChoreo c d m)
   | .selA p q l => .selA p q l
 
-def shiftEvalCtx (c d : Nat) (ctx : EvalCtx) : EvalCtx :=
-  ctx.map fun step => match step with
-    | .frame f => .frame (shiftFrame c d f)
-    | .ans   a => .ans   (shiftAnsCtx c d a)
+def shiftEvalCtx (c d : Nat) : EvalCtx → EvalCtx
+  | .nil          => .nil
+  | .frame f rest => .frame (shiftFrame c d f) (shiftEvalCtx c d rest)
+  | .ans   a rest => .ans   (shiftAnsCtx c d a) (shiftEvalCtx c d rest)
 
 -- ─── Steppable predicate: step_p(ℰ) ─────────────────────────────────────────
 
 inductive Steppable : PName → TyCtx → EvalCtx → Prop where
-  | hole  : ∀ p Γ, Steppable p Γ []
+  | hole  : ∀ p Γ, Steppable p Γ .nil
   | frame : ∀ p Γ f rest,
       Steppable p Γ rest →
-      Steppable p Γ (.frame f :: rest)
+      Steppable p Γ (.frame f rest)
   | ans   : ∀ p Γ a rest,
       p ∉ a.pn Γ →
       Steppable p Γ rest →
-      Steppable p Γ (.ans a :: rest)
+      Steppable p Γ (.ans a rest)
 
 def SteppableAll (ps : List PName) (Γ : TyCtx) (ctx : EvalCtx) : Prop :=
   ∀ p, p ∈ ps → Steppable p Γ ctx
@@ -212,13 +221,13 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
   | return_ (ps : List PName) (h : CHandler) (v : Val) :
       ChoreoRed D Γ (.handle (.val v) h) (.parts ps) (substChoreo 0 v h.retBody)
 
-  inductive ChoreoNormRed (D : List CProcDef) (Γ : TyCtx): Choreo -> Choreo -> Prop where
-    | base (m : Choreo) :
-        ChoreoNormRed D Γ m m
-    | normRed (m m'' m' : Choreo) :
-        ChoreoRed D Γ m .norm m'' →
-        ChoreoNormRed D Γ m'' m' →
-        ChoreoNormRed D Γ m m'
+inductive ChoreoNormRed (D : List CProcDef) (Γ : TyCtx): Choreo → Choreo → Prop where
+  | base (m : Choreo) :
+      ChoreoNormRed D Γ m m
+  | normRed (m m'' m' : Choreo) :
+      ChoreoRed D Γ m .norm m'' →
+      ChoreoNormRed D Γ m'' m' →
+      ChoreoNormRed D Γ m m'
 
 -- ─── Evaluation strategy ─────────────────────────────────────────────────────
 

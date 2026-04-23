@@ -15,8 +15,7 @@ abbrev PCtx  := List PName
 
 -- ─── Effect subtyping  (ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂) ─────────────────────────────
 
-def EffRow.sub (e1 e2 : List Effect) : Prop :=
-  ∀ e, e ∈ e1 → e ∈ e2
+def EffRow.sub (e1 e2 : List Effect) : Prop := e1 ⊆ e2
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 
@@ -32,7 +31,7 @@ def pnEff : Effect → List PName
   | e => e.params
 
 def pnTy : Ty → List PName
-  | .arrow t1 ps ē t2 => ps ++ pnTy t1 ++ pnTy t2 ++ ē.foldl (fun acc e => acc ++ pnEff e) []
+  | .arrow t1 ps ē t2 => ps ++ pnTy t1 ++ pnTy t2 ++ ē.flatMap pnEff
   | .baseat _ p           => [p]
 
 mutual
@@ -161,7 +160,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       ps.Nodup →
       t1 = substPNamesTy qs ps sig.argType →
       t2 = substPNamesTy qs ps sig.retType →
-      (∀ p, p ∈ pnTy (.arrow t1 rs [eff] t2) → p ∈ Θ) →
+      pnTy (.arrow t1 rs [eff] t2) ⊆ Θ →
       TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 rs [eff] t2) []
 
   -- [TSub]
