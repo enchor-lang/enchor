@@ -229,26 +229,42 @@ mutual
 
   -- ─── Out-of-scope handler projection (p ∉ h.eff.params, p ∈ pn(H)) ──────
   --
-  -- ⟦H⟧_p_out = μ f. λ y:T₂. shift(⟦M₁⟧_p) ⊔ ⟦M₂⟧_p
-  --           = Val.fix T₂ merged
+  -- ⟦H⟧_p_out = μ f : ⟦Tₖ⟧_p. λ y : ⊥.
+  --               (λ k : ⟦Tₖ⟧_p. ⟦M₁⟧_p ⊔ ⟦M₂⟧_p) (λ z : ⊥. f ⊥)
   --
-  -- de Bruijn layout in merged (the body of the μ f. λ y. …):
-  --   idx 0 = y : T₂  (inner λ binder, the argument / return value)
-  --   idx 1 = f       (outer μ binder, the recursive self = continuation k)
+  -- Represented as  Val.fix .bot body  (Val.fix binders: idx 0 = y, idx 1 = f).
   --
-  -- ⟦M₁⟧_p is projected under (contVarTy :: effVarTy :: Γ), with k at index 0.
-  --   shiftProc 0 1 moves k to index 1, making room for y at index 0.
-  -- ⟦M₂⟧_p is projected under (retVarTy :: Γ), with y at index 0 — no shift needed.
+  -- ── de Bruijn accounting ───────────────────────────────────────────────
   --
-  -- Applied to ⊥ at the call site: (.app (.val (.fix T₂ merged)) (.val .bot))
+  -- bodyEff = projChoreo (contVarTy :: effVarTy :: Γ):  k=0,  x=1,  Γ=2+
+  -- bodyRet = projChoreo (retVarTy :: Γ):               y=0,  Γ=1+
+  --
+  -- Target context inside (λ k. ⟦M₁⟧ ⊔ ⟦M₂⟧) at body-of-fix depth:
+  --   k=0,  y=1,  f=2,  Γ=3+
+  --
+  -- bodyEff': shiftProc 2 1 bodyEff
+  --   Moves Γ (2+) → (3+); k (0) and x (1) are unchanged.
+  --   Without this, bodyEff's Γ[0] at idx 2 would alias f at idx 2 — capture.
+  --
+  -- bodyRet': shiftProc 0 1 (shiftProc 1 1 bodyRet)
+  --   shiftProc 1 1: Γ (1+) → (2+), y stays at 0.
+  --   shiftProc 0 1: y (0) → 1,  Γ (2+) → (3+).
+  --
+  -- lamZ = λ z : ⊥. f ⊥
+  --   At body-of-fix depth f is at idx 1; inside the extra λ z binder f shifts to idx 2.
+  --   So  f ⊥  is represented as  .app (.val (.var 2)) (.val .bot)  in the lam body.
 
   partial def projHandlerOutOfScope (Γ : List Choreo.Ty) (p : PName) (h : Choreo.CHandler) :
       Option Network.Proc :=
     projChoreo (h.contVarTy :: h.effVarTy :: Γ) p h.effBody >>= fun bodyEff =>
     projChoreo (h.retVarTy :: Γ) p h.retBody >>= fun bodyRet =>
-    mergeProc (Network.shiftProc 0 1 bodyEff) bodyRet >>= fun merged =>
-    let T2 := projTy h.retVarTy p
-    some (.val (.fix T2 merged))
+    let Tk     := projTy h.contVarTy p
+    let bodyEff' := Network.shiftProc 2 1 bodyEff
+    let bodyRet' := Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet)
+    mergeProc bodyEff' bodyRet' >>= fun mergedInsideLamK =>
+    let lamK := Network.Proc.val (.lam Tk mergedInsideLamK)
+    let lamZ := Network.Proc.val (.lam .bot (.app (.val (.var 2)) (.val .bot)))
+    some (.val (.fix .bot (.app lamK lamZ)))
 
 end
 
