@@ -37,7 +37,7 @@ def AnsCtx.fill : AnsCtx → Choreo → Choreo
   | .selA p q l, hole => .select p q l hole
 
 def AnsCtx.pn (Γ : TyCtx): AnsCtx → List PName
-  | .letA t m   => pnTy t ++ pnChoreo Γ m
+  | .letA t m   => pnTy t ++ pnChoreo (t :: Γ) m
   | .selA p q _ => [p, q]
 
 -- Number of term binders introduced between the frame and the hole.
@@ -45,6 +45,10 @@ def AnsCtx.pn (Γ : TyCtx): AnsCtx → List PName
 def AnsCtx.binderCount : AnsCtx → Nat
   | .letA _ _   => 1
   | .selA _ _ _ => 0
+
+def AnsCtx.binders : AnsCtx → TyCtx
+  | .letA t _   => [t]
+  | .selA _ _ _ => []
 
 -- ─── Evaluation contexts ─────────────────────────────────────────────────────
 

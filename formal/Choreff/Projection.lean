@@ -84,55 +84,56 @@ def projTy : Choreo.Ty → PName → Network.Ty
 --   effBody: index 0 = k (contVarTy), index 1 = x (effVarTy)
 --   retBody: index 0 = y (retVarTy)
 
--- Termination note: the recursion is structural on the choreography term, but Lean's
--- checker cannot verify this automatically because the context Γ grows when crossing
--- binders (lam, letIn, handle). Marked `partial` until a sized-term measure is added.
+-- Termination note: the recursion is structural on the choreography term. A combined
+-- sizeOf measure over Val / Choreo / CHandler drives the mutual termination proof.
+-- The handler functions use direct pattern matching on CHandler so that effBody / retBody
+-- are visible as syntactic subterms (accessor calls would defeat the size check).
 
 mutual
 
   -- ─── Value projection ─────────────────────────────────────────────────────
 
-  partial def projVal (Γ : List Choreo.Ty) (p : PName) : Choreo.Val → Option Network.Proc
+  def projVal (Γ : List Choreo.Ty) (p : PName) : Choreo.Val → Option Network.Val
 
     -- ⟦#i⟧_p = #i  if p ∈ pn(Γ[i])
     --          ⊥   otherwise
     | .var i =>
-        some (.val (match Γ[i]? with
+        some (match Γ[i]? with
           | some ty => if p ∈ pnTy ty then .var i else .bot
-          | none    => .bot))   -- out-of-scope index; ill-typed
+          | none    => .bot)   -- out-of-scope index; ill-typed
 
     -- ⟦λx:T. M⟧_p = λx:⟦T⟧_p. ⟦M⟧_p   if p ∈ pn(T) ∪ pn(M)
     --             = ⊥                   otherwise
     | .lam T body =>
         projChoreo (T :: Γ) p body >>= fun bodyP =>
         if p ∈ pnTy T ∨ p ∈ pnChoreo (T :: Γ) body then
-          some (.val (.lam (projTy T p) bodyP))
+          some (.lam (projTy T p) bodyP)
         else
-          some (.val .bot)
+          some .bot
 
     -- ⟦com_{q,r}⟧_p = send_r  if p = q
     --               = recv_q  if p = r
     --               = ⊥       otherwise
     | .com q r =>
-        some (.val (if p == q then .send r else if p == r then .recv q else .bot))
+        some (if p == q then .send r else if p == r then .recv q else .bot)
 
     -- ⟦c@q⟧_p = c  if p = q
     --          = ⊥  otherwise
     | .const c q =>
-        some (.val (if p == q then .const c else .bot))
+        some (if p == q then .const c else .bot)
 
     -- ⟦raise_{F(p̄)}⟧_p = raise_{⟦F(p̄)⟧_p}  if p ∈ p̄
     --                   = ⊥                   otherwise
     | .raise eff =>
-        some (.val (match projEffect eff p with
+        some (match projEffect eff p with
           | some e => .raise e
-          | none   => .bot))
+          | none   => .bot)
 
   -- ─── Choreography projection ──────────────────────────────────────────────
 
-  partial def projChoreo (Γ : List Choreo.Ty) (p : PName) : Choreo.Choreo → Option Network.Proc
+  def projChoreo (Γ : List Choreo.Ty) (p : PName) : Choreo.Choreo → Option Network.Proc
 
-    | .val v => projVal Γ p v
+    | .val v => projVal Γ p v >>= fun vP => some (.val vP)
 
     -- ⟦M₁ M₂⟧_p = ⟦M₁⟧_p ⟦M₂⟧_p  if p ∈ pn(M₁) ∪ pn(M₂)
     --           = ⊥                otherwise
@@ -146,9 +147,9 @@ mutual
     --   = (λx:⟦T⟧_p. ⟦M₂⟧_p) ⟦M₁⟧_p  if p ∈ pn(T) ∪ pn(M₂)
     --   = ⟦M₂⟧_p                       otherwise
     | .letIn T M1 M2 =>
-        projChoreo Γ p M1 >>= fun P1 =>
         projChoreo (T :: Γ) p M2 >>= fun P2 =>
-        if p ∈ pnTy T ∨ p ∈ pnChoreo (T :: Γ) M2 then
+        if p ∈ pnTy T ∨ p ∈ pnChoreo (T :: Γ) M1 then
+          projChoreo Γ p M1 >>= fun P1 =>
           some (.app (.val (.lam (projTy T p) P2)) P1)
         else
           some P2
@@ -213,19 +214,20 @@ mutual
   -- Γ context for retBody: (retVarTy :: Γ)
   --   index 0 = y : retVarTy
 
-  partial def projHandlerInScope (Γ : List Choreo.Ty) (p : PName) (h : Choreo.CHandler) :
-      Option Network.Handler :=
-    match projEffect h.eff p with
-    | none      => none   -- p ∉ h.eff.params; caller should use projHandlerOutOfScope
-    | some eff' =>
-        projChoreo (h.contVarTy :: h.effVarTy :: Γ) p h.effBody >>= fun bodyEff =>
-        projChoreo (h.retVarTy :: Γ) p h.retBody >>= fun bodyRet =>
-        some (.mk eff'
-                (projTy h.effVarTy  p)
-                (projTy h.contVarTy p)
-                bodyEff
-                (projTy h.retVarTy  p)
-                bodyRet)
+  def projHandlerInScope (Γ : List Choreo.Ty) (p : PName) :
+      Choreo.CHandler → Option Network.Handler
+    | .mk eff effVarTy contVarTy effBody retVarTy retBody =>
+        match projEffect eff p with
+        | none      => none   -- p ∉ eff.params; caller should use projHandlerOutOfScope
+        | some eff' =>
+            projChoreo (contVarTy :: effVarTy :: Γ) p effBody >>= fun bodyEff =>
+            projChoreo (retVarTy :: Γ) p retBody >>= fun bodyRet =>
+            some (.mk eff'
+                    (projTy effVarTy  p)
+                    (projTy contVarTy p)
+                    bodyEff
+                    (projTy retVarTy  p)
+                    bodyRet)
 
   -- ─── Out-of-scope handler projection (p ∉ h.eff.params, p ∈ pn(H)) ──────
   --
@@ -254,17 +256,18 @@ mutual
   --   At body-of-fix depth f is at idx 1; inside the extra λ z binder f shifts to idx 2.
   --   So  f ⊥  is represented as  .app (.val (.var 2)) (.val .bot)  in the lam body.
 
-  partial def projHandlerOutOfScope (Γ : List Choreo.Ty) (p : PName) (h : Choreo.CHandler) :
-      Option Network.Proc :=
-    projChoreo (h.contVarTy :: h.effVarTy :: Γ) p h.effBody >>= fun bodyEff =>
-    projChoreo (h.retVarTy :: Γ) p h.retBody >>= fun bodyRet =>
-    let Tk     := projTy h.contVarTy p
-    let bodyEff' := Network.shiftProc 2 1 bodyEff
-    let bodyRet' := Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet)
-    mergeProc bodyEff' bodyRet' >>= fun mergedInsideLamK =>
-    let lamK := Network.Proc.val (.lam Tk mergedInsideLamK)
-    let lamZ := Network.Proc.val (.lam .bot (.app (.val (.var 2)) (.val .bot)))
-    some (.val (.fix .bot (.app lamK lamZ)))
+  def projHandlerOutOfScope (Γ : List Choreo.Ty) (p : PName) :
+      Choreo.CHandler → Option Network.Proc
+    | .mk _ effVarTy contVarTy effBody retVarTy retBody =>
+        projChoreo (contVarTy :: effVarTy :: Γ) p effBody >>= fun bodyEff =>
+        projChoreo (retVarTy :: Γ) p retBody >>= fun bodyRet =>
+        let Tk       := projTy contVarTy p
+        let bodyEff' := Network.shiftProc 2 1 bodyEff
+        let bodyRet' := Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet)
+        mergeProc bodyEff' bodyRet' >>= fun mergedInsideLamK =>
+        let lamK := Network.Proc.val (.lam Tk mergedInsideLamK)
+        let lamZ := Network.Proc.val (.lam .bot (.app (.val (.var 2)) (.val .bot)))
+        some (.val (.fix .bot (.app lamK lamZ)))
 
 end
 

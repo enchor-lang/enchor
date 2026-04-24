@@ -376,7 +376,7 @@ theorem lem_procsub_choreo
     pnChoreo Γ M ⊆ qs →
     TypedC F D Θ (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps M) (substPNamesTy qs ps τ) (ē.map (substPNamesEffect qs ps)) := by
   intros hLen hPsNodup hQsNodup hPsContain hQsContain hPnContain
-  induction hM with
+  induction hM generalizing ps qs with
   | com Θ Γ p q α hp hq =>
     have hp' : substPName qs ps p ∈ Θ := lem_procsub_in_pctx Θ ps qs p hp hLen hPsContain
     have hq' : substPName qs ps q ∈ Θ := lem_procsub_in_pctx Θ ps qs q hq hLen hPsContain
@@ -386,7 +386,8 @@ theorem lem_procsub_choreo
     have hq' : substPName qs ps q ∈ Θ := lem_procsub_in_pctx Θ ps qs q hq hLen hPsContain
     simp [pnChoreo] at hPnContain
     rcases hPnContain with ⟨_, _, hPnContain⟩
-    exact .sel (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) (substPName qs ps p) (substPName qs ps q) l (substPNamesChoreo qs ps m) (substPNamesTy qs ps t) (ē.map (substPNamesEffect qs ps)) hp' hq' (ihm hPsContain hQsContain hPnContain)
+    exact .sel (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) (substPName qs ps p) (substPName qs ps q) l (substPNamesChoreo qs ps m) (substPNamesTy qs ps t) (ē.map (substPNamesEffect qs ps)) hp' hq'
+      (ihm ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnContain)
   | var Θ Γ x t hLookup hPn =>
     have hLookup' : (Γ.map (substPNamesTy qs ps))[x]? = some (substPNamesTy qs ps t) := by
       simp [List.getElem?_map, hLookup]
@@ -395,28 +396,43 @@ theorem lem_procsub_choreo
   | const Θ Γ c p α hp =>
     have hp' : substPName qs ps p ∈ Θ := lem_procsub_in_pctx Θ ps qs p hp hLen hPsContain
     exact .const (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) c (substPName qs ps p) α hp'
-  | abs Θ Θ' Γ t t' ps ē body hSub hPn hBody ihBody => sorry
-  | app Θ Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 => sorry
+  | abs Θ Θ' Γ t t' ps' ē' body hSub hPn hBody ihBody => sorry
+    -- .exact .abs (F := F) (D := D) Θ Θ' (Γ.map (substPNamesTy qs ps)) (substPNamesTy qs ps t) (substPNamesTy qs ps t') (ps'.map (substPName qs ps)) (ē'.map (substPNamesEffect qs ps)) body
+    --   (ihBody ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnContain)
+    --   (lem_procsub_in_ty Θ ps qs t hLen hPn hPsContain)
+    --    -- We need to show that the processes mentioned in the type of the body are still contained in Θ after substitution, so that we can apply the induction hypothesis to the body.
+    --   (hPn)
+  | app Θ Γ m1 m2 t t' ps' ē hm1 hm2 ihm1 ihm2 =>
+    simp [pnChoreo] at hPnContain
+    rcases hPnContain with ⟨hPnM1, hPnM2⟩
+    simp [substPNamesTy] at ihm1 ihm2
+    .exact .app (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m1) (substPNamesChoreo qs ps m2) (substPNamesTy qs ps t) (substPNamesTy qs ps t') (ps'.map (substPName qs ps)) (ē.map (substPNamesEffect qs ps))
+      (ihm1 ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnM1) (ihm2 ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnM2)
   | ite Θ Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 =>
     have hp' : substPName qs ps p ∈ Θ := lem_procsub_in_pctx Θ ps qs p hp hLen hPsContain
     simp [pnChoreo] at hPnContain
     rcases hPnContain with ⟨_, hPnContain, hPnContainM1, hPnContainM2⟩
-    exact .ite (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m) (substPNamesChoreo qs ps m1) (substPNamesChoreo qs ps m2) (substPName qs ps p) (substPNamesTy qs ps t) (ē.map (substPNamesEffect qs ps)) hp' (ihm hPsContain hQsContain hPnContain) (ihm1 hPsContain hQsContain hPnContainM1) (ihm2 hPsContain hQsContain hPnContainM2)
+    exact .ite (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m) (substPNamesChoreo qs ps m1) (substPNamesChoreo qs ps m2) (substPName qs ps p) (substPNamesTy qs ps t) (ē.map (substPNamesEffect qs ps)) hp'
+      (ihm ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnContain) (ihm1 ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnContainM1) (ihm2 ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnContainM2)
   | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 =>
     simp [pnChoreo] at hPnContain
     rcases hPnContain with ⟨_, hPnContainM1, hPnContainM2⟩
-    exact .letIn (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) (substPNamesTy qs ps t1) (substPNamesTy qs ps t2) (substPNamesChoreo qs ps m1) (substPNamesChoreo qs ps m2) (ē.map (substPNamesEffect qs ps)) (ihm1 hPsContain hQsContain hPnContainM1) (ihm2 hPsContain hQsContain hPnContainM2)
-  | call Θ Γ f ps' qs' t ē body hDef hLen hNodup =>
-    have hLen' : (List.map (substPName qs ps) ps').length = qs'.length := by
-      simp [List.length_map, hLen]
+    exact .letIn (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) (substPNamesTy qs ps t1) (substPNamesTy qs ps t2) (substPNamesChoreo qs ps m1) (substPNamesChoreo qs ps m2) (ē.map (substPNamesEffect qs ps)) (ihm1 ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnContainM1) (ihm2 ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnContainM2)
+  | call Θ Γ f ps' qs' t' ē' body hDef hLen' hNodup =>
+    have hLen'' : (List.map (substPName qs ps) ps').length = qs'.length := by
+      simp [List.length_map, hLen']
     have hNodup' : (List.map (substPName qs ps) ps').Nodup := by sorry
-    sorry
+    simp [substPNamesChoreo]
+    have hSubstTy : substPNamesTy qs ps (substPNamesTy qs' ps' t') = substPNamesTy qs' (List.map (substPName qs ps) ps') t' := by sorry
+    have hSubstEff : List.map (substPNamesEffect qs ps) (substPNamesEffRow qs' ps' ē') = substPNamesEffRow qs' (List.map (substPName qs ps) ps') ē' := by sorry
+    rw [hSubstTy, hSubstEff]
+    exact .call (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) f (List.map (substPName qs ps) ps') qs' t' ē' body hDef hLen'' hNodup'
   | handle Θ ps Γ m h t t1 t2 tk ē qs rs sig hSig hName hSigPs hLen hNodup hIn hT1 hT2 hTk hPn hEff hRet hm ihEff ihRet ihm => sorry
-  | raise Θ Γ ps' qs' rs t1 t2 sig eff hSig hName hSigPs hEffPs hLen hNodup ht1 ht2 hPn =>
+  | raise Θ Γ ps' qs' rs t1 t2 sig eff hSig hName hSigPs hEffPs hLen' hNodup ht1 ht2 hPn =>
     have hEffPs' : (substPNamesEffect qs ps eff).params = List.map (substPName qs ps) ps' := by
       simp [substPNamesEffect, hEffPs]
     have hLen' :(List.map (substPName qs ps) ps').length = qs'.length := by
-      simp [List.length_map, hLen]
+      simp [List.length_map, hLen']
     have hNodup' : (List.map (substPName qs ps) ps').Nodup := by sorry
       -- simp [substPName]
     have ht1' : substPNamesTy qs ps t1 = substPNamesTy qs' (List.map (substPName qs ps) ps') sig.argType := by sorry
@@ -427,7 +443,7 @@ theorem lem_procsub_choreo
     simp [substPNamesChoreo, substPNamesVal, substPNamesTy, substPNamesEffect]
     exact .raise (F := F) (D := D) Θ (Γ.map (substPNamesTy qs ps)) (List.map (substPName qs ps) ps') qs' (List.map (substPName qs ps) rs) (substPNamesTy qs ps t1) (substPNamesTy qs ps t2) sig (substPNamesEffect qs ps eff) hSig hName hSigPs hEffPs' hLen' hNodup' ht1' ht2' hPn'
   | sub Θ Γ m t1 t2 ē1 ē2 hInner hTySub hEffSub ihInner =>
-    have hInner' : TypedC F D Θ (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m) (substPNamesTy qs ps t1) (ē1.map (substPNamesEffect qs ps)) := ihInner hPsContain hQsContain hPnContain
+    have hInner' : TypedC F D Θ (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m) (substPNamesTy qs ps t1) (ē1.map (substPNamesEffect qs ps)) := ihInner ps qs hLen hPsNodup hQsNodup hPsContain hQsContain hPnContain
     have hTySub' : TySub (substPNamesTy qs ps t1) (substPNamesTy qs ps t2) := by sorry
     have hEffSub' : (ē1.map (substPNamesEffect qs ps)) ⊆ (ē2.map (substPNamesEffect qs ps)) := by
       intros e he

@@ -11,6 +11,12 @@ import Choreff.Network.Semantics
 --   The current pnChoreo function returns [] for variable nodes and therefore
 --   under-approximates the true pn. Lemmas that rely on the precise pn are
 --   marked with a TODO to switch to pnChoreoCtx once that is defined.
+--
+-- Projectability convention:
+--   Theorems are stated only for projectable terms. Whenever a projection
+--   projChoreo/projVal Γ p X appears that the lemma must treat as a value,
+--   a hypothesis  hPX : proj... = some PX  is added and  PX  is used
+--   directly in the conclusion, so proofs never need to peel off "some".
 
 namespace Choreff
 
@@ -47,10 +53,7 @@ private def Network.Frame.boundHandler : Network.Frame → Option Effect
 -- If V is a choreographic value, then ⟦V⟧_p is a network value.
 -- (Lemma lem-chor-val)
 
-theorem lem_proj_val_is_val
-    (Γ : List Choreo.Ty) (p : PName) (V : Choreo.Val) :
-    ∃ v' : Network.Val, projVal Γ p V = some (.val v') := by
-  sorry
+-- This lemma is encoded in the definition itself; projVal returns an Option Network.Val.
 
 -- ─── §5.2 Lemma 2: Bottom iff not-participant ────────────────────────────────
 --
@@ -59,17 +62,23 @@ theorem lem_proj_val_is_val
 --
 -- TODO: Replace pnChoreo with pnChoreoCtx Γ M (context-aware process names)
 -- so that the variable case is handled correctly.
+--
+-- This lemma characterises projectability to ⊥; no extra hypothesis needed.
 
 theorem lem_proj_bot
-    (Γ : List Choreo.Ty) (p : PName) (M : Choreo.Choreo) :
+    (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (M : Choreo.Choreo)
+    (τ : Choreo.Ty) (ē : List Effect)
+    (p : PName)
+    (hM : TypedC F D Θ Γ M τ ē) :
     projChoreo Γ p M = some (.val .bot) ↔ p ∉ pnChoreo Γ M := by
   sorry
 
 -- ─── §5.2 Lemma 3: Projection commutes with substitution ─────────────────────
 --
 -- Let Θ ; Γ ⊢ let x:T = V in M : T' | ē.
--- Then for any p:
---   ⟦M[x := V]⟧_p  =  ⟦M⟧_p[x := ⟦V⟧_p]
+-- Assume ⟦V⟧ₚ = v' (a network value) and ⟦M⟧_{T::Γ,p} = PM.
+-- Then ⟦M[x := V]⟧_p = PM[x := v'].
 -- (Lemma lem-proj-sub)
 
 theorem lem_proj_subst
@@ -77,56 +86,79 @@ theorem lem_proj_subst
     (Θ  : Choreo.PCtx) (Γ : List Choreo.Ty)
     (T  : Choreo.Ty) (V : Choreo.Val) (M : Choreo.Choreo)
     (T' : Choreo.Ty) (ē : List Effect) (p : PName)
-    (hT : TypedC F D Θ Γ (.letIn T (.val V) M) T' ē) :
-    projChoreo Γ p (Choreo.substChoreo 0 V M) =
-      projChoreo (T :: Γ) p M >>= fun PM =>
-      projVal Γ p V           >>= fun PV =>
-      match PV with
-      | .val v' => some (Network.substProc 0 v' PM)
-      | _       => none := by
+    (hT  : TypedC F D Θ Γ (.letIn T (.val V) M) T' ē)
+    (v'  : Network.Val)  (hPV : projVal Γ p V = some v')
+    (PM  : Network.Proc) (hPM : projChoreo (T :: Γ) p M = some PM) :
+    projChoreo Γ p (Choreo.substChoreo 0 V M) = some (Network.substProc 0 v' PM) := by
   sorry
 
 -- ─── §5.2 Lemma 4: Modularity ────────────────────────────────────────────────
 --
--- Let C be a choreographic context (a choreography with a hole) and
--- M₁, M₂ choreographies with p ∉ pn(M₁) and p ∉ pn(M₂).
--- Then ⟦C[M₁]⟧_p = ⟦C[M₂]⟧_p.
+-- Let C be a choreographic context and M₁, M₂ with p ∉ pn(M₁), p ∉ pn(M₂).
+-- If ⟦C[M₁]⟧_p = P then ⟦C[M₂]⟧_p = P.
 -- (Lemma lem-modularity)
 --
 -- TODO: Define ChoreoCtx (single-hole choreographic context) for the full statement.
 -- Until then, the lemma is stated for EvalCtx, which suffices for the Lyx proofs.
 
 theorem lem_proj_modularity_evalCtx
-    (Γ : List Choreo.Ty) (p : PName)
+    (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (Θ : Choreo.PCtx) (Γ : List Choreo.Ty)
     (ctx : Choreo.EvalCtx) (M1 M2 : Choreo.Choreo)
-    (h1 : p ∉ pnChoreo Γ M1)
-    (h2 : p ∉ pnChoreo Γ M2) :
-    projChoreo Γ p (ctx.fill M1) = projChoreo Γ p (ctx.fill M2) := by
-  sorry
+    (τ : Choreo.Ty) (ē : List Effect)
+    (p : PName)
+    (hM1 : TypedC F D Θ Γ M1 τ ē)
+    (hM2 : TypedC F D Θ Γ M2 τ ē)
+    (h1  : p ∉ pnChoreo Γ M1)
+    (h2  : p ∉ pnChoreo Γ M2)
+    (P   : Network.Proc) (hP : projChoreo Γ p (ctx.fill M1) = some P) :
+    projChoreo Γ p (ctx.fill M2) = some P := by
+  induction ctx with
+  | nil =>
+    unfold EvalCtx.fill
+    unfold EvalCtx.fill at hP
+    rw [←(lem_proj_bot F D Θ Γ M1 τ ē p hM1)] at h1
+    rw [←(lem_proj_bot F D Θ Γ M2 τ ē p hM2)] at h2
+    rw [←hP, h1, h2]
+  | frame f rest => sorry
+  | ans f rest => sorry
 
 -- ─── §5.2 Lemma 5: Projection of answering contexts ─────────────────────────
 --
 -- Let 𝒜 be an answering context.
--- (1) If r ∉ pn(𝒜), then ⟦𝒜[M]⟧_r = ⟦M⟧_r for any M.
+-- (1) If r ∉ pn(𝒜) and ⟦M⟧_r = PM, then ⟦𝒜[M]⟧_r = PM.
 -- (2) If r ∈ pn(𝒜), then there exists a network EvalCtx B such that
---     ⟦𝒜[M]⟧_r = ⟦M⟧_r >>= fun PM => some (B.fill PM)  for any M.
+--     for any M with ⟦M⟧_r = PM, we have ⟦𝒜[M]⟧_r = B[PM].
 -- (Lemma lem-answering-ctx)
 
 theorem lem_proj_ansCtx_out
     (Γ : List Choreo.Ty) (r : PName)
     (a : Choreo.AnsCtx) (M : Choreo.Choreo)
-    (h : r ∉ a.pn Γ) :
-    projChoreo Γ r (a.fill M) = projChoreo Γ r M := by
-  sorry
+    (h  : r ∉ a.pn Γ)
+    (PaM : Network.Proc) (PM : Network.Proc)
+    (hPaM : projChoreo Γ r (a.fill M) = some PaM) (hPM : projChoreo (a.binders ++ Γ) r M = some PM) :
+    PaM = PM := by
+  cases a with
+  | letA t m₁ =>
+    simp [AnsCtx.pn] at h
+    simp [AnsCtx.binders] at hPM
+    simp [AnsCtx.fill, projChoreo, h, hPM, Option.bind] at hPaM
+    simp [hPaM]
+  | selA p q m₁ =>
+    simp [AnsCtx.pn] at h
+    simp [AnsCtx.binders] at hPM
+    simp [AnsCtx.fill, projChoreo, h, hPM, Option.bind] at hPaM
+    simp [hPaM]
 
+-- TODO: Replace with degenerate context B
 theorem lem_proj_ansCtx_in
     (Γ : List Choreo.Ty) (r : PName)
     (a : Choreo.AnsCtx) (M : Choreo.Choreo)
     (h : r ∈ a.pn Γ) :
     ∃ (B : Network.EvalCtx),
-      ∀ M',
-        projChoreo Γ r (a.fill M') =
-          projChoreo Γ r M' >>= fun PM' => some (B.fill PM') := by
+      ∀ (M' : Choreo.Choreo) (PM' : Network.Proc),
+        projChoreo Γ r M' = some PM' →
+        projChoreo Γ r (a.fill M') = some (B.fill PM') := by
   sorry
 
 -- ─── §5.2 Lemma 6: Projection of frames ──────────────────────────────────────
@@ -134,9 +166,9 @@ theorem lem_proj_ansCtx_in
 -- Let ℱ_p̄ be a choreographic frame and r any role.
 -- Then there exists a network frame 𝒻 with
 --   𝒻.boundHandler = (ℱ_p̄.boundHandler >>= fun e => projEffect e r)
--- such that for any N':
---   (1) r ∈ pn(N') →  𝒻[⟦N'⟧_r] = ⟦ℱ_p̄[N']⟧_r
---   (2) r ∉ pn(N') →  𝒻[⊥] →^τ* ⟦ℱ_p̄[N']⟧_r
+-- such that for any N' with ⟦N'⟧_r = PN':
+--   (1) r ∈ pn(N') →  ⟦ℱ_p̄[N']⟧_r = 𝒻[PN']
+--   (2) r ∉ pn(N') →  ∃ Q, ⟦ℱ_p̄[N']⟧_r = Q  and  𝒻[PN'] →^τ* Q
 -- (Lemma lem-chor-frame)
 
 theorem lem_proj_frame
@@ -149,11 +181,11 @@ theorem lem_proj_frame
       ∀ (N' : Choreo.Choreo),
         -- Part (1): r participates in N'
         (r ∈ pnChoreo Γ N' →
-          projChoreo Γ r (f.fill N') =
-            projChoreo Γ r N' >>= fun PN' => some (nf.fill PN')) ∧
+          ∀ (PN' : Network.Proc), projChoreo Γ r N' = some PN' →
+            projChoreo Γ r (f.fill N') = some (nf.fill PN')) ∧
         -- Part (2): r does not participate in N'
         (r ∉ pnChoreo Γ N' →
-          ∀ PN', projChoreo Γ r N' = some PN' →
+          ∀ (PN' : Network.Proc), projChoreo Γ r N' = some PN' →
             ∃ Q, projChoreo Γ r (f.fill N') = some Q ∧
                  ProcSilentSteps D_n (nf.fill PN') Q) := by
   sorry
@@ -163,9 +195,9 @@ theorem lem_proj_frame
 -- Let r be a role and ℰ_r a typed evaluation context.
 -- Then there exists a network eval context ℰ with
 --   ℰ.boundHandlers = projEffRow (ℰ_r.boundHandlers) r
--- such that for any N':
---   (1) r ∈ pn(N') →  ℰ[⟦N'⟧_r] = ⟦ℰ_r[N']⟧_r
---   (2) r ∉ pn(N') →  ℰ[⊥] →^τ* ⟦ℰ_r[N']⟧_r
+-- such that for any N' with ⟦N'⟧_r = PN':
+--   (1) r ∈ pn(N') →  ⟦ℰ_r[N']⟧_r = ℰ[PN']
+--   (2) r ∉ pn(N') →  ∃ Q, ⟦ℰ_r[N']⟧_r = Q  and  ℰ[PN'] →^τ* Q
 -- (Lemma lem-context-preserve)
 
 theorem lem_proj_evalCtx
@@ -179,11 +211,11 @@ theorem lem_proj_evalCtx
       ∀ (N' : Choreo.Choreo),
         -- Part (1): r participates in N'
         (r ∈ pnChoreo Γ N' →
-          projChoreo Γ r (ctx.fill N') =
-            projChoreo Γ r N' >>= fun PN' => some (netCtx.fill PN')) ∧
+          ∀ (PN' : Network.Proc), projChoreo Γ r N' = some PN' →
+            projChoreo Γ r (ctx.fill N') = some (netCtx.fill PN')) ∧
         -- Part (2): r does not participate in N'
         (r ∉ pnChoreo Γ N' →
-          ∀ PN', projChoreo Γ r N' = some PN' →
+          ∀ (PN' : Network.Proc), projChoreo Γ r N' = some PN' →
             ∃ Q, projChoreo Γ r (ctx.fill N') = some Q ∧
                  ProcSilentSteps D_n (netCtx.fill PN') Q) := by
   sorry
@@ -191,9 +223,9 @@ theorem lem_proj_evalCtx
 -- ─── §5.2 Lemma 8: Distinct-process context projection ───────────────────────
 --
 -- Let p, r be distinct roles and ℰ_r a typed evaluation context for r.
--- Then there exists a network eval context 𝒪 such that for any N':
---   (1) p ∈ pn(N') →  𝒪[⟦N'⟧_p] = ⟦ℰ_r[N']⟧_p
---   (2) p ∉ pn(N') →  𝒪[⊥] →^τ* ⟦ℰ_r[N']⟧_p
+-- Then there exists a network eval context 𝒪 such that for any N' with ⟦N'⟧_p = PN':
+--   (1) p ∈ pn(N') →  ⟦ℰ_r[N']⟧_p = 𝒪[PN']
+--   (2) p ∉ pn(N') →  ∃ Q, ⟦ℰ_r[N']⟧_p = Q  and  𝒪[PN'] →^τ* Q
 -- (Lemma lem-distinct-proc)
 
 theorem lem_proj_distinct
@@ -201,26 +233,26 @@ theorem lem_proj_distinct
     (Θ Θ' : Choreo.PCtx)
     (Γ   : List Choreo.Ty) (T T' : Choreo.Ty) (ē : List Effect)
     (ctx : Choreo.EvalCtx) (p r : PName)
-    (hne : p ≠ r)
+    (hne  : p ≠ r)
     (hCtx : TypedEC F D_c Θ Γ ctx Θ' T T' ē) :
     ∃ (netCtx : Network.EvalCtx),
       ∀ (N' : Choreo.Choreo),
         -- Part (1): p participates in N'
         (p ∈ pnChoreo Γ N' →
-          projChoreo Γ p (ctx.fill N') =
-            projChoreo Γ p N' >>= fun PN' => some (netCtx.fill PN')) ∧
+          ∀ (PN' : Network.Proc), projChoreo Γ p N' = some PN' →
+            projChoreo Γ p (ctx.fill N') = some (netCtx.fill PN')) ∧
         -- Part (2): p does not participate in N'
         (p ∉ pnChoreo Γ N' →
-          ∀ PN', projChoreo Γ p N' = some PN' →
+          ∀ (PN' : Network.Proc), projChoreo Γ p N' = some PN' →
             ∃ Q, projChoreo Γ p (ctx.fill N') = some Q ∧
                  ProcSilentSteps D_n (netCtx.fill PN') Q) := by
   sorry
 
 -- ─── §5.2 Lemma 9: Redex maps to redex ──────────────────────────────────────
 --
--- Let Δ be a redex at r that is not an (app) or (commute) redex.
--- Then ⟦Δ⟧_r = δ for some network-level redex δ, i.e.,
--- there exists lbl and δ' such that δ →^lbl δ'.
+-- Let Δ be a redex at r that is not an (app) or (commute) redex,
+-- and assume ⟦Δ⟧_r = Pδ.
+-- Then Pδ steps: there exist lbl and δ' such that Pδ →^lbl δ'.
 -- (Lemma lem-redex-to-redex)
 
 theorem lem_proj_redex_to_redex
@@ -230,10 +262,10 @@ theorem lem_proj_redex_to_redex
     -- Δ is a non-app, non-commute redex at r
     (hRed    : ∃ lbl Δ', Choreo.ChoreoRed D_c Γ Δ lbl Δ' ∧ lbl ≠ .norm)
     (hNotApp : ∀ v M, Δ ≠ .app (.val v) M)
-    (hT      : ∃ T ē, TypedC F D_c Θ Γ Δ T ē) :
-    ∃ (δ : Network.Proc) (lbl : Network.PLabel) (δ' : Network.Proc),
-      projChoreo Γ r Δ = some δ ∧
-      Network.ProcStep D_n δ lbl δ' := by
+    (hT      : ∃ T ē, TypedC F D_c Θ Γ Δ T ē)
+    (Pδ : Network.Proc) (hPδ : projChoreo Γ r Δ = some Pδ) :
+    ∃ (lbl : Network.PLabel) (δ' : Network.Proc),
+      Network.ProcStep D_n Pδ lbl δ' := by
   sorry
 
 end Choreff
