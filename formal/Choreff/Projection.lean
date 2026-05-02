@@ -152,6 +152,8 @@ mutual
           projChoreo Γ p M1 >>= fun P1 =>
           some (.app (.val (.lam (projTy T p) P2)) P1)
         else
+          -- TODO: shift the indices to account for the binder that is projected away.
+          -- Maybe it is better to substitute a dummy value, since all occurences of the binders are projected away?
           some P2
 
     -- ⟦if q.M then M₁ else M₂⟧_p

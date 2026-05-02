@@ -171,24 +171,115 @@ theorem lem_proj_ansCtx_in
 --   (2) r ∉ pn(N') →  ∃ Q, ⟦ℱ_p̄[N']⟧_r = Q  and  𝒻[PN'] →^τ* Q
 -- (Lemma lem-chor-frame)
 
-theorem lem_proj_frame
+theorem lem_proj_frame_out
     (D_n : List Network.ProcDef)
+    (F : List Choreo.CEffSig)
+    (D : List Choreo.CProcDef)
+    (Θ : Choreo.PCtx)
     (Γ   : List Choreo.Ty)
-    (f   : Choreo.Frame)
-    (r   : PName) :
+    (M N : Choreo.Choreo) (f : Choreo.Frame)
+    (τ   : Choreo.Ty) (ē : List Effect)
+    (r   : PName)
+    (hM  : M = f.fill N)
+    (nM  : Network.Proc)
+    (hMProj : projChoreo Γ r M = some nM)
+    (hN  : TypedC F D Θ Γ N τ ē) :
     ∃ (nf : Network.Frame),
       nf.boundHandler = (f.boundHandler >>= fun e => projEffect e r) ∧
-      ∀ (N' : Choreo.Choreo),
-        -- Part (1): r participates in N'
-        (r ∈ pnChoreo Γ N' →
-          ∀ (PN' : Network.Proc), projChoreo Γ r N' = some PN' →
-            projChoreo Γ r (f.fill N') = some (nf.fill PN')) ∧
-        -- Part (2): r does not participate in N'
-        (r ∉ pnChoreo Γ N' →
-          ∀ (PN' : Network.Proc), projChoreo Γ r N' = some PN' →
-            ∃ Q, projChoreo Γ r (f.fill N') = some Q ∧
-                 ProcSilentSteps D_n (nf.fill PN') Q) := by
-  sorry
+      ∀ (N' : Choreo.Choreo) (nN': Network.Proc),
+        (hN': TypedC F D Θ Γ N' τ ē) →
+        (hN'Proj : projChoreo Γ r N' = some nN') →
+        (hr  : r ∉ pnChoreo Γ N') →
+        ∃ Q, projChoreo Γ r (f.fill N') = some Q ∧
+              ProcSilentSteps D_n (nf.fill nN') Q := by
+  cases f with
+  | appL m =>
+    simp [hM, Frame.fill, projChoreo, Option.bind_eq_some_iff] at hMProj
+    rcases hMProj with ⟨nN, hnN, nm, hnm⟩
+    let nf := Network.Frame.appL nm
+    exists nf
+    simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+    intros N' nN' hN' hN'Proj hr
+    simp [Choreo.Frame.fill, Network.Frame.fill, nf, projChoreo, hN'Proj, hnm, hr]
+    by_cases hrm: r ∈ pnChoreo Γ m
+    · sorry
+    · sorry
+  | appR m => sorry
+  | ite p mt me => sorry
+  | letL t m => sorry
+  | handle h => sorry
+
+  theorem lem_proj_frame_in
+    (D_n : List Network.ProcDef)
+    (F : List Choreo.CEffSig)
+    (D : List Choreo.CProcDef)
+    (Θ : Choreo.PCtx)
+    (Γ   : List Choreo.Ty)
+    (M N : Choreo.Choreo) (f : Choreo.Frame)
+    (τ   : Choreo.Ty) (ē : List Effect)
+    (r   : PName)
+    (hM  : M = f.fill N)
+    (nM  : Network.Proc)
+    (hMProj : projChoreo Γ r M = some nM)
+    (hN  : TypedC F D Θ Γ N τ ē) :
+    ∃ (nf : Network.Frame),
+      nf.boundHandler = (f.boundHandler >>= fun e => projEffect e r) ∧
+      ∀ (N' : Choreo.Choreo) (nN': Network.Proc),
+        (hN': TypedC F D Θ Γ N' τ ē) →
+        (hN'Proj : projChoreo Γ r N' = some nN') →
+        (hr  : r ∈ pnChoreo Γ N') →
+        projChoreo Γ r (f.fill N') = some (nf.fill nN') := by
+  cases f with
+  | appL m =>
+    simp [hM, Frame.fill, projChoreo, Option.bind_eq_some_iff] at hMProj
+    rcases hMProj with ⟨nN, hnN, nm, hnm⟩
+    let nf := Network.Frame.appL nm
+    exists nf
+    simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+    intros N' nN' hN' hN'Proj hr
+    simp [Choreo.Frame.fill, Network.Frame.fill, nf, projChoreo, hN'Proj, hnm, hr]
+  | appR v =>
+    simp [hM, Frame.fill, projChoreo, Option.bind_eq_some_iff] at hMProj
+    rcases hMProj with ⟨nV, ⟨nv, hnv⟩, nN, hnN⟩
+    let nf := Network.Frame.appR nv
+    exists nf
+    simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+    intros N' nN' hN' hN'Proj hr
+    simp [Choreo.Frame.fill, Network.Frame.fill, nf, projChoreo, hN'Proj, hnv, hr]
+  | ite p mt me =>
+    simp [hM, Frame.fill, projChoreo, Option.bind_eq_some_iff] at hMProj
+    rcases hMProj with ⟨nN, hnN, nmt, hnmt, nme, hnme, hProj⟩
+    by_cases hrp: r = p
+    · let nf := Network.Frame.ite nmt nme
+      exists nf
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+      intros N' nN' hN' hN'Proj hr
+      simp [Choreo.Frame.fill, Network.Frame.fill, nf, projChoreo, hrp]
+      rw [←hrp]
+      simp [hN'Proj, hnmt, hnme]
+    · by_cases hrN : r ∈ pnChoreo Γ N
+      · simp [hrp, hrN, Option.bind_eq_some_iff] at hProj
+        rcases hProj with ⟨nMerged, hnMerged, hnM⟩
+        let nf := Network.Frame.appR (Network.Val.lam Network.Ty.bot nMerged)
+        exists nf
+        simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+        intros N' nN' hN' hN'Proj hr
+        simp [Choreo.Frame.fill, Network.Frame.fill, nf, projChoreo, hrp, hr, hN'Proj, hnmt, hnme, hnMerged]
+      · simp [hrp, hrN] at hProj
+        let nf := Network.Frame.appR (Network.Val.lam Network.Ty.bot nM)
+        exists nf
+        simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+        intros N' nN' hN' hN'Proj hr
+        simp [Choreo.Frame.fill, Network.Frame.fill, nf, projChoreo, hrp, hr, hN'Proj, hnmt, hnme, hProj]
+  | letL t m =>
+    simp [hM, Frame.fill, projChoreo, Option.bind_eq_some_iff] at hMProj
+    rcases hMProj with ⟨nm ,hnm, hnM⟩
+    let nf := Network.Frame.appR (Network.Val.lam (projTy t r) nm)
+    exists nf
+    simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+    intros N' nN' hN' hN'Proj hr
+    simp [Choreo.Frame.fill, Network.Frame.fill, nf, projChoreo, hN'Proj, hnm, ]
+  | handle h => sorry
 
 -- ─── §5.2 Lemma 7: Projection of evaluation contexts ────────────────────────
 --

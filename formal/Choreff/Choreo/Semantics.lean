@@ -188,6 +188,7 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
   | def_ (f : ProcName) (ps qs : List PName) (t : Ty) (ē : List Effect) (body : Choreo) :
       ⟨f, qs, t, ē, body⟩ ∈ D →
       ps.length = qs.length →
+      ps.Nodup →
       ChoreoRed D Γ (.call f ps) (.parts ps) (substPNamesChoreo qs ps body)
 
   -- (commute)   ℱ[𝒜[M]]  ↦  𝒜[shift(ℱ)[M]]   if pn(M) ⊄ pn(𝒜)
@@ -205,7 +206,7 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
   -- (handle)
   --   handle_p̄ ℰ_p̄[raise_{F(p̄)} V] with H
   --     ↦^{p̄}  H.effBody[0 := cont][1 := V]
-  --   where cont = λ H.contVarTy. handle_p̄ (shiftEvalCtx(ℰ))[#d] with H
+  --   where cont = λ H.retVarTy. handle_p̄ (shiftEvalCtx(ℰ))[#d] with H
   --   and d = ℰ.depth  (accounts for let-binders in ℰ around the hole)
   --   In H.effBody: index 0 = k, index 1 = x.
   --   After subst 0 cont: index 0 = x.  Then subst 0 v.
@@ -217,7 +218,7 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
         (.parts ps)
         (substChoreo 0 v
           (substChoreo 0
-            (Val.lam h.contVarTy
+            (Val.lam h.retVarTy
               (.handle ((shiftEvalCtx 0 1 ctx).fill (.val (.var ctx.depth))) h))
             h.effBody))
 
