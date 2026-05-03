@@ -16,14 +16,14 @@ namespace Choreff.Choreo
 inductive Frame : Type where
   | appL   : Choreo          → Frame  -- (•) M
   | appR   : Val             → Frame  -- V (•)
-  | ite    : PName → Choreo → Choreo → Frame  -- if p.(•) then M else M
+  | ite    : Choreo → Choreo → Frame  -- if (•) then M else M
   | letL   : Ty → Choreo     → Frame  -- let T = (•) in M
   | handle : CHandler        → Frame  -- handle (•) with H
 
 def Frame.fill : Frame → Choreo → Choreo
   | .appL m2,     hole => .app hole m2
   | .appR v,      hole => .app (.val v) hole
-  | .ite p mt me, hole => .ite p hole mt me
+  | .ite mt me, hole => .ite hole mt me
   | .letL ty m2,  hole => .letIn ty hole m2
   | .handle h,    hole => .handle hole h
 
@@ -98,7 +98,7 @@ def EvalCtx.depth : EvalCtx → Nat
 def shiftFrame (c d : Nat) : Frame → Frame
   | .appL m2     => .appL (shiftChoreo c d m2)
   | .appR v      => .appR (shiftVal c d v)
-  | .ite p mt me => .ite p (shiftChoreo c d mt) (shiftChoreo c d me)
+  | .ite mt me   => .ite (shiftChoreo c d mt) (shiftChoreo c d me)
   -- letL: m2 is the body (under the let binder), so use cutoff c+1
   | .letL ty m2  => .letL ty (shiftChoreo (c + 1) d m2)
   | .handle h    => .handle (shiftCHandler c d h)
@@ -176,12 +176,12 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
   -- (if)
   | ifTrue (p : PName) (mt me : Choreo) :
       ChoreoRed D Γ
-        (.ite p (.val (.const (.bool true) p)) mt me)
+        (.ite (.val (.const (.bool true) p)) mt me)
         (.parts [p]) mt
 
   | ifFalse (p : PName) (mt me : Choreo) :
       ChoreoRed D Γ
-        (.ite p (.val (.const (.bool false) p)) mt me)
+        (.ite (.val (.const (.bool false) p)) mt me)
         (.parts [p]) me
 
   -- (def)   f(p̄)  ↦^{p̄}  M[q̄ := p̄]   where (f(q̄):T|ē=M) ∈ D

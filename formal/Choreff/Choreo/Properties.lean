@@ -88,7 +88,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
       TypedEC F D Θ Γ rest Θ' τ₁ (.baseat "Bool" p) ē →
       TypedC F D Θ Γ mt τ₂ ē →
       TypedC F D Θ Γ me τ₂ ē →
-      TypedEC F D Θ Γ (.frame (.ite p mt me) rest) Θ' τ₁ τ₂ ē
+      TypedEC F D Θ Γ (.frame (.ite mt me) rest) Θ' τ₁ τ₂ ē
 
   -- [ELetL]   Θ ; Γ, t ⊢ M₂ : τ₂ | ē   Θ ; Γ ⊢ ℰ : Θ' | τ₁ → t | ē
   --           ──────────────────────────────────────────────────────────
@@ -165,7 +165,7 @@ def redexAt (D: List CProcDef) (Γ : TyCtx) (Δ : Choreo) (p : PName) : Prop :=
   ∃ (Δ' : Choreo), ChoreoNormRed D Γ Δ Δ'
   ∨ ∃ (Δ' : Choreo) (ps: List PName), ChoreoRed D Γ Δ (.parts ps) Δ' ∧ p ∈ ps
   ∨ ∃ (q: PName) (M: Choreo), Δ = .app (.val (.com q p)) M                -- Might not need this case; could be deleted later
-  ∨ ∃ (q: PName) (M M1 M2: Choreo), Δ = .ite q M M1 M2 ∧ p ∈ List.filter (fun p => p ∉ pnChoreo Γ M) (pnChoreo Γ M1 ++ pnChoreo Γ M2)
+  ∨ ∃ (M M1 M2: Choreo), Δ = .ite M M1 M2 ∧ p ∈ List.filter (fun p => p ∉ pnChoreo Γ M) (pnChoreo Γ M1 ++ pnChoreo Γ M2)
   ∨ ∃ (M: Choreo) (H: CHandler), Δ = .handle M H ∧ p ∈ List.filter (fun p => p ∉ pnChoreo Γ M) (pnCHandler Γ H)
 
 
@@ -276,7 +276,7 @@ theorem lem_varSub_choreo
     case const Θ Γ c p α hp => sorry
     case abs Θ Θ' Γ t t' ps ē body hSub hPn hBody ihBody => sorry
     case app Θ Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 => sorry
-    case ite Θ Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 => sorry
+    case ite Θ Γ m m1 m2 t ē hp hm hm1 hm2 ihm ihm1 ihm2 => sorry
     case letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 => sorry
     case call Θ Γ f ps' qs' t ē body hDef hLen hNodup => sorry
     case handle Θ ps Γ m h t t1 t2 tk ē qs rs sig hSig hName hSigPs hLen hNodup hIn hT1 hT2 hTk hPn hEff hRet hm ihEff ihRet ihm => sorry
@@ -790,7 +790,7 @@ theorem lem_chorNextStepEff
     --         since p ∉ pn(𝒜₁) but p ∈ pn(v) implies pn(𝒜'⋆ [v]) ⊈ pn(𝒜₁).
     --  (c) m1 = ctx [raise eff V] where p is steppable in ctx, eff ∈ ē, and eff ∉ ctx.boundHandlers,
     --      so M = (letin t ctx m2) [raise eff V].
-  | ite q m m1 m2 => sorry
+  | ite m m1 m2 => sorry
     -- 1. If p ∉ pn(m), then p ∈ pn(m1) or p ∈ pn(m2). Hence, M is a redex at p with ctx = • and Δ = M.
     -- 2. Otherwise, by the inductive hypothesis for m, we have three cases:
     --   (a) m = ctx [Δ] where Δ is a redex at p, so M = ite q (ctx [Δ]) m1 m2 = (ite q ctx m1 m2) [Δ].
@@ -901,10 +901,10 @@ theorem lem_contextSub
         simp [hBoundVars, hBoundHandlers] at hM
         have hSub : TypedC F D Θ Γ (EvalCtx.fill rest M) t₁ ē := ih Θ Γ t₁ ē hRest hM
         exact TypedC.app (F := F) (D := D) Θ Γ (.val v) (EvalCtx.fill rest M) t₁ τ₂ ps ē hv hSub
-    | ite p mt me =>
+    | ite mt me =>
       cases hCtx with
       | ite Θ Γ rest Θ' p ps mt me _ t ē hp hRest hmt hme =>
-        have hBoundHandlers : (EvalCtx.boundHandlers (.frame (.ite p mt me) rest)) = (EvalCtx.boundHandlers rest) := by simp [EvalCtx.boundHandlers]
+        have hBoundHandlers : (EvalCtx.boundHandlers (.frame (.ite mt me) rest)) = (EvalCtx.boundHandlers rest) := by simp [EvalCtx.boundHandlers]
         simp [hBoundVars, hBoundHandlers] at hM
         have hSub : TypedC F D Θ Γ (EvalCtx.fill rest M) (Ty.baseat "Bool" p) ē := ih Θ Γ (Ty.baseat "Bool" p) ē hRest hM
         exact TypedC.ite (F := F) (D := D) Θ Γ (EvalCtx.fill rest M) mt me p τ₂ ē hp hSub hmt hme
@@ -966,7 +966,7 @@ theorem lem_effectsToContexts
       match f with
       | .appL m₂ => sorry
       | .appR v  => sorry
-      | .ite p mt me => sorry
+      | .ite mt me => sorry
       | .letL t m₂ => sorry
       | .handle h => sorry
   | ans a rest ih =>
