@@ -68,9 +68,9 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
     : PCtx → TyCtx → Choreo → Ty → List Effect → Prop where
 
   -- [TCom]   p, q ∈ Θ
-  | com (Θ : PCtx) (Γ : TyCtx) (p q : PName) (α : BaseTy) (ē ē' : List Effect) :
+  | com (Θ : PCtx) (Γ : TyCtx) (p q : PName) (ps: List PName) (α : BaseTy) (ē ē' : List Effect) :
       p ∈ Θ → q ∈ Θ →
-      TypedC F D Θ Γ (.val (.com p q)) (.arrow (.baseat α p) [] ē (.baseat α q)) ē'
+      TypedC F D Θ Γ (.val (.com p q)) (.arrow (.baseat α p) ps ē (.baseat α q)) ē'
 
   -- [TSel]   p, q ∈ Θ
   | sel (Θ : PCtx) (Γ : TyCtx) (p q : PName) (l : BrLabel) (m : Choreo) (t : Ty) (ē : List Effect) :
