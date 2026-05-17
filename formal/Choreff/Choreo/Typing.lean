@@ -79,15 +79,15 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D Θ Γ (.select p q l m) t ē
 
   -- [TVar]   Γ[x] = T,  pn(T) ⊆ Θ
-  | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (t : Ty) (ē : List Effect) :
+  | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (t : Ty) :
       Γ[x]? = some t →
       pnTy t ⊆ Θ →
-      TypedC F D Θ Γ (.val (.var x)) t ē
+      TypedC F D Θ Γ (.val (.var x)) t []
 
   -- [TConst]   p ∈ Θ
-  | const (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) (α : BaseTy) (ē : List Effect) :
+  | const (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) (α : BaseTy) :
       p ∈ Θ →
-      TypedC F D Θ Γ (.val (.const c p)) (.baseat α p) ē
+      TypedC F D Θ Γ (.val (.const c p)) (.baseat α p) []
 
   -- [TAbs]
   | abs (Θ : PCtx) (Γ : TyCtx) (t t' : Ty) (ps : List PName) (ē : List Effect) (body : Choreo) :
@@ -152,6 +152,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName)
           (t1 t2 : Ty) (sig : CEffSig) (eff : Effect) :
       sig ∈ F →
+      ps ⊆ Θ →
       sig.name = eff.name →
       sig.params = qs →
       eff.params = ps →
