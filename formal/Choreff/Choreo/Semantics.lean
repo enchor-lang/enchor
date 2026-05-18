@@ -66,10 +66,6 @@ def EvalCtx.fill (ctx : EvalCtx) (m : Choreo) : Choreo :=
   | nil => m
   | .frame f rest => f.fill (EvalCtx.fill rest m)
   | .ans a rest   => a.fill (EvalCtx.fill rest m)
-  -- ctx.foldl (fun inner step =>
-  --   match step with
-  --   | .frame f => f.fill inner
-  --   | .ans   a => a.fill inner) m
 
 def EvalCtx.boundVariables : EvalCtx →  TyCtx
   | nil => []

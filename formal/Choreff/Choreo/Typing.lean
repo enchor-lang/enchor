@@ -20,7 +20,7 @@ def EffRow.sub (e1 e2 : List Effect) : Prop := e1 ⊆ e2
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 
 inductive TySub : Ty → Ty → Prop where
-  | at    (α : BaseTy) (p : PName) : TySub (.baseat α p) (.baseat α p)
+  | baseat    (α : BaseTy) (p : PName) : TySub (.baseat α p) (.baseat α p)
   | arrow (ps : List PName) (t2 t1 t1' t2' : Ty) (e1 e2 : List Effect) :
       TySub t2 t1 → TySub t1' t2' → EffRow.sub e1 e2 →
       TySub (.arrow t1 ps e1 t1') (.arrow t2 ps e2 t2')
@@ -39,14 +39,14 @@ mutual
     | .var i       => match Γ[i]? with
                       | some t => pnTy t
                       | none   => []  -- Unbound variable
-    | .lam t body  => pnTy t ++ pnChoreo Γ body
+    | .lam t body  => pnTy t ++ pnChoreo (t :: Γ) body
     | .com p q     => [p, q]
     | .const _ p   => [p]
     | .raise eff   => pnEff eff
 
   def pnCHandler (Γ : TyCtx) : CHandler → List PName
     | .mk eff tx tk body_eff tr body_ret =>
-        pnEff eff ++ pnTy tx ++ pnTy tk ++ pnChoreo Γ body_eff ++ pnTy tr ++ pnChoreo Γ body_ret
+        pnEff eff ++ pnTy tx ++ pnTy tk ++ pnChoreo (tk :: tx :: Γ) body_eff ++ pnTy tr ++ pnChoreo (tr :: Γ) body_ret
 
   def pnChoreo (Γ : TyCtx) : Choreo → List PName
     | .val v           => pnVal Γ v
@@ -143,9 +143,10 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       t2 = substPNamesTy qs h.eff.params sig.retType →
       tk = .arrow t2 rs ē t →
       pnTy tk = h.eff.params →
+      pnChoreo Γ m ⊆ h.eff.params →
       TypedC F D Θ (tk :: t1 :: Γ) h.effBody t ē →
       TypedC F D Θ (t' :: Γ) h.retBody t ē →
-      TypedC F D h.eff.params Γ m t' (h.eff :: ē) →
+      TypedC F D Θ Γ m t' (h.eff :: ē) →
       TypedC F D Θ Γ (.handle m h) t ē
 
   -- [TRaise]

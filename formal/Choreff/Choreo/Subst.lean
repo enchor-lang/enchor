@@ -63,6 +63,39 @@ mutual
         .mk eff tx tk (shiftChoreo (c + 2) d body_eff) tr (shiftChoreo (c + 1) d body_ret)
 end
 
+-- ─── Shift-by-zero lemmas ─────────────────────────────────────────────────────
+
+mutual
+
+def shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
+  | c, .var i     => by simp [shiftVal]
+  | c, .lam t b   => by
+      show Val.lam t (shiftChoreo (c + 1) 0 b) = Val.lam t b
+      exact congrArg (Val.lam t) (shiftChoreo_zero (c + 1) b)
+  | _, .com _ _   => rfl
+  | _, .const _ _ => rfl
+  | _, .raise _   => rfl
+
+def shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
+  | c, .val v          => by
+      show Choreo.val (shiftVal c 0 v) = Choreo.val v
+      exact congrArg Choreo.val (shiftVal_zero c v)
+  | c, .app m1 m2      => by simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero c m2]
+  | c, .letIn t m1 m2  => by
+      simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero (c + 1) m2]
+  | c, .ite m1 m2 m3   => by
+      simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero c m2, shiftChoreo_zero c m3]
+  | c, .select _ _ _ m => by simp [shiftChoreo, shiftChoreo_zero c m]
+  | c, .handle body h  => by
+      simp [shiftChoreo, shiftChoreo_zero c body, shiftCHandler_zero c h]
+  | _, .call _ _       => rfl
+
+def shiftCHandler_zero : ∀ (c : Nat) (h : CHandler), shiftCHandler c 0 h = h
+  | c, .mk _ _ _ be _ br => by
+      simp [shiftCHandler, shiftChoreo_zero (c + 2) be, shiftChoreo_zero (c + 1) br]
+
+end
+
 -- ─── Term-variable substitution ──────────────────────────────────────────────
 --
 -- substVal i v u: replace free index i in u with v.
