@@ -27,6 +27,13 @@ def Frame.fill : Frame → Choreo → Choreo
   | .letL ty m2,  hole => .letIn ty hole m2
   | .handle h,    hole => .handle hole h
 
+def Frame.pn (Γ : TyCtx) : Frame → List PName
+  | .appL m2     => pnChoreo Γ m2
+  | .appR v      => pnVal Γ v
+  | .ite mt me   => pnChoreo Γ mt ++ pnChoreo Γ me
+  | .letL ty m2  => pnTy ty ++ pnChoreo (ty :: Γ) m2
+  | .handle h    => pnCHandler Γ h
+
 -- Answering contexts 𝒜: the hole is at the "tail" / continuation position.
 inductive AnsCtx : Type where
   | letA : Ty → Choreo → AnsCtx              -- let T = M in (•)
@@ -37,7 +44,7 @@ def AnsCtx.fill : AnsCtx → Choreo → Choreo
   | .selA p q l, hole => .select p q l hole
 
 def AnsCtx.pn (Γ : TyCtx): AnsCtx → List PName
-  | .letA t m   => pnTy t ++ pnChoreo (t :: Γ) m
+  | .letA t m   => pnTy t ++ pnChoreo Γ m
   | .selA p q _ => [p, q]
 
 -- Number of term binders introduced between the frame and the hole.
@@ -66,6 +73,11 @@ def EvalCtx.fill (ctx : EvalCtx) (m : Choreo) : Choreo :=
   | nil => m
   | .frame f rest => f.fill (EvalCtx.fill rest m)
   | .ans a rest   => a.fill (EvalCtx.fill rest m)
+
+def EvalCtx.pn (Γ : TyCtx) : EvalCtx → List PName
+  | nil => []
+  | .frame f rest => Frame.pn Γ f ++ EvalCtx.pn Γ rest
+  | .ans a rest => AnsCtx.pn Γ a ++ EvalCtx.pn (a.binders ++ Γ) rest
 
 def EvalCtx.boundVariables : EvalCtx →  TyCtx
   | nil => []
@@ -259,5 +271,23 @@ inductive ChoreoStep (D : List CProcDef) (Γ : TyCtx): Choreo → EvalLabel → 
       Steppable p Γ ctx →
       Steppable q Γ ctx →
       ChoreoStep D Γ (ctx.fill m) (.sel p q l) (ctx.fill m')
+
+-- ─── Lemmas ─────────────────────────────────────────────────────-────────────
+
+theorem evalCtx_fill_pn (Γ : TyCtx) (ctx : EvalCtx) (m : Choreo) :
+  pnChoreo Γ (ctx.fill m) ⊆ EvalCtx.pn Γ ctx ++ pnChoreo (ctx.boundVariables ++ Γ) m := by
+  induction ctx generalizing Γ with
+  | nil => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn]
+  | frame f rest ih => cases f with
+      | appL m2 => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
+      | appR v => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
+      | ite mt me => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
+      | letL ty m2 => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
+      | handle h => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
+  | ans a rest ih => cases a with
+      | letA ty m1 =>
+        simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, AnsCtx.pn, AnsCtx.fill, pnChoreo, AnsCtx.binders, ih (ty :: Γ)]
+      | selA p q l =>
+        simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, AnsCtx.pn, AnsCtx.fill, pnChoreo, AnsCtx.binders, ih Γ]
 
 end Choreff.Choreo

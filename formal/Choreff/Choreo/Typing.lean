@@ -92,7 +92,8 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   -- [TAbs]
   | abs (Θ : PCtx) (Γ : TyCtx) (t t' : Ty) (ps : List PName) (ē : List Effect) (body : Choreo) :
       TypedC F D Θ (t :: Γ) body t' ē →
-      pnTy (.arrow t ps ē t') = pnVal (t :: Γ) (.lam t body) →
+      pnTy t ⊆ Θ →
+      pnTy (.arrow t ps ē t') = pnVal Γ (.lam t body) →
       TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') []
 
   -- [TApp]
@@ -111,6 +112,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
 
   -- [TLet]
   | letIn (Θ : PCtx) (Γ : TyCtx) (t1 t2 : Ty) (m1 m2 : Choreo) (ē : List Effect) :
+      pnTy t1 ⊆ Θ →
       TypedC F D Θ Γ m1 t1 ē →
       TypedC F D Θ (t1 :: Γ) m2 t2 ē →
       TypedC F D Θ Γ (.letIn t1 m1 m2) t2 ē
@@ -121,6 +123,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       ⟨f, qs, t, ē, body⟩ ∈ D →
       ps.length = qs.length →
       ps.Nodup →
+      ps ⊆ Θ →
       TypedC F D Θ Γ (.call f ps)
         (substPNamesTy qs ps t)
         (substPNamesEffRow qs ps ē)
