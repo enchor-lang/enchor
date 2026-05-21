@@ -248,26 +248,26 @@ inductive ChoreoStep (D : List CProcDef) (Γ : TyCtx): Choreo → EvalLabel → 
 
   -- [c-tau]
   | tau (p : PName) (ps : List PName) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D Γ m (.parts ps) m' →
+      ChoreoRed D (ctx.boundVariables ++ Γ) m (.parts ps) m' →
       p ∈ ps →
       Steppable p Γ ctx →
       ChoreoStep D Γ (ctx.fill m) .tau (ctx.fill m')
 
   | tau_norm (p : PName) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D Γ m .norm m' →
+      ChoreoRed D (ctx.boundVariables ++ Γ) m .norm m' →
       Steppable p Γ ctx →
       ChoreoStep D Γ (ctx.fill m) .tau (ctx.fill m')
 
   -- [c-com]
   | com (p q : PName) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D Γ m (.com p q) m' →
+      ChoreoRed D (ctx.boundVariables ++ Γ) m (.com p q) m' →
       Steppable p Γ ctx →
       Steppable q Γ ctx →
       ChoreoStep D Γ (ctx.fill m) (.com p q) (ctx.fill m')
 
   -- [c-select]
   | sel (p q : PName) (l : BrLabel) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D Γ m (.sel p q l) m' →
+      ChoreoRed D (ctx.boundVariables ++ Γ) m (.sel p q l) m' →
       Steppable p Γ ctx →
       Steppable q Γ ctx →
       ChoreoStep D Γ (ctx.fill m) (.sel p q l) (ctx.fill m')

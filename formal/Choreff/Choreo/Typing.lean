@@ -21,8 +21,8 @@ def EffRow.sub (e1 e2 : List Effect) : Prop := e1 ⊆ e2
 
 inductive TySub : Ty → Ty → Prop where
   | baseat    (α : BaseTy) (p : PName) : TySub (.baseat α p) (.baseat α p)
-  | arrow (ps : List PName) (t2 t1 t1' t2' : Ty) (e1 e2 : List Effect) :
-      TySub t2 t1 → TySub t1' t2' → EffRow.sub e1 e2 →
+  | arrow (t1 t1' t2 t2' : Ty) (ps ps' : List PName) (e1 e2 : List Effect) :
+      TySub t2 t1 → TySub t1' t2' → ps ⊆ ps' → EffRow.sub e1 e2 →
       TySub (.arrow t1 ps e1 t1') (.arrow t2 ps e2 t2')
 
 -- ─── Process names mentioned in terms ────────────────────────────────────────
