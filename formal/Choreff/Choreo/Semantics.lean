@@ -20,7 +20,7 @@ inductive Frame : Type where
   | letL   : Ty → Choreo     → Frame  -- let T = (•) in M
   | handle : CHandler        → Frame  -- handle (•) with H
 
-def Frame.fill : Frame → Choreo → Choreo
+@[reducible] def Frame.fill : Frame → Choreo → Choreo
   | .appL m2,     hole => .app hole m2
   | .appR v,      hole => .app (.val v) hole
   | .ite mt me, hole => .ite hole mt me
@@ -39,7 +39,7 @@ inductive AnsCtx : Type where
   | letA : Ty → Choreo → AnsCtx              -- let T = M in (•)
   | selA : PName → PName → BrLabel → AnsCtx  -- select_{p,q} l (•)
 
-def AnsCtx.fill : AnsCtx → Choreo → Choreo
+@[reducible] def AnsCtx.fill : AnsCtx → Choreo → Choreo
   | .letA t m, hole => .letIn t m hole
   | .selA p q l, hole => .select p q l hole
 
@@ -205,7 +205,7 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
   -- in the frame's contents must be lifted by a.binderCount to remain valid.
   -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
   | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
-      ¬pnChoreo Γ m ⊆ a.pn Γ →
+      ¬pnChoreo (a.binders ++ Γ) m ⊆ a.pn Γ →
       ChoreoRed D Γ
         (f.fill (a.fill m))
         .norm
@@ -275,15 +275,12 @@ inductive ChoreoStep (D : List CProcDef) (Γ : TyCtx): Choreo → EvalLabel → 
 -- ─── Lemmas ─────────────────────────────────────────────────────-────────────
 
 theorem evalCtx_fill_pn (Γ : TyCtx) (ctx : EvalCtx) (m : Choreo) :
-  pnChoreo Γ (ctx.fill m) ⊆ EvalCtx.pn Γ ctx ++ pnChoreo (ctx.boundVariables ++ Γ) m := by
+  pnChoreo Γ (ctx.fill m) ⊆ EvalCtx.pn Γ ctx ++ pnChoreo (ctx.boundVariables ++ Γ) m
+  ∧ EvalCtx.pn Γ ctx ⊆ pnChoreo Γ (ctx.fill m)
+  ∧ pnChoreo (ctx.boundVariables ++ Γ) m ⊆ pnChoreo Γ (ctx.fill m) := by
   induction ctx generalizing Γ with
   | nil => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn]
-  | frame f rest ih => cases f with
-      | appL m2 => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
-      | appR v => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
-      | ite mt me => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
-      | letL ty m2 => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
-      | handle h => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
+  | frame f rest ih => cases f <;> simp_all [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, Frame.pn, Frame.fill, pnChoreo, ih Γ]
   | ans a rest ih => cases a with
       | letA ty m1 =>
         simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn, AnsCtx.pn, AnsCtx.fill, pnChoreo, AnsCtx.binders, ih (ty :: Γ)]
