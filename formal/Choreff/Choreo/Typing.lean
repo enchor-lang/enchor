@@ -135,7 +135,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   --   In h.retBody: index 0 = x (type t₂)
   --   THdlSub is subsumed by TypedC.sub applied to the whole handle expression.
   | handle (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler)
-           (t t' : Ty) (ē : List Effect) (qs rs : List PName) (sig : CEffSig) :
+           (t : Ty) (ē : List Effect) (qs rs : List PName) (sig : CEffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
       sig.params = qs →
@@ -143,13 +143,12 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       h.eff.params.Nodup →
       h.eff.params ⊆ Θ →
       h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
-      h.retVarTy = substPNamesTy qs h.eff.params sig.retType →
-      h.contVarTy = .arrow h.retVarTy rs ē t →
+      h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t →
       pnTy h.contVarTy = h.eff.params →
       pnChoreo Γ m ⊆ h.eff.params →
       TypedC F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
-      TypedC F D Θ (t' :: Γ) h.retBody t ē →
-      TypedC F D Θ Γ m t' (h.eff :: ē) →
+      TypedC F D Θ (h.retVarTy :: Γ) h.retBody t ē →
+      TypedC F D Θ Γ m h.retVarTy (h.eff :: ē) →
       TypedC F D Θ Γ (.handle m h) t ē
 
   -- [TRaise]
