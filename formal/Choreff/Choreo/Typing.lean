@@ -30,6 +30,8 @@ inductive TySub : Ty → Ty → Prop where
 def pnEff : Effect → List PName
   | e => e.params
 
+def pnEffRow (ē : List Effect) : List PName := ē.flatMap pnEff
+
 def pnTy : Ty → List PName
   | .arrow t1 ps ē t2 => ps ++ pnTy t1 ++ pnTy t2 ++ ē.flatMap pnEff
   | .baseat _ p           => [p]
@@ -168,6 +170,8 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
     -- [TSub]  t ≤ t',  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : List Effect) :
       TypedC F D Θ Γ m t ē1 →
+      pnTy t' ⊆ Θ →
+      pnEffRow ē2 ⊆ Θ →
       TySub t t' →
       EffRow.sub ē1 ē2 →
       TypedC F D Θ Γ m t' ē2
