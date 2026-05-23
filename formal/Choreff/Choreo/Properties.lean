@@ -304,63 +304,79 @@ end
 
 theorem lem_weakening_general
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ Γ' : TyCtx) (t: Ty) (M : Choreo) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
     (h : TypedC F D Θ (Γ' ++ Γ) M τ ē) :
-    TypedC F D Θ (Γ' ++ t :: Γ) (shiftChoreo Γ'.length 1 M) τ ē := by
-  -- generalize hΓ : (Γ' ++ Γ) = Γ'' at h
-  -- induction h generalizing Γ' with
-  -- | com _ p q α hp hq =>
-  --   simp [shiftChoreo]
-  --   exact TypedC.com Θ (Γ' ++ t :: Γ) p q α hp hq
-  -- | sel _ p q l m τ ē hp hq hm ihm =>
-  --   simp [shiftChoreo]
-  --   exact TypedC.sel Θ (Γ' ++ t :: Γ) p q l (shiftChoreo Γ'.length 1 m) τ ē hp hq (ihm Γ' hΓ)
-  -- | var Γ'' x t' hLookup hPn =>
-  --   simp [shiftChoreo, shiftVal]
-  --   by_cases hLen : x < List.length Γ'
-  --   · simp [hLen]
-  --     have hLookup' : (Γ' ++ t :: Γ)[x]? = some t' := by
-  --       sorry
-  --     exact TypedC.var Θ (Γ' ++ t :: Γ) x t' hLookup' hPn
-  --   · simp [hLen]
-  --     have hLookup' : (Γ' ++ t :: Γ)[x + 1]? = some t' := by
-  --       sorry
-  --     exact TypedC.var Θ (Γ' ++ t :: Γ) (x + 1) t' hLookup' hPn
-  -- | const _ c p α hp =>
-  --   simp [shiftChoreo, shiftVal]
-  --   exact TypedC.const Θ (Γ' ++ t :: Γ) c p α hp
-  -- | abs _ t1 t2 ps ē body hBody hPnT hPn ihBody =>
-  --   simp [shiftChoreo, shiftVal]
-  --   have hPn' : pnTy (t1.arrow ps ē t2) = pnVal (Γ' ++ t :: Γ) (Val.lam t1 (shiftChoreo 0 (Γ'.length + 1) body)) := by sorry
-  --   exact TypedC.abs Θ (Γ' ++ t :: Γ) t1 t2 ps ē (shiftChoreo Γ'.length 1 body) (ihBody (Γ' ++ [t])) hPnT hPn'
-  --   sorry
-  -- | _ => sorry
-  sorry
+    TypedC F D Θ (Γ' ++ Δ ++ Γ) (shiftChoreo Γ'.length Δ.length M) τ ē := by
+  generalize hΓ : (Γ' ++ Γ) = Γ'' at h
+  induction h generalizing Γ' with
+  | com Θ _ p q α hp hq =>
+    simp only [shiftChoreo, shiftVal]
+    exact TypedC.com Θ (Γ' ++ Δ ++ Γ) p q α hp hq
+  | sel Θ _ p q l m τ ē hp hq hm ihm =>
+    simp only [shiftChoreo]
+    exact TypedC.sel Θ (Γ' ++ Δ ++ Γ) p q l (shiftChoreo Γ'.length Δ.length m) τ ē hp hq (ihm Γ' hΓ)
+  | var Θ Γ'' x t' hLookup hPn =>
+    simp only [shiftChoreo, shiftVal]
+    by_cases hLen : x < List.length Γ'
+    · simp only [hLen]
+      have hLookup' : (Γ' ++ Δ ++ Γ)[x]? = some t' := by
+        rw [← hΓ] at hLookup
+        rw [List.getElem?_append_left hLen] at hLookup
+        rw [List.getElem?_append_left (show x < (Γ' ++ Δ).length from by simp [List.length_append]; omega)]
+        rw [List.getElem?_append_left hLen]
+        exact hLookup
+      exact TypedC.var Θ (Γ' ++ Δ ++ Γ) x t' hLookup' hPn
+    · simp only [hLen]
+      have hLookup' : (Γ' ++ Δ ++ Γ)[x + Δ.length]? = some t' := by
+        rw [← hΓ] at hLookup
+        simp only [List.getElem?_append, if_neg hLen] at hLookup
+        simp only [List.getElem?_append, List.length_append,
+          show ¬ x + Δ.length < Γ'.length + Δ.length from by omega, ↓reduceIte]
+        rw [show x + Δ.length - (Γ'.length + Δ.length) = x - Γ'.length from by omega]
+        exact hLookup
+      exact TypedC.var Θ (Γ' ++ Δ ++ Γ) (x + Δ.length) t' hLookup' hPn
+  | const Θ _ c p α hp =>
+    simp only [shiftChoreo, shiftVal]
+    exact TypedC.const Θ (Γ' ++ Δ ++ Γ) c p α hp
+  | abs Θ Γ'' t1 t2 ps ē body hBody hPnT hPn ihBody =>
+    simp only [shiftChoreo, shiftVal]
+    have hPn' : pnTy (t1.arrow ps ē t2) = pnVal (Γ' ++ Δ ++ Γ) (Val.lam t1 (shiftChoreo (Γ'.length + 1) Δ.length body)) := by sorry
+    exact TypedC.abs Θ (Γ' ++ Δ ++ Γ) t1 t2 ps ē (shiftChoreo (Γ'.length + 1) Δ.length body) (ihBody (t1 :: Γ') (by simp [hΓ])) hPnT hPn'
+  | app Θ Γ'' m1 m2 t1 t2 ps ē hm1 hm2 ihm1 ihm2 =>
+    simp only [shiftChoreo]
+    exact TypedC.app Θ (Γ' ++ Δ ++ Γ) (shiftChoreo Γ'.length Δ.length m1) (shiftChoreo Γ'.length Δ.length m2) t1 t2 ps ē (ihm1 Γ' hΓ) (ihm2 Γ' hΓ)
+  | ite Θ Γ'' m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 =>
+    simp only [shiftChoreo]
+    exact TypedC.ite Θ (Γ' ++ Δ ++ Γ) (shiftChoreo Γ'.length Δ.length m) (shiftChoreo Γ'.length Δ.length m1) (shiftChoreo Γ'.length Δ.length m2) p t ē hp (ihm Γ' hΓ) (ihm1 Γ' hΓ) (ihm2 Γ' hΓ)
+  | letIn Θ Γ'' t1 t2 m1 m2 ē hpn hm1 hm2 ihm1 ihm2 =>
+    simp only [shiftChoreo]
+    exact TypedC.letIn Θ (Γ' ++ Δ ++ Γ) t1 t2 (shiftChoreo Γ'.length Δ.length m1) (shiftChoreo (Γ'.length + 1) Δ.length m2) ē hpn (ihm1 Γ' hΓ) (ihm2 (t1 :: Γ') (by simp [hΓ]))
+  | call Θ Γ'' f ps qs t ē body hDef hLen hNodup hPn =>
+    simp only [shiftChoreo]
+    exact TypedC.call Θ (Γ' ++ Δ ++ Γ) f ps qs t ē body hDef hLen hNodup hPn
+  | handle Θ Γ'' m h t ē qs rs sig
+      hSig hName hSigPs hLen hNodup hT1 hTk hTkPn hPn hEff hRet hm ihEff ihRet ihm =>
+    simp only [shiftChoreo]
+    cases h with
+    | mk eff tx tk body_eff tr body_ret =>
+      exact TypedC.handle Θ (Γ' ++ Δ ++ Γ) (shiftChoreo Γ'.length Δ.length m)
+        (shiftCHandler Γ'.length Δ.length (.mk _ _ _ _ _ _))
+        t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hTkPn hPn
+        (ihEff (tk :: tx :: Γ') (by simp [hΓ, CHandler.contVarTy, CHandler.effVarTy]))
+        (ihRet (tr :: Γ') (by simp [hΓ, CHandler.retVarTy])) (ihm Γ' hΓ)
+  | raise Θ Γ'' ps qs t1 t2 sig eff
+      hSig hPs hName hSigPs hEffPs hLen hNodup ht1 ht2 =>
+    simp only [shiftChoreo]
+    exact TypedC.raise Θ (Γ' ++ Δ ++ Γ) ps qs t1 t2 sig eff hSig hPs hName hSigPs hEffPs hLen hNodup ht1 ht2
+  | sub Θ Γ'' m t1 t2 ē1 ē2 hInner hTyPn hEffPn hTySub hEffSub ihInner =>
+    exact TypedC.sub Θ (Γ' ++ Δ ++ Γ) _ t1 t2 ē1 ē2 (ihInner Γ' hΓ) hTyPn hEffPn hTySub hEffSub
 
 theorem lem_weakening_choreo
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (Γ Γ' : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
     (h : TypedC F D Θ Γ M τ ē) :
     TypedC F D Θ (Γ' ++ Γ) (shiftChoreo 0 Γ'.length M) τ ē := by
-  induction Γ' with
-  | nil => simp [List.nil_append, shiftChoreo_zero, h]
-  | cons t Γ'' ih => sorry
-    -- simp [List.cons_append]
-    -- induction h with
-    -- | var Θ Γ x t hLookup hPn =>
-    --   simp [shiftChoreo, shiftVal]
-    --   -- exact TypedC.var (F := F) (D := D) Θ (t :: Γ'' ++ Γ) x t hLookup
-    --   sorry
-    -- | com Θ Γ p q α hp hq =>
-    --   simp [shiftChoreo]
-    --   exact TypedC.com (F := F) (D := D) Θ (t :: Γ'' ++ Γ) p q α hp hq
-    -- | sel Θ Γ p q l m τ ē hp hq hm ihm =>
-    --   simp [shiftChoreo]
-    --   cases ih with
-    --   | sel Θ Γ p' q' l' _ t' ē' _ _ hm' =>
-    --     exact TypedC.sel (F := F) (D := D) Θ (t :: Γ'' ++ Γ) p q l (shiftChoreo 0 (Γ''.length + 1) m) τ ē hp hq (ihm hm')
-    --   | sub Θ Γ t' t'' _ _ _ hInner hTySub hEffSub => sorry
-    -- | const Θ Γ c p α hp => sorry
+  exact lem_weakening_general F D Θ Γ Γ' [] M τ ē (by simp; exact h)
 
 
 theorem lem_weakening_val
@@ -1734,7 +1750,7 @@ theorem lem_preservationSmall
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill]
           obtain ⟨ht_a, hm_a, hm'⟩ := lem_inv_letIn F D Θ Γ t_a m2_a m' t1 ē hm1
           have hLet := TypedC.letIn Θ (t_a :: Γ) t1 t2 m' (shiftChoreo 1 1 m2) ē ht
-            hm' (lem_weakening_general F D Θ Γ [t1] t_a m2 t2 ē hm2)
+            hm' (lem_weakening_general F D Θ Γ [t_a] [t1] m2 t2 ē hm2)
           exact TypedC.letIn Θ Γ t_a t2 m2_a (.letIn t1 m' (shiftChoreo 1 1 m2)) ē ht_a hm_a hLet
         | selA p q l =>
           -- .letIn t1 (selA p q l m') m2 -> selA p q l (.letIn t1 m' m2)
@@ -1808,13 +1824,13 @@ theorem lem_preservationSmall
             have hEffBody : (shiftCHandler 0 1 h).effBody = (shiftChoreo 2 1 h.effBody) := by
               cases h with | mk eff effBody => simp [shiftCHandler, CHandler.effBody]
             rw [hEffBody]
-            exact lem_weakening_general F D Θ Γ [h.contVarTy, h.effVarTy] t_a h.effBody t ē hEff
+            exact lem_weakening_general F D Θ Γ [t_a] [h.contVarTy, h.effVarTy] h.effBody t ē hEff
 
           have hRet' : TypedC F D Θ (h.retVarTy :: t_a :: Γ) (shiftCHandler 0 1 h).retBody t ē := by
             have hRetBody : (shiftCHandler 0 1 h).retBody = (shiftChoreo 1 1 h.retBody) := by
               cases h with | mk eff retBody => simp [shiftCHandler, CHandler.retBody]
             rw [hRetBody]
-            exact lem_weakening_general F D Θ Γ [h.retVarTy] t_a h.retBody t ē hRet
+            exact lem_weakening_general F D Θ Γ [t_a] [h.retVarTy] h.retBody t ē hRet
 
           simp [AnsCtx.pn, AnsCtx.binders] at hPnCommute
           have hm_a' : TypedC F D Θ Γ m2_a t_a ē := by
