@@ -61,84 +61,84 @@ inductive ChoreoCommuteRed (D : List CProcDef) (Γ : TyCtx) : Choreo → Choreo 
 
 -- ─── Evaluation context typing ────────────────────────────────────────────────
 --
--- TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē₁
+-- TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē₁ ē₂
 -- means: in outer context Θ; Γ, the evaluation context ctx maps a hole of
 -- type τ₁ (in inner process context Θ') to result type τ₂, under effects ē.
 --
 -- Rules [EEmpty], [EAppL], [EAppR], [EIf], [ELetL], [ELetR], [ESelect], [EHandle].
 
 inductive TypedEC (F : List CEffSig) (D : List CProcDef)
-    : PCtx → TyCtx → EvalCtx → PCtx → Ty → Ty → List Effect → Prop where
+    : PCtx → TyCtx → EvalCtx → PCtx → Ty → Ty → List Effect → List Effect → Prop where
 
-  -- [EEmpty]   Θ ; Γ ⊢ • : Θ | τ → τ | ē
+  -- [EEmpty]   Θ ; Γ ⊢ • : Θ ; τ ∣ ē → τ | ē
   | empty (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : List Effect) :
-      TypedEC F D Θ Γ .nil Θ τ τ ē
+      TypedEC F D Θ Γ .nil Θ τ τ ē ē
 
-  -- [EAppL]   Θ ; Γ ⊢ M : τ₂ | ē   Θ ; Γ ⊢ ℰ : Θ' | τ₁ → (τ₂ →_p̄^ē τ₃) | ē
+  -- [EAppL]   Θ ; Γ ⊢ M : τ₂ | ē   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → (τ₂ →_p̄^ē τ₃) | ē
   --           ─────────────────────────────────────────────────────────────────
-  --           Θ ; Γ ⊢ ℰ M : Θ' | τ₁ → τ₃ | ē
+  --           Θ ; Γ ⊢ ℰ M : Θ' ; τ₁ ∣ ē' → τ₃ | ē
   | appL (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-         (m₂ : Choreo) (ps : List PName) (τ₁ τ₂ τ₃ : Ty) (ē : List Effect) :
-      TypedEC F D Θ Γ rest Θ' τ₁ (.arrow τ₂ ps ē τ₃) ē →
+         (m₂ : Choreo) (ps : List PName) (τ₁ τ₂ τ₃ : Ty) (ē ē' : List Effect) :
+      TypedEC F D Θ Γ rest Θ' τ₁ (.arrow τ₂ ps ē τ₃) ē' ē →
       TypedC F D Θ Γ m₂ τ₂ ē →
-      TypedEC F D Θ Γ (.frame (.appL m₂) rest) Θ' τ₁ τ₃ ē
+      TypedEC F D Θ Γ (.frame (.appL m₂) rest) Θ' τ₁ τ₃ ē' ē
 
-  -- [EAppR]   Θ ; Γ ⊢ V : τ₂ →_p̄^ē τ₃ | ē   Θ ; Γ ⊢ ℰ : Θ' | τ₁ → τ₂ | ē
+  -- [EAppR]   Θ ; Γ ⊢ V : τ₂ →_p̄^ē τ₃   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   --           ─────────────────────────────────────────────────────────────────
-  --           Θ ; Γ ⊢ V ℰ : Θ' | τ₁ → τ₃ | ē
+  --           Θ ; Γ ⊢ V ℰ : Θ' ; τ₁ ∣ ē' → τ₃ | ē
   | appR (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-         (v : Val) (ps : List PName) (τ₁ τ₂ τ₃ : Ty) (ē : List Effect) :
-      TypedEC F D Θ Γ rest Θ' τ₁ τ₂ ē →
-      TypedC F D Θ Γ (.val v) (.arrow τ₂ ps ē τ₃) ē →
-      TypedEC F D Θ Γ (.frame (.appR v) rest) Θ' τ₁ τ₃ ē
+         (v : Val) (ps : List PName) (τ₁ τ₂ τ₃ : Ty) (ē ē' : List Effect) :
+      TypedEC F D Θ Γ rest Θ' τ₁ τ₂ ē' ē →
+      TypedC F D Θ Γ (.val v) (.arrow τ₂ ps ē τ₃) [] →
+      TypedEC F D Θ Γ (.frame (.appR v) rest) Θ' τ₁ τ₃ ē' ē
 
-  -- [EIf]   Θ ; Γ ⊢ ℰ : Θ' | τ₁ → Bool@p | ē   Θ ; Γ ⊢ Mₜ : τ₂ | ē   Θ ; Γ ⊢ Mₑ : τ₂ | ē
+  -- [EIf]   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → Bool@p | ē   Θ ; Γ ⊢ Mₜ : τ₂ | ē   Θ ; Γ ⊢ Mₑ : τ₂ | ē
   --         ──────────────────────────────────────────────────────────────────────────────────
-  --         Θ ; Γ ⊢ if ℰ then Mₜ else Mₑ : Θ' | τ₁ → τ₂ | ē
+  --         Θ ; Γ ⊢ if ℰ then Mₜ else Mₑ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | ite (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-        (p : PName) (ps : List PName) (mt me : Choreo) (τ₁ τ₂ : Ty) (ē : List Effect) :
+        (p : PName) (ps : List PName) (mt me : Choreo) (τ₁ τ₂ : Ty) (ē ē' : List Effect) :
       p ∈ Θ →
-      TypedEC F D Θ Γ rest Θ' τ₁ (.baseat "Bool" p) ē →
+      TypedEC F D Θ Γ rest Θ' τ₁ (.baseat "Bool" p) ē' ē →
       TypedC F D Θ Γ mt τ₂ ē →
       TypedC F D Θ Γ me τ₂ ē →
-      TypedEC F D Θ Γ (.frame (.ite mt me) rest) Θ' τ₁ τ₂ ē
+      TypedEC F D Θ Γ (.frame (.ite mt me) rest) Θ' τ₁ τ₂ ē' ē
 
-  -- [ELetL]   Θ ; Γ, t ⊢ M₂ : τ₂ | ē   Θ ; Γ ⊢ ℰ : Θ' | τ₁ → t | ē
+  -- [ELetL]   Θ ; Γ, t ⊢ M₂ : τ₂ | ē   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → t | ē
   --           ──────────────────────────────────────────────────────────
-  --           Θ ; Γ ⊢ let t = ℰ in M₂ : Θ' | τ₁ → τ₂ | ē
+  --           Θ ; Γ ⊢ let t = ℰ in M₂ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | letL (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-         (m₂ : Choreo) (ps : List PName) (t τ₁ τ₂ : Ty) (ē : List Effect) :
+         (m₂ : Choreo) (ps : List PName) (t τ₁ τ₂ : Ty) (ē ē' : List Effect) :
       pnTy t ⊆ Θ →
-      TypedEC F D Θ Γ rest Θ' τ₁ t ē →
+      TypedEC F D Θ Γ rest Θ' τ₁ t ē' ē →
       TypedC F D Θ (t :: Γ) m₂ τ₂ ē →
-      TypedEC F D Θ Γ (.frame (.letL t m₂) rest) Θ' τ₁ τ₂ ē
+      TypedEC F D Θ Γ (.frame (.letL t m₂) rest) Θ' τ₁ τ₂ ē' ē
 
-  -- [ELetR]   Θ ; Γ ⊢ M : t | ē   Θ ; Γ, t ⊢ ℰ : Θ' | τ₁ → τ₂ | ē
+  -- [ELetR]   Θ ; Γ ⊢ M : t | ē   Θ ; Γ, t ⊢ ℰ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   --           ──────────────────────────────────────────────────────────
-  --           Θ ; Γ ⊢ let t = M in ℰ : Θ' | τ₁ → τ₂ | ē
+  --           Θ ; Γ ⊢ let t = M in ℰ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   --
   -- The hole lives under the let binder, so the recursive premise extends Γ by t.
   | letR (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-         (m : Choreo) (t τ₁ τ₂ : Ty) (ē : List Effect) :
+         (m : Choreo) (t τ₁ τ₂ : Ty) (ē ē' : List Effect) :
       pnTy t ⊆ Θ →
-      TypedEC F D Θ (t :: Γ) rest Θ' τ₁ τ₂ ē →
+      TypedEC F D Θ (t :: Γ) rest Θ' τ₁ τ₂ ē' ē →
       TypedC F D Θ Γ m t ē →
-      TypedEC F D Θ Γ (.ans (.letA t m) rest) Θ' τ₁ τ₂ ē
+      TypedEC F D Θ Γ (.ans (.letA t m) rest) Θ' τ₁ τ₂ ē' ē
 
-  -- [ESelect]   p, q ∈ Θ   Θ ; Γ ⊢ ℰ : Θ' | τ₁ → τ₂ | ē
+  -- [ESelect]   p, q ∈ Θ   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   --             ────────────────────────────────────────────
-  --             Θ ; Γ ⊢ select_{p,q} l ℰ : Θ' | τ₁ → τ₂ | ē
+  --             Θ ; Γ ⊢ select_{p,q} l ℰ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | selA (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-         (p q : PName) (l : BrLabel) (τ₁ τ₂ : Ty) (ē : List Effect) :
+         (p q : PName) (l : BrLabel) (τ₁ τ₂ : Ty) (ē ē' : List Effect) :
       p ∈ Θ → q ∈ Θ →
-      TypedEC F D Θ Γ rest Θ' τ₁ τ₂ ē →
-      TypedEC F D Θ Γ (.ans (.selA p q l) rest) Θ' τ₁ τ₂ ē
+      TypedEC F D Θ Γ rest Θ' τ₁ τ₂ ē' ē →
+      TypedEC F D Θ Γ (.ans (.selA p q l) rest) Θ' τ₁ τ₂ ē' ē
 
-  -- [EHandle]   Θ ; Γ ⊢ H : F(p̄) | t → τ₂ | ē   p̄ ; Γ ⊢ ℰ : Θ' | τ₁ → t | (F(p̄) :: ē)
+  -- [EHandle]   Θ ; Γ ⊢ H : F(p̄) | t → τ₂ | ē   p̄ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → t | (F(p̄) :: ē)
   --             ────────────────────────────────────────────────────────────────────────────
-  --             Θ ; Γ ⊢ handle_p̄ ℰ with H : Θ' | τ₁ → τ₂ | ē
+  --             Θ ; Γ ⊢ handle_p̄ ℰ with H : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | hdl (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-        (h : CHandler) (τ₁ τ₂ : Ty) (ē : List Effect) (qs rs : List PName) (sig : CEffSig) :
+        (h : CHandler) (τ₁ τ₂ : Ty) (ē ē': List Effect) (qs rs : List PName) (sig : CEffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
       sig.params = qs →
@@ -152,18 +152,26 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
       Θ' ⊆ h.eff.params →
       TypedC F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ₂ ē →
       TypedC F D Θ (h.retVarTy :: Γ) h.retBody τ₂ ē →
-      TypedEC F D Θ Γ rest Θ' τ₁ h.retVarTy (h.eff :: ē) →
-      TypedEC F D Θ Γ (.frame (.handle h) rest) Θ' τ₁ τ₂ ē
+      TypedEC F D Θ Γ rest Θ' τ₁ h.retVarTy ē' (h.eff :: ē) →
+      TypedEC F D Θ Γ (.frame (.handle h) rest) Θ' τ₁ τ₂ ē' ē
 
-  -- [ESubOut]   Θ ; Γ ⊢ ℰ : Θ' | τ₁ → τ₂ | ē₁   τ₂ <: τ₃   ē₁ ⊆ ē₂
+  -- [ESub]   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē₁' → τ₂ | ē₁
+  --          pnTy τ₁', pnTy τ₂', pnEffRow ē₁', pnEffRow ē₂' ⊆ Θ'
+  --          τ₁' <: τ₁   τ₂ <: τ₂'  ē₁' ⊆ ē₁   ē₂ ⊆ ē₂'
   --          ───────────────────────────────────────────────────────────────────────────────
-  --          Θ ; Γ ⊢ ℰ : Θ' | τ₁ → τ₃ | ē₂
-  -- | sub (Θ : PCtx) (Γ : TyCtx) (ℰ : EvalCtx) (Θ' : PCtx)
-  --       (τ₁ τ₂ τ₁' τ₂' : Ty) (ē₁ ē₂ : List Effect) :
-  --     TySub τ₂ τ₃ →
-  --     List.Subset ē₁ ē₂ →
-  --     TypedEC F D Θ Γ ℰ Θ' τ₁ τ₂ ē₁ →
-  --     TypedEC F D Θ Γ ℰ Θ' τ₁ τ₃ ē₂
+  --          Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē₁' → τ₃ | ē₂
+  | sub (Θ : PCtx) (Γ : TyCtx) (ℰ : EvalCtx) (Θ' : PCtx)
+        (τ₁ τ₂ τ₁' τ₂' : Ty) (ē₁ ē₂ ē₁' ē₂' : List Effect) :
+      pnTy τ₁' ⊆ Θ' →
+      pnTy τ₂' ⊆ Θ' →
+      pnEffRow ē₁' ⊆ Θ' →
+      pnEffRow ē₂' ⊆ Θ' →
+      TySub τ₁' τ₁ →
+      TySub τ₂ τ₂' →
+      EffRow.sub ē₁' ē₁ →
+      EffRow.sub ē₂ ē₂' →
+      TypedEC F D Θ Γ ℰ Θ' τ₁ τ₂ ē₁ ē₂ →
+      TypedEC F D Θ Γ ℰ Θ' τ₁' τ₂' ē₁' ē₂'
 
 -- ─── Section 5.1: Properties of Choreography ─────────────────────────────────
 
@@ -1221,88 +1229,132 @@ theorem lem_chorNextStep
   · simp at hEffMem
 
 -- lem_contextSub (Context Substitution)
--- If  Θ ; Γ ⊢ ℰ : Θ' | τ₁ → τ₂ | ē
--- and Θ' ; bv(ℰ) ++ Γ ⊢ M : τ₁ | bh(ℰ) ++ ē,
--- then Θ ; Γ ⊢ ℰ[M] : τ₂ | ē.
-theorem lem_contextSub
-    (F : List CEffSig) (D : List CProcDef)
-    (Θ Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (M : Choreo) (τ₁ τ₂ : Ty) (ē : List Effect)
-    (hCtx : TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē)
-    (hM   : TypedC F D Θ' (ctx.boundVariables ++ Γ) M τ₁ (ctx.boundHandlers ++ ē)) :
-    TypedC F D Θ Γ (ctx.fill M) τ₂ ē := by
-    -- Proof: Structural induction on ctx. Each case looks like:
-    -- 1. Using the inversion of the context typing judgment.
-    -- 2. Use the definitions for bound variables and handlers to show the typing for M w.r.t. the sub-ctx.
-    -- 3. Applying the induction hypothesis to sub-ctx[M].
-    -- 4. Use the typing rules to construct ℰ[M].
-  induction ctx generalizing Θ Γ τ₂ ē with
+-- If  Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē₁ → τ₂ | ē₂
+-- and Θ' ; bv(ℰ) ++ Γ ⊢ M : τ₁ | bh(ℰ) ++ ē₁,
+-- then Θ ; Γ ⊢ ℰ[M] : τ₂ | ē₂.
+
+/- OLD PROOF (induction on ctx, written for the single-effect TypedEC without [ESub]; kept for reference)
+theorem lem_contextSub ... := by
+  induction ctx generalizing Θ Γ τ₂ ē₁ ē₂ with
   | nil =>
       cases hCtx with
       | empty Γ τ ē =>
           simp [EvalCtx.fill, EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM ⊢
           exact hM
   | frame f rest ih =>
-    have hBoundVars : (EvalCtx.boundVariables (.frame f rest)) = (EvalCtx.boundVariables rest) := by simp [EvalCtx.boundVariables]
+    have hBoundVars : ... := by simp [EvalCtx.boundVariables]
     cases f with
     | appL m₂ =>
       cases hCtx with
-      | appL Γ rest Θ' m₂ ps _ t₁ t₂ ē hRest hm =>
-        have hBoundHandlers : (EvalCtx.boundHandlers (.frame (.appL m₂) rest)) = (EvalCtx.boundHandlers rest) := by simp [EvalCtx.boundHandlers]
-        simp [hBoundVars, hBoundHandlers] at hM
-        have hSub : TypedC F D Θ Γ (EvalCtx.fill rest M) (t₁.arrow ps ē τ₂) ē := ih Θ Γ (t₁.arrow ps ē τ₂) ē hRest hM
-        exact TypedC.app (F := F) (D := D) Θ Γ (EvalCtx.fill rest M) m₂ t₁ τ₂ ps ē hSub hm
-    | appR v =>
-      cases hCtx with
-      | appR Γ rest Θ' v ps _ t₁ t₂ ē hRest hv =>
-        have hBoundHandlers : (EvalCtx.boundHandlers (.frame (.appR v) rest)) = (EvalCtx.boundHandlers rest) := by simp [EvalCtx.boundHandlers]
-        simp [hBoundVars, hBoundHandlers] at hM
-        have hSub : TypedC F D Θ Γ (EvalCtx.fill rest M) t₁ ē := ih Θ Γ t₁ ē hRest hM
-        exact TypedC.app (F := F) (D := D) Θ Γ (.val v) (EvalCtx.fill rest M) t₁ τ₂ ps ē hv hSub
-    | ite mt me =>
-      cases hCtx with
-      | ite Γ rest Θ' p ps mt me _ t ē hp hRest hmt hme =>
-        have hBoundHandlers : (EvalCtx.boundHandlers (.frame (.ite mt me) rest)) = (EvalCtx.boundHandlers rest) := by simp [EvalCtx.boundHandlers]
-        simp [hBoundVars, hBoundHandlers] at hM
-        have hSub : TypedC F D Θ Γ (EvalCtx.fill rest M) (Ty.baseat "Bool" p) ē := ih Θ Γ (Ty.baseat "Bool" p) ē hRest hM
-        exact TypedC.ite (F := F) (D := D) Θ Γ (EvalCtx.fill rest M) mt me p τ₂ ē hp hSub hmt hme
-    | letL t m₁ =>
-      cases hCtx with
-      | letL Γ rest Θ' m₂ ps t t₁ t₂ ē hPn hRest hm₂ =>
-        have hBoundHandlers : (EvalCtx.boundHandlers (.frame (.letL t m₁) rest)) = (EvalCtx.boundHandlers rest) := by simp [EvalCtx.boundHandlers]
-        simp [hBoundVars, hBoundHandlers] at hM
-        have hSub : TypedC F D Θ Γ (EvalCtx.fill rest M) t ē := ih Θ Γ t ē hRest hM
-        exact TypedC.letIn (F := F) (D := D) Θ Γ t τ₂ (EvalCtx.fill rest M) m₁ ē hPn hSub hm₂
+      | appL ... hRest hm =>
+        simp [...] at hM
+        exact TypedC.app ... (ih ... hRest hM) hm
+    | appR v => ...
+    | ite mt me => ...
+    | letL t m₁ => ...
     | handle h =>
       cases hCtx with
-      | hdl Γ rest Θ' h τ₁ τ₂ ē qs rs sig
-          hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hRestPn hθ' hEffBody hRetBody hRest =>
-        have hBoundHandlers : (EvalCtx.boundHandlers (.frame (.handle h) rest)) = (EvalCtx.boundHandlers rest ++ [h.eff]) := by simp [EvalCtx.boundHandlers]
-        simp [hBoundVars, hBoundHandlers] at hM
-        have hPn : pnChoreo Γ (rest.fill M) ⊆ h.eff.params := by
-          have hPn' := (evalCtx_fill_pn Γ rest M).1
-          have hPnM := lem_pn_in_pctx F D Θ' (rest.boundVariables ++ Γ) M τ₁ (rest.boundHandlers ++ h.eff :: ē) hM
-          exact List.Subset.trans hPn' (List.append_subset.mpr ⟨hRestPn, (List.Subset.trans hPnM.1 hθ')⟩)
-        have hSub : TypedC F D Θ Γ (EvalCtx.fill rest M) h.retVarTy (h.eff :: ē) := ih Θ Γ h.retVarTy (h.eff :: ē) hRest hM
-        exact TypedC.handle (F := F) (D := D) Θ Γ (EvalCtx.fill rest M) h τ₂ ē qs rs sig hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hPn hEffBody hRetBody hSub
+      | hdl ... hRest =>
+        simp [...] at hM
+        -- NOTE: ih Θ Γ h.retVarTy (h.eff :: ē) hRest hM worked in the single-effect design
+        -- because the single effect of hRest was (h.eff :: ē) and hM had (rest.bh ++ h.eff :: ē).
+        exact TypedC.handle ... (ih ... hRest hM) ...
   | ans a rest ih =>
-    have hBoundHandlers : (EvalCtx.boundHandlers (.ans a rest)) = (EvalCtx.boundHandlers rest) := match a with
-      | .letA t m => by simp [EvalCtx.boundHandlers]
-      | .selA p q l => by simp [EvalCtx.boundHandlers]
     cases a with
-    | letA t m =>
-      cases hCtx with
-      | letR Γ rest Θ' m t _ _ _ hPn hRest hm =>
-        have hBoundVars : (EvalCtx.boundVariables (.ans (.letA t m) rest)) = (EvalCtx.boundVariables rest ++ [t]) := by simp [EvalCtx.boundVariables]
-        simp [hBoundVars, hBoundHandlers] at hM
-        have hSub : TypedC F D Θ (t :: Γ) (EvalCtx.fill rest M) τ₂ ē := ih Θ (t :: Γ) τ₂ ē hRest hM
-        exact TypedC.letIn (F := F) (D := D) Θ Γ t τ₂ m (EvalCtx.fill rest M) ē hPn hm hSub
-    | selA p q l =>
-        cases hCtx with
-        | selA Γ rest Θ' p q l _ _ _ hp hq hRest =>
-          have hBoundVars : (EvalCtx.boundVariables (.ans (.selA p q l) rest)) = (EvalCtx.boundVariables rest) := by simp [EvalCtx.boundVariables]
-          simp [hBoundVars, hBoundHandlers] at hM
-          have hSub : TypedC F D Θ Γ (EvalCtx.fill rest M) τ₂ ē := ih Θ Γ τ₂ ē hRest hM
-          exact TypedC.sel (F := F) (D := D) Θ Γ p q l (EvalCtx.fill rest M) τ₂ ē hp hq hSub
+    | letA t m => cases hCtx with | letR ... hRest hm => ... (ih ... hRest hM) ...
+    | selA p q l => cases hCtx with | selA ... hRest => ... (ih ... hRest hM) ...
+-/
+
+-- NEW PROOF: restructured to induct on hCtx directly.
+-- Inducting on hCtx handles the new [ESub] rule in one place (the sub case),
+-- rather than requiring a sub-branch at every cases hCtx site.
+theorem lem_contextSub
+    (F : List CEffSig) (D : List CProcDef)
+    (Θ Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (M : Choreo) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+    (hCtx : TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē₁ ē₂)
+    (hM   : TypedC F D Θ' (ctx.boundVariables ++ Γ) M τ₁ ē₁) :
+    TypedC F D Θ Γ (ctx.fill M) τ₂ ē₂ := by
+  induction hCtx generalizing M with
+  | empty Γ τ ē =>
+      simp [EvalCtx.fill, EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM ⊢
+      exact hM
+  | appL Γ rest Θ' m₂ ps τ₁ τ₂ τ₃ ē ē' hRest hm₂ ih =>
+      -- ctx.bv = rest.bv,  ctx.bh = rest.bh  (appL adds neither)
+      simp [EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM
+      exact TypedC.app (F := F) (D := D) Θ Γ (rest.fill M) m₂ τ₂ τ₃ ps ē (ih M hM) hm₂
+  | appR Γ rest Θ' v ps τ₁ τ₂ τ₃ ē ē' hRest hv ih =>
+      -- ctx.bv = rest.bv,  ctx.bh = rest.bh  (appR adds neither)
+      simp [EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM
+      have hPn := lem_pn_in_pctx F D Θ Γ (Choreo.val v) (τ₂.arrow ps ē τ₃) [] hv
+      have ihPn := lem_pn_in_pctx F D Θ Γ (rest.fill M) τ₂ ē (ih M hM)
+      exact TypedC.app (F := F) (D := D) Θ Γ (.val v) (rest.fill M) τ₂ τ₃ ps ē
+        (TypedC.sub Θ Γ (Choreo.val v) _ _ [] ē hv hPn.2.1 ihPn.2.2 (TySub.refl _) (by simp [EffRow.sub])) (ih M hM)
+  | ite Γ rest Θ' p ps mt me τ₁ τ₂ ē ē' hp hRest hmt hme ih =>
+      -- ctx.bv = rest.bv,  ctx.bh = rest.bh  (ite adds neither)
+      simp [EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM
+      exact TypedC.ite (F := F) (D := D) Θ Γ (rest.fill M) mt me p τ₂ ē hp (ih M hM) hmt hme
+  | letL Γ rest Θ' m₂ _ t τ₁ τ₂ ē ē' hPn hRest hm₂ ih =>
+      -- ctx.bv = rest.bv,  ctx.bh = rest.bh  (letL adds neither)
+      simp [EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM
+      exact TypedC.letIn (F := F) (D := D) Θ Γ t τ₂ (rest.fill M) m₂ ē hPn (ih M hM) hm₂
+  | letR Γ rest Θ' m t τ₁ τ₂ ē ē' hPn hRest hm ih =>
+      -- ctx = .ans (.letA t m) rest
+      -- ctx.bv = rest.bv ++ [t],  ctx.bh = rest.bh
+      -- After simp: hM : TypedC F D Θ' (rest.bv ++ t :: Γ) M τ₁ (rest.bh ++ ē')
+      simp [EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM
+      exact TypedC.letIn (F := F) (D := D) Θ Γ t τ₂ m (rest.fill M) ē hPn hm (ih M hM)
+  | selA Γ rest Θ' p q l τ₁ τ₂ ē ē' hp hq hRest ih =>
+      -- ctx = .ans (.selA p q l) rest
+      -- ctx.bv = rest.bv,  ctx.bh = rest.bh  (selA adds neither)
+      simp [EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM
+      exact TypedC.sel (F := F) (D := D) Θ Γ p q l (rest.fill M) τ₂ ē hp hq (ih M hM)
+  | hdl Γ rest Θ' h τ₁ τ₂ ē ē' qs rs sig
+        hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hRestPn hθ' hEffBody hRetBody hRest ih =>
+      -- ctx = .frame (.handle h) rest
+      -- ctx.bv = rest.bv,  ctx.bh = rest.bh ++ [h.eff]
+      -- After simp: hM : TypedC F D Θ' (rest.bv ++ Γ) M τ₁ (rest.bh ++ h.eff :: ē')
+      --
+      -- DESIGN MISMATCH: ih expects TypedC F D Θ' (rest.bv ++ Γ) M' τ₁ (rest.bh ++ ē'),
+      -- but hM has effects (rest.bh ++ h.eff :: ē').
+      -- TypedC.sub can only widen effects (ē₁ ⊆ ē₂), not narrow them, so h.eff cannot be
+      -- removed from hM's effect row to match what ih needs.
+      --
+      -- Potential fix: change [EHandle] so the inner hRest has input effects (h.eff :: ē')
+      -- instead of ē', i.e.:
+      --   hRest : TypedEC F D Θ Γ rest Θ' τ₁ h.retVarTy (h.eff :: ē') (h.eff :: ē)
+      -- Then ih would expect (rest.bh ++ h.eff :: ē'), which matches hM. ✓
+      simp [EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM
+      have hPn : pnChoreo Γ (rest.fill M) ⊆ h.eff.params := by
+        have hPn' := (evalCtx_fill_pn Γ rest M).1
+        have hPnM := lem_pn_in_pctx F D Θ' (rest.boundVariables ++ Γ) M τ₁
+                       ē' hM
+        exact List.Subset.trans hPn'
+          (List.append_subset.mpr ⟨hRestPn, List.Subset.trans hPnM.1 hθ'⟩)
+      -- Cannot apply ih directly due to effects mismatch (see above).
+
+      exact TypedC.handle (F := F) (D := D) Θ Γ (rest.fill M) h τ₂ ē qs rs sig
+        hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hPn hEffBody hRetBody
+        (ih M hM)
+  | sub Γ ℰ Θ' τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂'
+        hPnτ₁' hPnτ₂' hPnē₁' hPnē₂' hτ₁Sub hτ₂Sub hē₁Sub hē₂Sub hInner ih =>
+      -- hM : TypedC F D Θ' (ℰ.bv ++ Γ) M τ₁' (ℰ.bh ++ ē₁')
+      -- ih : ∀ M', TypedC F D Θ' (ℰ.bv ++ Γ) M' τ₁ (ℰ.bh ++ ē₁)
+      --          → TypedC F D Θ Γ (ℰ.fill M') τ₂ ē₂
+      -- Goal: TypedC F D Θ Γ (ℰ.fill M) τ₂' ē₂'
+      --
+      -- Step 1: lift hM from (τ₁' | ℰ.bh ++ ē₁') up to (τ₁ | ℰ.bh ++ ē₁) via TypedC.sub.
+      -- Requires pnTy τ₁ ⊆ Θ' and pnEffRow (ℰ.bh ++ ē₁) ⊆ Θ', which come from a
+      -- TypedEC well-formedness lemma (not yet proved here).
+      have hM' := TypedC.sub _ _ _ _ _ _  ē₁ hM (by sorry) (by sorry) hτ₁Sub hē₁Sub
+      --
+      -- Step 2: apply ih to get TypedC F D Θ Γ (ℰ.fill M) τ₂ ē₂.
+      have hM'' := ih M hM'
+      --
+      -- Step 3: lift from (τ₂ | ē₂) to (τ₂' | ē₂') via TypedC.sub.
+      -- Requires pnTy τ₂' ⊆ Θ and pnEffRow ē₂' ⊆ Θ.
+      -- We have pnTy τ₂' ⊆ Θ' (from hPnτ₂'); closing the gap to Θ needs Θ' ⊆ Θ,
+      -- again from a TypedEC well-formedness lemma.
+      exact TypedC.sub _ _ _ _ _ _  ē₂' hM'' (by sorry) (by sorry) hτ₂Sub hē₂Sub
 
 -- ─── Inversion lemmas (chase through TypedC.sub wrappers) ────────────────────
 --
@@ -1506,46 +1558,46 @@ private theorem lem_inv_com
   | _ => simp at h
 
 -- lem_effectsToContexts (Effects to Contexts)
--- If Θ ; Γ ⊢ ℰ[M] : τ | ē, then there exists θ',τ' such that
---   Θ ; Γ ⊢ ℰ : Θ' | τ' → τ | ē   and   Θ' ; bv(ℰ) ++ Γ ⊢ M : τ' | bh(ℰ) ++ ē.
+-- If Θ ; Γ ⊢ ℰ[M] : τ | ē, then there exists θ',τ',ē' such that
+--   Θ ; Γ ⊢ ℰ : Θ' ; τ' | ē' → τ | ē   and   Θ' ; bv(ℰ) ++ Γ ⊢ M : τ' | ē'.
 theorem lem_effectsToContexts
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
     (hM : TypedC F D Θ Γ (ctx.fill M) τ ē) :
-    ∃ (Θ' : PCtx) (τ' : Ty),
-      TypedEC F D Θ Γ ctx Θ' τ' τ ē ∧
-      TypedC F D Θ' (ctx.boundVariables ++ Γ) M τ' (ctx.boundHandlers ++ ē) := by
+    ∃ (Θ' : PCtx) (τ' : Ty) (ē' : List Effect),
+      TypedEC F D Θ Γ ctx Θ' τ' τ ē' ē ∧
+      TypedC F D Θ' (ctx.boundVariables ++ Γ) M τ' ē' := by
   -- Generalise Θ, Γ, ē so the letA ans case can extend Γ to t :: Γ via the IH.
   induction ctx generalizing Θ Γ τ ē with
   | nil =>
       simp [EvalCtx.fill, EvalCtx.boundVariables, EvalCtx.boundHandlers] at hM ⊢
-      exact ⟨Θ, τ, TypedEC.empty Θ Γ τ ē, hM⟩
+      exact ⟨Θ, τ, ē, TypedEC.empty Θ Γ τ ē, hM⟩
   | frame f rest ih =>
       match f with
       | .appL m₂ =>
         simp only [EvalCtx.fill, Frame.fill] at hM
         obtain ⟨t, ps, hm1, hm2⟩ := lem_inv_app F D Θ Γ (rest.fill M) m₂ τ ē hM
         simp only [EvalCtx.boundVariables, EvalCtx.boundHandlers]
-        obtain ⟨Θ', τ', hRest, hHole⟩ := ih Θ Γ (.arrow t ps ē τ) ē hm1
-        exact ⟨Θ', τ', TypedEC.appL Θ Γ rest Θ' m₂ ps τ' t τ ē hRest hm2, hHole⟩
+        obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih Θ Γ (.arrow t ps ē τ) ē hm1
+        exact ⟨Θ', τ', ē', TypedEC.appL Θ Γ rest Θ' m₂ ps τ' t τ ē ē' hRest hm2, hHole⟩
       | .appR v =>
         simp only [EvalCtx.fill, Frame.fill] at hM
         obtain ⟨t, ps, hv, hm⟩ := lem_inv_app F D Θ Γ (.val v) (rest.fill M) τ ē hM
         simp only [EvalCtx.boundVariables, EvalCtx.boundHandlers]
-        obtain ⟨Θ', τ', hRest, hHole⟩ := ih Θ Γ t ē hm
-        exact ⟨Θ', τ', TypedEC.appR Θ Γ rest Θ' v ps τ' t τ ē hRest hv, hHole⟩
+        obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih Θ Γ t ē hm
+        exact ⟨Θ', τ', ē', TypedEC.appR Θ Γ rest Θ' v ps τ' t τ ē ē' hRest (lem_val_EffectFree F D Θ Γ v _ ē hv), hHole⟩
       | .ite mt me =>
         simp only [EvalCtx.fill, Frame.fill] at hM
         obtain ⟨p, hpΘ, hm, hmt, hme⟩ := lem_inv_ite F D Θ Γ (rest.fill M) mt me τ ē hM
         simp only [EvalCtx.boundVariables, EvalCtx.boundHandlers]
-        obtain ⟨Θ', τ', hRest, hHole⟩ := ih Θ Γ (.baseat "Bool" p) ē hm
-        exact ⟨Θ', τ', TypedEC.ite Θ Γ rest Θ' p [] mt me τ' τ ē hpΘ hRest hmt hme, hHole⟩
+        obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih Θ Γ (.baseat "Bool" p) ē hm
+        exact ⟨Θ', τ', ē', TypedEC.ite Θ Γ rest Θ' p [] mt me τ' τ ē ē' hpΘ hRest hmt hme, hHole⟩
       | .letL t m₂ =>
         simp only [EvalCtx.fill, Frame.fill] at hM
         obtain ⟨ht, hm1, hm2⟩ := lem_inv_letIn F D Θ Γ t (rest.fill M) m₂ τ ē hM
         simp only [EvalCtx.boundVariables, EvalCtx.boundHandlers]
-        obtain ⟨Θ', τ', hRest, hHole⟩ := ih Θ Γ t ē hm1
-        exact ⟨Θ', τ', TypedEC.letL Θ Γ rest Θ' m₂ [] t τ' τ ē ht hRest hm2, hHole⟩
+        obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih Θ Γ t ē hm1
+        exact ⟨Θ', τ', ē', TypedEC.letL Θ Γ rest Θ' m₂ [] t τ' τ ē ē' ht hRest hm2, hHole⟩
       | .handle h =>
         -- Stuck: upgrading effBody from inner tk₀ to outer tk requires lem_ctx_narrow.
         -- See the comment on lem_inv_handle for details.
@@ -1554,13 +1606,16 @@ theorem lem_effectsToContexts
           hSub, hESub, hSig, hName, hSigPs, hLen, hNodup, hIn, hT1, hTk, hTkPn, hPn,
           hEffBody, hRetBody, hRest⟩ := lem_inv_handle F D Θ Γ (rest.fill M) h τ ē hM
         simp only [EvalCtx.boundVariables, EvalCtx.boundHandlers]
-        obtain ⟨Θ', τ', hRest, hHole⟩ := ih Θ Γ h.retVarTy (h.eff :: ē₀) hRest
+        obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih Θ Γ h.retVarTy (h.eff :: ē₀) hRest
         have hPn' : EvalCtx.pn Γ rest ⊆ h.eff.params := by
           exact List.Subset.trans (evalCtx_fill_pn Γ rest M).2.1 hPn
         have hΘ : Θ' ⊆ h.eff.params := by sorry
-        have hHdl := TypedEC.hdl Θ Γ rest Θ' h τ' t ē₀ qs rs sig hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hPn' hΘ hEffBody hRetBody hRest
-        -- exact ⟨Θ', τ', hHdl, hHole⟩
-        sorry
+        have hHdl := TypedEC.hdl Θ Γ rest Θ' h τ' t ē₀ ē' qs rs sig hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hPn' hΘ hEffBody hRetBody hRest
+        have hPnHole := lem_pn_in_pctx F D Θ' (rest.boundVariables ++ Γ) M τ' ē' hHole
+        have hHdlSub := TypedEC.sub _ _ (EvalCtx.frame (Frame.handle h) rest) Θ' τ' t τ' τ ē' ē₀ ē' ē hPnHole.2.1 (by sorry) hPnHole.2.2 (by sorry) (TySub.refl _) hSub (List.Subset.refl _) hESub hHdl
+        exact ⟨Θ', τ', ē',
+          hHdlSub,
+          hHole⟩
   | ans a rest ih =>
       match a with
       | .letA t m =>
@@ -1568,19 +1623,19 @@ theorem lem_effectsToContexts
         obtain ⟨ht, hm, hbody⟩ := lem_inv_letIn F D Θ Γ t m (rest.fill M) τ ē hM
         -- The hole rests in the body, which is typed under the extended context t :: Γ.
         -- Apply the IH at t :: Γ; then rewrite the bv list alignment.
-        obtain ⟨Θ', τ', hRest, hHole⟩ := ih Θ (t :: Γ) τ ē hbody
+        obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih Θ (t :: Γ) τ ē hbody
         -- hHole : TypedC F D Θ' (rest.bv ++ (t :: Γ)) M τ' (ē ++ rest.bh)
         -- Need : TypedC F D Θ' ((rest.bv ++ [t]) ++ Γ) M τ' (ē ++ rest.bh)
         rw [show rest.boundVariables ++ (t :: Γ) = (rest.boundVariables ++ [t]) ++ Γ by
               simp [List.append_assoc]] at hHole
         simp only [EvalCtx.boundVariables, EvalCtx.boundHandlers]
-        exact ⟨Θ', τ', TypedEC.letR Θ Γ rest Θ' m t τ' τ ē ht hRest hm, hHole⟩
+        exact ⟨Θ', τ', ē', TypedEC.letR Θ Γ rest Θ' m t τ' τ ē ē' ht hRest hm, hHole⟩
       | .selA p q l =>
         simp only [EvalCtx.fill, AnsCtx.fill] at hM
         obtain ⟨hp, hq, hm⟩ := lem_inv_sel F D Θ Γ p q l (rest.fill M) τ ē hM
         simp only [EvalCtx.boundVariables, EvalCtx.boundHandlers]
-        obtain ⟨Θ', τ', hRest, hHole⟩ := ih Θ Γ τ ē hm
-        exact ⟨Θ', τ', TypedEC.selA Θ Γ rest Θ' p q l τ' τ ē hp hq hRest, hHole⟩
+        obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih Θ Γ τ ē hm
+        exact ⟨Θ', τ', ē', TypedEC.selA Θ Γ rest Θ' p q l τ' τ ē ē' hp hq hRest, hHole⟩
 
 
 -- ─── Effect erasure lemmas ───────────────────────────────────────────────────
@@ -2076,29 +2131,25 @@ theorem thm_preservation
   | com p q =>
     cases hStep with
     | com p q ctx M1 M2 hRed hPStep hQStep =>
-      obtain ⟨Θ', τ', hCtx, hHole⟩ := lem_effectsToContexts F D Θ Γ ctx M1 τ ē hM
-      have hM2 : TypedC F D Θ' (ctx.boundVariables ++ Γ) M2 τ' (ctx.boundHandlers ++ ē) :=
-        lem_preservationSmall F D Θ' (ctx.boundVariables ++ Γ) M1 M2 τ' (ctx.boundHandlers ++ ē) (.com p q) hHole hRed
-      exact lem_contextSub F D Θ Θ' Γ ctx M2 τ' τ ē hCtx hM2
+      obtain ⟨Θ', τ', ē', hCtx, hHole⟩ := lem_effectsToContexts F D Θ Γ ctx M1 τ ē hM
+      have hM2 := lem_preservationSmall F D Θ' (ctx.boundVariables ++ Γ) M1 M2 τ' ē' (.com p q) hHole hRed
+      exact lem_contextSub F D Θ Θ' Γ ctx M2 τ' τ ē' ē hCtx hM2
   | sel p q l =>
     cases hStep with
     | sel p q l ctx M1 M2 hRed =>
-      obtain ⟨Θ', τ', hCtx, hHole⟩ := lem_effectsToContexts F D Θ Γ ctx M1 τ ē hM
-      have hM2 : TypedC F D Θ' (ctx.boundVariables ++ Γ) M2 τ' (ctx.boundHandlers ++ ē) :=
-        lem_preservationSmall F D Θ' (ctx.boundVariables ++ Γ) M1 M2 τ' (ctx.boundHandlers ++ ē) (.sel p q l) hHole hRed
-      exact lem_contextSub F D Θ Θ' Γ ctx M2 τ' τ ē hCtx hM2
+      obtain ⟨Θ', τ', ē', hCtx, hHole⟩ := lem_effectsToContexts F D Θ Γ ctx M1 τ ē hM
+      have hM2 := lem_preservationSmall F D Θ' (ctx.boundVariables ++ Γ) M1 M2 τ' ē' (.sel p q l) hHole hRed
+      exact lem_contextSub F D Θ Θ' Γ ctx M2 τ' τ ē' ē hCtx hM2
   | tau =>
     cases hStep with
     | tau p ps ctx M1 M2 hRed hP hPStep =>
-      obtain ⟨Θ', τ', hCtx, hHole⟩ := lem_effectsToContexts F D Θ Γ ctx M1 τ ē hM
-      have hM2 : TypedC F D Θ' (ctx.boundVariables ++ Γ) M2 τ' (ctx.boundHandlers ++ ē) :=
-        lem_preservationSmall F D Θ' (ctx.boundVariables ++ Γ) M1 M2 τ' (ctx.boundHandlers ++ ē) (.parts ps) hHole hRed
-      exact lem_contextSub F D Θ Θ' Γ ctx M2 τ' τ ē hCtx hM2
+      obtain ⟨Θ', τ', ē', hCtx, hHole⟩ := lem_effectsToContexts F D Θ Γ ctx M1 τ ē hM
+      have hM2 := lem_preservationSmall F D Θ' (ctx.boundVariables ++ Γ) M1 M2 τ' ē' (.parts ps) hHole hRed
+      exact lem_contextSub F D Θ Θ' Γ ctx M2 τ' τ ē' ē hCtx hM2
     | tau_norm p ctx M1 M2 hRed =>
-      obtain ⟨Θ', τ', hCtx, hHole⟩ := lem_effectsToContexts F D Θ Γ ctx M1 τ ē hM
-      have hM2 : TypedC F D Θ' (ctx.boundVariables ++ Γ) M2 τ' (ctx.boundHandlers ++ ē) :=
-        lem_preservationSmall F D Θ' (ctx.boundVariables ++ Γ) M1 M2 τ' (ctx.boundHandlers ++ ē) (.norm) hHole hRed
-      exact lem_contextSub F D Θ Θ' Γ ctx M2 τ' τ ē hCtx hM2
+      obtain ⟨Θ', τ', ē', hCtx, hHole⟩ := lem_effectsToContexts F D Θ Γ ctx M1 τ ē hM
+      have hM2 := lem_preservationSmall F D Θ' (ctx.boundVariables ++ Γ) M1 M2 τ' ē' (.norm) hHole hRed
+      exact lem_contextSub F D Θ Θ' Γ ctx M2 τ' τ ē' ē hCtx hM2
 
 -- ─── Progress ────────────────────────────────────────────────────────────────
 
