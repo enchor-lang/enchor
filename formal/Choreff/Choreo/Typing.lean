@@ -147,10 +147,9 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
       h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t →
       pnTy h.contVarTy = h.eff.params →
-      pnChoreo Γ m ⊆ h.eff.params →
       TypedC F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
       TypedC F D Θ (h.retVarTy :: Γ) h.retBody t ē →
-      TypedC F D Θ Γ m h.retVarTy (h.eff :: ē) →
+      TypedC F D h.eff.params Γ m h.retVarTy (h.eff :: ē) →
       TypedC F D Θ Γ (.handle m h) t ē
 
   -- [TRaise]
