@@ -23,7 +23,7 @@ inductive TySub : Ty → Ty → Prop where
   | baseat    (α : BaseTy) (p : PName) : TySub (.baseat α p) (.baseat α p)
   | arrow (t1 t1' t2 t2' : Ty) (ps ps' : List PName) (e1 e2 : List Effect) :
       TySub t2 t1 → TySub t1' t2' → ps ⊆ ps' → EffRow.sub e1 e2 →
-      TySub (.arrow t1 ps e1 t1') (.arrow t2 ps e2 t2')
+      TySub (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
 
 -- ─── Process names mentioned in terms ────────────────────────────────────────
 
@@ -174,5 +174,27 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TySub t t' →
       EffRow.sub ē1 ē2 →
       TypedC F D Θ Γ m t' ē2
+
+-- ─── Well-Formedness of Definitions ──────────────────────────────────────────
+
+-- Well-formedness of a single effect signature:
+-- Declared parameters are distinct, and both argument and return types
+-- mention only the declared parameter names.
+def WFEffSig (sig : CEffSig) : Prop :=
+  sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params ∧ pnTy sig.retType ⊆ sig.params
+
+-- Well-formedness of all effect signatures.
+def WFEffSigs (F : List CEffSig) : Prop := ∀ sig ∈ F, WFEffSig sig
+
+-- Well-formedness of a single procedure definition:
+-- Declared parameters are distinct, the body is closed and well-typed
+-- under the declared parameter list, and all process names in the result
+-- type and effect row are among the declared parameters.
+def WFProcDef (F : List CEffSig) (D : List CProcDef) (d : CProcDef) : Prop :=
+  d.params.Nodup ∧ TypedC F D d.params [] d.body d.ty d.effs ∧
+  pnTy d.ty ⊆ d.params ∧ pnEffRow d.effs ⊆ d.params
+
+-- Well-formedness of all procedure definitions.
+def WFProcDefs (F : List CEffSig) (D : List CProcDef) : Prop := ∀ d ∈ D, WFProcDef F D d
 
 end Choreff.Choreo

@@ -253,9 +253,10 @@ inductive ChoreoStep (D : List CProcDef) (Γ : TyCtx): Choreo → EvalLabel → 
       Steppable p Γ ctx →
       ChoreoStep D Γ (ctx.fill m) .tau (ctx.fill m')
 
+  -- [c-norm]
   | tau_norm (p : PName) (ctx : EvalCtx) (m m' : Choreo) :
       ChoreoRed D (ctx.boundVariables ++ Γ) m .norm m' →
-      Steppable p Γ ctx →
+      Steppable p Γ ctx → -- TODO: is this necessary?
       ChoreoStep D Γ (ctx.fill m) .tau (ctx.fill m')
 
   -- [c-com]
