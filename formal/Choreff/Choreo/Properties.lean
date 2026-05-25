@@ -203,11 +203,11 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
 
 -- ─── Definitions ─────────────────────────────────────────────────────────────
 
-def normalForm (D : List CProcDef) (Γ : TyCtx) (M : Choreo) : Prop :=
+def normalForm (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx) (M : Choreo) : Prop :=
   ∀ (ctx: EvalCtx) (Δ: Choreo),
     M = ctx.fill Δ →
     -- Δ is not a (commute) or (app) redex
-    ¬ (∃ M', ChoreoRed D Γ Δ .norm M')
+    ¬ (∃ M', ChoreoRed F D Γ Δ .norm M')
 
 def maximalCtx (M : Choreo) (Γ : TyCtx) (ctx : EvalCtx) (p : PName) (M' : Choreo) : Prop :=
   M = ctx.fill M' ∧
@@ -221,9 +221,9 @@ def commuteNormalForm (M : Choreo) (Γ : TyCtx) (p : PName) : Prop :=
     -- ctx = as[fs]
     ctx = fs.foldr (fun f acc => .frame f acc) (as.foldr (fun a acc => .ans a acc) .nil)
 
-def redexAt (D: List CProcDef) (Γ : TyCtx) (Δ : Choreo) (p : PName) : Prop :=
-  ∃ (Δ' : Choreo), ChoreoNormRed D Γ Δ Δ'
-  ∨ ∃ (Δ' : Choreo) (ps: List PName), ChoreoRed D Γ Δ (.parts ps) Δ' ∧ p ∈ ps
+def redexAt (F: List CEffSig) (D: List CProcDef) (Γ : TyCtx) (Δ : Choreo) (p : PName) : Prop :=
+  ∃ (Δ' : Choreo), ChoreoNormRed F D Γ Δ Δ'
+  ∨ ∃ (Δ' : Choreo) (ps: List PName), ChoreoRed F D Γ Δ (.parts ps) Δ' ∧ p ∈ ps
   ∨ ∃ (q: PName) (M: Choreo), Δ = .app (.val (.com q p)) M                -- Might not need this case; could be deleted later
   ∨ ∃ (M M1 M2: Choreo), Δ = .ite M M1 M2 ∧ p ∈ List.filter (fun p => p ∉ pnChoreo Γ M) (pnChoreo Γ M1 ++ pnChoreo Γ M2)
   ∨ ∃ (M: Choreo) (H: CHandler), Δ = .handle M H ∧ p ∈ List.filter (fun p => p ∉ pnChoreo Γ M) (pnCHandler Γ H)
@@ -415,6 +415,77 @@ theorem lem_weakening_val
   simp [shiftChoreo] at hChoreo
   exact hChoreo
 
+theorem lem_weakening_ctx_general
+    (F : List CEffSig) (D : List CProcDef)
+    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (ctx : EvalCtx) (Θ' : PCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+    (h : TypedEC F D Θ (Γ' ++ Γ) ctx Θ' τ₁ τ₂ ē₁ ē₂) :
+    TypedEC F D Θ (Γ' ++ Δ ++ Γ) (shiftEvalCtx Γ'.length Δ.length ctx) Θ' τ₁ τ₂ ē₁ ē₂ := by
+  generalize hΓ : (Γ' ++ Γ) = Γ'' at h
+  induction h generalizing Γ' with
+  | empty Θ Γ'' τ ē => exact TypedEC.empty Θ (Γ' ++ Δ ++ Γ) τ ē
+  | appL Θ Γ'' rest Θ' m₂ ps τ₁ τ₂ τ₃ ē ē' hEC hC ihRest =>
+    rw [←hΓ] at hC
+    exact TypedEC.appL Θ (Γ' ++ Δ ++ Γ) _ Θ' _ ps τ₁ τ₂ τ₃ ē ē'
+      (ihRest Γ' hΓ)
+      (lem_weakening_general F D Θ Γ Δ Γ' m₂ τ₂ ē hC)
+  | appR Θ Γ'' rest Θ' v ps τ₁ τ₂ τ₃ ē ē' hEC hC ihRest =>
+    rw [←hΓ] at hC
+    exact TypedEC.appR Θ (Γ' ++ Δ ++ Γ) _ Θ' _ ps τ₁ τ₂ τ₃ ē ē'
+      (ihRest Γ' hΓ)
+      (lem_weakening_general F D Θ Γ Δ Γ' (.val v) _ [] hC)
+  | ite Θ Γ'' rest Θ' p ps mt me τ₁ τ₂ ē ē' hp hEC hmt hme ihRest =>
+    rw [←hΓ] at hmt hme
+    exact TypedEC.ite Θ (Γ' ++ Δ ++ Γ) _ Θ' p ps _ _ τ₁ τ₂ ē ē' hp
+      (ihRest Γ' hΓ)
+      (lem_weakening_general F D Θ Γ Δ Γ' mt τ₂ ē hmt)
+      (lem_weakening_general F D Θ Γ Δ Γ' me τ₂ ē hme)
+  | letL Θ Γ'' rest Θ' m₂ ps t τ₁ τ₂ ē ē' hpn hEC hm₂ ihRest =>
+    rw [←hΓ] at hm₂
+    exact TypedEC.letL Θ (Γ' ++ Δ ++ Γ) _ Θ' _ ps t τ₁ τ₂ ē ē' hpn
+      (ihRest Γ' hΓ)
+      (lem_weakening_general F D Θ Γ Δ (t :: Γ') m₂ τ₂ ē hm₂)
+  | letR Θ Γ'' rest Θ' m t τ₁ τ₂ ē ē' hpn hEC hm ihRest =>
+    rw [←hΓ] at hm
+    exact TypedEC.letR Θ (Γ' ++ Δ ++ Γ) _ Θ' _ t τ₁ τ₂ ē ē' hpn
+      (ihRest (t :: Γ') (by simp [hΓ]))
+      (lem_weakening_general F D Θ Γ Δ Γ' m t ē hm)
+  | selA Θ Γ'' rest Θ' p q l τ₁ τ₂ ē ē' hp hq hEC ihRest =>
+    exact TypedEC.selA Θ (Γ' ++ Δ ++ Γ) _ Θ' p q l τ₁ τ₂ ē ē' hp hq (ihRest Γ' hΓ)
+  | hdl Θ Γ'' rest Θ' h τ₁ τ₂ ē ē' qs rs sig
+      hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hPn hEff hRet hEC ihRest =>
+    rw [←hΓ] at hEff hRet
+    cases h with
+    | mk eff tx tk body_eff tr body_ret =>
+      refine TypedEC.hdl Θ (Γ' ++ Δ ++ Γ) _ Θ'
+        (CHandler.mk eff tx tk (shiftChoreo (Γ'.length + 2) Δ.length body_eff)
+          tr (shiftChoreo (Γ'.length + 1) Δ.length body_ret))
+        τ₁ τ₂ ē ē' qs rs sig
+        hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn ?hPn'
+        (lem_weakening_general F D Θ Γ Δ (tk :: tx :: Γ') body_eff τ₂ ē hEff)
+        (lem_weakening_general F D Θ Γ Δ (tr :: Γ') body_ret τ₂ ē hRet)
+        (ihRest Γ' hΓ)
+      -- NOTE: Requires a missing lemma: `EvalCtx.pn` is invariant under term-variable weakening.
+      -- i.e. `EvalCtx.pn (Γ' ++ Δ ++ Γ) (shiftEvalCtx Γ'.length Δ.length rest)
+      --         = EvalCtx.pn (Γ' ++ Γ) rest`
+      -- This holds because `shiftEvalCtx` only changes de Bruijn indices, not process names,
+      -- and `pnVal Γ (.var i)` returns `pnTy (Γ[i])` which is preserved by the index/context shift.
+      case hPn' =>
+        have hlem : EvalCtx.pn (Γ' ++ Δ ++ Γ) (shiftEvalCtx (List.length Γ') (List.length Δ) rest) = EvalCtx.pn (Γ' ++ Γ) rest := by sorry
+        rw [hlem, hΓ]
+        simp [CHandler.eff]
+        simp [CHandler.eff] at hPn
+        exact hPn
+  | sub Θ Γ'' ℰ Θ' τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂' h1 h2 h3 h4 h5 h6 h7 h8 hEC ihEC =>
+    exact TypedEC.sub Θ (Γ' ++ Δ ++ Γ) _ Θ' τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂'
+      h1 h2 h3 h4 h5 h6 h7 h8 (ihEC Γ' hΓ)
+
+theorem lem_weakening_ctx
+    (F : List CEffSig) (D : List CProcDef)
+    (Θ : PCtx) (Γ Γ' : TyCtx) (ctx : EvalCtx) (Θ' : PCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+    (h : TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē₁ ē₂) :
+    TypedEC F D Θ (Γ' ++ Γ) (shiftEvalCtx 0 Γ'.length ctx) Θ' τ₁ τ₂ ē₁ ē₂ := by
+  exact lem_weakening_ctx_general F D Θ Γ Γ' [] ctx Θ' τ₁ τ₂ ē₁ ē₂ h
+
 -- ─── Process-name substitution monotonicity ──────────────────────────────────
 -- These lemmas are needed in lem_pn_in_pctx and placed here to be in scope.
 
@@ -524,7 +595,7 @@ theorem lem_pn_in_pctx (F : List CEffSig) (D : List CProcDef)
     | ite Θ Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 => simp [pnChoreo, ihm, ihm1, ihm2]
     | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 => simp [pnChoreo, ht, ihm1, ihm2]
     | call Θ Γ f ps qs t ē body hDef hLen hNodup hPn =>
-      have hwf := hWFD ⟨f, qs, t, ē, body⟩ hDef
+      have hwf := hWFD.2 ⟨f, qs, t, ē, body⟩ hDef
       simp only [WFProcDef] at hwf
       obtain ⟨_, _, hPnT, hPnE⟩ := hwf
       refine ⟨?_, ?_, ?_⟩
@@ -544,7 +615,7 @@ theorem lem_pn_in_pctx (F : List CEffSig) (D : List CProcDef)
         simp [pnChoreo, pnCHandler]
         simp [pnEffRow] at ihm
         obtain ⟨_, hArgPn, hRetPn⟩ : sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params ∧
-            pnTy sig.retType ⊆ sig.params := hWFF sig hSig
+            pnTy sig.retType ⊆ sig.params := hWFF.2 sig hSig
         -- pnTy tx ⊆ Θ: tx = substPNamesTy qs eff.params sig.argType, use WF of sig.argType
         have hTxSub : pnTy tx ⊆ Θ := hT1 ▸
           List.Subset.trans (lem_procsub_in_ty qs eff.params sig.argType hLen (hSigPs ▸ hArgPn)) hIn
@@ -556,7 +627,7 @@ theorem lem_pn_in_pctx (F : List CEffSig) (D : List CProcDef)
           ihEffBody.1, (List.Subset.trans ihm.2.1 hIn), ihRetBody.1⟩, ihEffBody.2.1, (List.Subset.trans ihm.2.2.2 hIn)⟩
     | raise Θ Γ ps qs t1 t2 sig eff hSig hPs hName hSigPs hEffPs hLen hNodup ht1 ht2 =>
       obtain ⟨_, hArgPn, hRetPn⟩ : sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params ∧
-          pnTy sig.retType ⊆ sig.params := hWFF sig hSig
+          pnTy sig.retType ⊆ sig.params := hWFF.2 sig hSig
       -- pnTy t1 ⊆ Θ and pnTy t2 ⊆ Θ follow from WF of sig and lem_procsub_in_ty
       have hT1sub : pnTy t1 ⊆ Θ := ht1 ▸
         List.Subset.trans (lem_procsub_in_ty qs ps sig.argType hLen (hSigPs ▸ hArgPn)) hPs
@@ -697,7 +768,7 @@ theorem lem_val_EffectFree
   | handle => cases h'
   | raise Θ Γ ps qs t1 t2 sig eff hSig hPs hName hSigPs hEffPs hLen hNodup ht1 ht2 =>
     obtain ⟨_, hArgPn, hRetPn⟩ : sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params ∧
-        pnTy sig.retType ⊆ sig.params := hWFF sig hSig
+        pnTy sig.retType ⊆ sig.params := hWFF.2 sig hSig
     have hT1sub : pnTy t1 ⊆ Θ := ht1 ▸
       List.Subset.trans (lem_procsub_in_ty qs ps sig.argType hLen (hSigPs ▸ hArgPn)) hPs
     have hT2sub : pnTy t2 ⊆ Θ := ht2 ▸
@@ -811,11 +882,11 @@ theorem lem_varSub_choreo_generalized
 theorem lem_varSub_choreo
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (V : Val) (τ τ₂ : Ty) (ē ē₂: List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (V : Val) (τ τ₂ : Ty) (ē: List Effect)
     (hM : TypedC F D Θ (τ₂ :: Γ) M τ ē)
-    (hV : TypedC F D Θ Γ (.val V) τ₂ ē₂) :
+    (hV : TypedC F D Θ Γ (.val V) τ₂ []) :
     TypedC F D Θ Γ (substChoreo 0 V M) τ ē := by
-  exact lem_varSub_choreo_generalized F D hWFF hWFD Θ [] Γ M V τ τ₂ ē ē₂ hM hV
+  exact lem_varSub_choreo_generalized F D hWFF hWFD Θ [] Γ M V τ τ₂ ē [] hM hV
 
 theorem lem_procsub_choreo
     (F : List CEffSig) (D : List CProcDef)
@@ -1001,7 +1072,7 @@ theorem lem_existenceNormalForm
     (θ: PCtx)
     (M : Choreo) (τ : Ty) (ē : List Effect)
     (hM : TypedC F D θ [] M τ ē) :
-    ∃ (M_r : Choreo), normalForm D [] M_r ∧ ChoreoNormRed D [] M M_r := by
+    ∃ (M_r : Choreo), normalForm F D [] M_r ∧ ChoreoNormRed F D [] M M_r := by
     -- Proof: Apply lem_existenceCommuteNormalForm repeatedly until M is commute-normal for all processes,
     -- then apply (app) to get to normal form (which may introduce new commute reductions).
     -- Repeat the above process until no more (app) redexes remain.
@@ -1023,7 +1094,7 @@ theorem lem_chorNextStepEff
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
     (∃ (ctx : EvalCtx) (Δ : Choreo),
         Steppable p [] ctx ∧
-        redexAt D [] Δ p ∧
+        redexAt F D [] Δ p ∧
         ctx.fill Δ = M) ∨
     -- Case 2: M is a handled value (stack of answering contexts around a value)
     (∃ (ansCtxs : List AnsCtx) (v : Val),
@@ -1089,7 +1160,7 @@ theorem lem_chorNextStepEff
   | app m1 m2 =>
     -- We show that M = ctx [Δ] where Δ is a redex at p and ctx is steppable at p.
     have hApp: ∃ (ctx : EvalCtx) (Δ : Choreo), Steppable p [] ctx ∧
-        redexAt D [] Δ p ∧
+        redexAt F D [] Δ p ∧
         ctx.fill Δ = .app m1 m2 := by
       cases hM with
       | app Θ Γ m1' m2' t t' ps ē hm1 hm2 =>
@@ -1138,7 +1209,7 @@ theorem lem_chorNextStep
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
      (∃ (ctx : EvalCtx) (Δ : Choreo),
         Steppable p [] ctx ∧
-        redexAt D [] Δ p ∧
+        redexAt F D [] Δ p ∧
         ctx.fill Δ = M) ∨
     -- Case 2: M is a stack of answering contexts around a value
     (∃ (ansCtxs : List AnsCtx) (v : Val),
@@ -1473,6 +1544,42 @@ private theorem lem_inv_com
       exact ⟨α, ps0', e2, hp, hq, rfl⟩
   | _ => simp at h
 
+-- ─── lem_inv_raise ───────────────────────────────────────────────────────────
+-- Inversion for a raise value typed at an arrow type.
+-- raise_{eff} has base type (t1 →^[eff] t2) for some sig-derived t1, t2;
+-- subtyping preserves the arrow shape and ensures eff ∈ the effect row.
+private theorem lem_inv_raise
+    (F : List CEffSig) (D : List CProcDef)
+    (Θ : PCtx) (Γ : TyCtx) (eff : Effect)
+    (τ : Ty) (ē_outer : List Effect)
+    (hM : TypedC F D Θ Γ (.val (.raise eff)) τ ē_outer) :
+    ∃ (ps qs : List PName) (sig : CEffSig) (ps' : List PName) (ē : List Effect) (t1 t2 : Ty),
+      sig ∈ F ∧
+      ps ⊆ Θ ∧
+      sig.name = eff.name ∧
+      sig.params = qs ∧
+      eff.params = ps ∧
+      ps.length = qs.length ∧
+      eff ∈ ē ∧
+      TySub t1 (substPNamesTy qs ps sig.argType) ∧
+      TySub (substPNamesTy qs ps sig.retType) t2 ∧
+      τ = .arrow t1 ps' ē t2 := by
+  generalize h : (Choreo.val (Val.raise eff)) = M at hM
+  induction hM with
+  | raise _ _ ps qs t1 t2 sig eff0 hSig hIn hName hSigPs hEffPs hLen hNodup hT1 hT2 =>
+    simp only [Choreo.val.injEq, Val.raise.injEq] at h
+    subst h
+    exact ⟨ps, qs, sig, [], [eff], t1, t2, hSig, hIn, hName, hSigPs, hEffPs, hLen, by simp, by rw [hT1]; exact TySub.refl _, by rw [hT2]; exact TySub.refl _, rfl⟩
+  | sub _ _ _ t_mid _ _ _ _ _ _ hTySub _ ihInner =>
+    obtain ⟨ps, qs, sig, ps', ē', t1, t2, hSig, hIn, hName, hSigPs, hEffPs, hLen,
+            hEffMem, hT1Sub, hT2Sub, hτ⟩ := ihInner h
+    subst hτ
+    cases hTySub with
+    | arrow _ _ t2_a t2'_a _ ps0' _ e2 hSub2_a1 hSub12_a _ hEff =>
+      exact ⟨ps, qs, sig, ps0', e2, t2_a, t2'_a, hSig, hIn, hName, hSigPs, hEffPs, hLen,
+             hEff hEffMem, TySub.trans _ _ _ hSub2_a1 hT1Sub, TySub.trans _ _ _ hT2Sub hSub12_a, rfl⟩
+  | _ => simp at h
+
 -- lem_effectsToContexts (Effects to Contexts)
 -- If Θ ; Γ ⊢ ℰ[M] : τ | ē, then there exists θ',τ',ē' such that
 --   Θ ; Γ ⊢ ℰ : Θ' ; τ' | ē' → τ | ē   and   Θ' ; bv(ℰ) ++ Γ ⊢ M : τ' | ē'.
@@ -1635,7 +1742,7 @@ theorem lem_preservationSmall
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ : PCtx) (Γ : TyCtx) (M M' : Choreo) (τ : Ty) (ē : List Effect) (lbl : CLabel)
     (hM  : TypedC F D Θ Γ M τ ē)
-    (hRed : ChoreoRed D Γ M lbl M') :
+    (hRed : ChoreoRed F D Γ M lbl M') :
     TypedC F D Θ Γ M' τ ē := by
   revert M' lbl hRed
   induction hM with
@@ -1827,7 +1934,7 @@ theorem lem_preservationSmall
       simp only [Choreo.letIn.injEq] at h
       have ht_eq := h.1; have hm1_eq := h.2.1; have hm2_eq := h.2.2
       subst ht_eq; subst hm1_eq; subst hm2_eq
-      exact lem_varSub_choreo F D hWFF hWFD Θ Γ m2 v t2 t1 ē ē hm2 hm1
+      exact lem_varSub_choreo F D hWFF hWFD Θ Γ m2 v t2 t1 ē hm2 (lem_val_EffectFree F D hWFF hWFD Θ Γ v t1 ē hm1)
     | commute f a m' _ =>
       cases f with
       | letL _ m2_f =>
@@ -1856,12 +1963,7 @@ theorem lem_preservationSmall
     intro M' lbl hRed
     cases hRed with
     | def_ f' ps' qs' t' ē' body' hDef' hLen' hNodup' =>
-      -- TODO: need D well-typedness invariant to type-check substituted body
-      -- TODO: well-typedness of definitions D needs to be added.
-      -- For now we simply assume the body of f is well-typed with the appropriate type.
-      have hBody : TypedC F D qs [] body t ē := by sorry
-      have hQsNodup : qs.Nodup := by sorry
-      -- TODO: Define a suitable lem_procs_sub.
+      rcases (hWFD.2 _ hDef) with ⟨hQsNodup, hBody, _⟩
       have h := lem_procsub_choreo F D [] body t ē qs ps hLen hNodup hQsNodup hBody
       simp [List.map] at h
       simp [substPNamesEffRow]
@@ -1874,13 +1976,93 @@ theorem lem_preservationSmall
   -- ── handle case ──────────────────────────────────────────────────────────────
   -- Applicable rules: handle (effect firing), return_ (return), commute (with .handle frame).
   | handle Θ Γ m h t ē qs rs sig
-      hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hEff hRet hm ihm =>
+      hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hEff hRet hm ihm ihEff ihRet =>
     generalize hEq : Choreo.handle m h = M_gen
     intro M' lbl hRed
     cases hRed with
-    | handle ps ctx h_eff v hStep hNotBound =>
+    | handle ps sig' ctx h_eff v hStep hSig hNotBound =>
       -- effect firing: complex proof obligation
-      sorry
+      simp only [Choreo.handle.injEq] at hEq
+      obtain ⟨rfl, rfl⟩ := hEq
+      obtain ⟨Θ', τ', ē', hCtx, hHole⟩ := lem_effectsToContexts F D hWFF hWFD h.eff.params Γ ctx _ h.retVarTy _ hm
+      obtain ⟨t', ps', hRaise, hv⟩ := lem_inv_app F D hWFF hWFD _ _ _ _ _ _ hHole
+      obtain ⟨_, _, sig'', ps'', ē'', t1, t2, hSig', hPs, hName', hSigPs', hEffPs', hLen', hEffMem, hT1Sub, hT2Sub, hT⟩ := lem_inv_raise F D _ _ _ _ _ hRaise
+      have hSigEq : sig' = sig'' := by sorry -- TODO: use hWFF.1
+      subst hSigEq
+      have hSigEq' : sig = sig' := by sorry -- TODO: use hWFF.1
+      subst hSigEq'
+      obtain ⟨rfl⟩ := hSigPs.symm.trans hSigPs'
+      subst hEffPs'
+
+      simp only [Ty.arrow.injEq] at hT
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := hT
+
+      -- TODO: show ctx.boundVariables must be empty
+      have hCtxEmpty : ctx.boundVariables = [] := by sorry
+      rw [hCtxEmpty] at hv
+
+      obtain ⟨hPnM, hPnτ', hPnē'⟩ := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hHole
+
+      have hPnT1 : pnTy (substPNamesTy qs h.eff.params sig.argType) ⊆ h.eff.params := by sorry
+      have hPnT2 : pnTy (substPNamesTy qs h.eff.params sig.retType) ⊆ Θ' := by sorry
+
+      -- Θ ; Γ, T₂[qs/h.eff.params] ⊢ v : T₂[qs/h.eff.params] | ē
+      have hy :=
+        TypedC.sub _ _ _ (substPNamesTy qs h.eff.params sig.retType) (substPNamesTy qs h.eff.params sig.retType) _ ē'
+        (TypedC.var (D := D) (F := F) Θ' (ctx.boundVariables ++ (substPNamesTy qs h.eff.params sig.retType) :: Γ) ctx.boundVariables.length _ (by simp) hPnT2)
+        hPnT2 hPnē' (TySub.refl _) (by simp [EffRow.sub])
+
+      have hCtx' : TypedEC F D h.eff.params ((substPNamesTy qs h.eff.params sig.retType) :: Γ) (shiftEvalCtx 0 1 ctx) Θ' (substPNamesTy qs h.eff.params sig.retType) h.retVarTy ē' (h.eff :: ē) := by
+        have hCtxSub := TypedEC.sub _ _ ctx _ _ _ _ _ ē' (h.eff :: ē) ē' (h.eff :: ē)
+          hPnT2
+          (List.Subset.trans (lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hm).2.1 (by sorry))
+          hPnē' (by sorry) hT2Sub (TySub.refl _) (by simp [EffRow.sub]) (by simp [EffRow.sub]) hCtx
+        exact lem_weakening_ctx F D _ _ [substPNamesTy qs h.eff.params sig.retType] ctx _ _ _ _ _ hCtxSub
+
+      have hCtxbv : (shiftEvalCtx 0 1 ctx).boundVariables = ctx.boundVariables := by sorry
+      have hSub := lem_contextSub F D hWFF hWFD h.eff.params Θ' _ _ (Choreo.val (Val.var (List.length ctx.boundVariables))) _ _ _ _ hCtx'
+        (by rw [hCtxbv]; exact hy)
+
+      -- Θ ; Γ, T₂[qs/h.eff.params] ⊢ handle (ctx.fill (var ctx.depth)) h : t | ē
+      have hHandle : TypedC F D Θ (substPNamesTy qs h.eff.params sig.retType :: Γ) (((shiftEvalCtx 0 1 ctx).fill (Choreo.val (Val.var (ctx.boundVariables.length)))).handle (shiftCHandler 0 1 h)) t ē := by
+        cases h with
+        | mk eff tx tk body_eff tr body_ret =>
+          simp [shiftCHandler, CHandler.eff]
+          exact TypedC.handle Θ _ _ _ _ _ _ _ sig hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn
+            (by simp [CHandler.effVarTy, CHandler.effBody, CHandler.contVarTy]; simp [CHandler.effVarTy, CHandler.effBody, CHandler.contVarTy] at hEff; exact lem_weakening_general F D _ Γ [substPNamesTy qs eff.params sig.retType] [tk, tx] _ _ _ hEff)
+            (by simp [CHandler.retVarTy, CHandler.retBody]; simp [CHandler.retVarTy, CHandler.retBody] at hRet; exact lem_weakening_general F D _ Γ [substPNamesTy qs eff.params sig.retType] [tr] _ _ _ hRet)
+            (by simp [CHandler.eff, CHandler.retVarTy]; simp [CHandler.eff, CHandler.retVarTy] at hSub; exact hSub)
+
+      have hPnAbs : pnTy ((substPNamesTy qs h.eff.params sig.retType).arrow rs ē t) =
+        pnVal Γ (Val.lam (substPNamesTy qs h.eff.params sig.retType)
+          (((shiftEvalCtx 0 1 ctx).fill (Choreo.val (Val.var (List.length ctx.boundVariables)))).handle (shiftCHandler 0 1 h))) := by
+          simp only [pnTy, pnVal, pnChoreo]
+          sorry
+
+      -- Θ ; Γ ⊢ λ T₂[qs/h.eff.params] . handle (ctx.fill (var ctx.depth)) h : T₂[qs/h.eff.params] → t | []
+      have hk : TypedC F D Θ Γ
+        (Choreo.val (Val.lam (substPNamesTy qs h.eff.params sig.retType) (((shiftEvalCtx 0 1 ctx).fill (Choreo.val (Val.var (ctx.boundVariables.length)))).handle (shiftCHandler 0 1 h)))) h.contVarTy [] := by
+        rw [hTk]
+        exact TypedC.abs Θ _ _ _ _ _ _ hHandle (List.Subset.trans hPnT2 (List.Subset.trans (by sorry) hIn))
+          hPnAbs
+
+      -- Θ ; Γ ⊢ v : T₁[qs/h.eff.params] | ē
+      have hv' : TypedC F D Θ Γ (Choreo.val v) (substPNamesTy qs h.eff.params sig.argType) [] := by
+        have hEffFree := lem_val_EffectFree F D hWFF hWFD _ _ _ _ _ hv
+        have hPCtxExt := lem_pctx_extend F D Θ' Θ _ _ _ _ hEffFree (List.Subset.trans (by sorry) hIn)
+        exact TypedC.sub  _ _ _ _ _ _ _ hPCtxExt
+          (List.Subset.trans hPnT1 hIn)
+          (by simp [pnEffRow]) hT1Sub (by simp [EffRow.sub])
+
+      have hSubv : TypedC F D Θ (h.contVarTy :: Γ) (substChoreo 1 v h.effBody) t ē := by
+        rw [←hT1] at hv'
+        exact lem_varSub_choreo_generalized F D hWFF hWFD Θ [h.contVarTy] Γ _ _ _ _ _ _ hEff hv'
+
+      rw [hSigPs]
+
+      -- Θ ; Γ ⊢ h.effbody[λ T₂[qs/h.eff.params]. ... /k][T₁[qs/h.eff.params] / x] : t | ē
+      exact lem_varSub_choreo F D hWFF hWFD Θ Γ _ _ t _ ē hSubv hk
+
     | return_ ps h_ret v =>
       -- hEq : .handle m h = .handle (.val v) h_ret → m = .val v, h = h_ret
       -- M' = substChoreo 0 v h_ret.retBody
@@ -1892,7 +2074,7 @@ theorem lem_preservationSmall
       -- Rewrite h_ret → h in goal so it aligns with hRet/hm which mention h
       rw [← hEq.2]
       -- Goal: TypedC F D Θ Γ (substChoreo 0 v h.retBody) t ē
-      exact lem_varSub_choreo F D hWFF hWFD Θ Γ h.retBody v t h.retVarTy ē _ hRet (lem_pctx_extend _ _ _ _ _ _ _ _ hm hIn)
+      exact lem_varSub_choreo F D hWFF hWFD Θ Γ h.retBody v t h.retVarTy ē hRet (lem_pctx_extend _ _ _ _ _ _ _ _ (lem_val_EffectFree F D hWFF hWFD _ _ _ _ _ hm) hIn)
     | commute f a m' hPnCommute =>
       cases f with
       | handle h_f =>
@@ -1957,7 +2139,7 @@ theorem thm_preservation
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ : PCtx) (Γ : TyCtx) (M M' : Choreo) (τ : Ty) (ē : List Effect) (lbl : EvalLabel)
     (hM   : TypedC F D Θ Γ M τ ē)
-    (hStep : ChoreoStep D Γ M lbl M') :
+    (hStep : ChoreoStep F D Γ M lbl M') :
     TypedC F D Θ Γ M' τ ē := by
     -- Proof: Case analysis on the label lbl.
     -- Case com p q:
@@ -2009,15 +2191,132 @@ theorem lem_progressEff
     -- Case 1: M is a value
     (∃ v : Val, M = .val v) ∨
     -- Case 2: M steps
-    (∃ (M' : Choreo) (lbl : EvalLabel), ChoreoStep D [] M lbl M') ∨
+    (∃ (M' : Choreo) (lbl : EvalLabel), ChoreoStep F D [] M lbl M') ∨
     -- Case 3: M decomposes as ℰ[raise eff V] with unhandled effect
     (∃ (ctx : EvalCtx) (eff : Effect) (v : Val),
         eff ∈ ē ∧
         SteppableAll eff.params [] ctx ∧
         eff ∉ ctx.boundHandlers ∧
         ctx.fill (.app (.val (.raise eff)) (.val v)) = M) := by
-    -- Proof: Structural induction on hM (mutual induction on TypedC/TypedH needed).
-  cases hM <;> sorry
+  generalize hΓ : [] = Γ at hM
+  induction hM with
+  | com Θ Γ p q α hpΘ hqΘ => exact Or.inl ⟨Val.com p q, by simp⟩
+  | var Θ Γ x t hLookup hPn => exact Or.inl ⟨Val.var x, by simp⟩
+  | const Θ Γ c p α hpΘ => exact Or.inl ⟨Val.const c p, by simp⟩
+  | abs Θ Γ t t' ps ē body hBody hPn hPnEq => exact Or.inl ⟨Val.lam t body, by simp⟩
+  | raise Θ Γ ps qs t1 t2 sig eff hSig hIn hName hSigPs hEffPs hLen hNodup hT1 hT2 =>
+    exact Or.inl ⟨Val.raise eff, by simp⟩
+  | sel Θ Γ p q l m τ ē hp hq hm ih =>
+      exact Or.inr (Or.inl ⟨m, .sel p q l,
+        ChoreoStep.sel p q l EvalCtx.nil _ _ (ChoreoRed.select p q l m) (Steppable.hole p Γ) (Steppable.hole q Γ)⟩)
+  | app Θ Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 =>
+    match ihm1 hΓ with
+    | Or.inl ⟨v, hVal⟩ =>
+      -- TODO: invert hVal. There should be three cases:
+      -- 1. v is a lambda, in which case we proceed as below.
+      -- 2. v is a com, in which case we induct on hm2.
+      -- 3. v is a raise, in which case we also induct on hm2.
+      have hLam : ∃t body, v = Val.lam t body := by sorry
+      rcases hLam with ⟨t, body, hb⟩
+      rw [hb] at hVal
+      -- TODO: show that pnVal Γ v is never empty
+      have hP : ∃p, p ∈ pnVal Γ v := by sorry
+      rcases hP with ⟨p, hp⟩
+      rw [hVal]
+      exact Or.inr (Or.inl ⟨_, _, ChoreoStep.tau_norm p EvalCtx.nil _ _ (ChoreoRed.app t body m2) (Steppable.hole p Γ)⟩)
+    | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
+      -- TODO: case work on hStep, or an auxiliary lemma
+      exact Or.inr (Or.inl ⟨M', lbl, by sorry⟩)
+    | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
+      have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.appL m2) ctx) := by
+        simp [SteppableAll]
+        intro p hp
+        exact Steppable.frame p Γ (Frame.appL m2) ctx (hSteppable p hp)
+      have hDecomp' : (EvalCtx.frame (Frame.appL m2) ctx).fill ((Choreo.val (Val.raise eff)).app (Choreo.val v)) = m1.app m2 := by
+        simp [EvalCtx.fill, Frame.fill]
+        rw [hDecomp]
+      exact Or.inr (Or.inr ⟨_, eff, v, hEffIn, hSteppable', hUnbound, hDecomp'⟩)
+  | ite Θ Γ m mt me p τ ē hp hm hmt hme ihm ihmt ihme =>
+    match ihm hΓ with
+    | Or.inl ⟨v, hVal⟩ =>
+      -- v is a value of type Bool, so it must be either true or false
+      have hBool : ∃b, v = Val.const (.bool b) p := by sorry
+      rcases hBool with ⟨b, hb⟩
+      rw [hb] at hVal
+      cases b with
+      | true => rw [hVal]; exact Or.inr (Or.inl ⟨_, _, ChoreoStep.tau p [p] EvalCtx.nil _ _ (ChoreoRed.ifTrue p mt me) (by simp) (Steppable.hole p Γ)⟩)
+      | false => rw [hVal]; exact Or.inr (Or.inl ⟨_, _, ChoreoStep.tau p [p] EvalCtx.nil _ _ (ChoreoRed.ifFalse p mt me) (by simp) (Steppable.hole p Γ)⟩)
+    | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
+      -- TODO: case work on hStep, or an auxiliary lemma
+      exact Or.inr (Or.inl ⟨M', lbl, by sorry⟩)
+    | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
+      have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.ite mt me) ctx) := by
+        simp [SteppableAll]
+        intro p hp
+        exact Steppable.frame p Γ (Frame.ite mt me) ctx (hSteppable p hp)
+      have hDecomp' : (EvalCtx.frame (Frame.ite mt me) ctx).fill ((Choreo.val (Val.raise eff)).app (Choreo.val v)) = Choreo.ite m mt me := by
+        simp [EvalCtx.fill, Frame.fill]
+        rw [hDecomp]
+      exact Or.inr (Or.inr ⟨_, eff, v, hEffIn, hSteppable', hUnbound, hDecomp'⟩)
+  | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 =>
+    match ihm1 hΓ with
+    | Or.inl ⟨v, hVal⟩ =>
+      -- TODO: show that pnVal Γ v is never empty
+      have hP : ∃p, p ∈ pnVal Γ v := by sorry
+      rcases hP with ⟨p, hp⟩
+      rw [hVal]
+      exact Or.inr (Or.inl ⟨_, .tau, ChoreoStep.tau p _ EvalCtx.nil _ _ (ChoreoRed.letVal t1 v m2) hp (Steppable.hole p Γ)⟩)
+    | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
+      -- TODO: case work on hStep, or an auxiliary lemma
+      exact Or.inr (Or.inl ⟨M', lbl, by sorry⟩)
+    | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
+      have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.letL t1 m2) ctx) := by
+        simp [SteppableAll]
+        intro p hp
+        exact Steppable.frame p Γ (Frame.letL t1 m2) ctx (hSteppable p hp)
+      have hDecomp' : (EvalCtx.frame (Frame.letL t1 m2) ctx).fill ((Choreo.val (Val.raise eff)).app (Choreo.val v)) = Choreo.letIn t1 m1 m2 := by
+        simp [EvalCtx.fill, Frame.fill]
+        rw [hDecomp]
+      exact Or.inr (Or.inr ⟨_, eff, v, hEffIn, hSteppable', hUnbound, hDecomp'⟩)
+  | call Θ Γ f ps qs t ē body hDef hLen hNodup hPs =>
+    -- TODO: show ps is non-empty, and replace f with p ∈ ps
+    exact Or.inr (Or.inl ⟨_, .tau, ChoreoStep.tau f ps EvalCtx.nil _ _ (ChoreoRed.def_ f ps qs t ē body hDef hLen hNodup) (by sorry) (Steppable.hole f Γ)⟩)
+  | handle Θ Γ m h t ē qs rs sig
+      hSig hName hSigPs hLen hNodup hIn hT1 hTk hTkPn hEff hRet hm _ _ ihm=>
+    match ihm hΓ with
+    | Or.inl ⟨v, hVal⟩ =>
+      -- TODO: show that pnVal Γ v is never empty
+      have hP : ∃p, p ∈ pnVal Γ v := by sorry
+      rcases hP with ⟨p, hp⟩
+      rw [hVal]
+      exact Or.inr (Or.inl ⟨_, .tau, ChoreoStep.tau p _ EvalCtx.nil _ _ (ChoreoRed.return_ _ h v) hp (Steppable.hole p Γ)⟩)
+    | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
+      -- TODO: case work on hStep, or an auxiliary lemma
+      exact Or.inr (Or.inl ⟨M', lbl, by sorry⟩)
+    | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
+      by_cases hEffInHandler : eff = h.eff
+      · -- The effect is handled by this handler, so it can take a step by the return_ rule.
+        -- TODO: eff.params is non-empty
+        have hP : ∃p, p ∈ eff.params := by sorry
+        rcases hP with ⟨p, hp⟩
+        rw [hEffInHandler] at hUnbound
+        rw [←hDecomp, hEffInHandler]
+        exact Or.inr (Or.inl ⟨_, .tau, ChoreoStep.tau p eff.params EvalCtx.nil _ _ (ChoreoRed.handle eff.params sig ctx h v hSteppable hSig hUnbound) hp (Steppable.hole p Γ)⟩)
+      · have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.handle h) ctx) := by
+          simp [SteppableAll]
+          intro p hp
+          exact Steppable.frame p Γ (Frame.handle h) ctx (hSteppable p hp)
+        have hDecomp' : (EvalCtx.frame (Frame.handle h) ctx).fill ((Choreo.val (Val.raise eff)).app (Choreo.val v)) = Choreo.handle m h := by
+          simp [EvalCtx.fill, Frame.fill]
+          rw [hDecomp]
+        exact Or.inr (Or.inr ⟨_, eff, v, (by simp [hEffInHandler] at hEffIn; exact hEffIn), hSteppable', (by simp [EvalCtx.boundHandlers, hUnbound, hEffInHandler]), hDecomp'⟩)
+  | sub Θ Γ m t1 t2 ē1 ē2 hInner hTyPn hEffPn hTySub hEffSub ih =>
+    match ih hΓ with
+    | Or.inl ⟨v, hVal⟩ => exact Or.inl ⟨v, hVal⟩
+    | Or.inr (Or.inl ⟨M', lbl, hStep⟩) => exact Or.inr (Or.inl ⟨M', lbl, hStep⟩)
+    | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
+      exact Or.inr (Or.inr ⟨ctx, eff, v, hEffSub hEffIn, hSteppable, hUnbound, hDecomp⟩)
+
 
 -- thm_progress (Progress)
 -- If θ ; [] ⊢ M : τ | [], then either M is a value or M steps.
@@ -2027,7 +2326,7 @@ theorem thm_progress
     (M : Choreo) (τ : Ty)
     (Θ : PCtx) (hM : TypedC F D Θ [] M τ []) :
     (∃ v : Val, M = .val v) ∨
-    (∃ (M' : Choreo) (lbl : EvalLabel), ChoreoStep D [] M lbl M') := by
+    (∃ (M' : Choreo) (lbl : EvalLabel), ChoreoStep F D [] M lbl M') := by
     -- Proof: Apply lem_progressEff and rule out the third case since ē = [].
   have h := lem_progressEff F D hWFF hWFD Θ M τ [] hM
   rcases h with h1 | h2 | ⟨_, eff, _, hEffMem, _⟩

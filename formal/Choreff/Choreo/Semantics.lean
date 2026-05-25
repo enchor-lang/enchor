@@ -119,7 +119,7 @@ def shiftAnsCtx (c d : Nat) : AnsCtx → AnsCtx
 def shiftEvalCtx (c d : Nat) : EvalCtx → EvalCtx
   | .nil          => .nil
   | .frame f rest => .frame (shiftFrame c d f) (shiftEvalCtx c d rest)
-  | .ans   a rest => .ans   (shiftAnsCtx c d a) (shiftEvalCtx c d rest)
+  | .ans   a rest => .ans   (shiftAnsCtx c d a) (shiftEvalCtx (c + a.binderCount) d rest)
 
 -- ─── Steppable predicate: step_p(ℰ) ─────────────────────────────────────────
 
@@ -151,44 +151,44 @@ inductive EvalLabel : Type where
 
 -- ─── Notions of reduction ─────────────────────────────────────────────────────
 
-inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Choreo → Prop where
+inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Choreo → Prop where
 
   -- (com)   com_{p,q} (c@p)  ↦^{com_{p,q}}  c@q
   | com (p q : PName) (c : Const) :
-      ChoreoRed D Γ
+      ChoreoRed F D Γ
         (.app (.val (.com p q)) (.val (.const c p)))
         (.com p q)
         (.val (.const c q))
 
   -- (select)   select_{p,q} l M  ↦^{select_{p,q} l}  M
   | select (p q : PName) (l : BrLabel) (m : Choreo) :
-      ChoreoRed D Γ
+      ChoreoRed F D Γ
         (.select p q l m)
         (.sel p q l)
         m
 
   -- (app)   (λ T. M) M'  ↦  let T = M' in M
   | app (ty : Ty) (body m' : Choreo) :
-      ChoreoRed D Γ
+      ChoreoRed F D Γ
         (.app (.val (.lam ty body)) m')
         .norm
         (.letIn ty m' body)
 
   -- (let)   let T = V in M  ↦^{pn(V)}  M[0 := V]
   | letVal (ty : Ty) (v : Val) (m : Choreo) :
-      ChoreoRed D Γ
+      ChoreoRed F D Γ
         (.letIn ty (.val v) m)
         (.parts (pnVal Γ v))
         (substChoreo 0 v m)
 
   -- (if)
   | ifTrue (p : PName) (mt me : Choreo) :
-      ChoreoRed D Γ
+      ChoreoRed F D Γ
         (.ite (.val (.const (.bool true) p)) mt me)
         (.parts [p]) mt
 
   | ifFalse (p : PName) (mt me : Choreo) :
-      ChoreoRed D Γ
+      ChoreoRed F D Γ
         (.ite (.val (.const (.bool false) p)) mt me)
         (.parts [p]) me
 
@@ -197,7 +197,7 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
       ⟨f, qs, t, ē, body⟩ ∈ D →
       ps.length = qs.length →
       ps.Nodup →
-      ChoreoRed D Γ (.call f ps) (.parts ps) (substPNamesChoreo qs ps body)
+      ChoreoRed F D Γ (.call f ps) (.parts ps) (substPNamesChoreo qs ps body)
 
   -- (commute)   ℱ[𝒜[M]]  ↦  𝒜[shift(ℱ)[M]]   if pn(M) ⊄ pn(𝒜)
   --
@@ -206,7 +206,7 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
   -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
   | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
       ¬pnChoreo (a.binders ++ Γ) m ⊆ a.pn Γ →
-      ChoreoRed D Γ
+      ChoreoRed F D Γ
         (f.fill (a.fill m))
         .norm
         (a.fill ((shiftFrame 0 a.binderCount f).fill m))
@@ -214,64 +214,64 @@ inductive ChoreoRed (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Chor
   -- (handle)
   --   handle_p̄ ℰ_p̄[raise_{F(p̄)} V] with H
   --     ↦^{p̄}  H.effBody[0 := cont][1 := V]
-  --   where cont = λ H.retVarTy. handle_p̄ (shiftEvalCtx(ℰ))[#d] with H
+  --   where cont = λ H.T₂[q̄ := p̄]. handle_p̄ (shiftEvalCtx(ℰ))[#d] with H
   --   and d = ℰ.depth  (accounts for let-binders in ℰ around the hole)
   --   In H.effBody: index 0 = k, index 1 = x.
   --   After subst 0 cont: index 0 = x.  Then subst 0 v.
-  | handle (ps : List PName) (ctx : EvalCtx) (h : CHandler) (v : Val) :
+  | handle (ps : List PName) (sig : CEffSig) (ctx : EvalCtx) (h : CHandler) (v : Val) :
       SteppableAll ps Γ ctx →
+      sig ∈ F →
       h.eff ∉ ctx.boundHandlers →
-      ChoreoRed D Γ
+      ChoreoRed F D Γ
         (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
         (.parts ps)
-        (substChoreo 0 v
-          (substChoreo 0
-            (Val.lam h.retVarTy
-              (.handle ((shiftEvalCtx 0 1 ctx).fill (.val (.var ctx.depth))) h))
-            h.effBody))
+        (substChoreo 0
+          (Val.lam (substPNamesTy sig.params h.eff.params sig.retType)
+              (.handle ((shiftEvalCtx 0 1 ctx).fill (.val (.var (ctx.boundVariables.length)))) (shiftCHandler 0 1 h)))
+          (substChoreo 1 v h.effBody))
 
   -- (return)   handle_p̄ V with H  ↦^{p̄}  H.retBody[0 := V]
   | return_ (ps : List PName) (h : CHandler) (v : Val) :
-      ChoreoRed D Γ (.handle (.val v) h) (.parts ps) (substChoreo 0 v h.retBody)
+      ChoreoRed F D Γ (.handle (.val v) h) (.parts ps) (substChoreo 0 v h.retBody)
 
-inductive ChoreoNormRed (D : List CProcDef) (Γ : TyCtx): Choreo → Choreo → Prop where
+inductive ChoreoNormRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo → Choreo → Prop where
   | base (m : Choreo) :
-      ChoreoNormRed D Γ m m
+      ChoreoNormRed F D Γ m m
   | normRed (m m'' m' : Choreo) :
-      ChoreoRed D Γ m .norm m'' →
-      ChoreoNormRed D Γ m'' m' →
-      ChoreoNormRed D Γ m m'
+      ChoreoRed F D Γ m .norm m'' →
+      ChoreoNormRed F D Γ m'' m' →
+      ChoreoNormRed F D Γ m m'
 
 -- ─── Evaluation strategy ─────────────────────────────────────────────────────
 
-inductive ChoreoStep (D : List CProcDef) (Γ : TyCtx): Choreo → EvalLabel → Choreo → Prop where
+inductive ChoreoStep (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo → EvalLabel → Choreo → Prop where
 
   -- [c-tau]
   | tau (p : PName) (ps : List PName) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D (ctx.boundVariables ++ Γ) m (.parts ps) m' →
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m (.parts ps) m' →
       p ∈ ps →
       Steppable p Γ ctx →
-      ChoreoStep D Γ (ctx.fill m) .tau (ctx.fill m')
+      ChoreoStep F D Γ (ctx.fill m) .tau (ctx.fill m')
 
   -- [c-norm]
   | tau_norm (p : PName) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D (ctx.boundVariables ++ Γ) m .norm m' →
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m .norm m' →
       Steppable p Γ ctx → -- TODO: is this necessary?
-      ChoreoStep D Γ (ctx.fill m) .tau (ctx.fill m')
+      ChoreoStep F D Γ (ctx.fill m) .tau (ctx.fill m')
 
   -- [c-com]
   | com (p q : PName) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D (ctx.boundVariables ++ Γ) m (.com p q) m' →
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m (.com p q) m' →
       Steppable p Γ ctx →
       Steppable q Γ ctx →
-      ChoreoStep D Γ (ctx.fill m) (.com p q) (ctx.fill m')
+      ChoreoStep F D Γ (ctx.fill m) (.com p q) (ctx.fill m')
 
   -- [c-select]
   | sel (p q : PName) (l : BrLabel) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoRed D (ctx.boundVariables ++ Γ) m (.sel p q l) m' →
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m (.sel p q l) m' →
       Steppable p Γ ctx →
       Steppable q Γ ctx →
-      ChoreoStep D Γ (ctx.fill m) (.sel p q l) (ctx.fill m')
+      ChoreoStep F D Γ (ctx.fill m) (.sel p q l) (ctx.fill m')
 
 -- ─── Lemmas ─────────────────────────────────────────────────────-────────────
 

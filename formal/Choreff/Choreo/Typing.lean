@@ -184,7 +184,9 @@ def WFEffSig (sig : CEffSig) : Prop :=
   sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params ∧ pnTy sig.retType ⊆ sig.params
 
 -- Well-formedness of all effect signatures.
-def WFEffSigs (F : List CEffSig) : Prop := ∀ sig ∈ F, WFEffSig sig
+-- Requires distinct effect names so that lookup by name is unambiguous.
+def WFEffSigs (F : List CEffSig) : Prop :=
+  (F.map (·.name)).Nodup ∧ ∀ sig ∈ F, WFEffSig sig
 
 -- Well-formedness of a single procedure definition:
 -- Declared parameters are distinct, the body is closed and well-typed
@@ -195,6 +197,8 @@ def WFProcDef (F : List CEffSig) (D : List CProcDef) (d : CProcDef) : Prop :=
   pnTy d.ty ⊆ d.params ∧ pnEffRow d.effs ⊆ d.params
 
 -- Well-formedness of all procedure definitions.
-def WFProcDefs (F : List CEffSig) (D : List CProcDef) : Prop := ∀ d ∈ D, WFProcDef F D d
+-- Requires distinct procedure names so that lookup by name is unambiguous.
+def WFProcDefs (F : List CEffSig) (D : List CProcDef) : Prop :=
+  (D.map (·.name)).Nodup ∧ ∀ d ∈ D, WFProcDef F D d
 
 end Choreff.Choreo
