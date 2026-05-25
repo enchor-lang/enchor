@@ -1,17 +1,19 @@
 import Choreff.Choreo.Syntax
 import Choreff.Choreo.Subst
+import Mathlib.Data.Finset.Basic
 
 -- Choreography language typing rules.
 --
 -- Term judgment:     Θ ; Γ ⊢ M : T | ē
 -- Handler judgment:  Θ ; Γ ⊢ H : F(p̄) | T' → T | ē
 --
--- Γ : List Ty  — term context (de Bruijn; index 0 = head)
+-- Γ : List Ty        — term context (de Bruijn; index 0 = head)
+-- Θ : Finset PName   — process context (set of participant names)
 
 namespace Choreff.Choreo
 
 abbrev TyCtx := List Ty
-abbrev PCtx  := List PName
+abbrev PCtx  := Finset PName
 
 -- ─── Effect subtyping  (ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂) ─────────────────────────────
 
@@ -27,37 +29,39 @@ inductive TySub : Ty → Ty → Prop where
 
 -- ─── Process names mentioned in terms ────────────────────────────────────────
 
-def pnEff : Effect → List PName
-  | e => e.params
+def pnEff : Effect → Finset PName
+  | e => e.params.toFinset
 
-def pnEffRow (ē : List Effect) : List PName := ē.flatMap pnEff
+def pnEffRow (ē : List Effect) : Finset PName :=
+  ē.foldl (fun acc e => acc ∪ pnEff e) ∅
 
-def pnTy : Ty → List PName
-  | .arrow t1 ps ē t2 => ps ++ pnTy t1 ++ pnTy t2 ++ ē.flatMap pnEff
-  | .baseat _ p           => [p]
+def pnTy : Ty → Finset PName
+  | .arrow t1 ps ē t2 => ps.toFinset ∪ pnTy t1 ∪ pnTy t2 ∪ pnEffRow ē
+  | .baseat _ p        => {p}
 
 mutual
-  def pnVal (Γ : TyCtx) : Val → List PName
+  def pnVal (Γ : TyCtx) : Val → Finset PName
     | .var i       => match Γ[i]? with
                       | some t => pnTy t
-                      | none   => []  -- Unbound variable
-    | .lam t body  => pnTy t ++ pnChoreo (t :: Γ) body
-    | .com p q     => [p, q]
-    | .const _ p   => [p]
+                      | none   => ∅
+    | .lam t body  => pnTy t ∪ pnChoreo (t :: Γ) body
+    | .com p q     => {p, q}
+    | .const _ p   => {p}
     | .raise eff   => pnEff eff
 
-  def pnCHandler (Γ : TyCtx) : CHandler → List PName
+  def pnCHandler (Γ : TyCtx) : CHandler → Finset PName
     | .mk eff tx tk body_eff tr body_ret =>
-        pnEff eff ++ pnTy tx ++ pnTy tk ++ pnChoreo (tk :: tx :: Γ) body_eff ++ pnTy tr ++ pnChoreo (tr :: Γ) body_ret
+        pnEff eff ∪ pnTy tx ∪ pnTy tk ∪ pnChoreo (tk :: tx :: Γ) body_eff
+          ∪ pnTy tr ∪ pnChoreo (tr :: Γ) body_ret
 
-  def pnChoreo (Γ : TyCtx) : Choreo → List PName
+  def pnChoreo (Γ : TyCtx) : Choreo → Finset PName
     | .val v           => pnVal Γ v
-    | .app m1 m2       => pnChoreo Γ m1 ++ pnChoreo Γ m2
-    | .letIn t m1 m2   => pnTy t ++ pnChoreo Γ m1 ++ pnChoreo (t :: Γ) m2
-    | .ite m1 m2 m3    => pnChoreo Γ m1 ++ pnChoreo Γ m2 ++ pnChoreo Γ m3
-    | .select p q _ m  => [p, q] ++ pnChoreo Γ m
-    | .handle m h      => pnChoreo Γ m ++ pnCHandler Γ h
-    | .call _ ps       => ps
+    | .app m1 m2       => pnChoreo Γ m1 ∪ pnChoreo Γ m2
+    | .letIn t m1 m2   => pnTy t ∪ pnChoreo Γ m1 ∪ pnChoreo (t :: Γ) m2
+    | .ite m1 m2 m3    => pnChoreo Γ m1 ∪ pnChoreo Γ m2 ∪ pnChoreo Γ m3
+    | .select p q _ m  => {p, q} ∪ pnChoreo Γ m
+    | .handle m h      => pnChoreo Γ m ∪ pnCHandler Γ h
+    | .call _ ps       => ps.toFinset
 end
 
 -- ─── Mutually recursive typing judgments ─────────────────────────────────────
@@ -125,7 +129,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       ⟨f, qs, t, ē, body⟩ ∈ D →
       ps.length = qs.length →
       ps.Nodup →
-      ps ⊆ Θ →
+      ps.toFinset ⊆ Θ →
       TypedC F D Θ Γ (.call f ps)
         (substPNamesTy qs ps t)
         (substPNamesEffRow qs ps ē)
@@ -135,7 +139,6 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   --   t₁ = T₁'[q̄:=p̄],  t₂ = T₂'[q̄:=p̄],  tk = t₂ →_r̄^ē t,  pn(tk) = p̄
   --   In h.effBody: index 0 = k (type tk), index 1 = x (type t₁)
   --   In h.retBody: index 0 = x (type t₂)
-  --   THdlSub is subsumed by TypedC.sub applied to the whole handle expression.
   | handle (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler)
            (t : Ty) (ē : List Effect) (qs rs : List PName) (sig : CEffSig) :
       sig ∈ F →
@@ -143,20 +146,20 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       sig.params = qs →
       h.eff.params.length = qs.length →
       h.eff.params.Nodup →
-      h.eff.params ⊆ Θ →
+      h.eff.params.toFinset ⊆ Θ →
       h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
       h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t →
-      pnTy h.contVarTy = h.eff.params →
+      pnTy h.contVarTy = h.eff.params.toFinset →
       TypedC F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
       TypedC F D Θ (h.retVarTy :: Γ) h.retBody t ē →
-      TypedC F D h.eff.params Γ m h.retVarTy (h.eff :: ē) →
+      TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē) →
       TypedC F D Θ Γ (.handle m h) t ē
 
   -- [TRaise]
   | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName)
           (t1 t2 : Ty) (sig : CEffSig) (eff : Effect) :
       sig ∈ F →
-      ps ⊆ Θ →
+      ps.toFinset ⊆ Θ →
       sig.name = eff.name →
       sig.params = qs →
       eff.params = ps →
@@ -166,7 +169,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       t2 = substPNamesTy qs ps sig.retType →
       TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 [] [eff] t2) []
 
-    -- [TSub]  t ≤ t',  ē₁ ≤ ē₂
+  -- [TSub]  t ≤ t',  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : List Effect) :
       TypedC F D Θ Γ m t ē1 →
       pnTy t' ⊆ Θ →
@@ -181,7 +184,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
 -- Declared parameters are distinct, and both argument and return types
 -- mention only the declared parameter names.
 def WFEffSig (sig : CEffSig) : Prop :=
-  sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params ∧ pnTy sig.retType ⊆ sig.params
+  sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params.toFinset ∧ pnTy sig.retType ⊆ sig.params.toFinset
 
 -- Well-formedness of all effect signatures.
 -- Requires distinct effect names so that lookup by name is unambiguous.
@@ -193,8 +196,8 @@ def WFEffSigs (F : List CEffSig) : Prop :=
 -- under the declared parameter list, and all process names in the result
 -- type and effect row are among the declared parameters.
 def WFProcDef (F : List CEffSig) (D : List CProcDef) (d : CProcDef) : Prop :=
-  d.params.Nodup ∧ TypedC F D d.params [] d.body d.ty d.effs ∧
-  pnTy d.ty ⊆ d.params ∧ pnEffRow d.effs ⊆ d.params
+  d.params.Nodup ∧ TypedC F D d.params.toFinset [] d.body d.ty d.effs ∧
+  pnTy d.ty ⊆ d.params.toFinset ∧ pnEffRow d.effs ⊆ d.params.toFinset
 
 -- Well-formedness of all procedure definitions.
 -- Requires distinct procedure names so that lookup by name is unambiguous.

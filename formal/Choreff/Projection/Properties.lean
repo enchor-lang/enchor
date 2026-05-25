@@ -126,9 +126,9 @@ theorem lem_proj_frame_in
 
 theorem lem_proj_evalCtx
     (F   : List Choreo.CEffSig) (D_c : List Choreo.CProcDef) (D_n : List Network.ProcDef)
-    (Θ Θ' : PCtx) (Γ : List Choreo.Ty) (T T' : Choreo.Ty) (ē : List Effect)
+    (Θ Θ' : PCtx) (Γ : List Choreo.Ty) (T T' : Choreo.Ty) (ē ē' : List Effect)
     (ctx : Choreo.EvalCtx) (r : PName)
-    (hCtx : TypedEC F D_c Θ Γ ctx Θ' T T' ē) :
+    (hCtx : TypedEC F D_c Θ Γ ctx Θ' T T' ē ē') :
     ∃ (netCtx : Network.EvalCtx),
       netCtx.boundHandlers = projEffRow ctx.boundHandlers r ∧
       ∀ (N' : Choreo.Choreo),
@@ -145,10 +145,10 @@ theorem lem_proj_evalCtx
 
 theorem lem_proj_distinct
     (F   : List Choreo.CEffSig) (D_c : List Choreo.CProcDef) (D_n : List Network.ProcDef)
-    (Θ Θ' : PCtx) (Γ : List Choreo.Ty) (T T' : Choreo.Ty) (ē : List Effect)
+    (Θ Θ' : PCtx) (Γ : List Choreo.Ty) (T T' : Choreo.Ty) (ē ē' : List Effect)
     (ctx : Choreo.EvalCtx) (p r : PName)
     (hne  : p ≠ r)
-    (hCtx : TypedEC F D_c Θ Γ ctx Θ' T T' ē) :
+    (hCtx : TypedEC F D_c Θ Γ ctx Θ' T T' ē ē') :
     ∃ (netCtx : Network.EvalCtx),
       ∀ (N' : Choreo.Choreo),
         (p ∈ pnChoreo Γ N' →
@@ -165,7 +165,7 @@ theorem lem_proj_distinct
 theorem lem_proj_redex_to_redex
     (F   : List Choreo.CEffSig) (D_c : List Choreo.CProcDef) (D_n : List Network.ProcDef)
     (Γ : List Choreo.Ty) (Δ : Choreo.Choreo) (r : PName)
-    (hRed    : ∃ lbl Δ', Choreo.ChoreoRed D_c Γ Δ lbl Δ' ∧ lbl ≠ .norm)
+    (hRed    : ∃ lbl Δ', Choreo.ChoreoRed F D_c Γ Δ lbl Δ' ∧ lbl ≠ .norm)
     (hNotApp : ∀ v M, Δ ≠ .app (.val v) M)
     (Pδ : Network.Proc) (hPδ : ProjChoreo F D_c Γ r Δ Pδ) :
     ∃ (lbl : Network.PLabel) (δ' : Network.Proc),
