@@ -19,13 +19,6 @@ abbrev PCtx  := Finset PName
 
 def EffRow.sub (e1 e2 : List Effect) : Prop := e1 ⊆ e2
 
--- ─── Type subtyping ───────────────────────────────────────────────────────────
-
-inductive TySub : Ty → Ty → Prop where
-  | baseat    (α : BaseTy) (p : PName) : TySub (.baseat α p) (.baseat α p)
-  | arrow (t1 t1' t2 t2' : Ty) (ps ps' : List PName) (e1 e2 : List Effect) :
-      TySub t2 t1 → TySub t1' t2' → ps ⊆ ps' → EffRow.sub e1 e2 →
-      TySub (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
 
 -- ─── Process names mentioned in terms ────────────────────────────────────────
 
@@ -64,6 +57,16 @@ mutual
     | .call _ ps       => ps.toFinset
 end
 
+-- ─── Type subtyping ───────────────────────────────────────────────────────────
+
+inductive TySub : Ty → Ty → Prop where
+  | baseat    (α : BaseTy) (p : PName) : TySub (.baseat α p) (.baseat α p)
+  | arrow (t1 t1' t2 t2' : Ty) (ps ps' : List PName) (e1 e2 : List Effect) :
+      TySub t2 t1 → TySub t1' t2' →
+      pnTy (.arrow t1 ps e1 t1') ⊆ pnTy (.arrow t2 ps' e2 t2') →
+      EffRow.sub e1 e2 →
+      TySub (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
+
 -- ─── Mutually recursive typing judgments ─────────────────────────────────────
 
 -- TypedC F D Θ Γ M T ē  :=  Θ ; Γ ⊢_{F,D}  M : T | ē
@@ -99,7 +102,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   | abs (Θ : PCtx) (Γ : TyCtx) (t t' : Ty) (ps : List PName) (ē : List Effect) (body : Choreo) :
       TypedC F D Θ (t :: Γ) body t' ē →
       pnTy t ⊆ Θ →
-      pnTy (.arrow t ps ē t') = pnVal Γ (.lam t body) →
+      pnVal Γ (.lam t body) ⊆ pnTy (.arrow t ps ē t') →
       TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') []
 
   -- [TApp]

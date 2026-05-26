@@ -218,13 +218,13 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   --   and d = ℰ.depth  (accounts for let-binders in ℰ around the hole)
   --   In H.effBody: index 0 = k, index 1 = x.
   --   After subst 0 cont: index 0 = x.  Then subst 0 v.
-  | handle (ps : List PName) (sig : CEffSig) (ctx : EvalCtx) (h : CHandler) (v : Val) :
-      SteppableAll ps Γ ctx →
+  | handle (sig : CEffSig) (ctx : EvalCtx) (h : CHandler) (v : Val) :
+      SteppableAll h.eff.params Γ ctx →
       sig ∈ F →
       h.eff ∉ ctx.boundHandlers →
       ChoreoRed F D Γ
         (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
-        (.parts ps.toFinset)
+        (.parts h.eff.params.toFinset)
         (substChoreo 0
           (Val.lam (substPNamesTy sig.params h.eff.params sig.retType)
               (.handle ((shiftEvalCtx 0 1 ctx).fill (.val (.var (ctx.boundVariables.length)))) (shiftCHandler 0 1 h)))
