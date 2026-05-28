@@ -703,7 +703,10 @@ theorem lem_pn_in_pctx (F : List CEffSig) (D : List CProcDef)
     | abs Θ Γ t t' ps ē body hM hPn ih =>
       simp [pnChoreo, pnVal, pnEffRow]
       -- TODO: set reasoning
-      exact ⟨Finset.union_subset (by simp [pnTy] at hPn; sorry) (Finset.Subset.trans ih.1 hPn), hPn⟩
+      exact ⟨Finset.union_subset
+          (by simp [pnTy] at hPn
+              exact Finset.Subset.trans (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right) hPn)
+          (Finset.Subset.trans ih.1 hPn), hPn⟩
     | app Θ Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 =>
       have ht' : pnTy t' ⊆ Θ := by
         have h := ihm1.2.1
@@ -789,14 +792,16 @@ theorem lem_pn_subset_val
     simp only [pnVal]
     have hPnBody := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hBody
     -- TODO: set reasoning
-    exact Finset.union_subset (by simp [pnTy]; sorry) hPnBody.1
+    exact Finset.union_subset
+        (by simp [pnTy]
+            exact Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right)
+        hPnBody.1
   | raise Θ Γ ps qs t1 t2 sig eff
       hSig hPs hName hSigPs hEffPs hLen hNodup ht1 ht2 =>
     rw [Choreo.val.injEq] at h'
     rw [h']
     simp [pnTy, pnVal, pnEffRow]
-    -- TODO: set reasoning
-    sorry
+    exact Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right
   | var Θ Γ x t hLookup hPn =>
     rw [Choreo.val.injEq] at h'
     rw [h']
@@ -1150,7 +1155,6 @@ theorem lem_pctx_extend
 
 theorem lem_pctx_narrow_val
 (F : List CEffSig) (D : List CProcDef)
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty) (ē : List Effect)
     (hV : TypedC F D Θ Γ (.val V) τ ē) :
     TypedC F D (pnTy τ ∪ pnEffRow ē) Γ (.val V) τ ē := by
@@ -1160,8 +1164,11 @@ theorem lem_pctx_narrow_val
   | const Θ Γ c p α hp => exact .const (F := F) (D := D) _ Γ c p α (by simp [pnTy])
   | raise Θ Γ ps qs t1 t2 sig eff
       hSig hPs hName hSigPs hEffPs hLen hNodup ht1 ht2 =>
-    -- TODO: set reasoning
-    exact .raise (F := F) (D := D) _ Γ ps qs t1 t2 sig eff hSig (by simp [pnTy, pnEffRow, pnEff, hEffPs]; sorry) hName hSigPs (by simp [hEffPs]) (by simp [hLen]) hNodup ht1 ht2
+    have hPsIn : ps.toFinset ⊆ pnTy (t1.arrow [] [eff] t2) ∪ pnEffRow [] := by
+      simp [pnTy, pnEffRow, pnEff, hEffPs]
+      exact Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right
+    exact .raise (F := F) (D := D) _ Γ ps qs t1 t2 sig eff hSig hPsIn
+      hName hSigPs (by simp [hEffPs]) (by simp [hLen]) hNodup ht1 ht2
   | abs Θ Γ t t' ps ē body hBody hPnTy ihBody =>
     exact .abs (F := F) (D := D) _ Γ t t' ps ē body hBody (Finset.subset_union_left)
   | var Θ Γ x t hLookup hPn => exact .var (F := F) (D := D) _ Γ x t hLookup (Finset.subset_union_left)
@@ -1169,8 +1176,13 @@ theorem lem_pctx_narrow_val
     have hm' : TypedC F D (pnTy t2 ∪ pnEffRow ē2) Γ m t1 ē1 := by
       have hInner' := ihInner h'
       have hPnTySub := lem_pn_subset_ty_sub t1 t2 hTySub
-      -- TODO: set reasoning using hPnTySub and hEffSub
-      exact lem_pctx_extend F D _ (pnTy t2 ∪ pnEffRow ē2) Γ m t1 ē1 hInner' (by sorry)
+      exact lem_pctx_extend F D _ (pnTy t2 ∪ pnEffRow ē2) Γ m t1 ē1 hInner' (by
+        apply Finset.union_subset
+        · exact Finset.Subset.trans hPnTySub Finset.subset_union_left
+        · intro p hp
+          rw [pnEffRow_mem_iff] at hp
+          obtain ⟨e, he, hpe⟩ := hp
+          exact Finset.mem_union_right _ ((pnEffRow_mem_iff ē2 p).mpr ⟨e, hEffSub he, hpe⟩))
     exact .sub (F := F) (D := D) _ Γ m t1 t2 ē1 ē2 hm' Finset.subset_union_left Finset.subset_union_right hTySub hEffSub
   | _ => cases h'
 
@@ -1245,8 +1257,15 @@ private theorem lem_inv_app
         (Finset.union_subset (Finset.union_subset hPs'Θ hT'Θ) hTyPn) hEffPn
     have hPnSub : pnTy (t'.arrow ps' ē₁ t₁) ⊆ pnTy (t'.arrow ps' ē₂ t₂) := by
       simp only [pnTy]
-      -- TODO: use hEffSub and lem_pn_subset_ty_sub on hTySub
-      sorry
+      intro p hp
+      simp only [Finset.mem_union] at hp ⊢
+      rcases hp with (((hp | hp) | hp) | hp)
+      · exact Or.inl (Or.inl (Or.inl hp))
+      · exact Or.inl (Or.inl (Or.inr hp))
+      · exact Or.inl (Or.inr (lem_pn_subset_ty_sub t₁ t₂ hTySub hp))
+      · rw [pnEffRow_mem_iff] at hp
+        obtain ⟨e, he, hpe⟩ := hp
+        exact Or.inr ((pnEffRow_mem_iff ē₂ p).mpr ⟨e, hEffSub he, hpe⟩)
     exact ⟨t', ps',
       TypedC.sub _ _ _ _ _ _ _ hm1' hArrowPn hEffPn
         (TySub.arrow t' t₁ t' t₂ ps' ps' ē₁ ē₂ (TySub.refl _) hTySub hPnSub hEffSub)
@@ -1392,10 +1411,12 @@ private theorem lem_inv_lam
       -- TODO: set reasoning
       have hT2'Θ : pnTy t2' ⊆ pnTy (t2.arrow ps0' e2 t2') := by
         simp [pnTy]
-        sorry
+        exact Finset.Subset.trans (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right)
+          Finset.subset_union_right
       have hE2Θ : pnEffRow e2 ⊆ pnTy (t2.arrow ps0' e2 t2') := by
         simp [pnTy]
-        sorry
+        exact Finset.Subset.trans (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right)
+          Finset.subset_union_right
       -- have hTySub := TySub.arrow ty t'_a ty t2' ps_a ps0' _ _ (TySub.refl _) hCo (by sorry) hEff
       exact ⟨t2, t2', ps0', e2, rfl, hTyPn,
              TySub.trans t2 t_a ty hCont hSub,
@@ -1601,22 +1622,31 @@ theorem lem_varSub_pn_choreo
     simp [substChoreo, pnChoreo]
     have hPnM1 := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m1 V τ hV
     have hPnM2 := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m2 V τ hV
-    sorry
+    exact Finset.union_subset
+      (Finset.Subset.trans hPnM1 Finset.subset_union_left)
+      (Finset.Subset.trans hPnM2 Finset.subset_union_right)
   | letIn t m1 m2 =>
     simp [substChoreo, pnChoreo]
     have hPnM1 := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m1 V τ hV
     have hPnM2 := lem_varSub_pn_choreo F D hWFF hWFD Θ (t :: Γ₁) Γ m2 V τ hV
-    sorry
+    exact Finset.union_subset Finset.subset_union_left
+      (Finset.union_subset
+        (Finset.Subset.trans hPnM1 (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right))
+        (Finset.Subset.trans hPnM2 (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right)))
   | ite m m1 m2 =>
     simp [substChoreo, pnChoreo]
     have hPnM := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m V τ hV
     have hPnM1 := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m1 V τ hV
     have hPnM2 := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m2 V τ hV
-    sorry
+    exact Finset.union_subset
+      (Finset.Subset.trans hPnM Finset.subset_union_left)
+      (Finset.union_subset
+        (Finset.Subset.trans hPnM1 (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right))
+        (Finset.Subset.trans hPnM2 (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right)))
   | select p q l m =>
     simp [substChoreo, pnChoreo]
     have hPnM := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m V τ hV
-    sorry
+    exact Finset.insert_subset_insert p (Finset.insert_subset_insert q hPnM)
   | handle m h =>
     simp [substChoreo, pnChoreo]
     cases h with
@@ -1625,7 +1655,16 @@ theorem lem_varSub_pn_choreo
       have hPnM := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m V τ hV
       have hPnEff := lem_varSub_pn_choreo F D hWFF hWFD Θ (tk :: tx :: Γ₁) Γ body_eff V τ hV
       have hPnRet := lem_varSub_pn_choreo F D hWFF hWFD Θ (tr :: Γ₁) Γ body_ret V τ hV
-      sorry
+      intro x hx
+      simp only [Finset.mem_union] at hx ⊢
+      rcases hx with (hx | (hx | (hx | (hx | (hx | (hx | hx))))))
+      · exact Or.inl (hPnM hx)
+      · exact Or.inr (Or.inl hx)
+      · exact Or.inr (Or.inr (Or.inl hx))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl hx)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (hPnEff hx)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hx)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (hPnRet hx))))))
   | call f ps => simp [substChoreo, pnChoreo]
 
 theorem lem_varSub_pn_choreo_val
@@ -1641,8 +1680,8 @@ theorem lem_varSub_pn_choreo_val
   | lam t m =>
     simp [substVal, pnVal]
     have hPnM := lem_varSub_pn_choreo F D hWFF hWFD Θ (t :: Γ₁) Γ m v τ hv
-    -- TODO: set reasoning
-    sorry
+    exact Finset.union_subset Finset.subset_union_left
+      (Finset.Subset.trans hPnM Finset.subset_union_right)
   | var x =>
     simp [substVal, pnVal]
     by_cases hVarSub : x = Γ₁.length
@@ -1655,8 +1694,14 @@ theorem lem_varSub_pn_choreo_val
       by_cases hVar : x < Γ₁.length
       · simp [hVar, pnVal, List.getElem?_append_left]
       · simp [hVar, pnVal]
-        -- TODO: list index reasoning
-        sorry
+        have hxLt : Γ₁.length < x := by omega
+        have hKey : (Γ₁ ++ Γ)[x - 1]? = (Γ₁ ++ τ :: Γ)[x]? := by
+          rw [List.getElem?_append_right (by omega : Γ₁.length ≤ x - 1)]
+          rw [List.getElem?_append_right (by omega : Γ₁.length ≤ x)]
+          rw [show x - Γ₁.length = (x - Γ₁.length - 1) + 1 from by omega]
+          rw [List.getElem?_cons_succ]
+          congr 1; omega
+        rw [hKey]
 
 end
 
@@ -1688,7 +1733,7 @@ theorem lem_varSub_choreo_generalized
         rw [ht] at hV
         have hV' := lem_weakening_val F D Θ' Γ Γ₁ V t ē₂ hV
         have hPn := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hV
-        have hVNarrow := lem_pctx_narrow_val F D hWFF hWFD _ _ _ _ _ (lem_val_EffectFree F D hWFF _ Γ V t ē₂ hV)
+        have hVNarrow := lem_pctx_narrow_val F D _ _ _ _ _ (lem_val_EffectFree F D hWFF _ Γ V t ē₂ hV)
         simp [pnEffRow] at hVNarrow
         have hVExtend := lem_pctx_extend F D _ Θ Γ _ _ _ hVNarrow hpn
         exact lem_weakening_val F D Θ Γ Γ₁ V t [] hVExtend
