@@ -100,9 +100,8 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
 
   -- [TAbs]
   | abs (Θ : PCtx) (Γ : TyCtx) (t t' : Ty) (ps : List PName) (ē : List Effect) (body : Choreo) :
-      TypedC F D Θ (t :: Γ) body t' ē →
-      pnTy t ⊆ Θ →
-      pnVal Γ (.lam t body) ⊆ pnTy (.arrow t ps ē t') →
+      TypedC F D (pnTy (.arrow t ps ē t')) (t :: Γ) body t' ē →
+      pnTy (.arrow t ps ē t') ⊆ Θ →
       TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') []
 
   -- [TApp]
@@ -152,9 +151,9 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       h.eff.params.toFinset ⊆ Θ →
       h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
       h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t →
-      pnTy h.contVarTy = h.eff.params.toFinset →
-      TypedC F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
-      TypedC F D Θ (h.retVarTy :: Γ) h.retBody t ē →
+      pnTy h.contVarTy ⊆ Θ →
+      TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
+      TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē →
       TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē) →
       TypedC F D Θ Γ (.handle m h) t ē
 
