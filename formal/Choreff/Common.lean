@@ -21,4 +21,8 @@ structure Effect where
   params : List PName
   deriving Repr, DecidableEq
 
+def constTy : Const → BaseTy
+  | .bool _ => "Bool"
+  | .unit   => "Unit"
+
 end Choreff

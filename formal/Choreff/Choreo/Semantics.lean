@@ -221,6 +221,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   | handle (sig : CEffSig) (ctx : EvalCtx) (h : CHandler) (v : Val) :
       SteppableAll h.eff.params Γ ctx →
       sig ∈ F →
+      sig.name = h.eff.name →
       h.eff ∉ ctx.boundHandlers →
       ChoreoRed F D Γ
         (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)

@@ -94,9 +94,9 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D Θ Γ (.val (.var x)) t []
 
   -- [TConst]   p ∈ Θ
-  | const (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) (α : BaseTy) :
+  | const (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) :
       p ∈ Θ →
-      TypedC F D Θ Γ (.val (.const c p)) (.baseat α p) []
+      TypedC F D Θ Γ (.val (.const c p)) (.baseat (constTy c) p) []
 
   -- [TAbs]
   | abs (Θ : PCtx) (Γ : TyCtx) (t t' : Ty) (ps : List PName) (ē : List Effect) (body : Choreo) :
@@ -148,9 +148,9 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       sig.params = qs →
       h.eff.params.length = qs.length →
       h.eff.params.Nodup →
-      h.eff.params.toFinset ⊆ Θ →
       h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
       h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t →
+      h.eff.params.toFinset ⊆ pnTy h.contVarTy →
       pnTy h.contVarTy ⊆ Θ →
       TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
       TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē →
@@ -198,6 +198,7 @@ def WFEffSigs (F : List CEffSig) : Prop :=
 -- under the declared parameter list, and all process names in the result
 -- type and effect row are among the declared parameters.
 def WFProcDef (F : List CEffSig) (D : List CProcDef) (d : CProcDef) : Prop :=
+  ¬d.params.isEmpty ∧
   d.params.Nodup ∧ TypedC F D d.params.toFinset [] d.body d.ty d.effs ∧
   pnTy d.ty ⊆ d.params.toFinset ∧ pnEffRow d.effs ⊆ d.params.toFinset
 

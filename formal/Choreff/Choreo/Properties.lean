@@ -25,10 +25,15 @@ def eraseEffRow (eff : Effect) (ē : List Effect) : List Effect :=
   ē.filter (· ≠ eff)
 
 -- erase_{F(p̄)}(T): remove effect F(p̄) from all effect rows in T.
+-- When F(p̄) ∈ ē for an arrow type, we compensate the pnTy loss by migrating
+-- eff.params into the ps field, so that pnTy (eraseEffTy eff τ) = pnTy τ always.
 def eraseEffTy (eff : Effect) : Ty → Ty
   | .baseat α p       => .baseat α p
   | .arrow t1 ps ē t2 =>
-      .arrow (eraseEffTy eff t1) ps (eraseEffRow eff ē) (eraseEffTy eff t2)
+      .arrow (eraseEffTy eff t1)
+             (if eff ∈ ē then ps ++ eff.params else ps)
+             (eraseEffRow eff ē)
+             (eraseEffTy eff t2)
 
 -- ─── TySub reflexivity ───────────────────────────────────────────────────────
 
@@ -520,10 +525,10 @@ theorem lem_procsub_in_choreo
       exact Finset.image_subset_image hPn
     exact .var (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       x (substPNamesTy qs ps t) hLookup' hPn'
-  | const Ψ Γ c p α hp =>
+  | const Ψ Γ c p hp =>
     have hp' := Finset.mem_image_of_mem (substPName qs ps) hp
     exact .const (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
-      c (substPName qs ps p) α hp'
+      c (substPName qs ps p) hp'
   | abs Θ Γ t t' ps' ē body hBody hPn ihBody =>
     have hBody' : TypedC F D (pnTy (substPNamesTy qs ps (t.arrow ps' ē t')))
       (List.map (substPNamesTy qs ps) (t :: Γ)) (substPNamesChoreo qs ps body) (substPNamesTy qs ps t')
@@ -702,7 +707,7 @@ theorem lem_pn_in_pctx (F : List CEffSig) (D : List CProcDef)
     | var Θ Γ x t hΓ hp =>
       simp only [pnChoreo, pnVal, hΓ, pnEffRow, List.foldl]
       exact ⟨hp, hp, by simp⟩
-    | const Θ Γ c p α hp =>
+    | const Θ Γ c p hp =>
       simp only [pnChoreo, pnVal, pnTy, pnEffRow, List.foldl]
       exact ⟨by simp [hp], by simp [hp], by simp⟩
     | abs Θ Γ t t' ps ē body hM hPn ih =>
@@ -788,7 +793,7 @@ theorem lem_pn_subset_val
   generalize h' : (Choreo.val V) = M at hV
   induction hV with
   | com Θ Γ p q α hp hq => simp [pnTy]; aesop
-  | const Θ Γ c p α hp => simp [pnTy]; aesop
+  | const Θ Γ c p hp => simp [pnTy]; aesop
   | abs Θ Γ t t' ps ē body hBody hPnTy ihBody =>
     rw [Choreo.val.injEq] at h'
     rw [h']
@@ -963,9 +968,9 @@ theorem lem_weakening_general
         rw [show x + Δ.length - (Γ'.length + Δ.length) = x - Γ'.length from by omega]
         exact hLookup
       exact TypedC.var Θ (Γ' ++ Δ ++ Γ) (x + Δ.length) t' hLookup' hPn
-  | const Θ _ c p α hp =>
+  | const Θ _ c p hp =>
     simp only [shiftChoreo, shiftVal]
-    exact TypedC.const Θ (Γ' ++ Δ ++ Γ) c p α hp
+    exact TypedC.const Θ (Γ' ++ Δ ++ Γ) c p hp
   | abs Θ Γ'' t1 t2 ps ē body hBody hPn ihBody =>
     simp only [shiftChoreo, shiftVal]
     exact TypedC.abs Θ (Γ' ++ Δ ++ Γ) t1 t2 ps ē (shiftChoreo (Γ'.length + 1) Δ.length body) (ihBody (t1 :: Γ') (by simp [hΓ])) hPn
@@ -1030,7 +1035,7 @@ theorem lem_typed_shiftfree
       simp only [shiftChoreo, shiftVal]
       have hx : x < Γ.length := (List.getElem?_eq_some_iff.mp hLookup).1
       simp only [if_pos hx]
-  | const Θ Γ c p α _ => rfl
+  | const Θ Γ c p _ => rfl
   | abs Θ Γ t t' ps ē body _ _ ihBody =>
       simp only [List.length_cons] at ihBody
       simp [shiftChoreo, shiftVal, ihBody]
@@ -1085,7 +1090,7 @@ theorem lem_pnChoreo_nonempty
   | com Θ Γ p q α hp hq => simp [pnChoreo, pnVal]
   | sel Θ Γ p q l m t ē hp hq hm ih => simp [pnChoreo]
   | var Θ Γ x t hLookup hPn => simp [pnChoreo, pnVal, hLookup]; exact lem_pnTy_nonempty t
-  | const Θ Γ c p α hp => simp [pnChoreo, pnVal]
+  | const Θ Γ c p hp => simp [pnChoreo, pnVal]
   | abs Θ Γ t t' ps ē body hBody hPn =>
     simp [pnChoreo, pnVal]
     rcases (lem_pnTy_nonempty t) with ⟨p, hp⟩
@@ -1134,102 +1139,6 @@ theorem lem_pnVal_nonempty
   ∃ p, p ∈ pnVal Γ V := by
   exact lem_pnChoreo_nonempty (hWFF := hWFF) (hWFD := hWFD) hV
 
--- lem_pctx_narrow_choreo (Process Context Narrowing)
--- If Θ' ⊆ Θ and pnChoreo Γ M ⊆ Θ', then Θ ; Γ ⊢ M : τ | ē implies Θ' ; Γ ⊢ M : τ | ē.
--- abs/ite/handle cases need auxiliary lemmas (sorry); all other cases proved.
--- theorem lem_pctx_narrow_choreo
---     (F : List CEffSig) (D : List CProcDef)
---     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
---     (Θ Θ' : PCtx) (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
---     (hM : TypedC F D Θ Γ M τ ē)
---     (hΘ' : Θ' ⊆ Θ)
---     (hPN : pnChoreo Γ M ⊆ Θ') :
---     ∃ τ' ē', TypedC F D Θ' Γ M τ' ē' ∧ TySub τ' τ ∧ EffRow.sub ē' ē := by
---   induction hM generalizing Θ' with
---   | var _ _ x t hLookup _ =>
---     exact ⟨t, [], TypedC.var (F := F) (D := D) Θ' _ x _ hLookup
---       (by simp only [pnChoreo, pnVal, hLookup] at hPN; exact hPN), TySub.refl _, by simp [EffRow.sub]⟩
---   | com _ _ p q α _ _ =>
---     simp only [pnChoreo, pnVal] at hPN
---     exact ⟨(Ty.baseat α p).arrow [] [] (Ty.baseat α q), [], TypedC.com (F := F) (D := D) Θ' _ p q α
---       (hPN (by simp)) (hPN (by simp)), TySub.refl _, by simp [EffRow.sub]⟩
---   | sel _ _ p q l m t _ hp hq _ ihm =>
---     simp only [pnChoreo] at hPN
---     rcases (ihm Θ' hΘ' (Finset.Subset.trans (Finset.subset_union_right) hPN)) with ⟨τ', ē', hm', hTySub, hEffRow⟩
---     exact ⟨τ', ē', TypedC.sel (F := F) (D := D) Θ' _ p q l m _ _ (hPN (by simp)) (hPN (by simp)) hm', hTySub, hEffRow⟩
---   | const _ _ c p α _ =>
---     simp only [pnChoreo, pnVal] at hPN
---     exact ⟨Ty.baseat α p, [], TypedC.const (F := F) (D := D) Θ' _ c p α (hPN (by simp)), TySub.refl _, by simp [EffRow.sub]⟩
---   | abs _ Γ t t' ps ē₀ body hBody hTyPn ihBody =>
---     simp only [pnChoreo, pnVal] at hPN
---     have hPnTy := Finset.Subset.trans (Finset.subset_union_left) hPN
---     have hPnBody := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hBody
---     have hPnτ' : pnTy t' ⊆ pnTy (t.arrow ps ē₀ t') := by
---       simp [pnTy]
---       sorry
---     have hPnē₀' : pnEffRow ē₀ ⊆ pnTy (t.arrow ps ē₀ t') := by
---       simp [pnTy]
---       sorry
---     rcases (ihBody (pnTy (t.arrow (pnChoreo (t :: Γ) body).toList ē₀ t')) (by sorry) (by sorry)) with ⟨τ', ē', hbody', hTySub, hEffRow⟩
---     rcases (ihBody (pnTy (t.arrow (pnChoreo (t :: Γ) body).toList ē₀ τ')) (by sorry) (by sorry)) with ⟨τ'', ē'', hbody'', hTySub'', hEffRow''⟩
---     have hbody''_sub : TypedC F D (pnTy (t.arrow (pnChoreo (t :: Γ) body).toList ē₀ τ')) (t :: Γ) body τ' ē' := by
---       exact TypedC.sub (F := F) (D := D) _ _ body τ'' τ' ē'' ē' hbody'' (by sorry) (by sorry) hTySub'' hEffRow''
---     exact ⟨t.arrow (pnChoreo (t :: Γ) body).toList ē₀ τ', ē',
---       TypedC.abs (F := F) (D := D) Θ' Γ _ _ _ _ body hbody'', by sorry, by sorry⟩
---   | app _ _ m1 m2 t t' ps ē hm1 _ ihm1 ihm2 =>
---     simp only [pnChoreo] at hPN
---     have hm1' :=
---     have hPnM1 := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hm1
---     exact TypedC.app (F := F) (D := D) Θ' _ m1 m2 t t' ps ē
---       (ihm1 Θ' hΘ' (Finset.Subset.trans (Finset.subset_union_left) hPN) hPnτ hPnē)
---       (ihm2 Θ' hΘ' (Finset.Subset.trans (Finset.subset_union_right) hPN) hPnτ hPnē)
---   | ite _ m m1 m2 p t ē hp hm _ _ ihm ihm1 ihm2 =>
---     -- Need p ∈ Θ'; requires lem_pn_in_pctx: p ∈ pnTy (.baseat "Bool" p) ⊆ pnChoreo Γ m ⊆ Θ'.
---     simp only [pnChoreo, List.append_subset] at hPN
---     obtain ⟨⟨hPnM, hPnM1⟩, hPnM2⟩ := hPN
---     have hNoSub : (¬∃ τ' ē', TypedC F D Θ Γ m τ' ē' ∧ τ' ≠ Ty.baseat "Bool" p ∧ TySub τ' (Ty.baseat "Bool" p)) := by
---       intro h
---       rcases h with ⟨τ', ē', ⟨hM, hNeq, hSub⟩⟩
---       cases hSub with
---       | baseat _ _ => contradiction
---     have hp' : p ∈ Θ' := by
---       have h := lem_pn_subset_choreo F D Θ Γ m (.baseat "Bool" p) ē hm hNoSub
---       simp [pnTy] at h
---       exact hPnM h
---     exact TypedC.ite (F := F) (D := D) Θ' Γ m m1 m2 p t _ hp' (ihm Θ' hΘ' hPnM) (ihm1 Θ' hΘ' hPnM1) (ihm2 Θ' hΘ' hPnM2)
---   | letIn _ _ t1 t2 m1 m2 _ ht _ _ ihm1 ihm2 =>
---     simp only [pnChoreo] at hPN
---     -- pnTy t1 ++ pnChoreo Γ m1 ++ pnChoreo (t1 :: Γ) m2 ⊆ Θ' (left-assoc: (A++B)++C)
---     exact TypedC.letIn (F := F) (D := D) Θ' _ t1 t2 m1 m2 _ (by simp [List.append_subset] at hPN; exact hPN.1)
---       (ihm1 Θ' hΘ' (List.Subset.trans
---         (List.Subset.trans (List.subset_append_right _ _) (List.subset_append_left _ _)) hPN))
---       (ihm2 Θ' hΘ' (List.Subset.trans (List.subset_append_right _ _) hPN))
---   | call _ _ f ps' qs' t _ body hDef hLen hNodup hPn =>
---     exact TypedC.call (F := F) (D := D) Θ' _ f ps' qs' t _ body hDef hLen hNodup (by simp [pnChoreo] at hPN; exact hPN)
---   | handle _ Γ m h t _ qs rs sig hSig hName hSigPs hLen hNodup hIn
---            hT1 hTk hTkPn hEffBody hRetBody hm ihEff ihRet ihm =>
---     -- h.eff.params ⊆ Θ' follows from pnEff h.eff ⊆ pnCHandler Γ h ⊆ Θ'.
---     -- Body narrowing (effBody, retBody) needs extended-ctx monotonicity (same issue as abs).
---     cases h with
---     | mk eff _ _ _ _ _ =>
---       simp only [pnChoreo, pnCHandler, List.append_subset] at hPN
---       obtain ⟨hPnM, ⟨⟨⟨⟨⟨hPnEff, _⟩, _⟩, hPnEffBody⟩, _⟩ , hPnRet⟩⟩ := hPN
---       simp [CHandler.eff] at hIn
---       simp [pnEff] at hPnEff
---       -- simp [CHandler.effBody] at ihEff
---       -- exact TypedC.handle (F := F) (D := D) Θ' Γ m (.mk eff _ _ _ _ _) t t' _ qs rs sig
---       --   hSig hName hSigPs hLen hNodup hPnEff hT1 hT2 hTk hTkPn hPn
---       --   (ihEff Θ' hΘ' hPnEffBody)
---       sorry
---   | raise _ ps qs t1 t2 sig eff hSig hPs hName hSigPs hEffPs hLen hNodup ht1 ht2 =>
---     have hPs' : ps ⊆ Θ' := by simp only [pnChoreo, pnVal, pnEff] at hPN; rwa [hEffPs] at hPN
---     exact TypedC.raise (F := F) (D := D) Θ' _ ps qs t1 t2 sig eff
---       hSig hPs' hName hSigPs hEffPs hLen hNodup ht1 ht2
---   | sub Γ m t1 t2 ē1 ē2 hm hTyPn hEffPn hTySub hEffSub ihInner =>
---     have h := ihInner Θ' hΘ' hPN
---     obtain ⟨hChoreo, hTy, hEff⟩ := lem_pn_in_pctx F D Θ' Γ m t1 ē1 h
---     exact TypedC.sub _ _ _ _ _ _ _ (ihInner Θ' hΘ' hPN) hTyPn hEffPn hTySub hEffSub
-
 -- -- lem_pctx_narrow_val: corollary of lem_pctx_narrow_choreo for values.
 -- theorem lem_pctx_narrow_val
 --     (F : List CEffSig) (D : List CProcDef)
@@ -1254,8 +1163,8 @@ theorem lem_pctx_extend
     exact .sel (F := F) (D := D) Θ' Γ p q l m t ē (hSubset hp) (hSubset hq) (ihm Θ' hSubset)
   | var Θ Γ x t hLookup hPn =>
     exact .var (F := F) (D := D) Θ' Γ x t hLookup (Finset.Subset.trans hPn hSubset)
-  | const Θ Γ c p α hp =>
-    exact .const (F := F) (D := D) Θ' Γ c p α (hSubset hp)
+  | const Θ Γ c p hp =>
+    exact .const (F := F) (D := D) Θ' Γ c p (hSubset hp)
   | abs Θ Γ t t' ps ē body hBody hPn ihBody =>
     -- Body is typed in Θ; extend to Θ' via the IH for the body.
     exact .abs (F := F) (D := D) Θ' Γ t t' ps ē body (ihBody _ (Finset.Subset.refl _)) (Finset.Subset.trans hPn hSubset)
@@ -1275,37 +1184,160 @@ theorem lem_pctx_extend
   | sub Θ Γ m t₁ t₂ ē₁ ē₂ hInner hTyPn hEffPn hTySub hEffSub ihInner =>
     exact .sub _ _ _ _ _ _ _ (ihInner Θ' hSubset) (Finset.Subset.trans hTyPn hSubset) (Finset.Subset.trans hEffPn hSubset) hTySub hEffSub
 
+-- private theorem lem_narrow_arrow_type
+--     (F : List CEffSig) (D : List CProcDef)
+--     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+--     (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (τ₁ τ₂ : Ty) (ē ē': List Effect)
+--     (ps ps' : List PName)
+--     (hM : TypedC F D Θ Γ M (Ty.arrow τ₁ ps ē' τ₂) ē)
+--     (hPn : pnChoreo Γ M ⊆ pnTy (Ty.arrow τ₁ ps' ē' τ₂))
+--     (hPnCtx : pnTy (Ty.arrow τ₁ ps' ē' τ₂) ⊆ Θ):
+--     TypedC F D (pnTy (Ty.arrow τ₁ ps' ē' τ₂)) Γ M (Ty.arrow τ₁ ps' ē' τ₂) ē := by
+--   generalize ht : (Ty.arrow τ₁ ps ē' τ₂) = τ' at hM
+--   induction hM with
+--   | com Θ Γ p q α hp hq =>
+--     simp [Ty.arrow.injEq] at ht
+--     rcases ht with ⟨ht₁, hps, hē', ht₂⟩
+--     subst ht₁ hps hē' ht₂
+--     have hM' := TypedC.com (F := F) (D := D) (pnTy ((Ty.baseat α p).arrow ps' [] (Ty.baseat α q))) Γ p q α (by simp [pnTy]) (by simp [pnTy])
+--     exact TypedC.sub _ _ _ _ _ _ _ hM' (Finset.Subset.refl _) (by simp [pnEffRow]) (TySub.arrow _ _ _ _ _ _ _ _ (TySub.refl _) (TySub.refl _) (by simp [pnTy]) (by simp [EffRow.sub])) (by simp [EffRow.sub])
+--   | abs Θ Γ t t' ps ē body hBody hPn' ihBody =>
+--     simp [Ty.arrow.injEq] at ht
+--     rcases ht with ⟨ht₁, hps, hē', ht₂⟩
+--     subst ht₁ hps hē' ht₂
+--     have hM' : TypedC F D (pnTy (τ₁.arrow ps' ē' τ₂)) Γ (Choreo.val (Val.lam τ₁ body)) (τ₁.arrow ps' ē' τ₂) [] := by
+--       by_cases hPs : ps' ⊆ ps
+--       · exact TypedC.abs (F := F) (D := D) (pnTy (Ty.arrow τ₁ ps' ē' τ₂)) Γ _ _ _ _ body (ihBody (by sorry) (by sorry) (by sorry)) (by sorry)
+--     exact TypedC.sub _ _ _ _ _ [] [] (by sorry) (Finset.Subset.refl _) (by simp [pnEffRow]) (TySub.refl _) (by simp [EffRow.sub])
+
+-- private theorem lem_typedC_abs_helper
+--     (F : List CEffSig) (D : List CProcDef)
+--     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+--     (Θ : PCtx) (Γ : TyCtx) (t₁ t₂ : Ty) (ps : List PName) (ē : List Effect)
+--     (body : Choreo)
+--     (hBody : TypedC F D Θ (t₁ :: Γ) body t₂ ē)
+--     (hPn : pnChoreo (t₁ :: Γ) body ⊆ pnTy (.arrow t₁ ps ē t₂))
+--     (hPnCtx : pnTy (.arrow t₁ ps ē t₂) ⊆ Θ) :
+--     TypedC F D Θ Γ (Choreo.val (.lam t₁ body)) (Ty.arrow t₁ ps ē t₂) [] := by
+--   sorry
+  -- have hPnBody := lem_pnChoreo_nonempty hBody
+  -- rcases hPnBody with ⟨p, hp⟩
+  -- have hPnT1 := lem_pnTy_nonempty t₁
+  -- rcases hPnT1 with ⟨pArg, hpArg⟩
+  -- have hPnT2 := lem_pnTy_nonempty t₂
+  -- rcases hPnT2 with ⟨pRet, hpRet⟩
+
+-- lem_pctx_narrow_choreo (Process Context Narrowing)
+-- If Θ' ⊆ Θ and pnChoreo Γ M ⊆ Θ', then Θ ; Γ ⊢ M : τ | ē implies Θ' ; Γ ⊢ M : τ | ē.
+-- abs/ite/handle cases need auxiliary lemmas (sorry); all other cases proved.
+-- theorem lem_pctx_narrow_choreo
+--     (F : List CEffSig) (D : List CProcDef)
+--     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+--     (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
+--     (hM : TypedC F D Θ Γ M τ ē) :
+--     ∃ τ' ē', TySub τ' τ ∧ EffRow.sub ē' ē ∧
+--     TypedC F D (pnChoreo Γ M) Γ M τ' ē' := by
+--   generalize hΘ' : (pnChoreo Γ M) = Θ' at hM
+--   induction hM generalizing Θ' with
+--   | var _ Γ x t hLookup _ =>
+--     rw [←hΘ']
+--     simp only [pnChoreo, pnVal, hLookup]
+--     exact ⟨t, [], TySub.refl _, by simp [EffRow.sub], TypedC.var _ Γ x t hLookup (Finset.Subset.refl _)⟩
+--   | com _ _ p q α hp hq =>
+--     rw [←hΘ']
+--     -- exact TypedC.com _ _ p q α (by simp [pnChoreo, pnVal]) (by simp [pnChoreo, pnVal])
+--     sorry
+--   | sel _ Γ p q l m τ ē hp hq _ ihm =>
+--     rw [←hΘ']
+--     -- TODO: set reasoning using Finset.subset_insert
+--     -- have hpm' : TypedC F D (pnChoreo Γ (Choreo.select p q l m) ∪ pnTy τ ∪ pnEffRow ē) Γ m τ ē := by
+--     --   have h' := ihm (pnChoreo Γ m ∪ pnTy τ ∪ pnEffRow ē) (rfl)
+--     --   exact lem_pctx_extend F D _ _ _ _ _ _ h'
+--     --     (by simp [pnChoreo]; sorry)
+--     -- exact TypedC.sel (F := F) (D := D) _ _ p q l m _ _ (by simp [pnChoreo]) (by simp [pnChoreo]) hpm'
+--     sorry
+--   | const _ _ c p α hp =>
+--     -- simp only [pnChoreo, pnVal] at hPN
+--     -- exact ⟨Ty.baseat α p, [], TypedC.const (F := F) (D := D) Θ' _ c p α (hPN (by simp)), TySub.refl _, by simp [EffRow.sub]⟩
+--     rw [←hΘ']
+--     -- exact TypedC.const (F := F) (D := D) _ _ c p α (by simp [pnChoreo, pnVal])
+--     sorry
+--   | abs _ Γ t t' ps ē₀ body hBody hTyPn ihBody =>
+--     rw [←hΘ']
+--     -- rcases ihBody
+--     -- TODO: set reasoning
+--     have hBody' := ihBody (pnChoreo (t :: Γ) body) (rfl)
+--     rcases hBody' with ⟨t'', ē'', hTySub, hEffSub, hBody''⟩
+--     have hPnBody := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hBody
+--     have hPnBody' := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hBody''
+--     have hTyPn' : pnTy (t.arrow (pnChoreo (t :: Γ) body).toList ē'' t'') ⊆ pnTy (t.arrow ps ē₀ t') := by
+--       rw [pnTy]
+--       -- TODO: set reasoning using hPnBody and hPnBody'
+--       sorry
+--     have hTySub : TySub (t.arrow (pnChoreo (t :: Γ) body).toList ē'' t'') (t.arrow ps ē₀ t') := by
+--       exact TySub.arrow _ _ _ _ _ _ _ _ (TySub.refl _) hTySub hTyPn' hEffSub
+--     exact ⟨t.arrow (pnChoreo (t :: Γ) body).toList ē'' t'', [], hTySub, by simp [EffRow.sub],
+--       TypedC.abs (F := F) (D := D) _ _ _ _ _ _ body
+--         (lem_pctx_extend F D _ _ _ _ _ _ hBody'' (by simp [pnTy]))
+--         -- TODO: set reasoning using hPnBody'
+--         (by simp [pnChoreo, pnVal, pnTy]; sorry)⟩
+--   | app _ Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 =>
+--     rw [←hΘ']
+--     rcases ihm1 (pnChoreo Γ m1) rfl with ⟨t₁arrow, ē₁, hTySub1, hEffSub1, hM1'⟩
+--     rcases ihm2 (pnChoreo Γ m2) rfl with ⟨t₂, ē₂, ht₂Sub, hEffSub2, hM2'⟩
+--     cases hTySub1 with
+--     | arrow t₁ t₁' _ _ ps₁ _ ē₁' _ ht₁Sub ht₁'Sub hPnSub hEffSub =>
+--       have hPnM1' := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hM1'
+--       have hPnM2' := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hM2'
+--       have hM1'' : TypedC F D (pnChoreo Γ (m1.app m2)) Γ m1 (Ty.arrow t₁ ps₁ (ē₁' ++ ē₁ ++ ē₂) t₁') (ē₁' ++ ē₁ ++ ē₂) := by
+--         have h' := lem_pctx_extend F D _ (pnChoreo Γ (m1.app m2)) _ _ _ _ hM1' (by simp [pnChoreo])
+--         exact TypedC.sub _ _ _ _ _ _ _ h' (by simp [pnChoreo]; sorry) (by simp [pnChoreo]; sorry)
+--           (TySub.arrow _ _ _ _ _ _ _ _ (TySub.refl _) (TySub.refl _) (by sorry) (by simp [EffRow.sub]))
+--           (by simp [EffRow.sub])
+--       have hM2'' : TypedC F D (pnChoreo Γ (m1.app m2)) Γ m2 t₁ (ē₁' ++ ē₁ ++ ē₂) := by
+--         have h' := lem_pctx_extend F D _ (pnChoreo Γ (m1.app m2)) _ _ _ _ hM2' (by simp [pnChoreo])
+--         -- TODO:
+--         -- sorry 1: set reasoning from hPnM1'.2.1
+--         -- sorry 2: set reasoning from hPnM1' and hPnM2'
+--         exact TypedC.sub _ _ _ _ _ _ _ h' (by simp [pnChoreo]; sorry) (by simp [pnChoreo]; sorry) (TySub.trans _ _ _ ht₂Sub ht₁Sub) (by simp [EffRow.sub])
+--       exact ⟨t₁', ē₁' ++ ē₁ ++ ē₂, ht₁'Sub, by simp [EffRow.sub]; simp [EffRow.sub] at hEffSub1 hEffSub2 hEffSub; exact ⟨hEffSub, hEffSub1, hEffSub2⟩, TypedC.app _ _ m1 m2 _ _ _ _ hM1'' hM2''⟩
+--   | ite _ m m1 m2 p t ē hp hm _ _ ihm ihm1 ihm2 => sorry
+--   | letIn _ _ t1 t2 m1 m2 _ ht _ _ ihm1 ihm2 => sorry
+--   | call _ _ f ps' qs' t _ body hDef hLen hNodup hPn => sorry
+--   | handle _ Γ m h t _ qs rs sig hSig hName hSigPs hLen hNodup hIn
+--            hT1 hTk hTkPn hEffBody hRetBody hm ihEff ihRet ihm =>
+--     cases h with
+--     | mk eff _ _ _ _ _ =>
+--       sorry
+--   | raise _ ps qs t1 t2 sig eff hSig hPs hName hSigPs hEffPs hLen hNodup ht1 ht2 => sorry
+--   | sub Γ m t1 t2 ē1 ē2 hm hTyPn hEffPn hTySub hEffSub ihInner => sorry
+
 theorem lem_pctx_narrow_val
 (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty) (ē : List Effect)
-    (hV : TypedC F D Θ Γ (.val V) τ ē) :
-    TypedC F D (pnTy τ ∪ pnEffRow ē) Γ (.val V) τ ē := by
+    (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty)
+    (hV : TypedC F D Θ Γ (.val V) τ []) :
+    TypedC F D (pnTy τ) Γ (.val V) τ [] := by
   generalize h' : (Choreo.val V) = M at hV
+  generalize he : [] = ē at hV
   induction hV with
   | com Θ Γ p q α hp hq => exact .com (F := F) (D := D) _ Γ p q α (by simp [pnTy]) (by simp [pnTy])
-  | const Θ Γ c p α hp => exact .const (F := F) (D := D) _ Γ c p α (by simp [pnTy])
+  | const Θ Γ c p hp => exact .const (F := F) (D := D) _ Γ c p (by simp [pnTy])
   | raise Θ Γ ps qs t1 t2 sig eff
       hSig hPs hName hSigPs hEffPs hLen hNodup ht1 ht2 =>
-    have hPsIn : ps.toFinset ⊆ pnTy (t1.arrow [] [eff] t2) ∪ pnEffRow [] := by
+    have hPsIn : ps.toFinset ⊆ pnTy (t1.arrow [] [eff] t2) := by
       simp [pnTy, pnEffRow, pnEff, hEffPs]
       exact Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right
     exact .raise (F := F) (D := D) _ Γ ps qs t1 t2 sig eff hSig hPsIn
       hName hSigPs (by simp [hEffPs]) (by simp [hLen]) hNodup ht1 ht2
   | abs Θ Γ t t' ps ē body hBody hPnTy ihBody =>
-    exact .abs (F := F) (D := D) _ Γ t t' ps ē body hBody (Finset.subset_union_left)
-  | var Θ Γ x t hLookup hPn => exact .var (F := F) (D := D) _ Γ x t hLookup (Finset.subset_union_left)
+    exact .abs (F := F) (D := D) _ Γ t t' ps ē body hBody (Finset.Subset.refl _)
+  | var Θ Γ x t hLookup hPn => exact .var (F := F) (D := D) _ Γ x t hLookup (Finset.Subset.refl _)
   | sub Θ Γ m t1 t2 ē1 ē2 hInner hTyPn hEffPn hTySub hEffSub ihInner =>
-    have hm' : TypedC F D (pnTy t2 ∪ pnEffRow ē2) Γ m t1 ē1 := by
-      have hInner' := ihInner h'
+    have hm' : TypedC F D (pnTy t2) Γ m t1 ē1 := by
+      have hInner' := ihInner h' (by rw [←he] at hEffSub; simp [EffRow.sub] at hEffSub; exact hEffSub.symm)
       have hPnTySub := lem_pn_subset_ty_sub t1 t2 hTySub
-      exact lem_pctx_extend F D _ (pnTy t2 ∪ pnEffRow ē2) Γ m t1 ē1 hInner' (by
-        apply Finset.union_subset
-        · exact Finset.Subset.trans hPnTySub Finset.subset_union_left
-        · intro p hp
-          rw [pnEffRow_mem_iff] at hp
-          obtain ⟨e, he, hpe⟩ := hp
-          exact Finset.mem_union_right _ ((pnEffRow_mem_iff ē2 p).mpr ⟨e, hEffSub he, hpe⟩))
-    exact .sub (F := F) (D := D) _ Γ m t1 t2 ē1 ē2 hm' Finset.subset_union_left Finset.subset_union_right hTySub hEffSub
+      exact lem_pctx_extend F D _ (pnTy t2) Γ m t1 ē1 hInner' hPnTySub
+    exact .sub (F := F) (D := D) _ Γ m t1 t2 ē1 ē2 hm' (Finset.Subset.refl _) (by rw [←he]; simp [pnEffRow]) hTySub hEffSub
   | _ => cases h'
 
 -- theorem lem_pctx_extend_2
@@ -1653,8 +1685,8 @@ theorem lem_val_EffectFree
   | sel Θ Γ p q l m t ē hp hq hm ihm => cases h'
   | var Θ Γ x t hLookup hPn =>
     simpa [h'] using (TypedC.var (F := F) (D := D) Θ Γ x t hLookup hPn)
-  | const Θ Γ c p α hp =>
-    simpa [h'] using (TypedC.const (F := F) (D := D) Θ Γ c p α hp)
+  | const Θ Γ c p hp =>
+    simpa [h'] using (TypedC.const (F := F) (D := D) Θ Γ c p hp)
   | abs Θ Γ t t' ps ē body hBody hPn ihBody =>
     simpa [h'] using (TypedC.abs (F := F) (D := D) Θ Γ t t' ps ē body hBody hPn)
   | app => cases h'
@@ -1804,8 +1836,7 @@ theorem lem_varSub_choreo_generalized
         rw [ht] at hV
         have hV' := lem_weakening_val F D Θ' Γ Γ₁ V t ē₂ hV
         have hPn := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hV
-        have hVNarrow := lem_pctx_narrow_val F D _ _ _ _ _ (lem_val_EffectFree F D hWFF _ Γ V t ē₂ hV)
-        simp [pnEffRow] at hVNarrow
+        have hVNarrow := lem_pctx_narrow_val F D _ _ _ _ (lem_val_EffectFree F D hWFF _ Γ V t ē₂ hV)
         have hVExtend := lem_pctx_extend F D _ Θ Γ _ _ _ hVNarrow hpn
         exact lem_weakening_val F D Θ Γ Γ₁ V t [] hVExtend
       · simp [substChoreo, substVal, hVarSub]
@@ -1824,8 +1855,8 @@ theorem lem_varSub_choreo_generalized
           simp only [List.getElem?_append, show ¬x - 1 < List.length Γ₁ from by omega, ↓reduceIte]
           rw [show x - 1 - List.length Γ₁ = m from by omega]
           exact hx
-    | const Θ Γ' c p α hp =>
-      exact TypedC.const (F := F) (D := D) Θ (Γ₁ ++ Γ) c p α hp
+    | const Θ Γ' c p hp =>
+      exact TypedC.const (F := F) (D := D) Θ (Γ₁ ++ Γ) c p hp
     | abs Θ Γ' t t' ps ē body hBody hPn ihBody =>
       have hΓ : t :: Γ₁ ++ τ₂ :: Γ = t :: Γ' := by exact congrArg (t :: ·) h'
       exact TypedC.abs (F := F) (D := D) Θ (Γ₁ ++ Γ) t t' ps ē (substChoreo (t :: Γ₁).length V body) (ihBody _ _ hV hΓ) hPn
@@ -2013,7 +2044,7 @@ theorem lem_chorNextStepEff
         | com Γ p q α hp hq => sorry
         | sel Γ p q l m t ē hp hq hm ihm => sorry
         | var Γ x t hLookup hPn => sorry
-        | const Γ c p α hp => sorry
+        | const Γ c p hp => sorry
         | abs Γ t t' ps ē body hBody hPn ihBody => sorry
         | app Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 => sorry
         | ite Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 => sorry
@@ -2436,27 +2467,48 @@ theorem lem_weakening_ctx
 
 -- ─── Effect erasure lemmas ───────────────────────────────────────────────────
 
--- Erasing an effect from an effect row shrinks the set of mentioned processes.
+-- When eff ∈ ē, pnEff eff ∪ pnEffRow(erased ē) = pnEffRow ē.
+private theorem lem_pnEffRow_erase_split (eff : Effect) (ē : List Effect) (hIn : eff ∈ ē) :
+    pnEff eff ∪ pnEffRow (eraseEffRow eff ē) = pnEffRow ē := by
+  ext p; simp only [Finset.mem_union, pnEffRow_mem_iff, eraseEffRow, List.mem_filter,
+    decide_eq_true_eq, ne_eq]
+  constructor
+  · rintro (hp | ⟨e, ⟨he, _⟩, hpe⟩)
+    · exact ⟨eff, hIn, hp⟩
+    · exact ⟨e, he, hpe⟩
+  · rintro ⟨e, he, hpe⟩
+    by_cases h : e = eff
+    · exact Or.inl (h ▸ hpe)
+    · exact Or.inr ⟨e, ⟨he, h⟩, hpe⟩
+
+-- lem_pnEffRow_eraseEffRow_subset: filter shrinks the pnEffRow.
 private theorem lem_pnEffRow_eraseEffRow_subset (eff : Effect) (ē : List Effect) :
     pnEffRow (eraseEffRow eff ē) ⊆ pnEffRow ē := by
-  intro p hp
-  rw [pnEffRow_mem_iff] at hp ⊢
-  obtain ⟨e, he, hpe⟩ := hp
-  exact ⟨e, (List.mem_filter.mp he).1, hpe⟩
+  intro p hp; rw [pnEffRow_mem_iff] at hp ⊢
+  obtain ⟨e, he, hpe⟩ := hp; exact ⟨e, (List.mem_filter.mp he).1, hpe⟩
 
--- lem_pnTy_eraseEffTy_subset
--- Erasing an effect from a type can only shrink its set of mentioned processes.
-private theorem lem_pnTy_eraseEffTy_subset (eff : Effect) (τ : Ty) :
-    pnTy (eraseEffTy eff τ) ⊆ pnTy τ := by
+-- lem_pnTy_eraseEffTy_eq: erasing an effect preserves pnTy exactly.
+-- This holds because removing eff from ē is compensated by adding eff.params to ps.
+private theorem lem_pnTy_eraseEffTy_eq (eff : Effect) (τ : Ty) :
+    pnTy (eraseEffTy eff τ) = pnTy τ := by
   induction τ with
   | baseat α p => simp [eraseEffTy]
   | arrow t1 ps ē t2 ih1 ih2 =>
     simp only [eraseEffTy, pnTy]
-    gcongr
-    exact lem_pnEffRow_eraseEffRow_subset eff ē
+    rw [ih1, ih2]
+    split_ifs with hIn
+    · -- eff ∈ ē: ps grows by eff.params, ē shrinks by pnEff eff; they cancel.
+      rw [List.toFinset_append, ← lem_pnEffRow_erase_split eff ē hIn, pnEff]
+      ext p; simp only [Finset.mem_union]; tauto
+    · -- eff ∉ ē: ps unchanged, eraseEffRow eff ē = ē.
+      have hId : eraseEffRow eff ē = ē := by
+        simp only [eraseEffRow]
+        exact List.filter_eq_self.mpr (fun e he => by
+          simp only [decide_eq_true_eq, ne_eq]; exact fun h => hIn (h ▸ he))
+      rw [hId]
 
--- lem_TySub_eraseEffTy
--- TySub is monotone with respect to effect erasure in types.
+-- lem_TySub_eraseEffTy: TySub is monotone with respect to eraseEffTy.
+-- Now provable without sorry, since pnTy is preserved exactly by eraseEffTy.
 private theorem lem_TySub_eraseEffTy (eff : Effect) (t₁ t₂ : Ty) (h : TySub t₁ t₂) :
     TySub (eraseEffTy eff t₁) (eraseEffTy eff t₂) := by
   induction h with
@@ -2464,89 +2516,232 @@ private theorem lem_TySub_eraseEffTy (eff : Effect) (t₁ t₂ : Ty) (h : TySub 
   | arrow t1 t1' t2 t2' ps ps' e1 e2 hd1 ho1 hPn hEff ih1 ih2 =>
     simp only [eraseEffTy]
     refine TySub.arrow _ _ _ _ _ _ _ _ ih1 ih2 ?_ ?_
-    · -- pnTy(erased source) ⊆ pnTy(erased target) via erased source ⊆ original source ⊆ original target
-      -- The last step requires original target ⊆ erased target, which needs erasing to be id on target.
-      -- We leave this as a sorry; it holds when eff does not appear in the target's pn.
-      simp [pnTy]
-      sorry
-    · -- eraseEffRow eff e1 ⊆ eraseEffRow eff e2, from e1 ⊆ e2 (hEff) by filter monotonicity
-      intro x hx
+    · -- pnTy preserved: erased source = original source ⊆ original target = erased target.
+      calc pnTy (eraseEffTy eff (t1.arrow ps e1 t1'))
+          = pnTy (t1.arrow ps e1 t1')   := lem_pnTy_eraseEffTy_eq eff _
+        _ ⊆ pnTy (t2.arrow ps' e2 t2') := hPn
+        _ = pnTy (eraseEffTy eff (t2.arrow ps' e2 t2')) := (lem_pnTy_eraseEffTy_eq eff _).symm
+    · intro x hx
       exact List.mem_filter.mpr ⟨hEff (List.mem_filter.mp hx).1, (List.mem_filter.mp hx).2⟩
 
--- lem_typeEffectErase
--- If T = eraseEffTy F(p̄) T, then T does not mention F(p̄) in its effect rows.
--- Formally: eraseEffTy is idempotent.
+-- Helper: when pnEffRow ē ⊊ eff.params, eff ∉ ē and eraseEffRow eff ē = ē.
+private theorem lem_eraseEffRow_id_of_pn_strict
+    (eff : Effect) (ē : List Effect)
+    (hSub : pnEffRow ē ⊆ eff.params.toFinset) (hNe : pnEffRow ē ≠ eff.params.toFinset) :
+    eff ∉ ē ∧ eraseEffRow eff ē = ē := by
+  have hNotIn : eff ∉ ē := fun hIn =>
+    hNe (Finset.Subset.antisymm hSub (fun p hp => by
+      rw [pnEffRow_mem_iff]; exact ⟨eff, hIn, hp⟩))
+  exact ⟨hNotIn, by
+    simp only [eraseEffRow]
+    exact List.filter_eq_self.mpr (fun e he => by
+      simp only [decide_eq_true_eq, ne_eq]
+      exact fun h => hNotIn (h ▸ he))⟩
+
+-- lem_typeEffectErase: eraseEffTy is the identity when pnTy τ ⊊ eff.params.
 theorem lem_typeEffectErase
     (eff : Effect) (τ : Ty)
-    (hPnτ: pnTy τ ⊆ eff.params.toFinset ∧ pnTy τ ≠ eff.params.toFinset) :
+    (hPnτ : pnTy τ ⊆ eff.params.toFinset ∧ pnTy τ ≠ eff.params.toFinset) :
     eraseEffTy eff τ = τ := by
   induction τ with
   | baseat α p => simp [eraseEffTy]
   | arrow t1 ps ē t2 ih1 ih2 =>
-      simp [pnTy] at hPnτ
-      -- TODO: set reasoning from hPnτ to get hPnT1, hPnT2, hPnē.
-      have hPnT1 : pnTy t1 ⊆ eff.params.toFinset ∧ pnTy t1 ≠ eff.params.toFinset := by sorry
-      have hPnT2 : pnTy t2 ⊆ eff.params.toFinset ∧ pnTy t2 ≠ eff.params.toFinset := by sorry
-      have hPnē : pnEffRow ē ⊆ eff.params.toFinset ∧ pnEffRow ē ≠ eff.params.toFinset := by sorry
-      simp only [eraseEffTy, ih1 hPnT1, ih2 hPnT2]
-      -- TODO: hPnē implies that eff ∉ ē, so eraseEffRow eff ē = ē.
-      sorry
+    simp [pnTy] at hPnτ
+    obtain ⟨hAll, hAllNe⟩ := hPnτ
+    have hStrict : ∀ S, S ⊆ ps.toFinset ∪ (pnTy t1 ∪ (pnTy t2 ∪ pnEffRow ē)) →
+        S ⊆ eff.params.toFinset ∧ S ≠ eff.params.toFinset :=
+      fun S hS => ⟨Finset.Subset.trans hS hAll,
+        fun heq => hAllNe (Finset.Subset.antisymm hAll (heq ▸ hS))⟩
+    have hPnT1 := hStrict (pnTy t1)
+      (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right)
+    have hPnT2 := hStrict (pnTy t2)
+      (Finset.Subset.trans (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right)
+        Finset.subset_union_right)
+    have hPnē := hStrict (pnEffRow ē)
+      (Finset.Subset.trans (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right)
+        Finset.subset_union_right)
+    obtain ⟨hEffNotIn, hEraseId⟩ := lem_eraseEffRow_id_of_pn_strict eff ē hPnē.1 hPnē.2
+    simp only [eraseEffTy, if_neg hEffNotIn, ih1 hPnT1, ih2 hPnT2, hEraseId]
 
--- lem_effectErase (Effect Erasure)
--- If Θ ; Γ ⊢ M : τ | ē  and  pnChoreo Γ M ⊊ eff.params,  then
---   Θ ; Γ ⊢ M : τ | eraseEffRow eff ē.
---
--- Note: the formal statement does not require eff ∈ ē; holds vacuously when eff ∉ ē.
--- The `app`, `call`, `handle` cases are left as sorry pending a proof that eff ∉ ē
--- when the process names of the term are strictly smaller than eff.params.
-theorem lem_effectErase
+-- lem_effectErase_strong
+-- Simultaneously erase an effect from both the type and the effect row.
+-- The new pn-preserving eraseEffTy makes the app and sub cases provable without sorry.
+theorem lem_effectErase_strong
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx)
-    (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect) (eff : Effect)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect) (eff : Effect)
     (hM  : TypedC F D Θ Γ M τ ē)
     (hPn : pnChoreo Γ M ⊆ eff.params.toFinset ∧ pnChoreo Γ M ≠ eff.params.toFinset) :
-    TypedC F D Θ Γ M τ (eraseEffRow eff ē) := by
-  -- Helper: strict-subset condition propagates to sub-terms.
-  have hPnSub : ∀ S, S ⊆ pnChoreo Γ M → S ⊆ eff.params.toFinset ∧ S ≠ eff.params.toFinset := by
-    intro S hS
-    refine ⟨Finset.Subset.trans hS hPn.1, ?_⟩
-    intro heq
-    exact hPn.2 (Finset.Subset.antisymm hPn.1 (heq ▸ hS))
+    TypedC F D Θ Γ M (eraseEffTy eff τ) (eraseEffRow eff ē) := by
+  revert hPn
   induction hM with
-  | com Θ Γ p q c hp hq => simp [eraseEffRow]; exact TypedC.com Θ Γ p q c hp hq
-  | const Θ Γ c p α hp => simp [eraseEffRow]; exact TypedC.const Θ Γ c p α hp
-  | var Θ Γ x t hIn hPn' => simp [eraseEffRow]; exact TypedC.var Θ Γ x t hIn hPn'
+  | com Θ Γ p q c hp hq =>
+    intro _; simp [eraseEffRow, eraseEffTy]; exact TypedC.com Θ Γ p q c hp hq
+  | const Θ Γ c p hp =>
+    intro _; simp [eraseEffRow, eraseEffTy]; exact TypedC.const Θ Γ c p hp
+  | var Θ Γ x t hIn hPn' =>
+    intro hPn
+    simp only [eraseEffRow]
+    have hPnT : pnTy t ⊆ eff.params.toFinset ∧ pnTy t ≠ eff.params.toFinset := by
+      simp only [pnChoreo, pnVal, hIn] at hPn; exact hPn
+    rw [lem_typeEffectErase eff t hPnT]
+    exact TypedC.var Θ Γ x t hIn hPn'
   | raise Θ Γ ps qs t1 t2 sig eff' hSig hPs hName hSigPs hEffPs hLen hNd ht1 ht2 =>
-    simp [eraseEffRow]; exact TypedC.raise Θ Γ ps qs t1 t2 sig eff' hSig hPs hName hSigPs hEffPs hLen hNd ht1 ht2
-  | abs Θ Γ t t' ps ē body hBody hPnTy ihBody =>
-    -- abs has outer effect [], so eraseEffRow eff [] = []; goal is just the original.
+    intro hPn
+    -- pnChoreo = pnEff eff' = eff'.params.toFinset = ps.toFinset (via hEffPs)
+    simp only [pnChoreo, pnVal, pnEff] at hPn
+    rw [hEffPs] at hPn
+    -- Build pnTy (raise type) ⊆ ps.toFinset using WFEffSig + lem_procsub_in_ty
+    have hWFsig := hWFF.2 sig hSig
+    have hPnT1 : pnTy t1 ⊆ ps.toFinset := by
+      have h := lem_procsub_in_ty qs ps sig.argType hLen (hSigPs ▸ hWFsig.2.1)
+      rwa [← ht1] at h
+    have hPnT2 : pnTy t2 ⊆ ps.toFinset := by
+      have h := lem_procsub_in_ty qs ps sig.retType hLen (hSigPs ▸ hWFsig.2.2)
+      rwa [← ht2] at h
+    have hPnArrow : pnTy (t1.arrow [] [eff'] t2) ⊆ ps.toFinset := by
+      simp only [pnTy, List.toFinset_nil, Finset.empty_union]
+      apply Finset.union_subset (Finset.union_subset hPnT1 hPnT2)
+      intro p hp; rw [pnEffRow_mem_iff] at hp
+      obtain ⟨e, he, hpe⟩ := hp
+      simp only [List.mem_singleton] at he; subst he
+      simp only [pnEff] at hpe; exact hEffPs ▸ hpe
+    have hPn' : pnTy (t1.arrow [] [eff'] t2) ⊆ eff.params.toFinset ∧
+        pnTy (t1.arrow [] [eff'] t2) ≠ eff.params.toFinset :=
+      ⟨Finset.Subset.trans hPnArrow hPn.1,
+       fun heq => hPn.2 (Finset.Subset.antisymm hPn.1 (heq ▸ hPnArrow))⟩
+    rw [lem_typeEffectErase eff _ hPn']
     simp [eraseEffRow]
-    exact TypedC.abs Θ Γ t t' ps ē body hBody hPnTy
-  | sel Θ Γ p q l m t ē hp hq hm ihm =>
+    exact TypedC.raise Θ Γ ps qs _ _ sig eff' hSig hPs hName hSigPs hEffPs hLen hNd ht1 ht2
+  | abs Θ Γ t t' ps ē body hBody hPnTy ihBody =>
+    intro hPn
+    simp [pnChoreo, pnVal] at hPn
+    simp [eraseEffRow]
+    -- pnTy t ⊊ eff.params (since pnTy t ⊆ union ⊊ eff.params, and if pnTy t = eff.params then union ⊇ eff.params)
+    have hPnT : pnTy t ⊆ eff.params.toFinset ∧ pnTy t ≠ eff.params.toFinset :=
+      ⟨Finset.Subset.trans Finset.subset_union_left hPn.1,
+       fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ Finset.subset_union_left))⟩
+    have ht_eq : eraseEffTy eff t = t := lem_typeEffectErase eff t hPnT
+    have hPnBody : pnChoreo (t :: Γ) body ⊆ eff.params.toFinset ∧ pnChoreo (t :: Γ) body ≠ eff.params.toFinset :=
+      ⟨Finset.Subset.trans Finset.subset_union_right hPn.1,
+       fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ Finset.subset_union_right))⟩
+    have hPnEq : pnTy (eraseEffTy eff (t.arrow ps ē t')) = pnTy (t.arrow ps ē t') :=
+      lem_pnTy_eraseEffTy_eq eff _
+    have hEraseEq : eraseEffTy eff (t.arrow ps ē t') =
+        t.arrow (if eff ∈ ē then ps ++ eff.params else ps) (eraseEffRow eff ē) (eraseEffTy eff t') := by
+      simp only [eraseEffTy, ht_eq]
+    have hPnEq' : pnTy (t.arrow (if eff ∈ ē then ps ++ eff.params else ps) (eraseEffRow eff ē) (eraseEffTy eff t')) =
+        pnTy (t.arrow ps ē t') := by rw [← hEraseEq]; exact hPnEq
+    rw [hEraseEq]
+    apply TypedC.abs
+    · rw [hPnEq']; exact ihBody hPnBody
+    · rw [hPnEq']; exact hPnTy
+  | app Θ Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 =>
+    intro hPn
     simp only [pnChoreo] at hPn
-    exact TypedC.sel Θ Γ p q l m _ _ hp hq
-      (ihm (hPnSub _ (Finset.Subset.trans Finset.subset_union_right (le_refl _))))
+    have hS : ∀ S, S ⊆ pnChoreo Γ m1 ∪ pnChoreo Γ m2 →
+        S ⊆ eff.params.toFinset ∧ S ≠ eff.params.toFinset :=
+      fun S hS => ⟨Finset.Subset.trans hS hPn.1,
+        fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ hS))⟩
+    -- IH gives m1 : eraseEffTy eff (t.arrow ps ē t') | eraseEffRow eff ē.
+    -- With the new definition, the inner arrow effect matches the outer, so TypedC.app applies.
+    exact TypedC.app Θ Γ m1 m2 (eraseEffTy eff t) (eraseEffTy eff t') _ (eraseEffRow eff ē)
+      (ihm1 (hS _ Finset.subset_union_left))
+      (ihm2 (hS _ Finset.subset_union_right))
   | ite Θ Γ m mt me p t ē hp hm hmt hme ihm ihmt ihme =>
+    intro hPn
     simp only [pnChoreo] at hPn
-    exact TypedC.ite Θ Γ m mt me p t _ hp
-      (ihm  (hPnSub _ (by simp [pnChoreo]; exact Finset.Subset.trans Finset.subset_union_left Finset.subset_union_left)))
-      (ihmt (hPnSub _ (by simp [pnChoreo]; exact Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left)))
-      (ihme (hPnSub _ (by simp [pnChoreo]; exact Finset.subset_union_right)))
+    have hS : ∀ S, S ⊆ pnChoreo Γ m ∪ pnChoreo Γ mt ∪ pnChoreo Γ me →
+        S ⊆ eff.params.toFinset ∧ S ≠ eff.params.toFinset :=
+      fun S hS => ⟨Finset.Subset.trans hS hPn.1,
+        fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ hS))⟩
+    exact TypedC.ite Θ Γ m mt me p (eraseEffTy eff t) (eraseEffRow eff ē) hp
+      (ihm  (hS _ (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_left)))
+      (ihmt (hS _ (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left)))
+      (ihme (hS _ Finset.subset_union_right))
   | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 =>
+    intro hPn
     simp only [pnChoreo] at hPn
-    exact TypedC.letIn Θ Γ t1 t2 m1 m2 _ ht
-      (ihm1 (hPnSub _ (by exact Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left)))
-      (ihm2 (hPnSub _ (by exact Finset.subset_union_right)))
+    have hS : ∀ S, S ⊆ pnTy t1 ∪ pnChoreo Γ m1 ∪ pnChoreo (t1 :: Γ) m2 →
+        S ⊆ eff.params.toFinset ∧ S ≠ eff.params.toFinset :=
+      fun S hS => ⟨Finset.Subset.trans hS hPn.1,
+        fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ hS))⟩
+    have hPnT1 := hS (pnTy t1)
+      (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_left)
+    have hm1' : TypedC F D Θ Γ m1 t1 (eraseEffRow eff ē) := by
+      have := ihm1 (hS _ (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left))
+      rwa [lem_typeEffectErase eff t1 hPnT1] at this
+    exact TypedC.letIn Θ Γ t1 (eraseEffTy eff t2) m1 m2 (eraseEffRow eff ē) ht
+      hm1' (ihm2 (hS _ Finset.subset_union_right))
+  | sel Θ Γ p q l m t ē hp hq hm ihm =>
+    intro hPn
+    simp only [pnChoreo] at hPn
+    have hS : ∀ S, S ⊆ {p, q} ∪ pnChoreo Γ m →
+        S ⊆ eff.params.toFinset ∧ S ≠ eff.params.toFinset :=
+      fun S hS => ⟨Finset.Subset.trans hS hPn.1,
+        fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ hS))⟩
+    exact TypedC.sel Θ Γ p q l m (eraseEffTy eff t) (eraseEffRow eff ē) hp hq
+      (ihm (hS _ Finset.subset_union_right))
   | sub Θ Γ m t t' ē1 ē2 hInner hTyPn hEffPn hTySub hEffSub ih =>
-    exact TypedC.sub Θ Γ m t t' _ _ (ih hPn)
-      hTyPn
+    intro hPn
+    exact TypedC.sub Θ Γ m (eraseEffTy eff t) (eraseEffTy eff t') _ _
+      (ih hPn)
+      ((lem_pnTy_eraseEffTy_eq eff t').symm ▸ hTyPn)
       (Finset.Subset.trans (lem_pnEffRow_eraseEffRow_subset eff ē2) hEffPn)
-      hTySub
-      (fun x hx => hEffSub (List.mem_filter.mp hx).1)
-  | app Θ Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 => sorry
-  | call Θ Γ f ps qs t ē body hDef hLen hNd hPs => sorry
+      (lem_TySub_eraseEffTy eff t t' hTySub)
+      (fun x hx => List.mem_filter.mpr
+        ⟨hEffSub (List.mem_filter.mp hx).1, (List.mem_filter.mp hx).2⟩)
+  | call Θ Γ f ps qs t ē body hDef hLen hNd hPs =>
+    intro hPn
+    simp only [pnChoreo] at hPn
+    have hWFD' := hWFD.2 _ hDef
+    simp [WFProcDef] at hWFD'
+    obtain ⟨-, -, -, hPnT, hPnE⟩ := hWFD'
+    -- pnTy/pnEffRow of the substituted forms land in ps.toFinset ⊊ eff.params.toFinset
+    have hPnSubT : pnTy (substPNamesTy qs ps t) ⊆ ps.toFinset :=
+      lem_procsub_in_ty qs ps t hLen hPnT
+    have hPnSubE : pnEffRow (substPNamesEffRow qs ps ē) ⊆ ps.toFinset :=
+      lem_procsub_in_effrow qs ps ē hLen hPnE
+    have hNeT : pnTy (substPNamesTy qs ps t) ≠ eff.params.toFinset :=
+      fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ hPnSubT))
+    have hNeE : pnEffRow (substPNamesEffRow qs ps ē) ≠ eff.params.toFinset :=
+      fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ hPnSubE))
+    rw [lem_typeEffectErase eff _ ⟨Finset.Subset.trans hPnSubT hPn.1, hNeT⟩,
+        (lem_eraseEffRow_id_of_pn_strict eff _ (Finset.Subset.trans hPnSubE hPn.1) hNeE).2]
+    exact TypedC.call Θ Γ f ps qs t ē body hDef hLen hNd hPs
   | handle Θ Γ m h t ē qs rs sig
-      hSig hName hSigPs hLen hNd hT1 hTk hIn hTkPn hEff hRet hm ihm ihEff ihRet => sorry
+      hSig hName hSigPs hLen hNd hT1 hTk hIn hTkPn hEff hRet hm ihm ihEff ihRet =>
+    intro hPn;
+    simp only [pnChoreo] at hPn
+    cases h with
+    | mk eff' tx tk body_eff tr body_ret =>
+      simp only [CHandler.eff, CHandler.effVarTy, CHandler.retVarTy, CHandler.contVarTy, CHandler.effBody, CHandler.retBody] at *
+      simp only [pnCHandler] at *
+      -- pnTy tk ⊊ eff.params (tk appears directly in pnChoreo Γ (handle ...))
+      have hPnTkSub : pnTy tk ⊆
+          pnChoreo Γ m ∪ (pnEff eff' ∪ pnTy tx ∪ pnTy tk ∪ pnChoreo (tk :: tx :: Γ) body_eff ∪ pnTy tr ∪ pnChoreo (tr :: Γ) body_ret) := by
+        intro p hp; simp only [Finset.mem_union]; exact Or.inr (Or.inl (Or.inl (Or.inl (Or.inr hp))))
+      have hPnTk : pnTy tk ⊆ eff.params.toFinset ∧ pnTy tk ≠ eff.params.toFinset :=
+        ⟨Finset.Subset.trans hPnTkSub hPn.1,
+         fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ hPnTkSub))⟩
+      -- pnTy t and pnEffRow ē are both subsets of pnTy tk (from hTk)
+      have hPnTsub : pnTy t ⊆ pnTy tk := by
+        rw [hTk]; simp only [pnTy]
+        exact Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left
+      have hPnEsub : pnEffRow ē ⊆ pnTy tk := by
+        rw [hTk]; simp only [pnTy]; exact Finset.subset_union_right
+      -- Both are strict subsets of eff.params.toFinset
+      have hPnT : pnTy t ⊆ eff.params.toFinset ∧ pnTy t ≠ eff.params.toFinset :=
+        ⟨Finset.Subset.trans hPnTsub hPnTk.1,
+         fun h => hPnTk.2 (Finset.Subset.antisymm hPnTk.1 (h ▸ hPnTsub))⟩
+      have hPnE : pnEffRow ē ⊆ eff.params.toFinset ∧ pnEffRow ē ≠ eff.params.toFinset :=
+        ⟨Finset.Subset.trans hPnEsub hPnTk.1,
+         fun h => hPnTk.2 (Finset.Subset.antisymm hPnTk.1 (h ▸ hPnEsub))⟩
+      -- Erasure is the identity on t and ē, so the goal reduces to the original typing
+      rw [lem_typeEffectErase eff t hPnT,
+          (lem_eraseEffRow_id_of_pn_strict eff ē hPnE.1 hPnE.2).2]
+      exact TypedC.handle Θ Γ m (.mk eff' tx tk body_eff tr body_ret) t ē qs rs sig
+        hSig hName hSigPs hLen hNd hT1 hTk hIn hTkPn hEff hRet hm
 
 
 -- ─── Preservation ────────────────────────────────────────────────────────────
@@ -2613,6 +2808,32 @@ private theorem lem_steppable_ctx_empty_binders
         hPnτ₁' hPnτ₂' hPnē₁' hPnē₂' hτ₁Sub hτ₂Sub hē₁Sub hē₂Sub hInner ih =>
     exact ih ps hSteppable hΘ
 
+-- If val (const c p) is typed at baseat α p, then α = constTy c.
+private lemma lem_val_const_basety
+    (F : List CEffSig) (D : List CProcDef) (hWFF : WFEffSigs F)
+    (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) (α : BaseTy) (ē : List Effect)
+    (h : TypedC F D Θ Γ (.val (.const c p)) (.baseat α p) ē) :
+    α = constTy c := by
+  generalize hmv : (Choreo.val (.const c p) : Choreo) = mv at h
+  generalize hτ : Ty.baseat α p = τ at h
+  induction h generalizing c p α with
+  | const _ _ c' p' _ =>
+    simp only [Choreo.val.injEq] at hmv
+    simp only [Ty.baseat.injEq] at hτ
+    obtain ⟨hα, hp'⟩ := hτ
+    obtain ⟨rfl, rfl⟩ := hmv
+    exact hα
+  | sub _ _ _ _ _ ē1 _ hInner _ _ hTySub hEffSub ih =>
+    subst hτ
+    cases hTySub with
+    | baseat => exact ih c p α hmv rfl
+  | var _ _ x _ hLookup _ =>
+    exact absurd hmv (by simp)
+  | com | abs | raise =>
+    simp only [reduceCtorEq] at hτ
+  | sel | app | ite | letIn | call | handle =>
+    exact absurd hmv (by simp)
+
 -- lem_preservationSmall (Small Step Preservation)
 -- If Θ ; Γ ⊢ M : τ | ē  and  F D ⊢ M ↦^lbl M',
 -- then Θ ; Γ ⊢ M' : τ | ē.
@@ -2656,7 +2877,7 @@ theorem lem_preservationSmall
     cases hRed with
     | commute f a m _ => cases f <;> simp_all [Frame.fill]
     | _ => simp_all
-  | const Θ Γ c p α hpΘ =>
+  | const Θ Γ c p hpΘ =>
     generalize h : Choreo.val (Val.const c p) = M_gen
     intro M' lbl hRed
     cases hRed with
@@ -2725,13 +2946,20 @@ theorem lem_preservationSmall
       obtain ⟨α, ps_c, ē_c, hpΘ, hqΘ, hτ⟩ :=
         lem_inv_com F D Θ Γ p q (.arrow t ps ē t') ē hm1
       simp only [Ty.arrow.injEq] at hτ
-      obtain ⟨_, _, _, ht'⟩ := hτ
-      -- ht' : t' = .baseat α q; goal is TypedC ... (.val (.const c q)) t' ē
+      obtain ⟨ht, _, _, ht'⟩ := hτ
+      -- ht : t = .baseat α p; ht' : t' = .baseat α q; goal is TypedC ... (.val (.const c q)) t' ē
       subst ht'
-      have hm1Pn := lem_pn_in_pctx F D hWFF hWFD Θ Γ (.val (.com p q)) (.arrow t ps ē (.baseat α q)) ē hm1
+      subst ht
+      have hm1Pn := lem_pn_in_pctx F D hWFF hWFD Θ Γ (.val (.com p q)) (.arrow (.baseat α p) ps ē (.baseat α q)) ē hm1
       simp [pnTy] at hm1Pn
-      exact TypedC.sub Θ Γ _ (.baseat α q) (.baseat α q) [] ē
-        (TypedC.const Θ Γ c q α hqΘ) (by simp only [pnTy]; intro a ha; simp at ha; subst ha; exact hqΘ) hm1Pn.2.2 (TySub.refl _) (List.nil_subset _)
+      have hα_eq : constTy c = α :=
+        (lem_val_const_basety F D hWFF Θ Γ c p α ē hm2).symm
+      exact TypedC.sub Θ Γ _ (.baseat (constTy c) q) (.baseat α q) [] ē
+        (TypedC.const Θ Γ c q hqΘ)
+        (by simp only [pnTy]; intro a ha; simp at ha; subst ha; exact hqΘ)
+        hm1Pn.2.2
+        (hα_eq ▸ TySub.baseat (constTy c) q)
+        (List.nil_subset _)
     | commute f a m' _ =>
       cases f with
       | appL _ =>
@@ -3048,12 +3276,41 @@ theorem lem_preservationSmall
 
           simp [AnsCtx.pn, AnsCtx.binders] at hPnCommute
           have hm_a' : TypedC F D Θ Γ m2_a t_a ē := by
-            -- Proof sketch:
-            -- 1. We have hPn.2.1 : pnChoreo Γ m2_a ⊆ h.eff.params and hPn.2.2 : pnChoreo (t_a :: Γ) m' ⊆ h.eff.params.
-            -- 2. Suppose pnChoreo Γ m2_a = h.eff.params. Then by hPn.2.1, pnChoreo (t_a :: Γ) m' ⊆ pnChoreo Γ m2_a, which contradicts hPnCommute.
-            -- 3. Therefore, pnChoreo Γ m2_a ⊂ h.eff.params.
-            -- 4. By lem_effectErase, we can erase h.eff from the typing of m2_a.
-            sorry
+            -- pn of sub-terms from typing.
+            have hM2aPn := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hm_a
+            have hM'Pn  := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hm'
+            -- pnChoreo Γ m2_a ⊊ h.eff.params: if equal, hPnCommute is contradicted.
+            have hM2aNeq : pnChoreo Γ m2_a ≠ h.eff.params.toFinset := by
+              intro heq
+              exact hPnCommute
+                (Finset.Subset.trans hM'Pn.1 (heq ▸ Finset.subset_union_right))
+            -- pnTy t_a ⊊ h.eff.params: same argument.
+            have hTaNeq : pnTy t_a ≠ h.eff.params.toFinset := by
+              intro heq
+              exact hPnCommute
+                (Finset.Subset.trans hM'Pn.1 (heq ▸ Finset.subset_union_left))
+            -- Strong erasure: TypedC ... m2_a (eraseEffTy h.eff t_a) (eraseEffRow h.eff (h.eff :: ē))
+            have hErased := lem_effectErase_strong F D hWFF hWFD h.eff.params.toFinset Γ m2_a t_a
+              (h.eff :: ē) h.eff hm_a ⟨hM2aPn.1, hM2aNeq⟩
+            -- eraseEffTy h.eff t_a = t_a since pnTy t_a ⊊ h.eff.params.
+            rw [lem_typeEffectErase h.eff t_a ⟨ht_a, hTaNeq⟩] at hErased
+            -- eraseEffRow h.eff (h.eff :: ē) ⊆ ē (filter removes h.eff from front).
+            have hEffPn : pnEffRow ē ⊆ h.eff.params.toFinset := by
+              intro p hp
+              apply hM2aPn.2.2
+              rw [pnEffRow_mem_iff] at hp ⊢
+              obtain ⟨e', he', hpe'⟩ := hp
+              exact ⟨e', List.mem_cons_of_mem _ he', hpe'⟩
+            have hEraseSubē : eraseEffRow h.eff (h.eff :: ē) ⊆ ē := by
+              intro x hx
+              unfold eraseEffRow at hx
+              rw [List.mem_filter, List.mem_cons, decide_eq_true_eq, ne_eq] at hx
+              exact hx.1.resolve_left hx.2
+            -- Weaken effect row from erased to ē.
+            have hM2aEffRow : TypedC F D h.eff.params.toFinset Γ m2_a t_a ē :=
+              TypedC.sub _ _ _ _ _ _ _ hErased ht_a hEffPn (TySub.refl _) hEraseSubē
+            -- Extend pctx from h.eff.params.toFinset to Θ.
+            exact lem_pctx_extend F D _ Θ _ _ _ _ hM2aEffRow (Finset.Subset.trans hIn hTkPn)
 
           rw [hSameEff] at hName hLen hNodup hT1 hTk hm'
           rw [hSameEffVarTy] at hT1 hEff'
@@ -3121,6 +3378,41 @@ theorem thm_preservation
 
 -- ─── Progress ────────────────────────────────────────────────────────────────
 
+-- A value typed at baseat "Bool" p must be a boolean constant at p.
+private lemma lem_val_bool_const
+    (F : List CEffSig) (D : List CProcDef)
+    (Θ : PCtx) (v : Val) (p : PName)
+    (h : TypedC F D Θ [] (.val v) (.baseat "Bool" p) []) :
+    ∃ b : Bool, v = .const (.bool b) p := by
+  generalize hmv : (.val v : Choreo) = mv at h
+  generalize hτ : Ty.baseat "Bool" p = τ at h
+  generalize hΓ_lem : ([] : TyCtx) = Γ_lem at h
+  generalize hē_lem : ([] : List Effect) = ē_lem at h
+  induction h generalizing v p with
+  | const _ _ c p' _ =>
+    simp only [Choreo.val.injEq] at hmv
+    simp only [Ty.baseat.injEq] at hτ
+    obtain ⟨hα, hp'⟩ := hτ
+    cases c with
+    | bool b =>
+      obtain ⟨rfl⟩ := hmv
+      exact ⟨b, by rw [←hp']⟩
+    | unit => simp [constTy] at hα
+  | var _ _ x _ hLookup _ =>
+    simp only [Choreo.val.injEq] at hmv
+    rw [←hΓ_lem] at hLookup; simp at hLookup
+  | sub _ _ _ _ _ ē1 _ hInner _ _ hTySub hEffSub ih =>
+    subst hτ
+    have he1 : ē1 = [] := List.subset_nil.mp (hē_lem ▸ hEffSub)
+    cases hTySub with
+    | baseat =>
+      exact ih v p hmv rfl hΓ_lem he1.symm
+  | com | abs | raise =>
+    simp only [reduceCtorEq] at hτ
+  | sel | app | ite | letIn | call | handle =>
+    exact absurd hmv (by simp)
+
+
 -- lem_progressEff (Progress with Effects)
 -- If Θ ; [] ⊢ M : τ | ē, then one of the following holds:
 --   (1) M is a value,
@@ -3145,7 +3437,7 @@ theorem lem_progressEff
   induction hM with
   | com Θ Γ p q α hpΘ hqΘ => exact Or.inl ⟨Val.com p q, by simp⟩
   | var Θ Γ x t hLookup hPn => exact Or.inl ⟨Val.var x, by simp⟩
-  | const Θ Γ c p α hpΘ => exact Or.inl ⟨Val.const c p, by simp⟩
+  | const Θ Γ c p hpΘ => exact Or.inl ⟨Val.const c p, by simp⟩
   | abs Θ Γ t t' ps ē body hBody hPn hPnEq => exact Or.inl ⟨Val.lam t body, by simp⟩
   | raise Θ Γ ps qs t1 t2 sig eff hSig hIn hName hSigPs hEffPs hLen hNodup hT1 hT2 =>
     exact Or.inl ⟨Val.raise eff, by simp⟩
@@ -3167,11 +3459,21 @@ theorem lem_progressEff
             generalize he : [] = ē at hm2
             induction hm2 with
             | var _ _ _ _ hLookup => rw [←hΓ] at hLookup; cases hLookup
-            | const Θ Γ c p' _ _ =>
+            | const Θ Γ c p' _ =>
               simp [Choreo.Ty.baseat.injEq] at ht
               rw [←ht.2]
               exact Or.inr (Or.inl ⟨Choreo.val (Val.const c q), .com p q, ChoreoStep.com p q EvalCtx.nil _ _ (ChoreoRed.com p q c) (Steppable.hole p Γ) (Steppable.hole q Γ)⟩)
-            | sub _ _ _ _ _ _ _ hInner hPnTy hPnEff hTySub hEffSub ih => sorry
+            | sub _ _ _ _ _ ē1_inner _ hInner hPnTy hPnEff hTySub hEffSub ih =>
+              rw [←ht] at hTySub
+              -- TySub t_inner (Ty.baseat α p) → t_inner = Ty.baseat α p (only baseat case possible)
+              cases hTySub
+              rw [←he] at hEffSub
+              -- EffRow.sub ē1_inner [] → ē1_inner = []
+              have he1 : [] = ē1_inner := (List.subset_nil.mp hEffSub).symm
+              rcases ih hΓ hp hq ihm2 ihm1 hm1 hVal2 rfl he1 with h | h | ⟨_, eff, _, hEff, _⟩
+              · exact Or.inl h
+              · exact Or.inr (Or.inl h)
+              · simp [he1.symm] at hEff
             | call => cases hVal2
             | _ => cases ht <;> cases hVal2
           | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
@@ -3220,6 +3522,16 @@ theorem lem_progressEff
               rw [hDecomp]
             exact Or.inr (Or.inr ⟨(EvalCtx.frame (Frame.appR (Val.raise eff)) ctx), eff', v, hEffIn, hSteppable', hUnbound, hDecomp'⟩)
         | sub _ _ _ _ _ _ _ hInner hPnTy hPnEff hTySub hEffSub =>
+          -- NOTE: This sorry arises because `cases (lem_val_EffectFree ...)` produces a `sub`
+          -- case with no induction hypothesis. The inner typing `hInner` gives `Val v` at an
+          -- inner arrow type, with `TySub inner (t.arrow ps ē t')`, but peeling subsequent subs
+          -- requires recursive inversion. The fix is either:
+          --   (a) A separate inversion lemma `lem_val_arrow_inv` proved by induction on TypedC
+          --       generalizing both the term (via `generalize`) and the type, so the IH applies
+          --       for the inner type after `cases hTySub | arrow`.
+          --   (b) Replacing `cases (lem_val_EffectFree ...)` with `have hFree := ...; induction hFree`,
+          --       so the `sub` case has an IH — but since the progress goal doesn't depend on
+          --       `hFree`, the IH is the same goal and closes trivially via `exact ih`.
           sorry
       | _ => cases hVal
     | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
@@ -3247,7 +3559,9 @@ theorem lem_progressEff
     match ihm hΓ with
     | Or.inl ⟨v, hVal⟩ =>
       -- v is a value of type Bool, so it must be either true or false
-      have hBool : ∃b, v = Val.const (.bool b) p := by sorry
+      have hBool : ∃ b, v = Val.const (.bool b) p :=
+        lem_val_bool_const F D Θ v p
+          (hΓ ▸ (lem_val_EffectFree F D hWFF _ _ _ _ _ (hVal ▸ hm)))
       rcases hBool with ⟨b, hb⟩
       rw [hb] at hVal
       cases b with
@@ -3311,7 +3625,8 @@ theorem lem_progressEff
       have hQsNE : qs ≠ [] := by intro h; simp [h] at hNotEmpty
       have hPsNE : ps ≠ [] := by intro h; simp [h] at hLen; exact hQsNE (List.eq_nil_of_length_eq_zero hLen.symm)
       exact ⟨ps.head hPsNE, List.head_mem hPsNE⟩
-    exact Or.inr (Or.inl ⟨_, .tau, ChoreoStep.tau f ps.toFinset EvalCtx.nil _ _ (ChoreoRed.def_ f ps qs t ē body hDef hLen hNodup) (by sorry) (Steppable.hole f Γ)⟩)
+    rcases hP with ⟨p, hp⟩
+    exact Or.inr (Or.inl ⟨_, .tau, ChoreoStep.tau p ps.toFinset EvalCtx.nil _ _ (ChoreoRed.def_ f ps qs t ē body hDef hLen hNodup) (List.mem_toFinset.mpr hp) (Steppable.hole p Γ)⟩)
   | handle Θ Γ m h t ē qs rs sig
       hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm _ _ ihm=>
     match ihm hΓ with
