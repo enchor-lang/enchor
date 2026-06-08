@@ -32,6 +32,11 @@ def pnTy : Ty → Finset PName
   | .arrow t1 ps ē t2 => ps.toFinset ∪ pnTy t1 ∪ pnTy t2 ∪ pnEffRow ē
   | .baseat _ p        => {p}
 
+-- Process names of the innermost return type (strips arrow layers).
+def pnTy_inner : Ty → Finset PName
+  | .baseat _ p    => {p}
+  | .arrow _ _ _ t => pnTy_inner t
+
 mutual
   def pnVal (Γ : TyCtx) : Val → Finset PName
     | .var i       => match Γ[i]? with
