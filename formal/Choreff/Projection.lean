@@ -22,12 +22,13 @@ open Choreo (pnTy pnEff pnChoreo pnVal pnCHandler TypedC PCtx)
 private def labelsDisjoint (bs1 bs2 : List (BrLabel × Network.Proc)) : Bool :=
   (bs1.map Prod.fst).all fun l => !(bs2.map Prod.fst).contains l
 
-def mergeProc : Network.Proc → Network.Proc → Option Network.Proc
-  | .val .bot,    .val .bot    => some (.val .bot)
-  | .offer p bs1, .offer q bs2 =>
-      if p == q && labelsDisjoint bs1 bs2 then some (.offer p (bs1 ++ bs2))
-      else none
-  | _, _ => none
+inductive MergeProc : Network.Proc → Network.Proc → Network.Proc → Prop where
+  | merge_bot : MergeProc (.val .bot) (.val .bot) (.val .bot)
+  | merge_offer (bs1 bs2 : List (BrLabel × Network.Proc)) (p : PName) :
+      bs1 ≠ [] →
+      bs2 ≠ [] →
+      labelsDisjoint bs1 bs2 →
+      MergeProc (.offer p bs1) (.offer p bs2) (.offer p (bs1 ++ bs2))
 
 -- ─── Effect projection ───────────────────────────────────────────────────────
 
@@ -214,7 +215,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (hM      : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hM1     : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2     : ProjChoreo F D hWFF hWFD p Γ M2 PM2)
-      (hMerge  : mergeProc PM1 PM2 = some merged) :
+      (hMerge  : MergeProc PM1 PM2 merged) :
       ProjChoreo F D hWFF hWFD p Γ (.ite M M1 M2) (.app (.val (.lam .bot merged)) PM)
 
   | ite_obs_out (Γ : List Choreo.Ty)
@@ -225,7 +226,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (hM      : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hM1     : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2     : ProjChoreo F D hWFF hWFD p Γ M2 PM2)
-      (hMerge  : mergeProc PM1 PM2 = some merged) :
+      (hMerge  : MergeProc PM1 PM2 merged) :
       ProjChoreo F D hWFF hWFD p Γ (.ite M M1 M2) merged
 
   | select_sender (Γ : List Choreo.Ty) (q : PName)
@@ -315,9 +316,9 @@ inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProc
        (bodyEff bodyRet merged : Network.Proc)
        (hEffBody : ProjChoreo F D hWFF hWFD p (contVarTy :: effVarTy :: Γ) effBody bodyEff)
        (hRetBody : ProjChoreo F D hWFF hWFD p (retVarTy :: Γ) retBody bodyRet)
-       (hMerge   : mergeProc (Network.shiftProc 2 1 bodyEff)
+       (hMerge   : MergeProc (Network.shiftProc 2 1 bodyEff)
                               (Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet))
-                   = some merged) :
+                              merged) :
        ProjHandlerOutOfScope F D hWFF hWFD p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
          (.val (.fix .bot

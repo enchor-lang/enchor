@@ -15,6 +15,12 @@ open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC 
 open Network  (ProcStep PLabel)
 
 
+theorem MergeProc.inj_eq:
+  MergeProc P1 P2 merged → MergeProc P1 P2 merged' → merged = merged' := by
+  intro h1 h2
+  cases h1 with
+  | merge_bot => cases h2 with | merge_bot => rfl
+  | merge_offer => cases h2 with | merge_offer => rfl
 
 mutual
 
@@ -64,8 +70,7 @@ theorem ProjChoreo.inj_eq {Γ M P1 P2}:
       have e1 := ProjChoreo.inj_eq hM1 hM1'
       have e2 := ProjChoreo.inj_eq hM2 hM2'
       rw [←e1, ←e2] at hMerge'
-      have eMerge := Option.some.inj (hMerge.symm.trans hMerge')
-      simp [ProjChoreo.inj_eq hM hM', eMerge]
+      simp [ProjChoreo.inj_eq hM hM', MergeProc.inj_eq hMerge hMerge']
   | .ite_obs_out _ _ _ _ _ _ _ _ hpM _ _ _ _, .ite_owner _ _ _ _ _ _ _ hTypedM' _ _ _ => by
       absurd hpM
       exact Choreo.lem_baseat_pname_in_pnChoreo F D hWFF hWFD _ _ _ _ _ _ hTypedM'
@@ -76,7 +81,7 @@ theorem ProjChoreo.inj_eq {Γ M P1 P2}:
       have e1 := ProjChoreo.inj_eq hM1 hM1'
       have e2 := ProjChoreo.inj_eq hM2 hM2'
       rw [←e1, ←e2] at hMerge'
-      exact Option.some.inj (hMerge.symm.trans hMerge')
+      simp [MergeProc.inj_eq hMerge hMerge']
   -- select
   | .select_sender _ _ _ _ _ _ hM, .select_sender _ _ _ _ _ _ hM' =>
       by simp [ProjChoreo.inj_eq hM hM']
@@ -165,8 +170,7 @@ theorem ProjHandlerOutOfScope.inj_eq {Γ h fp1 fp2}
       have hbody := ProjChoreo.inj_eq hEffBody hEffBody'
       have hret  := ProjChoreo.inj_eq hRetBody hRetBody'
       rw [←hbody, ←hret] at hMerge'
-      have hmerge := Option.some.inj (hMerge.symm.trans hMerge')
-      simp [hmerge]
+      simp [MergeProc.inj_eq hMerge hMerge']
 end
 
 -- ─── Silent multi-step reduction on processes ─────────────────────────────────
@@ -265,7 +269,7 @@ theorem lem_proj_bot
     | ite_obs_out Γ M M1 M2 PM PM1 PM2 merged hpM hM hM1 hM2 hMerge =>
         rw [hBot] at hMerge
         have hPMs : PM1 = .val .bot ∧ PM2 = .val .bot := by
-          simp only [mergeProc] at hMerge; split at hMerge <;> simp_all
+          cases hMerge with | merge_bot => simp
         simp only [pnChoreo, Finset.notMem_union]
         exact ⟨⟨hpM, (lem_proj_bot hM1).mp hPMs.1⟩, (lem_proj_bot hM2).mp hPMs.2⟩
     | select_sender => simp at hBot
@@ -313,8 +317,8 @@ theorem lem_proj_bot
     | ite_obs_out Γ M M1 M2 PM PM1 PM2 merged hpM hM hM1 hM2 hMerge =>
       simp [pnChoreo] at hp
       rw [(lem_proj_bot hM1).mpr hp.2.1, (lem_proj_bot hM2).mpr hp.2.2] at hMerge
-      simp [mergeProc] at hMerge
-      exact hMerge.symm
+      cases hMerge with
+      | merge_bot => rfl
     | select_sender Γ q l M PM hpq hM =>
         simp [pnChoreo] at hp
     | select_receiver Γ q l M PM hpq hM =>
@@ -760,7 +764,7 @@ theorem lem_proj_modularity
         | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' q hpq hTypedM' hM' hM1' hM2' hMerge' =>
           rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM hM']
           rw [ProjChoreo.inj_eq hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
-          rw [Option.some.inj (hMerge.symm.trans hMerge')]
+          simp [MergeProc.inj_eq hMerge hMerge']
         | ite_obs_out Γ _  M1 M2 PM PM1 PM2 merged' hpM hM hM1 hM2 hMerge' =>
           rw [context_fill_pn] at hp hpM
           simp [h1] at hp
@@ -782,7 +786,7 @@ theorem lem_proj_modularity
         | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' =>
           -- rw [lem_proj_modularity F D Γ C' M1 M2 p h1 h2 hM hM']
           rw [ProjChoreo.inj_eq hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
-          exact Option.some.inj (hMerge.symm.trans hMerge')
+          simp [MergeProc.inj_eq hMerge hMerge']
   | iteL M1' C' M2' =>
     simp [Context.binders] at h1 h2
     simp [Context.fill] at hP1 hP2
@@ -806,7 +810,7 @@ theorem lem_proj_modularity
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' q hpq hTypedM' hM' hM1' hM2' hMerge' =>
         rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
         rw [ProjChoreo.inj_eq hM hM']
-        rw [Option.some.inj (hMerge.symm.trans hMerge')]
+        simp [MergeProc.inj_eq hMerge hMerge']
       | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' => contradiction
     | ite_obs_out Γ _ M1' M2' PM PM1 PM2 merged hpM hM hM1 hM2 hMerge =>
       cases hP2 with
@@ -816,7 +820,7 @@ theorem lem_proj_modularity
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' hpM' hTypedM' hM' hM1' hM2' hMerge' => contradiction
       | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' =>
         rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
-        exact Option.some.inj (hMerge.symm.trans hMerge')
+        simp [MergeProc.inj_eq hMerge hMerge']
   | iteR M1' M2' C' =>
     simp [Context.binders] at h1 h2
     simp [Context.fill] at hP1 hP2
@@ -839,7 +843,7 @@ theorem lem_proj_modularity
         exact Choreo.lem_baseat_participant_unique F D hWFF hWFD _ _ _ _ _ _ _ _ _ _ hTypedM' hTypedM
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' q hpq hTypedM' hM' hM1' hM2' hMerge' =>
         rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM2 hM2', ProjChoreo.inj_eq hM1 hM1'] at hMerge
-        rw [Option.some.inj (hMerge.symm.trans hMerge')]
+        rw [MergeProc.inj_eq hMerge hMerge']
         rw [ProjChoreo.inj_eq hM hM']
       | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' => contradiction
     | ite_obs_out Γ _ M1' M2' PM PM1 PM2 merged hpM hM hM1 hM2 hMerge =>
@@ -853,7 +857,7 @@ theorem lem_proj_modularity
       | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' =>
         rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM2 hM2'] at hMerge
         rw [ProjChoreo.inj_eq hM1 hM1'] at hMerge
-        rw [Option.some.inj (hMerge.symm.trans hMerge')]
+        simp [MergeProc.inj_eq hMerge hMerge']
   | letL T C' M' =>
     simp [Context.binders] at h1 h2
     simp [Context.fill] at hP1 hP2
@@ -1017,7 +1021,7 @@ theorem lem_proj_modularity_HandlerOutOfScope
         simp [HdlContext.binders] at h1 h2
         rw [lem_proj_modularity F D hWFF hWFD (tk :: tx :: Γ) ctx M1 M2 p h1 h2 hEffBody hEffBody'] at hMerged
         rw [ProjChoreo.inj_eq hRetBody hRetBody'] at hMerged
-        rw [Option.some.inj (hMerged.symm.trans hMerged')]
+        simp [MergeProc.inj_eq hMerged hMerged']
   | ret eff tx tk body_eff tr ctx =>
       cases hP1 with
       | mk Γ eff tx tk tr effBody retBody PeffBody PretBody merged hEffBody hRetBody hMerged =>
@@ -1026,7 +1030,7 @@ theorem lem_proj_modularity_HandlerOutOfScope
           simp [HdlContext.binders] at h1 h2
           rw [lem_proj_modularity F D hWFF hWFD (tr :: Γ) ctx M1 M2 p h1 h2 hRetBody hRetBody'] at hMerged
           rw [ProjChoreo.inj_eq hEffBody hEffBody'] at hMerged
-          rw [Option.some.inj (hMerged.symm.trans hMerged')]
+          simp [MergeProc.inj_eq hMerged hMerged']
 
 end
 
@@ -1086,7 +1090,31 @@ theorem lem_proj_frame_in
         (hN'Proj : ProjChoreo F D_c hWFF hWFD r Γ N' nN') →
         (hr      : r ∈ pnChoreo Γ N') →
         ProjChoreo F D_c hWFF hWFD r Γ (f.fill N') (nf.fill nN') := by
-  sorry
+  cases f with
+  | appL M' =>
+    simp [Frame.fill] at hM
+    rw [hM] at hMProj
+    cases hMProj with
+    | app_in Γ _ _ P1 P2 hp hN hM' =>
+      exists (Network.Frame.appL P2)
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+      intros N' nN' hN' hr
+      simp [Choreo.Frame.fill, Network.Frame.fill]
+      exact ProjChoreo.app_in _ _ _ _ _ (by simp [hr]) hN' hM'
+    | app_bot Γ _ _ P1 P2 hp hN hM' =>
+      -- exists (Network.Frame.appL P2)
+      -- simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+      -- intros N' nN' hN' hr
+      -- absurd hr
+      -- rw [not_or] at hp
+      -- exact hp.1
+      -- simp [Choreo.Frame.fill, Network.Frame.fill]
+      -- exact ProjChoreo.app_bot _ _ _ _ _ (by sorry) (by sorry) (by sorry)
+      sorry
+  | appR V => sorry
+  | ite M1 M2 => sorry
+  | letL T M' => sorry
+  | handle h => sorry
 
 -- ─── §5.2 Lemma 7: Projection of evaluation contexts ────────────────────────
 
@@ -1126,20 +1154,6 @@ theorem lem_proj_distinct
           ∀ (PN' : Network.Proc), ProjChoreo F D_c hWFF hWFD r Γ N' PN' →
             ∃ Q, ProjChoreo F D_c hWFF hWFD r Γ (ctx.fill N') Q ∧
                  ProcSilentSteps D_n (netCtx.fill PN') Q) := by
-  sorry
-
--- ─── §5.2 Lemma 9: Redex maps to redex ──────────────────────────────────────
-
-theorem lem_proj_redex_to_redex
-    (F   : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
-    (D_n : List Network.ProcDef)
-    (Γ : List Choreo.Ty) (Δ : Choreo.Choreo) (r : PName)
-    (hRed    : ∃ lbl Δ', Choreo.ChoreoRed F D_c Γ Δ lbl Δ' ∧ lbl ≠ .norm)
-    (hNotApp : ∀ v M, Δ ≠ .app (.val v) M)
-    (Pδ : Network.Proc) (hPδ : ProjChoreo F D_c hWFF hWFD r Γ Δ Pδ) :
-    ∃ (lbl : Network.PLabel) (δ' : Network.Proc),
-      Network.ProcStep D_n Pδ lbl δ' := by
   sorry
 
 end Choreff
