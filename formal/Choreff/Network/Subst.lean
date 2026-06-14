@@ -61,7 +61,7 @@ mutual
     | .ite p1 p2 p3      => .ite (shiftProc c d p1) (shiftProc c d p2) (shiftProc c d p3)
     | .select p l body   => .select p l (shiftProc c d body)
     | .offer p brs       => .offer p (shiftBrs c d brs)
-    | .handle ps body h  => .handle ps (shiftProc c d body) (shiftHandler c d h)
+    | .handle body h     => .handle (shiftProc c d body) (shiftHandler c d h)
     | .call f ps         => .call f ps
 
   -- P_eff is under 2 extra binders; P_ret is under 1 extra binder.
@@ -100,7 +100,7 @@ mutual
     | .ite p1 p2 p3      => .ite (substProc i v p1) (substProc i v p2) (substProc i v p3)
     | .select p l body   => .select p l (substProc i v body)
     | .offer p brs       => .offer p (substBrs i v brs)
-    | .handle ps body h  => .handle ps (substProc i v body) (substHandler i v h)
+    | .handle body h     => .handle (substProc i v body) (substHandler i v h)
     | .call f ps         => .call f ps
 
   def substHandler (i : Nat) (v : Val) : Handler → Handler
@@ -132,9 +132,7 @@ mutual
                                   (substPNamesProc qs ps p3)
     | .select p l body   => .select (substPName qs ps p) l (substPNamesProc qs ps body)
     | .offer p brs       => .offer (substPName qs ps p) (substPNamesBrs qs ps brs)
-    | .handle ps' body h => .handle (ps'.map (substPName qs ps))
-                                    (substPNamesProc qs ps body)
-                                    (substPNamesHandler qs ps h)
+    | .handle body h     => .handle (substPNamesProc qs ps body) (substPNamesHandler qs ps h)
     | .call f ps'        => .call f (ps'.map (substPName qs ps))
 
   def substPNamesHandler (qs ps : List PName) : Handler → Handler

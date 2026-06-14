@@ -1,6 +1,7 @@
 import Choreff.Projection
 import Choreff.Choreo.Properties
 import Choreff.Network.Semantics
+import Choreff.Projection.Prophecy
 
 -- Properties of Projection (§5.2 of choreo-par.lyx).
 --
@@ -11,8 +12,9 @@ import Choreff.Network.Semantics
 
 namespace Choreff
 
-open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC PCtx)
-open Network  (ProcStep PLabel)
+open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC PCtx Steppable)
+open Network  (ProcRed PLabel Proc)
+open Projection (DegenerateCtx DegenerateFrame DegenerateHdlCtx)
 
 
 theorem MergeProc.inj_eq:
@@ -57,13 +59,13 @@ theorem ProjChoreo.inj_eq {Γ M P1 P2}:
   | .ite_owner _ _ _ _ _ _ _ hTypedM _ _ _, .ite_obs_in _ _ _ _ _ _ _ _ _ _ hpq hTypedM' _ _ _ _ => by
       absurd hpq
       exact Choreo.lem_baseat_participant_unique F D hWFF hWFD _ _ _ _ _ _ _ _ _ _ hTypedM hTypedM'
-  | .ite_owner _ _ _ _ _ _ _ hTypedM _ _ _, .ite_obs_out _ _ _ _ _ _ _ _ hpM _ _ _ _ => by
+  | .ite_owner _ _ _ _ _ _ _ hTypedM _ _ _, .ite_obs_out _ _ _ _ _ _ _ hpM _ _ _ => by
       absurd hpM
       exact Choreo.lem_baseat_pname_in_pnChoreo F D hWFF hWFD _ _ _ _ _ _ hTypedM
   | .ite_obs_in _ _ _ _ _ _ _ _ _ _ hpq hTypedM' _ _ _ _, .ite_owner _ _ _ _ _ _ _ hTypedM _ _ _ => by
       absurd hpq
       exact Choreo.lem_baseat_participant_unique F D hWFF hWFD _ _ _ _ _ _ _ _ _ _ hTypedM hTypedM'
-  | .ite_obs_in _ _ _ _ _ _ _ _ hpM _ _ _ _ _ _ _, .ite_obs_out _ _ _ _ _ _ _ _ hpM' _ _ _ _ =>
+  | .ite_obs_in _ _ _ _ _ _ _ _ hpM _ _ _ _ _ _ _, .ite_obs_out _ _ _ _ _ _ _ hpM' _ _ _ =>
       absurd hpM hpM'
   | .ite_obs_in _ _ _ _ PM PM1 PM2 merged _ _ _ _ hM hM1 hM2 hMerge,
     .ite_obs_in _ _ _ _ PM' PM1' PM2' merged' _ _ _ _ hM' hM1' hM2' hMerge' => by
@@ -71,13 +73,13 @@ theorem ProjChoreo.inj_eq {Γ M P1 P2}:
       have e2 := ProjChoreo.inj_eq hM2 hM2'
       rw [←e1, ←e2] at hMerge'
       simp [ProjChoreo.inj_eq hM hM', MergeProc.inj_eq hMerge hMerge']
-  | .ite_obs_out _ _ _ _ _ _ _ _ hpM _ _ _ _, .ite_owner _ _ _ _ _ _ _ hTypedM' _ _ _ => by
+  | .ite_obs_out _ _ _ _ _ _ _ hpM _ _ _, .ite_owner _ _ _ _ _ _ _ hTypedM' _ _ _ => by
       absurd hpM
       exact Choreo.lem_baseat_pname_in_pnChoreo F D hWFF hWFD _ _ _ _ _ _ hTypedM'
-  | .ite_obs_out _ _ _ _ _ _ _ _ hpM' _ _ _ _, .ite_obs_in _ _ _ _ _ _ _ _ hpM _ _ _ _ _ _ _ =>
+  | .ite_obs_out _ _ _ _ _ _ _ hpM' _ _ _, .ite_obs_in _ _ _ _ _ _ _ _ hpM _ _ _ _ _ _ _ =>
       absurd hpM hpM'
-  | .ite_obs_out _ _ _ _ _ PM1 PM2 merged _ _ hM1 hM2 hMerge,
-    .ite_obs_out _ _ _ _ _ PM1' PM2' merged' _ _ hM1' hM2' hMerge' => by
+  | .ite_obs_out _ _ _ _ PM1 PM2 merged _ hM1 hM2 hMerge,
+    .ite_obs_out _ _ _ _ PM1' PM2' merged' _ hM1' hM2' hMerge' => by
       have e1 := ProjChoreo.inj_eq hM1 hM1'
       have e2 := ProjChoreo.inj_eq hM2 hM2'
       rw [←e1, ←e2] at hMerge'
@@ -179,7 +181,7 @@ private inductive ProcSilentSteps (D : List Network.ProcDef) :
     Network.Proc → Network.Proc → Prop where
   | refl (P : Network.Proc) : ProcSilentSteps D P P
   | step {P Q R : Network.Proc} :
-      Network.ProcStep D P .silent Q →
+      Network.ProcRed D P .silent Q →
       ProcSilentSteps D Q R →
       ProcSilentSteps D P R
 
@@ -190,14 +192,119 @@ private def Choreo.Frame.boundHandler : Choreo.Frame → Option Effect
   | _         => none
 
 private def Network.Frame.boundHandler : Network.Frame → Option Effect
-  | .handle _ h => some h.eff
-  | _           => none
+  | .handle h => some h.eff
+  | _         => none
 
 -- ─── §5.2 Lemma 1 ────────────────────────────────────────────────────────────
 -- Encoded in the definition: ProjVal F D returns a Network.Val.
 
 -- ─── §5.2 Lemma 2: Bottom iff not-participant ────────────────────────────────
 -- TODO: Replace pnChoreo with pnChoreoCtx (context-aware).
+
+-- theorem lem_proj_bot_val
+--     -- (Γ : List Choreo.Ty) (V : Choreo.Val) (p : PName)
+--     -- (hP : ProjVal F D hWFF hWFD p Γ V v)
+--     -- (hTyped : TypedC F D Θ Γ M T ē)
+--     :
+--     ProjVal F D hWFF hWFD p Γ V .bot ↔ p ∉ pnVal Γ V := by
+--   constructor
+--   · intro hv
+--     cases hv with
+--     | var_bot Γ i hLookup hp => simp [pnVal, hLookup]; exact hp
+--     | lam_bot Γ t body bodyP hp => simp [pnVal]; rw [not_or] at hp; exact hp
+--     | com_bot Γ q r hq hr => simp [pnVal]; exact ⟨hq, hr⟩
+--     | const_bot Γ q c h => simp [pnVal]; exact h
+--       -- TODO: deduce conclusion from h
+--     | raise_bot Γ eff h =>
+--         simp only [pnVal, Choreo.pnEff, List.mem_toFinset]
+--         intro hmem
+--         simp only [projEffect] at h
+--         split at h
+--         · rename_i hfind
+--           exact absurd ((List.findIdx?_eq_none_iff.mp hfind) p hmem) (by simp)
+--         · simp at h
+--     | _ => contradiction
+--   · intro hp
+--     cases V with
+--     | var x => simp [pnVal] at hp;
+    -- | var_in Γ i hLookup hp' => simp [pnVal, hLookup] at hp; contradiction
+    -- | lam_in Γ t body bodyP hp' hbody => simp [pnVal] at hp; rw [←not_or] at hp; contradiction
+    -- | com_send Γ q => simp [pnVal] at hp
+    -- | com_recv Γ q => simp [pnVal] at hp
+    -- | const_in Γ c => simp [pnVal] at hp
+    -- | raise_in Γ eff e h =>
+    --     exfalso
+    --     simp only [pnVal, Choreo.pnEff, List.mem_toFinset] at hp
+    --     simp only [projEffect] at h
+    --     split at h
+    --     · simp at h
+    --     · rename_i hfind
+    --       apply hp
+    --       have hsome : (eff.params.findIdx? (· == p)).isSome = true := by simp [hfind]
+    --       rw [List.findIdx?_isSome, List.any_eq_true] at hsome
+    --       obtain ⟨x, hx, hxp⟩ := hsome
+    --       exact beq_iff_eq.mp hxp ▸ hx
+    -- | _ => rfl
+
+-- theorem lem_proj_bot
+--     -- (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+--     -- (Γ : List Choreo.Ty) (M : Choreo.Choreo) (p : PName)
+--     -- (hP : ProjChoreo F D hWFF hWFD p Γ M P)
+--     -- (hTyped : TypedC F D Θ Γ M T ē)
+--     :
+--     ProjChoreo F D hWFF hWFD p Γ M (.val .bot) ↔ p ∉ pnChoreo Γ M := by
+--   constructor
+--   · intro hBot
+--     cases hBot with
+--     | val Γ v vP hv => sorry
+--         -- simp only [pnChoreo]
+--         -- exact (lem_proj_bot_val hv).mp (by simp at hBot; exact hBot)
+--     -- | app_in => simp at hBot
+--     | app_bot Γ M1 M2 P1 P2 hp' hM1 hM2 =>
+--         simp only [pnChoreo, Finset.notMem_union]
+--         exact not_or.mp hp'
+--     -- | letIn_in => simp at hBot
+--     | letIn_obs Γ T M1 M2 P2 hp' hM2 =>
+--         simp only [pnChoreo, Finset.notMem_union]
+--         exact ⟨⟨(not_or.mp hp').1, (not_or.mp hp').2⟩, lem_proj_bot.mp hM2⟩
+--     -- | ite_owner => simp at hBot
+--     -- | ite_obs_in => simp at hBot
+--     | ite_obs_out Γ M M1 M2 PM1 PM2 merged hpM hM1 hM2 hMerge =>
+--         -- rw [hBot] at hMerge
+--         have hPMs : PM1 = .val .bot ∧ PM2 = .val .bot := by
+--           cases hMerge with | merge_bot => simp
+--         simp only [pnChoreo, Finset.notMem_union]
+--         obtain ⟨rfl, rfl⟩ := hPMs
+--         exact ⟨⟨hpM, lem_proj_bot.mp hM1⟩, lem_proj_bot.mp hM2⟩
+--     -- | select_sender => simp at hBot
+--     -- | select_receiver => simp at hBot
+--     | select_obs Γ q r l M PM hpq hpr hM =>
+--         simp [pnChoreo, hpq, hpr, lem_proj_bot.mp hM]
+--     -- | handle_in => simp at hBot
+--     -- | handle_handler => simp at hBot
+--     | handle_obs Γ M h PM hps hpn hM =>
+--         simp only [pnChoreo, Finset.notMem_union]
+--         exact ⟨lem_proj_bot.mp hM, hpn⟩
+--     -- | call_in => simp at hBot
+--     | call_bot Γ f ps hi =>
+--         simp only [pnChoreo, List.mem_toFinset]
+--         intro hmem
+--         exact absurd ((List.findIdx?_eq_none_iff.mp hi) p hmem) (by simp)
+--   · intro hp
+--     cases M with
+--     | val => sorry
+--     | app M1 M2 => simp [pnChoreo] at hp; exact ProjChoreo.app_bot _ _ _ _ _ (by rw [←not_or] at hp; exact hp) (lem_proj_bot.mpr hp.1) (lem_proj_bot.mpr hp.2)
+--     | letIn T M1 M2 => simp [pnChoreo] at hp; exact ProjChoreo.letIn_obs _ _ _ _ _ (by sorry) (lem_proj_bot.mpr hp.2.2)
+--     | ite M M1 M2 => simp [pnChoreo] at hp; exact ProjChoreo.ite_obs_out _ _ _ _ _ _ _ hp.1 (lem_proj_bot.mpr hp.2.1) (lem_proj_bot.mpr hp.2.2) (MergeProc.merge_bot)
+--     | select p q l M => simp [pnChoreo] at hp; exact ProjChoreo.select_obs _ _ _ _ _ _ hp.1 hp.2.1 (lem_proj_bot.mpr hp.2.2)
+--     | handle M h =>
+--       simp [pnChoreo] at hp
+--       exact ProjChoreo.handle_obs _ _ _ _
+--         (by cases h with | mk eff tx tk hEffBody tr hRetBody => simp [pnCHandler, Choreo.pnEff] at hp; simp [Choreo.CHandler.eff]; exact hp.2.1)
+--         hp.2 (lem_proj_bot.mpr hp.1)
+--     | call f ps =>
+--       simp [pnChoreo] at hp
+--       exact ProjChoreo.call_bot _ _ _ (by sorry)
 
 theorem lem_proj_bot_val
     -- (Γ : List Choreo.Ty) (V : Choreo.Val) (p : PName)
@@ -266,7 +373,7 @@ theorem lem_proj_bot
         exact ⟨⟨(not_or.mp hp').1, (not_or.mp hp').2⟩, (lem_proj_bot hM2).mp hBot⟩
     | ite_owner => simp at hBot
     | ite_obs_in => simp at hBot
-    | ite_obs_out Γ M M1 M2 PM PM1 PM2 merged hpM hM hM1 hM2 hMerge =>
+    | ite_obs_out Γ M M1 M2 PM1 PM2 merged hpM hM1 hM2 hMerge =>
         rw [hBot] at hMerge
         have hPMs : PM1 = .val .bot ∧ PM2 = .val .bot := by
           cases hMerge with | merge_bot => simp
@@ -314,7 +421,7 @@ theorem lem_proj_bot
       simp [pnChoreo] at hp
       absurd hp.1
       exact hpM
-    | ite_obs_out Γ M M1 M2 PM PM1 PM2 merged hpM hM hM1 hM2 hMerge =>
+    | ite_obs_out Γ M M1 M2 PM1 PM2 merged hpM hM1 hM2 hMerge =>
       simp [pnChoreo] at hp
       rw [(lem_proj_bot hM1).mpr hp.2.1, (lem_proj_bot hM2).mpr hp.2.2] at hMerge
       cases hMerge with
@@ -749,7 +856,7 @@ theorem lem_proj_modularity
         have hInner := lem_ctx_pnTy_inner F D hWFF hWFD Γ C' M1 M2 p h1 h2 _ _ _ _ _ _ hTypedM hTypedM' (by simp [Choreo.pnTy_inner])
         simp [Choreo.pnTy_inner] at hInner
         contradiction
-       | ite_obs_out Γ _ _ _ PM' PM1' PM2' merged hpM' hM' hM1' hM2' hMerge =>
+       | ite_obs_out Γ _ _ _ PM1' PM2' merged hpM' hM1' hM2' hMerge =>
         have hp' := Choreo.lem_baseat_pname_in_pnChoreo F D hWFF hWFD _ _ _ _ _ _ hTypedM
         rw [context_fill_pn] at hpM' hp'
         simp [h1] at hp'
@@ -765,12 +872,12 @@ theorem lem_proj_modularity
           rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM hM']
           rw [ProjChoreo.inj_eq hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
           simp [MergeProc.inj_eq hMerge hMerge']
-        | ite_obs_out Γ _  M1 M2 PM PM1 PM2 merged' hpM hM hM1 hM2 hMerge' =>
+        | ite_obs_out Γ _ M1 M2 PM1 PM2 merged' hpM hM1 hM2 hMerge' =>
           rw [context_fill_pn] at hp hpM
           simp [h1] at hp
           simp [h2] at hpM
           contradiction
-      | ite_obs_out Γ _ m1 m2 PM PM1 PM2 merged hpM hM hM1 hM2 hMerge =>
+      | ite_obs_out Γ _ m1 m2 PM1 PM2 merged hpM hM1 hM2 hMerge =>
         cases hP2 with
         | ite_owner Γ _ _ _ PM' PM1' PM2' hTypedM' hM' hM1' hM2' =>
           have hp' := Choreo.lem_baseat_pname_in_pnChoreo F D hWFF hWFD _ _ _ _ _ _ hTypedM'
@@ -783,7 +890,7 @@ theorem lem_proj_modularity
           simp [h1] at hpM
           simp [h2] at hpM'
           contradiction
-        | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' =>
+        | ite_obs_out Γ _  M1 M2 PM1' PM2' merged' hpM' hM1' hM2' hMerge' =>
           -- rw [lem_proj_modularity F D Γ C' M1 M2 p h1 h2 hM hM']
           rw [ProjChoreo.inj_eq hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
           simp [MergeProc.inj_eq hMerge hMerge']
@@ -799,7 +906,7 @@ theorem lem_proj_modularity
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged hp q hpq hTypedM' hM' hM1' hM2' hMerge =>
         absurd hpq
         exact Choreo.lem_baseat_participant_unique F D hWFF hWFD _ _ _ _ _ _ _ _ _ _ hTypedM hTypedM'
-      | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged hpM' hM' hM1' hM2' hMerge =>
+      | ite_obs_out Γ _  M1 M2 PM1' PM2' merged hpM' hM1' hM2' hMerge =>
         have hp' := Choreo.lem_baseat_pname_in_pnChoreo F D hWFF hWFD _ _ _ _ _ _ hTypedM
         contradiction
     | ite_obs_in Γ _ M1' M2' PM PM1 PM2 merged hp q hpq hTypedM hM hM1 hM2 hMerge =>
@@ -811,14 +918,14 @@ theorem lem_proj_modularity
         rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
         rw [ProjChoreo.inj_eq hM hM']
         simp [MergeProc.inj_eq hMerge hMerge']
-      | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' => contradiction
-    | ite_obs_out Γ _ M1' M2' PM PM1 PM2 merged hpM hM hM1 hM2 hMerge =>
+      | ite_obs_out Γ _  M1 M2 PM1' PM2' merged' hpM' hM1' hM2' hMerge' => contradiction
+    | ite_obs_out Γ _ M1' M2' PM1 PM2 merged hpM hM1 hM2 hMerge =>
       cases hP2 with
       | ite_owner Γ _ _ _ PM' PM1' PM2' hTypedM' hM' hM1' hM2' =>
         have hp' := Choreo.lem_baseat_pname_in_pnChoreo F D hWFF hWFD _ _ _ _ _ _ hTypedM'
         contradiction
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' hpM' hTypedM' hM' hM1' hM2' hMerge' => contradiction
-      | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' =>
+      | ite_obs_out Γ _  M1 M2 PM1' PM2' merged' hpM' hM1' hM2' hMerge' =>
         rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
         simp [MergeProc.inj_eq hMerge hMerge']
   | iteR M1' M2' C' =>
@@ -833,7 +940,7 @@ theorem lem_proj_modularity
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged hp q hpq hTypedM' hM' hM1' hM2' hMerge =>
         absurd hpq
         exact Choreo.lem_baseat_participant_unique F D hWFF hWFD _ _ _ _ _ _ _ _ _ _ hTypedM hTypedM'
-      | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged hpM' hM' hM1' hM2' hMerge =>
+      | ite_obs_out Γ _  M1 M2 PM1' PM2' merged hpM' hM1' hM2' hMerge =>
         have hp' := Choreo.lem_baseat_pname_in_pnChoreo F D hWFF hWFD _ _ _ _ _ _ hTypedM
         contradiction
     | ite_obs_in Γ _ M1' M2' PM PM1 PM2 merged hp q hpq hTypedM hM hM1 hM2 hMerge =>
@@ -845,8 +952,8 @@ theorem lem_proj_modularity
         rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM2 hM2', ProjChoreo.inj_eq hM1 hM1'] at hMerge
         rw [MergeProc.inj_eq hMerge hMerge']
         rw [ProjChoreo.inj_eq hM hM']
-      | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' => contradiction
-    | ite_obs_out Γ _ M1' M2' PM PM1 PM2 merged hpM hM hM1 hM2 hMerge =>
+      | ite_obs_out Γ _  M1 M2 PM1' PM2' merged' hpM' hM1' hM2' hMerge' => contradiction
+    | ite_obs_out Γ _ M1' M2' PM1 PM2 merged hpM hM1 hM2 hMerge =>
       cases hP2 with
       | ite_owner Γ _ _ _ PM' PM1' PM2' hTypedM' hM' hM1' hM2' =>
         have hp' := Choreo.lem_baseat_pname_in_pnChoreo F D hWFF hWFD _ _ _ _ _ _ hTypedM'
@@ -854,7 +961,7 @@ theorem lem_proj_modularity
         -- contradiction
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' hpM' hTypedM' hM' hM1' hM2' hMerge' => contradiction
         -- contradiction
-      | ite_obs_out Γ _  M1 M2 PM' PM1' PM2' merged' hpM' hM' hM1' hM2' hMerge' =>
+      | ite_obs_out Γ _  M1 M2 PM1' PM2' merged' hpM' hM1' hM2' hMerge' =>
         rw [lem_proj_modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM2 hM2'] at hMerge
         rw [ProjChoreo.inj_eq hM1 hM1'] at hMerge
         simp [MergeProc.inj_eq hMerge hMerge']
@@ -951,8 +1058,6 @@ theorem lem_proj_modularity
       | handle_in Γ _ _ PM' nh' hps' hM' hh' =>
         rw [ProjChoreo.inj_eq hM hM']
         rw [lem_proj_modularity_HandlerInScope F D hWFF hWFD Γ hdlCtx M1 M2 p h1 h2 hh hh']
-        cases hdlCtx with
-        | _ => rfl
       | handle_obs Γ _ _ PM' hps' hpn' hM' =>
         cases hdlCtx with
         | _ =>
@@ -1040,101 +1145,258 @@ theorem lem_proj_ansCtx_out
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Γ : List Choreo.Ty) (r : PName)
-    (a : Choreo.AnsCtx) (M : Choreo.Choreo)
-    (h    : r ∉ a.pn Γ)
-    (PaM PM : Network.Proc)
-    (hPaM : ProjChoreo F D hWFF hWFD r Γ (a.fill M) PaM)
-    (hPM  : ProjChoreo F D hWFF hWFD r (a.binders ++ Γ) M PM) :
-    PaM = PM := by
-  sorry
+    (a : Choreo.AnsCtx)
+    (hpn    : r ∉ a.pn Γ)
+    (hProj: ProjChoreo F D hWFF hWFD r Γ (a.fill M) PM) :
+    ProjChoreo F D hWFF hWFD r (a.binders ++ Γ) M PM := by
+  cases a with
+  | letA t M' =>
+    simp [AnsCtx.fill] at hProj
+    simp [AnsCtx.pn] at hpn
+    simp [AnsCtx.binders]
+    cases hProj with
+    | letIn_in => rw [←not_or] at hpn; contradiction
+    | letIn_obs _ _ _ _ _ _ h2 => exact h2
+  | selA p q l =>
+    simp [AnsCtx.fill] at hProj
+    simp [AnsCtx.pn] at hpn
+    simp [AnsCtx.binders]
+    cases hProj with
+    | select_sender => absurd hpn.1; rfl
+    | select_receiver => absurd hpn.2; rfl
+    | select_obs _ _ _ _ _ _ _ _ hPM => exact hPM
 
 theorem lem_proj_ansCtx_in
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Γ : List Choreo.Ty) (r : PName)
-    (a : Choreo.AnsCtx) (h : r ∈ a.pn Γ) :
-    ∃ (B : Network.EvalCtx),
-      ∀ (M' : Choreo.Choreo) (PM' : Network.Proc),
-        ProjChoreo F D hWFF hWFD r Γ M' PM' →
-        ProjChoreo F D hWFF hWFD r Γ (a.fill M') (B.fill PM') := by
+    (a : Choreo.AnsCtx) (hpn : r ∈ a.pn Γ) :
+    ∃ (B : DegenerateFrame),
+      ∀ (M : Choreo.Choreo),
+        (hProj: ProjChoreo F D hWFF hWFD r Γ (a.fill M) PaM) →
+        ∃ (PM : Proc),
+        ProjChoreo F D hWFF hWFD r (a.binders ++ Γ) M PM ∧
+        ProjChoreo F D hWFF hWFD r Γ (a.fill M) (B.fill PM) := by
   sorry
+  -- cases a with
+  -- | letA t M' =>
+  --   simp [AnsCtx.pn] at hpn
+  --   by_cases hM'Proj : ∃ PM', ProjChoreo F D hWFF hWFD r Γ M' PM'
+  --   · rcases hM'Proj with ⟨PM', hM'Proj⟩
+  --     exists DegenerateFrame.lamapp (projTy t r) PM'
+  --     intros M hProj
+  --     cases hProj with
+  --     | letIn_in _ _ _ _ _ PM _ _ hMProj =>
+  --       simp [AnsCtx.fill, DegenerateFrame.fill, AnsCtx.binders]
+  --       exact ⟨PM, hMProj, ProjChoreo.letIn_in _ _ _ _ _ _ hpn hM'Proj hMProj⟩
+  --     | letIn_obs => contradiction
+  --   ·
+  -- | selA p q l => sorry
 
 -- ─── §5.2 Lemma 6: Projection of frames ──────────────────────────────────────
 
-theorem lem_proj_frame_out
-    (F : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
-    (D_n : List Network.ProcDef)
-    (Γ : List Choreo.Ty) (M N : Choreo.Choreo) (f : Choreo.Frame) (r : PName)
-    (hM  : M = f.fill N)
-    (nM  : Network.Proc) (hMProj : ProjChoreo F D_c hWFF hWFD r Γ M nM) :
-    ∃ (nf : Network.Frame),
-      nf.boundHandler = (f.boundHandler >>= fun e => projEffect e r) ∧
-      ∀ (N' : Choreo.Choreo) (nN' : Network.Proc),
-        (hN'Proj : ProjChoreo F D_c hWFF hWFD r Γ N' nN') →
-        (hr      : r ∉ pnChoreo Γ N') →
-        ∃ Q, ProjChoreo F D_c hWFF hWFD r Γ (f.fill N') Q ∧
-              ProcSilentSteps D_n (nf.fill nN') Q := by
-  sorry
+-- theorem lem_proj_frame_inner {f: Choreo.Frame}
+--     (F : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
+--     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
+--     (r : PName)
+--     -- (hSteppable: Steppable r Γ (EvalCtx.frame f (EvalCtx.nil)))
+--     (hProj: ProjChoreo F D_c hWFF hWFD r Γ (f.fill M) nfM):
+--     ∃ nM, ProjChoreo F D_c hWFF hWFD r Γ M nM := by
+--   cases f with
+--   | appL M' =>
+--     simp [Frame.fill] at hProj
+--     cases hProj with
+--     | app_in _ _ _ P1 P2 hr h1 h2 => exact ⟨P1, h1⟩
+--     | app_bot _ _ _ P1 P2 hr h1 h2 => exact ⟨P1, h1⟩
+--   | appR V =>
+--     simp [Frame.fill] at hProj
+--     cases hProj with
+--     | app_in _ _ _ PV PM hr hVProj hMProj => exact ⟨PM, hMProj⟩
+--     | app_bot _ _ _ PV PM hr hVProj hMProj => exact ⟨PM, hMProj⟩
+--   | ite M1 M2 =>
+--     simp [Frame.fill] at hProj
+--     cases hProj with
+--     | ite_owner _ _ _ _ PM PM1 PM2 hTypedM hM hM1 hM2 => exact ⟨PM, hM⟩
+--     | ite_obs_in _ _ _ _ PM PM1 PM2 merged hp q hpq hTypedM hM hM1 hM2 hMerge => exact ⟨PM, hM⟩
+--     | ite_obs_out _ _ _ _ PM1 PM2 merged hpM hM1 hM2 hMerge =>
+--       have hBot := lem_proj_bot hpM
 
-theorem lem_proj_frame_in
+-- theorem lem_inv_ctx_ite
+--     (hCtx: TypedEC F D Θ Γ (EvalCtx.frame (Frame.ite M1 M2) ctx') Θ' t t' ē ē') :
+--     ∃ p, p ∈ Θ ∧ t' = .baseat "Bool" p := by
+--   generalize h : EvalCtx.frame (Frame.ite M1 M2) ctx' = ctx at hCtx
+--   induction hCtx with
+--   | ite _ _ _ _ p _ _ _ _ _ _ _ hp hctx'  => exact ⟨p, hp, rfl⟩
+--   | sub => sorry
+--   | _ => simp at h
+
+theorem lem_proj_frame
     (F : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
     (D_n : List Network.ProcDef)
-    (Γ : List Choreo.Ty) (M N : Choreo.Choreo) (f : Choreo.Frame) (r : PName)
-    (hM  : M = f.fill N)
-    (nM  : Network.Proc) (hMProj : ProjChoreo F D_c hWFF hWFD r Γ M nM) :
+    (Γ : List Choreo.Ty) (f : Choreo.Frame) (r : PName)
+    (hTypedf : Choreo.TypedEC F D_c Θ Γ (Choreo.EvalCtx.frame f (Choreo.EvalCtx.nil)) Θ' t t' ē ē')
+    (hProj: ProjChoreo F D_c hWFF hWFD r Γ (f.fill M) nfM):
     ∃ (nf : Network.Frame),
       nf.boundHandler = (f.boundHandler >>= fun e => projEffect e r) ∧
-      ∀ (N' : Choreo.Choreo) (nN' : Network.Proc),
-        (hN'Proj : ProjChoreo F D_c hWFF hWFD r Γ N' nN') →
-        (hr      : r ∈ pnChoreo Γ N') →
-        ProjChoreo F D_c hWFF hWFD r Γ (f.fill N') (nf.fill nN') := by
+      ∀ (N : Choreo.Choreo),
+        (hTypedN : Choreo.TypedC F D_c Θ' Γ N t ē) →
+        (hNProj : ProjChoreo F D_c hWFF hWFD r Γ N nN) →
+        ((r ∈ pnChoreo Γ N) → ProjChoreo F D_c hWFF hWFD r Γ (f.fill N) (nf.fill nN)) ∧
+        ((r ∉ pnChoreo Γ N) → ∃ Q, ProjChoreo F D_c hWFF hWFD r Γ (f.fill N) Q ∧ ProcSilentSteps D_n (nf.fill nN) Q)
+        := by
   cases f with
   | appL M' =>
-    simp [Frame.fill] at hM
-    rw [hM] at hMProj
-    cases hMProj with
-    | app_in Γ _ _ P1 P2 hp hN hM' =>
-      exists (Network.Frame.appL P2)
+    simp [Frame.fill] at hProj
+    cases hProj with
+    | app_in _ _ _ P1 P2 hr h1 h2 =>
+      exists .appL P2
       simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
-      intros N' nN' hN' hr
-      simp [Choreo.Frame.fill, Network.Frame.fill]
-      exact ProjChoreo.app_in _ _ _ _ _ (by simp [hr]) hN' hM'
-    | app_bot Γ _ _ P1 P2 hp hN hM' =>
-      -- exists (Network.Frame.appL P2)
-      -- simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
-      -- intros N' nN' hN' hr
-      -- absurd hr
-      -- rw [not_or] at hp
-      -- exact hp.1
-      -- simp [Choreo.Frame.fill, Network.Frame.fill]
-      -- exact ProjChoreo.app_bot _ _ _ _ _ (by sorry) (by sorry) (by sorry)
-      sorry
-  | appR V => sorry
-  | ite M1 M2 => sorry
+      intros N hTypedN hNProj
+      constructor
+      · intro hIn
+        simp [Network.Frame.fill, Choreo.Frame.fill]
+        exact ProjChoreo.app_in _ _ _ _ _ (by simp [hIn]) hNProj h2
+      · intro hNotIn
+        simp [Network.Frame.fill, Choreo.Frame.fill]
+        by_cases hPnM' : r ∈ pnChoreo Γ M'
+        · exact ⟨_, ProjChoreo.app_in _ _ _ _ _ (by simp [hPnM']) hNProj h2, ProcSilentSteps.refl _⟩
+        · obtain ⟨rfl⟩ := (lem_proj_bot hNProj).mpr hNotIn
+          obtain ⟨rfl⟩ := (lem_proj_bot h2).mpr hPnM'
+          exact ⟨Network.Proc.val Network.Val.bot,
+            ProjChoreo.app_bot _ _ _ _ _ (by rw [not_or]; exact ⟨hNotIn, hPnM'⟩) hNProj h2,
+            ProcSilentSteps.step (Network.ProcRed.pBot) (ProcSilentSteps.refl _)⟩
+    | app_bot _ _ _ P1 P2 hr h1 h2 =>
+      exists .appL (Network.Proc.val Network.Val.bot)
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+      intros N hTypedN hNProj
+      rw [not_or] at hr
+      obtain ⟨rfl⟩ := (lem_proj_bot h1).mpr hr.1
+      obtain ⟨rfl⟩ := (lem_proj_bot h2).mpr hr.2
+      constructor
+      · intro hIn
+        simp [Network.Frame.fill, Choreo.Frame.fill]
+        exact ProjChoreo.app_in _ _ _ _ _ (by simp [hIn]) hNProj h2
+      · intro hNotIn
+        simp [Network.Frame.fill, Choreo.Frame.fill]
+        obtain ⟨rfl⟩ := (lem_proj_bot hNProj).mpr hNotIn
+        exact ⟨Network.Proc.val Network.Val.bot,
+          ProjChoreo.app_bot _ _ _ _ _ (by rw [not_or]; exact ⟨hNotIn, hr.2⟩) hNProj h2,
+          ProcSilentSteps.step (Network.ProcRed.pBot) (ProcSilentSteps.refl _)⟩
+  | appR V =>
+    simp [Frame.fill] at hProj
+    cases hProj with
+    | app_in _ _ _ PV PM hr hVProj hMProj =>
+      cases hVProj with
+      | val _ _ vP hVProj =>
+        exists .appR vP
+        simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+        intros N hTypedN hNProj
+        constructor
+        · intro hIn
+          simp [Network.Frame.fill, Choreo.Frame.fill]
+          exact ProjChoreo.app_in _ _ _ _ _ (by simp [hIn]) (ProjChoreo.val _ _ _ hVProj) hNProj
+        · intro hNotIn
+          simp [Network.Frame.fill, Choreo.Frame.fill]
+          by_cases hPnV : r ∈ pnVal Γ V
+          · exact ⟨_, ProjChoreo.app_in _ _ _ _ _ (by simp [pnChoreo, hPnV]) (ProjChoreo.val _ _ _ hVProj) hNProj, ProcSilentSteps.refl _⟩
+          · obtain ⟨rfl⟩ := (lem_proj_bot hNProj).mpr hNotIn
+            obtain ⟨rfl⟩ := (lem_proj_bot_val hVProj).mpr hPnV
+            exact ⟨Network.Proc.val Network.Val.bot,
+              ProjChoreo.app_bot _ _ _ _ _ (by simp [not_or, pnChoreo]; exact ⟨hPnV, hNotIn⟩) (ProjChoreo.val _ _ _ hVProj) hNProj,
+              ProcSilentSteps.step (Network.ProcRed.pBot) (ProcSilentSteps.refl _)⟩
+    | app_bot _ _ _ PV PM hr hVProj hMProj =>
+      cases hVProj with
+      | val _ _ vP hVProj =>
+        exists .appR vP
+        simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+        intros N hTypedN hNProj
+        simp [not_or, pnChoreo] at hr
+        obtain ⟨rfl⟩ := (lem_proj_bot_val hVProj).mpr hr.1
+        obtain ⟨rfl⟩ := (lem_proj_bot hMProj).mpr hr.2
+        constructor
+        · intro hIn
+          simp [Network.Frame.fill, Choreo.Frame.fill]
+          exact ProjChoreo.app_in _ _ _ _ _ (by simp [hIn]) (ProjChoreo.val _ _ _ hVProj) hNProj
+        · intro hNotIn
+          simp [Network.Frame.fill, Choreo.Frame.fill]
+          obtain ⟨rfl⟩ := (lem_proj_bot_val hVProj).mpr hr.1
+          obtain ⟨rfl⟩ := (lem_proj_bot hNProj).mpr hNotIn
+          exact ⟨Network.Proc.val Network.Val.bot,
+            ProjChoreo.app_bot _ _ _ _ _ (by simp [not_or, pnChoreo]; exact ⟨hr.1, hNotIn⟩) (ProjChoreo.val _ _ _ hVProj) hNProj,
+            ProcSilentSteps.step (Network.ProcRed.pBot) (ProcSilentSteps.refl _)⟩
+  | ite M1 M2 =>
+    simp [Frame.fill] at hProj
+    sorry
+    -- cases hProj with
+    -- | ite_owner _ _ _ _ PM PM1 PM2 hTypedM hM hM1 hM2 =>
+    --   exists .ite PM1 PM2
+    --   simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+    --   intros N hTypedN hNProj
+    --   constructor
+    --   · intro hIn
+    --     simp [Network.Frame.fill, Choreo.Frame.fill]
+    --     cases hTypedf with
+    --     | ite _ _ _ _ p _ _ _ _ _ _ _ hp hctx' =>
+    --       cases hctx' with
+    --       | empty =>
+
+    --         sorry
+    --       | _ => sorry
+    --     | _ => sorry
+    --   · sorry
   | letL T M' => sorry
   | handle h => sorry
 
 -- ─── §5.2 Lemma 7: Projection of evaluation contexts ────────────────────────
 
+theorem lem_inv_frame
+    (hTypedCtx: TypedEC F D Θ Γ (EvalCtx.frame f ctx) Θ' T T' ē ē') :
+    ∃ Θ'' T'' ē'', TypedEC F D Θ'' Γ ctx Θ' T T'' ē ē'' := by
+  -- generalize hCtx : EvalCtx.frame f ctx = ctx' at hTypedCtx
+  -- induction hCtx with
+  -- |
+  cases f with
+  | appL M' => sorry
+  | appR V => sorry
+  | ite M1 M2 => sorry
+  | letL T M' => sorry
+  | handle h => sorry
+
 theorem lem_proj_evalCtx
     (F   : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c) (D_n : List Network.ProcDef)
-    (Θ Θ' : PCtx) (Γ : List Choreo.Ty) (T T' : Choreo.Ty) (ē ē' : List Effect)
-    (ctx : Choreo.EvalCtx) (r : PName)
-    (hCtx : TypedEC F D_c Θ Γ ctx Θ' T T' ē ē') :
+    (r : PName) (ctx : Choreo.EvalCtx)
+    (hSteppable : Steppable r Γ ctx)
+    (hCtx : TypedEC F D_c Θ Γ ctx Θ' T T' ē ē')
+    (hProj: ProjChoreo F D_c hWFF hWFD r Γ (ctx.fill M) PM) :
     ∃ (netCtx : Network.EvalCtx),
       netCtx.boundHandlers = projEffRow ctx.boundHandlers r ∧
       ∀ (N' : Choreo.Choreo),
-        (r ∈ pnChoreo Γ N' →
-          ∀ (PN' : Network.Proc), ProjChoreo F D_c hWFF hWFD r Γ N' PN' →
-            ProjChoreo F D_c hWFF hWFD r Γ (ctx.fill N') (netCtx.fill PN')) ∧
+        (hTypedN' : Choreo.TypedC F D_c Θ' Γ N' T' ē') →
+        (hN'Proj : ProjChoreo F D_c hWFF hWFD r Γ N' PN') →
+        (r ∈ pnChoreo Γ N' → ProjChoreo F D_c hWFF hWFD r Γ (ctx.fill N') (netCtx.fill PN')) ∧
         (r ∉ pnChoreo Γ N' →
-          ∀ (PN' : Network.Proc), ProjChoreo F D_c hWFF hWFD r Γ N' PN' →
             ∃ Q, ProjChoreo F D_c hWFF hWFD r Γ (ctx.fill N') Q ∧
                  ProcSilentSteps D_n (netCtx.fill PN') Q) := by
-  sorry
+  induction ctx generalizing Θ T' ē' PM with
+  | nil =>
+    exists []
+    simp [Network.EvalCtx.fill, EvalCtx.fill, Network.EvalCtx.boundHandlers, EvalCtx.boundHandlers, projEffRow]
+    simp [EvalCtx.fill] at hProj
+    intros N' hTypedN' hN'Proj
+    constructor
+    · intro hIn; exact hN'Proj
+    · intro hNotIn; exact ⟨PN', hN'Proj, ProcSilentSteps.refl _⟩
+  | frame f ctx' ih =>
+    cases hSteppable with
+    | frame _ _ hSteppable' =>
+      -- have ih' := ih  hSteppable'
+      have hCtx' := lem_inv_frame hCtx
+      rcases hCtx' with ⟨Θ'', T'', ē'', hCtx'⟩
+      -- have ih' := ih hSteppable' hCtx'
+      sorry
+  | ans => sorry
 
 -- ─── §5.2 Lemma 8: Distinct-process context projection ───────────────────────
 
@@ -1147,6 +1409,8 @@ theorem lem_proj_distinct
     (hCtx : TypedEC F D_c Θ Γ ctx Θ' T T' ē ē') :
     ∃ (netCtx : Network.EvalCtx),
       ∀ (N' : Choreo.Choreo),
+        (hTypedN' : Choreo.TypedC F D_c Θ' Γ N' T' ē') →
+        (hN'Proj : ProjChoreo F D_c hWFF hWFD r Γ N' PN') →
         (p ∈ pnChoreo Γ N' →
           ∀ (PN' : Network.Proc), ProjChoreo F D_c hWFF hWFD r Γ N' PN' →
             ProjChoreo F D_c hWFF hWFD r Γ (ctx.fill N') (netCtx.fill PN')) ∧

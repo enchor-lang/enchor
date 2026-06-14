@@ -133,7 +133,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TypedN F D Θ Γ P τ (h.eff :: ē) →
       TypedN F D Θ (τ_k :: τ₁ :: Γ) h.effBody τ ē →
       TypedN F D Θ (τ₂ :: Γ) h.retBody τ ē →
-      TypedN F D Θ Γ (.handle ps P h) τ ē
+      TypedN F D Θ Γ (.handle P h) τ ē
 
   -- [NTRaise]   (F(q̄):τ₁→τ₂) ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
   | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName) (τ₁ τ₂ : Ty) (sig : EffSig) (eff : Effect) :

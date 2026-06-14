@@ -17,13 +17,13 @@ inductive Frame : Type where
   | appL   : Proc → Frame                      -- (•) P
   | appR   : Val  → Frame                      -- v (•)
   | ite    : Proc → Proc → Frame               -- if (•) then P else P
-  | handle : List PName → Handler → Frame      -- handle_p̄ (•) with h
+  | handle : Handler → Frame                   -- handle_p̄ (•) with h
 
 def Frame.fill : Frame → Proc → Proc
   | .appL p2,     hole => .app hole p2
   | .appR v,      hole => .app (.val v) hole
   | .ite pt pe,   hole => .ite hole pt pe
-  | .handle ps h, hole => .handle ps hole h
+  | .handle h,    hole => .handle hole h
 
 abbrev EvalCtx := List Frame
 
@@ -32,7 +32,7 @@ def EvalCtx.fill (ctx : EvalCtx) (p : Proc) : Proc :=
 
 def EvalCtx.boundHandlers : EvalCtx → List Effect
   | []                     => []
-  | .handle _ h :: rest    => h.eff :: EvalCtx.boundHandlers rest
+  | .handle h :: rest      => h.eff :: EvalCtx.boundHandlers rest
   | _ :: rest              => EvalCtx.boundHandlers rest
 
 -- ─── Shifting for evaluation contexts ────────────────────────────────────────
@@ -43,7 +43,7 @@ def shiftFrame (c d : Nat) : Frame → Frame
   | .appL p2      => .appL (shiftProc c d p2)
   | .appR v       => .appR (shiftVal  c d v)
   | .ite pt pe    => .ite  (shiftProc c d pt) (shiftProc c d pe)
-  | .handle ps h  => .handle ps (shiftHandler c d h)
+  | .handle h     => .handle (shiftHandler c d h)
 
 def shiftEvalCtx (c d : Nat) (ctx : EvalCtx) : EvalCtx :=
   ctx.map (shiftFrame c d)
@@ -59,48 +59,48 @@ inductive PLabel : Type where
 
 -- ─── Single-process reduction ─────────────────────────────────────────────────
 
-inductive ProcStep (D : List ProcDef) : Proc → PLabel → Proc → Prop where
+inductive ProcRed (D : List ProcDef) : Proc → PLabel → Proc → Prop where
 
   | send (p : PName) (c : Const) :
-      ProcStep D
+      ProcRed D
         (.app (.val (.send p)) (.val (.const c)))
         (.sendL p c)
         (.val .bot)
 
   | recv (p : PName) (c : Const) :
-      ProcStep D
+      ProcRed D
         (.app (.val (.recv p)) (.val .bot))
         (.recvL p c)
         (.val (.const c))
 
   | choice (p : PName) (l : BrLabel) (body : Proc) :
-      ProcStep D (.select p l body) (.selectL p l) body
+      ProcRed D (.select p l body) (.selectL p l) body
 
   | offer (p : PName) (l : BrLabel) (branches : List (BrLabel × Proc)) (body : Proc) :
       (l, body) ∈ branches →
-      ProcStep D (.offer p branches) (.offerL p l) body
+      ProcRed D (.offer p branches) (.offerL p l) body
 
   -- (β)   (λ τ. P) v  ↦  P[0 := v]
   | pApp (ty : Ty) (body : Proc) (v : Val) :
-      ProcStep D
+      ProcRed D
         (.app (.val (.lam ty body)) (.val v))
         .silent
         (substProc 0 v body)
 
   | pIfTrue (pt pe : Proc) :
-      ProcStep D (.ite (.val (.const (.bool true)))  pt pe) .silent pt
+      ProcRed D (.ite (.val (.const (.bool true)))  pt pe) .silent pt
 
   | pIfFalse (pt pe : Proc) :
-      ProcStep D (.ite (.val (.const (.bool false))) pt pe) .silent pe
+      ProcRed D (.ite (.val (.const (.bool false))) pt pe) .silent pe
 
   | pBot :
-      ProcStep D (.app (.val .bot) (.val .bot)) .silent (.val .bot)
+      ProcRed D (.app (.val .bot) (.val .bot)) .silent (.val .bot)
 
   -- (fix)   (μ f. λ x:τ. P) v  ↦  P[0 := v][1 := μ f. λ x:τ. P]
   --   idx 0 in P = x (arg), idx 1 in P = f (self)
   --   Substitute self first (closing idx 1), then arg (closing idx 0).
   | pFix (ty : Ty) (body : Proc) (v : Val) :
-      ProcStep D
+      ProcRed D
         (.app (.val (.fix ty body)) (.val v))
         .silent
         (substProc 0 v (substProc 1 (.fix ty body) body))
@@ -109,7 +109,7 @@ inductive ProcStep (D : List ProcDef) : Proc → PLabel → Proc → Prop where
   | pDef (f : ProcName) (ps qs : List PName) (ty : Ty) (ē : List Effect) (body : Proc) :
       ⟨f, qs, ty, ē, body⟩ ∈ D →
       ps.length = qs.length →
-      ProcStep D (.call f ps) .silent (substPNamesProc qs ps body)
+      ProcRed D (.call f ps) .silent (substPNamesProc qs ps body)
 
   -- (p-handle)
   --   handle_p̄ ℰ[raise_{F(p̄)} v] with h
@@ -117,20 +117,24 @@ inductive ProcStep (D : List ProcDef) : Proc → PLabel → Proc → Prop where
   --   where cont = λ h.contVarTy. handle_p̄ (shift(ℰ))[#0] with h
   --   In h.effBody: index 0 = k, index 1 = x.
   --   After subst 0 cont: index 0 = x.  Then subst 0 v.
-  | pHandle (ps : List PName) (ctx : EvalCtx) (h : Handler) (v : Val) :
+  | pHandle (ctx : EvalCtx) (h : Handler) (v : Val) :
       h.eff ∉ ctx.boundHandlers →
-      ProcStep D
-        (.handle ps (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
+      ProcRed D
+        (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
         .silent
         (substProc 0 v
           (substProc 0
             (Val.lam h.contVarTy
-              (.handle ps ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0))) h))
+              (.handle ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0))) h))
             h.effBody))
 
   -- (p-return)   handle_p̄ v with h  ↦  h.retBody[0 := v]
-  | pReturn (ps : List PName) (h : Handler) (v : Val) :
-      ProcStep D (.handle ps (.val v) h) .silent (substProc 0 v h.retBody)
+  | pReturn (h : Handler) (v : Val) :
+      ProcRed D (.handle (.val v) h) .silent (substProc 0 v h.retBody)
+
+inductive ProcStep (D: List ProcDef) : Proc → PLabel →  Proc → Prop where
+  | step (P P' : Proc) (ctx : EvalCtx) (l : PLabel) (hRed : ProcRed D P l P') :
+      ProcStep D (ctx.fill P) l (ctx.fill P')
 
 -- ─── Network-level labels and evaluation ─────────────────────────────────────
 
@@ -142,21 +146,21 @@ inductive NLabel : Type where
 inductive NetStep (D : List ProcDef) : Network → NLabel → Network → Prop where
 
   | tau (p : PName) (ctx : EvalCtx) (P P' : Proc) (N : Network) :
-      ProcStep D P .silent P' →
+      ProcRed D P .silent P' →
       NetStep D
         (.par (.proc p (ctx.fill P)) N) .silent
         (.par (.proc p (ctx.fill P')) N)
 
   | com (p q : PName) (ctx1 ctx2 : EvalCtx) (P1 P1' P2 P2' : Proc) (N : Network) (c : Const) :
-      ProcStep D P1 (.sendL q c) P1' →
-      ProcStep D P2 (.recvL p c) P2' →
+      ProcRed D P1 (.sendL q c) P1' →
+      ProcRed D P2 (.recvL p c) P2' →
       NetStep D
         (.par (.proc p (ctx1.fill P1)) (.par (.proc q (ctx2.fill P2)) N)) (.com p q)
         (.par (.proc p (ctx1.fill P1')) (.par (.proc q (ctx2.fill P2')) N))
 
   | select (p q : PName) (ctx1 ctx2 : EvalCtx) (P1 P1' P2 P2' : Proc) (N : Network) (l : BrLabel) :
-      ProcStep D P1 (.selectL q l) P1' →
-      ProcStep D P2 (.offerL  p l) P2' →
+      ProcRed D P1 (.selectL q l) P1' →
+      ProcRed D P2 (.offerL  p l) P2' →
       NetStep D
         (.par (.proc p (ctx1.fill P1)) (.par (.proc q (ctx2.fill P2)) N)) (.sel p q l)
         (.par (.proc p (ctx1.fill P1')) (.par (.proc q (ctx2.fill P2')) N))

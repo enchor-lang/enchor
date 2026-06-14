@@ -220,10 +220,9 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
 
   | ite_obs_out (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-      (M M1 M2 : Choreo.Choreo) (PM PM1 PM2 merged : Network.Proc)
+      (M M1 M2 : Choreo.Choreo) (PM1 PM2 merged : Network.Proc)
       (hpM : p ∉ pnChoreo Γ M)
     --   (hTyped  : TypedC F D Θ Γ (.ite M M1 M2) ty el)
-      (hM      : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hM1     : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2     : ProjChoreo F D hWFF hWFD p Γ M2 PM2)
       (hMerge  : MergeProc PM1 PM2 merged) :
@@ -254,7 +253,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (hps : p ∈ h.eff.params)
       (hM  : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hh  : ProjHandlerInScope F D hWFF hWFD p Γ h nh) :
-      ProjChoreo F D hWFF hWFD p Γ (.handle M h) (.handle h.eff.params PM nh)
+      ProjChoreo F D hWFF hWFD p Γ (.handle M h) (.handle PM nh)
 
   | handle_handler (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)

@@ -46,7 +46,7 @@ mutual
     | ite    : Proc → Proc → Proc → Proc
     | select : PName → BrLabel → Proc → Proc            -- ⊕_p l P
     | offer  : PName → List (BrLabel × Proc) → Proc     -- &_p {l:P,...}
-    | handle : List PName → Proc → Handler → Proc       -- handle_p̄ P with h
+    | handle : Proc → Handler → Proc                    -- handle P with h
     | call   : ProcName → List PName → Proc             -- f(p̄)
 
   -- h = { F(p̄) ↦ λ(τ_x, τ_k). P_eff,  return ↦ λ τ_r. P_ret }
