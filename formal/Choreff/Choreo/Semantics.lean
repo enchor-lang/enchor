@@ -232,8 +232,8 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
           (substChoreo 1 v h.effBody))
 
   -- (return)   handle_p̄ V with H  ↦^{p̄}  H.retBody[0 := V]
-  | return_ (ps : List PName) (h : CHandler) (v : Val) :
-      ChoreoRed F D Γ (.handle (.val v) h) (.parts ps.toFinset) (substChoreo 0 v h.retBody)
+  | return_ (h : CHandler) (v : Val) :
+      ChoreoRed F D Γ (.handle (.val v) h) (.parts h.eff.params.toFinset) (substChoreo 0 v h.retBody)
 
 inductive ChoreoNormRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo → Choreo → Prop where
   | base (m : Choreo) :
