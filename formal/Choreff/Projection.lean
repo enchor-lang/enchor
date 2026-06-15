@@ -1,5 +1,6 @@
 import Choreff.Choreo.Semantics
 import Choreff.Network.Subst
+import Mathlib.Data.Finmap
 
 -- Endpoint Projection (EPP) for Choreff.
 -- Reference: §3 (Projection) of choreo-par.lyx.
@@ -325,5 +326,70 @@ inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProc
                        (.val (.lam .bot (.app (.val (.var 2)) (.val .bot)))))))
 
 end
+
+-- ─── Global effect-signature projection ──────────────────────────────────────
+--
+-- A CEffSig with n parameters projects to n network-level EffSigs,
+-- one per participant position.  The name/params mangling is the same as
+-- projEffect: position i with participant p gives name (sig.name ++ "_" ++ i)
+-- and params (sig.params.eraseIdx i).
+
+def projCEffSig (sig : Choreo.CEffSig) : List Network.EffSig :=
+  List.zipWith
+    (fun p i =>
+      { name    := sig.name ++ "_" ++ toString i
+      , params  := sig.params.eraseIdx i
+      , argType := projTy sig.argType p
+      , retType := projTy sig.retType p })
+    sig.params
+    (List.range sig.params.length)
+
+def projCEffSigs (F : List Choreo.CEffSig) : List Network.EffSig :=
+  F.foldl (fun acc sig => acc ++ projCEffSig sig) []
+
+-- ─── Procedure-definition projection ─────────────────────────────────────────
+--
+-- Defined as a relation (not a function) because the body projection is
+-- relational (ProjChoreo).  The name mangling matches ProjChoreo.call_in:
+-- position i with participant p ∈ params gives
+--   name   = def.name ++ "_" ++ toString i
+--   params = def.params.eraseIdx i
+
+inductive ProjCProcDef (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) :
+    Choreo.CProcDef → Network.ProcDef → Prop where
+  | mk (cdef : Choreo.CProcDef) (i : Nat) (p : PName) (Pbody : Network.Proc)
+      (hIdx  : cdef.params[i]? = some p)
+      (hBody : ProjChoreo F D hWFF hWFD p [] cdef.body Pbody) :
+      ProjCProcDef F D hWFF hWFD cdef
+        { name   := cdef.name ++ "_" ++ toString i
+        , params := cdef.params.eraseIdx i
+        , ty     := projTy cdef.ty p
+        , effs   := projEffRow cdef.effs p
+        , body   := Pbody }
+
+-- D_n is a valid projection of D when it contains exactly those network
+-- ProcDefs that are the projection of some element of D.
+def IsProjProcDefs (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (D_n : List Network.ProcDef) : Prop :=
+  ∀ nd, nd ∈ D_n ↔ ∃ cd ∈ D, ProjCProcDef F D hWFF hWFD cd nd
+
+-- ─── Network projection ───────────────────────────────────────────────────────
+--
+-- Projection F D hWFF hWFD ps M N holds when N is the EPP of M for the
+-- participant list ps: each p ∈ ps is mapped in N to the Proc obtained by
+-- projecting M at p (with empty term context []).
+
+inductive Projection (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) :
+    List PName → Choreo.Choreo → Network.Network → Prop where
+  | nil (M : Choreo.Choreo) :
+      Projection F D hWFF hWFD [] M (∅ : Network.Network)
+  | cons (p : PName) (ps : List PName) (M : Choreo.Choreo)
+         (Pp : Network.Proc) (N : Network.Network)
+      (hProj : ProjChoreo F D hWFF hWFD p [] M Pp)
+      (hRest : Projection F D hWFF hWFD ps M N) :
+      Projection F D hWFF hWFD (p :: ps) M (Finmap.insert p Pp N)
 
 end Choreff

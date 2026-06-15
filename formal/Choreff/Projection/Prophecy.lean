@@ -3,7 +3,7 @@ import Choreff.Network.Semantics
 
 namespace Choreff.Projection
 
-open Network (Proc Ty Frame Handler)
+open Network (Proc Ty Frame Handler Network)
 
 inductive DegenerateFrame : Type where
   | select : PName → BrLabel → DegenerateFrame
@@ -41,7 +41,7 @@ mutual
 def DegenerateCtx.fill: DegenerateCtx → Proc → Proc
   | .hole, P => P
   | .frame F C, P => F.fill (C.fill P)
-  | .degFrame df C, P => C.fill (df.fill P)
+  | .degFrame df C, P => df.fill (C.fill P)
   | .offer p l C branches, P => Proc.offer p ([(l, C.fill P)] ++ branches)
   | .lam t C, P => Proc.val (.lam t (C.fill P))
   | .appR P' C, P => Proc.app P' (C.fill P)
@@ -72,8 +72,10 @@ inductive ProphecyProcRed (D : List Network.ProcDef) : Proc → Proc → Prop wh
   | step (P P' : Proc) (O : DegenerateCtx) (hStep : ProphecyRed D P P') :
       ProphecyProcRed D (O.fill P) (O.fill P')
 
--- inductive ProphecyNetStep (D : List Network.ProcDef) : Network → Network → Prop where
---   | step (N N' : Network) (O : DegenerateCtx) (hStep : ProphecyRed D P P') :
---       ProphecyNetStep D (Network.mapProcs (O.fill P) N) (Network.mapProcs (O.fill P') N)
+inductive ProphecyStep (D : List Network.ProcDef) : Network.Network → Network.Network → Prop where
+  | step (p : PName) (P P' : Proc) (O : DegenerateCtx) (N : Network.Network)
+      (hLookup : Finmap.lookup p N = some (O.fill P))
+      (hStep : ProphecyRed D P P') :
+      ProphecyStep D N (Finmap.insert p (O.fill P') N)
 
 end Choreff.Projection

@@ -1,4 +1,5 @@
 import Choreff.Common
+import Mathlib.Data.Finmap
 
 -- Network language syntax (de Bruijn indices for term variables).
 --
@@ -72,10 +73,12 @@ namespace Handler
 end Handler
 
 -- ─── Network ─────────────────────────────────────────────────────────────────
+--
+-- A network is a finite map from process names to processes.
+-- Two networks are equal iff they assign the same Proc to every PName,
+-- matching the π-calculus convention that parallel composition is unordered.
 
-inductive Network : Type where
-  | proc : PName → Proc → Network
-  | par  : Network → Network → Network
+abbrev Network := Finmap (fun _ : PName => Proc)
 
 -- ─── Global environments ─────────────────────────────────────────────────────
 
