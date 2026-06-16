@@ -13,7 +13,7 @@ import Choreff.Network.Semantics
 namespace Choreff.Network
 
 abbrev TyCtx := List Ty
-abbrev PCtx  := List PName
+abbrev PCtx  := Finset PName
 
 -- Canonical type of a constant (type(c) = α)
 def constTy : Const → BaseTy
@@ -24,8 +24,7 @@ def constTy : Const → BaseTy
 --
 -- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect rows are sets)
 
-def EffRow.sub (e1 e2 : List Effect) : Prop :=
-  ∀ e, e ∈ e1 → e ∈ e2
+def EffRow.sub (e1 e2 : List Effect) : Prop := e1 ⊆ e2
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 --
@@ -50,6 +49,10 @@ inductive TySub : Ty → Ty → Prop where
 
 inductive TypedN (F : List EffSig) (D : List ProcDef)
     : PCtx → TyCtx → Proc → Ty → List Effect → Prop where
+
+  -- [NTBot]   ⊥ has type ⊥ with no effects, in any context
+  | bot (Θ : PCtx) (Γ : TyCtx) :
+      TypedN F D Θ Γ (.val .bot) .bot []
 
   -- [NTVar]
   | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (τ : Ty) :
@@ -119,31 +122,30 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   -- [NTHandle]
   --   In h.effBody: index 0 = k (continuation), index 1 = x (effect arg)
   --   In h.retBody: index 0 = x (return value)
-  | handle (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName) (P : Proc) (h : Handler)
-           (τ τ₁ τ₂ τ_k : Ty) (ē : List Effect) (sig : EffSig) :
+  | handle (Θ : PCtx) (Γ : TyCtx) (qs : List PName) (P : Proc) (h : Handler)
+           (τ : Ty)(ē : List Effect) (sig : EffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
       sig.params = qs →
-      ps.length = qs.length →
-      ps.Nodup →
-      (∀ p, p ∈ ps → p ∈ Θ) →
-      τ₁ = substPNamesTy qs ps sig.argType →
-      τ₂ = substPNamesTy qs ps sig.retType →
-      τ_k = .arrow τ₂ ē τ →
+      h.eff.params.length = qs.length →
+      h.eff.params.Nodup →
+      h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
+      h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) ē τ →
+      h.eff.params.toFinset ⊆ Θ →
+      TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ ē →
+      TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ ē →
       TypedN F D Θ Γ P τ (h.eff :: ē) →
-      TypedN F D Θ (τ_k :: τ₁ :: Γ) h.effBody τ ē →
-      TypedN F D Θ (τ₂ :: Γ) h.retBody τ ē →
       TypedN F D Θ Γ (.handle P h) τ ē
 
   -- [NTRaise]   (F(q̄):τ₁→τ₂) ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
   | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName) (τ₁ τ₂ : Ty) (sig : EffSig) (eff : Effect) :
       sig ∈ F →
+      ps.toFinset ⊆ Θ →
       sig.name = eff.name →
       sig.params = qs →
       eff.params = ps →
       ps.length = qs.length →
       ps.Nodup →
-      (∀ p, p ∈ ps → p ∈ Θ) →
       τ₁ = substPNamesTy qs ps sig.argType →
       τ₂ = substPNamesTy qs ps sig.retType →
       TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) []
@@ -154,5 +156,30 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TySub τ₁ τ₂ →
       EffRow.sub ē₁ ē₂ →
       TypedN F D Θ Γ P τ₂ ē₂
+
+-- ─── Well-Formedness of Definitions ──────────────────────────────────────────
+
+-- Well-formedness of a single effect signature:
+-- Declared parameters are distinct.
+-- (No pnTy condition: network types carry no process-name annotations.)
+def WFEffSig (sig : EffSig) : Prop :=
+  sig.params.Nodup
+
+-- Well-formedness of all effect signatures.
+-- Requires distinct effect names so that lookup by name is unambiguous.
+def WFEffSigs (F : List EffSig) : Prop :=
+  (F.map (·.name)).Nodup ∧ ∀ sig ∈ F, WFEffSig sig
+
+-- Well-formedness of a single procedure definition:
+-- Declared parameters are non-empty and distinct, and the body is closed
+-- and well-typed under the declared parameter list.
+def WFProcDef (F : List EffSig) (D : List ProcDef) (d : ProcDef) : Prop :=
+  ¬d.params.isEmpty ∧
+  d.params.Nodup ∧ TypedN F D d.params.toFinset [] d.body d.ty d.effs
+
+-- Well-formedness of all procedure definitions.
+-- Requires distinct procedure names so that lookup by name is unambiguous.
+def WFProcDefs (F : List EffSig) (D : List ProcDef) : Prop :=
+  (D.map (·.name)).Nodup ∧ ∀ d ∈ D, WFProcDef F D d
 
 end Choreff.Network

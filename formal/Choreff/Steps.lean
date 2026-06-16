@@ -6,7 +6,7 @@ namespace Choreff
 
 open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC PCtx CEffSig CProcDef TyCtx Ty Val Choreo CHandler ChoreoRed ChoreoNormRed ChoreoCommuteRed ChoreoStep Steppable SteppableAll CLabel)
 open Network  (Proc Handler ProcRed ProcStep PLabel substProc substVal substBrs substPNamesProc substHandler)
-open Projection (ProphecyRed ProphecyProcRed DegenerateCtx DegenerateHdlCtx DegenerateFrame)
+open Projection (ProphecyRed ProphecyProcRed ProphecyStep DegenerateCtx DegenerateHdlCtx DegenerateFrame)
 
 -- ─── Definitions ─────────────────────────────────────────────────────────────
 
@@ -760,6 +760,39 @@ theorem lem_prophecy_sub
       have h' := lem_prophecy_sub (ProphecyProcRed.step _ _ O' hRed) v (i + 2)
       sorry
 
+theorem lem_prophecy_shiftVal
+    (h: ProphecyProcRed D (.val v) (.val v')) (c d : ℕ) :
+    ProphecyProcRed D (.val (Network.shiftVal c d v)) (.val (Network.shiftVal c d v')) := by
+  generalize hQ : Proc.val v = Q at h
+  generalize hQ' : Proc.val v' = Q' at h
+  cases h with
+  | step Δ Δ' O hRed =>
+    cases O with
+    | hole =>
+      simp [DegenerateCtx.fill] at hQ hQ'
+      cases hRed with
+      | compute _ _ hCompute =>
+        rw [←hQ, ←hQ'] at hCompute
+        cases hCompute
+      | prune q branches branches' hSub => contradiction
+      | commute F B P =>
+        cases F with
+        | _ => simp [Network.Frame.fill] at hQ
+      | bottom R => contradiction
+    | frame F O' =>
+      cases F with
+      | _ => simp [DegenerateCtx.fill, Network.Frame.fill] at hQ
+    | degFrame B O' =>
+      cases B with
+      | _ => simp [DegenerateCtx.fill, DegenerateFrame.fill] at hQ
+    | lam t O' =>
+      simp [DegenerateCtx.fill] at hQ hQ'
+      subst hQ hQ'
+      simp [Network.shiftVal]
+      sorry
+    | fix t O' => sorry
+    | _ => simp [DegenerateCtx.fill] at hQ hQ'
+
 theorem lem_sub_prophecy
     (hProphecy: ProphecyProcRed D (.val v) (.val v')) (P : Proc) (i : ℕ):
     ProphecyProcRed_Star D (substProc i v P) (substProc i v' P) := by
@@ -770,7 +803,7 @@ theorem lem_sub_prophecy
       -- simp [substProc, substVal]
       by_cases hxi : x = i
       · simp [hxi, substProc, substVal]
-        -- TODO: shiftVal 0 i is identity
+        -- TODO: hProphecy is only possible if v and v' are wrapped inside a lam or fix degenerate context.
         sorry
       · simp [hxi, substProc, substVal]
         exact ProphecyProcRed_Star.refl _
@@ -1099,6 +1132,9 @@ theorem lem_prophecy_completeness_proc
     simp only [DegenerateCtx.fill] at hStep ⊢
     exact absurd hStep (fun h => ProcStep_val_false D _ lbl P2 h)
 
-
+theorem lem_prophecy_soundness
+    (hStep : ProcStep D P μ P1 ) (hProphecy : ProphecyProcRed D P P2):
+    ∃ P3, ProphecyProcRed_Star D P1 P3 ∧ (P3 = P2 ∨ ProcStep D P2 μ P3) := by
+  sorry
 
 end Choreff
