@@ -33,6 +33,11 @@ def EffRow.sub (e1 e2 : List Effect) : Prop := e1 ⊆ e2
 --   T₂ ≤ T₁   T₁' ≤ T₂'   ē₁ ≤ ē₂
 --   ────────────────────────────────
 --   T₁ →^ē₁ T₁'  ≤  T₂ →^ē₂ T₂'
+--
+-- ⊥ is treated equirecursively as the fixed point of T = ⊥ → ⊥:
+--
+--   ⊥ ≤ ⊥ → ⊥        (unfold)
+--   ⊥ → ⊥ ≤ ⊥        (fold; justified by pBot: ⊥ ⊥ ⟹ ⊥)
 
 inductive TySub : Ty → Ty → Prop where
   | base  (α : BaseTy) : TySub (.base α) (.base α)
@@ -42,6 +47,17 @@ inductive TySub : Ty → Ty → Prop where
       TySub t1' t2' →
       EffRow.sub e1 e2 →
       TySub (.arrow t1 e1 t1') (.arrow t2 e2 t2')
+  | bot_unfold : TySub .bot (.arrow .bot [] .bot)
+  | bot_fold  : TySub (.arrow .bot [] .bot) .bot
+  | trans (a b c : Ty) : TySub a b → TySub b c → TySub a c
+
+
+def TySub.refl (t : Ty) : TySub t t :=
+  match t with
+  | .base α => TySub.base α
+  | .bot     => TySub.bot
+  | .arrow t1 e t2 =>
+      TySub.arrow t1 t1 t2 t2 e e (TySub.refl t1) (TySub.refl t2) (List.Subset.refl _)
 
 -- ─── Typing judgment ──────────────────────────────────────────────────────────
 --
@@ -53,6 +69,12 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   -- [NTBot]   ⊥ has type ⊥ with no effects, in any context
   | bot (Θ : PCtx) (Γ : TyCtx) :
       TypedN F D Θ Γ (.val .bot) .bot []
+
+  -- [NTAppBot]
+  | appBot (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (ē : List Effect) :
+    TypedN F D Θ Γ P1 .bot ē →
+    TypedN F D Θ Γ P2 .bot ē →
+    TypedN F D Θ Γ (.app P1 P2) .bot ē
 
   -- [NTVar]
   | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (τ : Ty) :
