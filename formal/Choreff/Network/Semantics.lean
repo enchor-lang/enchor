@@ -166,4 +166,8 @@ inductive NetStep (D : List ProcDef) : Network → NLabel → Network → Prop w
       NetStep D N (.sel p q l)
         (Finmap.insert q (ctx2.fill P2') (Finmap.insert p (ctx1.fill P1') N))
 
+inductive NetStepSilent_Star (D : List ProcDef) : Network → Network → Prop where
+  | refl (N : Network) : NetStepSilent_Star D N N
+  | step (N1 N2 N3 : Network) : NetStep D N1 .silent N2 → NetStepSilent_Star D N2 N3 → NetStepSilent_Star D N1 N3
+
 end Choreff.Network

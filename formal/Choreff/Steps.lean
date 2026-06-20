@@ -5,7 +5,7 @@ import Choreff.Projection.Prophecy
 namespace Choreff
 
 open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC PCtx CEffSig CProcDef TyCtx Ty Val Choreo CHandler ChoreoRed ChoreoNormRed ChoreoCommuteRed ChoreoStep Steppable SteppableAll CLabel)
-open Network  (Proc Handler ProcRed ProcStep PLabel substProc substVal substBrs substPNamesProc substHandler)
+open Network  (Proc Handler ProcRed ProcStep PLabel substProc substVal substBrs substPNamesProc substHandler NetStep NetStepSilent_Star)
 open Projection (ProphecyRed ProphecyProcRed ProphecyStep DegenerateCtx DegenerateHdlCtx DegenerateFrame)
 
 -- ─── Definitions ─────────────────────────────────────────────────────────────
@@ -677,6 +677,9 @@ inductive ProphecyProcRed_Star (D : List Network.ProcDef) : Proc → Proc → Pr
   | refl (P : Proc) : ProphecyProcRed_Star D P P
   | step (P1 P2 P3 : Proc) : ProphecyProcRed D P1 P2 → ProphecyProcRed_Star D P2 P3 → ProphecyProcRed_Star D P1 P3
 
+inductive ProphecyStep_Star (D : List Network.ProcDef) : Network.Network → Network.Network → Prop where
+  | refl (N : Network.Network) : ProphecyStep_Star D N N
+  | step (N1 N2 N3 : Network.Network) : ProphecyStep D N1 N2 → ProphecyStep_Star D N2 N3 → ProphecyStep_Star D N1 N3
 
 theorem lem_prophecy_sub
     (hProphecy : ProphecyProcRed D P P') (v: Network.Val) (i : ℕ):
@@ -828,6 +831,8 @@ theorem lem_sub_prophecy
   | offer p br => sorry
   | handle R h => sorry
   | call f ps => sorry
+
+-- Prophecy Theorem (Completeness)
 
 -- Auxiliary: DegenerateCtx is mutually inductive with DegenerateHdlCtx so `induction` is
 -- unavailable. The proof is structured as `cases O` with explicit recursive calls to
@@ -1132,9 +1137,65 @@ theorem lem_prophecy_completeness_proc
     simp only [DegenerateCtx.fill] at hStep ⊢
     exact absurd hStep (fun h => ProcStep_val_false D _ lbl P2 h)
 
-theorem lem_prophecy_soundness
+theorem lem_prophecy_completeness
+    (M : Choreo) (N : Network.Network)
+    (hProj : Projection F D_c hWFF hWFD ps M PM)
+    (hProphecy : ProphecyStep_Star D N PM)
+    (hStep : NetStep D PM μ Ñ') :
+    ∃ N' N'', NetStepSilent_Star D N N'' ∧ NetStep D N'' μ N' ∧ ProphecyStep_Star D N' Ñ' := by
+  cases μ with
+  | silent => sorry
+  | com => sorry
+  | sel => sorry
+
+-- Prophecy Theorem (Soundness)
+
+theorem lem_prophecy_soundness_proc
     (hStep : ProcStep D P μ P1 ) (hProphecy : ProphecyProcRed D P P2):
     ∃ P3, ProphecyProcRed_Star D P1 P3 ∧ (P3 = P2 ∨ ProcStep D P2 μ P3) := by
+  sorry
+
+theorem lem_prophecy_soundness_silent
+    (M : Choreo) (N : Network.Network)
+    (hProj : Projection F D_c hWFF hWFD ps M PM)
+    (hProphecy : ProphecyStep_Star D N PM)
+    (hStep : NetStep D N .silent N') :
+    ProphecyStep_Star D N' PM ∨ ∃ Ñ', NetStep D PM .silent Ñ' ∧ ProphecyStep_Star D N' Ñ' := by
+  sorry
+
+theorem lem_prophecy_soundness_nonsilent
+    (M : Choreo) (N : Network.Network)
+    (hProj : Projection F D_c hWFF hWFD ps M PM)
+    (hProphecy : ProphecyStep_Star D N PM)
+    (hStep : NetStep D N μ N')
+    (hμ : μ ≠ .silent) :
+    ∃ Ñ', NetStep D PM μ Ñ' ∧ ProphecyStep_Star D N' Ñ' := by
+  sorry
+
+-- Projection Theorem (Completeness)
+
+theorem projection_completeness
+    (hTyped : TypedC F D_c Θ [] M₁ T [])
+    (hStep : ChoreoRed F D_c [] M₁ μ M₂)
+    (hμ : μ ≠ .norm)
+    (hProjM1 : Projection F D_c hWFF hWFD (pnChoreo [] M₁) M₁ PM₁)
+    (hProjM2 : Projection F D_c hWFF hWFD (pnChoreo [] M₂) M₂ PM₂) :
+    -- TODO: μ' is the projection of μ, and D is the projection of D_c
+    ∃ N, NetStep D PM₁ μ' N ∧ ProphecyStep_Star D N PM₂ := by
+  sorry
+
+-- Projection Theorem (Soundness)
+
+theorem projection_soundness
+    (hTyped : TypedC F D_c Θ [] M₁ T [])
+    (hProjM1 : Projection F D_c hWFF hWFD (pnChoreo [] M₁) M₁ PM₁)
+    (hStep : NetStep D PM₁ μ N₂) :
+    -- TODO: μ is the projectin of μ', and D is the projection of D_c
+    ∃ M₂ PM₂ M',
+      Projection F D_c hWFF hWFD (pnChoreo [] M₂) M₂ PM₂ ∧
+      ProphecyStep_Star D N₂ PM₂ ∧
+      ChoreoNormRed F D_c [] M₁ M' ∧
+      ChoreoRed F D_c [] M' μ' M₂ := by
   sorry
 
 end Choreff

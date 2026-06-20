@@ -383,13 +383,13 @@ def IsProjProcDefs (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
 
 inductive Projection (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) :
-    List PName → Choreo.Choreo → Network.Network → Prop where
+    Finset PName → Choreo.Choreo → Network.Network → Prop where
   | nil (M : Choreo.Choreo) :
-      Projection F D hWFF hWFD [] M (∅ : Network.Network)
-  | cons (p : PName) (ps : List PName) (M : Choreo.Choreo)
+      Projection F D hWFF hWFD ∅ M (∅ : Network.Network)
+  | cons (p : PName) (ps : Finset PName) (M : Choreo.Choreo)
          (Pp : Network.Proc) (N : Network.Network)
       (hProj : ProjChoreo F D hWFF hWFD p [] M Pp)
       (hRest : Projection F D hWFF hWFD ps M N) :
-      Projection F D hWFF hWFD (p :: ps) M (Finmap.insert p Pp N)
+      Projection F D hWFF hWFD ({p} ∪ ps) M (Finmap.insert p Pp N)
 
 end Choreff
