@@ -1551,7 +1551,7 @@ private lemma lem_projTy_TySub (r : PName) : ∀ {t t' : Choreo.Ty},
   | _, _, .baseat α p => by
       by_cases h : r = p
       · subst h; simp only [projTy, beq_self_eq_true, ↓reduceIte]; exact .base α
-      · simp only [projTy, show (r == p) = false from beq_false_of_ne h, ↓reduceIte]; exact .bot
+      · simp only [projTy, show (r == p) = false from beq_false_of_ne h]; exact .bot
   | _, _, .arrow t1 t1' t2 t2' ps ps' e1 e2 h1 h2 hpn heff => by
       have ih1 := lem_projTy_TySub r h1  -- Network.TySub (projTy t2 r) (projTy t1 r)
       have ih2 := lem_projTy_TySub r h2  -- Network.TySub (projTy t1' r) (projTy t2' r)
@@ -1577,6 +1577,18 @@ private lemma lem_projTy_TySub (r : PName) : ∀ {t t' : Choreo.Ty},
             (.arrow _ _ _ _ _ _ ih1 ih2 (by simp [Network.EffRow.sub]))
         · rw [projTy_bot_of_not_mem hr2]; exact .bot
 
+private lemma lem_pnTy_arrow (hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')) :
+    r ∈ ps ∨ r ∈ Choreo.pnTy t ∨ r ∈ Choreo.pnTy t' ∨
+    ē.any (fun e => decide (r ∈ e.params)) = true := by
+  simp only [Choreo.pnTy, Finset.mem_union, List.mem_toFinset] at hrpn
+  rcases hrpn with (((h | h) | h) | h)
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
+  · right; right; right
+    simp only [List.any_eq_true, decide_eq_true_eq]
+    exact mem_pnEffRow_iff.mp h
+
 -- ─── §5.3 Auxiliary subtyping lemmas for ⊥ ───────────────────────────────────
 
 -- If .val .bot typechecks at type τ, then ⊥ ≤ τ.
@@ -1593,12 +1605,17 @@ private lemma lem_TySub_bot_of_typed_bot
   | sub _ _ _ _ _ _ _ h_sub _ ih => exact .trans _ _ _ (ih hP) h_sub
   | _ => simp_all
 
--- ⊥ ≤ τ → ⊥ ≤ (⊥ →^ē τ)
--- via: ⊥ ≤ ⊥ →^ē ⊥  (bot_unfold)  +  ⊥ →^ē ⊥ ≤ ⊥ →^ē τ  (arrow, using h)
+-- ⊥ ≤ τ → ⊥ ≤ (⊥ → τ)
+-- via: ⊥ ≤ ⊥ →^ē ⊥  (bot_unfold)  +  ⊥ → ⊥ ≤ ⊥ → τ  (arrow, using h)
 private lemma lem_TySub_bot_arrow (τ : Network.Ty) (ē : List Effect)
     (h : Network.TySub .bot τ) : Network.TySub .bot (.arrow .bot ē τ) :=
   .trans _ _ _ (.bot_unfold)
     (.arrow .bot .bot .bot τ [] ē .bot h (by simp [Network.EffRow.sub]))
+
+-- ⊥ ≤ (τ₁ → τ₂) → ⊥ ≤ τ₁ and ⊥ ≤ τ₂
+private lemma lem_TySub_bot_arrow_conv (τ₁ τ₂ : Network.Ty) (ē : List Effect)
+    (h : Network.TySub .bot (.arrow τ₁ ē τ₂)) : Network.TySub .bot τ₁ ∧ Network.TySub .bot τ₂ :=
+  sorry
 
 -- ─── §5.3 Theorem: Projection preserves typing ────────────────────────────────
 --
@@ -1608,6 +1625,24 @@ private lemma lem_TySub_bot_arrow (τ : Network.Ty) (ē : List Effect)
 --   (1)  ProjChoreo F D_c hWFF hWFD p Γ M PM
 --   (2)  (Θ \ {p}) ; projCtx Γ p ⊢_N PM : projTy T p | projEffRow ē p
 --          (signed projCEffSigs F / D_n)
+
+theorem lem_MergeProc_typed
+    (hMerge : MergeProc PM1 PM2 merged)
+    (hTyped1 : Network.TypedN F D Γ Θ PM1 τ ē) (hTyped2 : Network.TypedN F D Γ Θ PM2 τ ē) :
+    Network.TypedN F D Γ Θ merged τ ē := by
+  cases hMerge with
+  | merge_bot => exact hTyped1
+  | merge_offer bs1 bs2 p hBs1 hBs2 hDisjoint =>
+    match hTyped1, hTyped2 with
+    | .offer _ _ _ _ _ _ hp hBr1s , .offer _ _ _ _ _ _ _ hBr2s =>
+      have hBrs : ∀ (l : BrLabel) (P : Proc), (l, P) ∈ bs1 ++ bs2 → Network.TypedN F D Γ Θ P τ ē := by
+        intro l P h
+        simp only [List.mem_append] at h
+        cases h with
+        | inl h1 => exact hBr1s l P h1
+        | inr h2 => exact hBr2s l P h2
+      exact Network.TypedN.offer _ _ _ _ _ _ hp hBrs
+    | _, _ => sorry
 
 theorem proj_type_preservation
     (F : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
@@ -1710,30 +1745,6 @@ theorem proj_type_preservation
     have hEff : projEffRow [] r = [] := by simp [projEffRow]
     -- lem_pn_in_pctx: pnChoreo (t :: Γ) body ⊆ pnTy (.arrow t ps ē t')
     have hpnChoreo := (Choreo.lem_pn_in_pctx F D_c hWFF hWFD _ _ _ _ _ hBody).1
-    -- helper: pnTy membership → the if-condition in projTy is true
-    -- (bridges Finset membership in pnTy to the Bool any-condition in projTy)
-    have pnTy_to_cond : r ∈ Choreo.pnTy (.arrow t ps ē t') →
-        r ∈ ps ∨ r ∈ Choreo.pnTy t ∨ r ∈ Choreo.pnTy t' ∨
-        ē.any (fun e => decide (r ∈ e.params)) = true := by
-      intro hrpn
-      simp only [Choreo.pnTy, Finset.mem_union, List.mem_toFinset] at hrpn
-      rcases hrpn with (((h | h) | h) | h)
-      · exact Or.inl h
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr (Or.inl h))
-      · right; right; right
-        simp only [List.any_eq_true, decide_eq_true_eq]
-        exact mem_pnEffRow_iff.mp h
-    -- helper: when the projTy condition holds, projTy (.arrow ...) unfolds to .arrow
-    have projTy_arrow : ∀ hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t'),
-        projTy (.arrow t ps ē t') r = .arrow (projTy t r) (projEffRow ē r) (projTy t' r) := by
-      intro hrpn
-      have h_def : projTy (.arrow t ps ē t') r =
-          if r ∈ ps ∨ r ∈ Choreo.pnTy t ∨ r ∈ Choreo.pnTy t' ∨
-             ē.any (fun e => decide (r ∈ e.params)) = true
-          then .arrow (projTy t r) (projEffRow ē r) (projTy t' r)
-          else .bot := rfl
-      simp only [h_def, if_pos (pnTy_to_cond hrpn)]
     cases hProj with
     | val _ _ _ hv =>
       cases hv with
@@ -1754,7 +1765,7 @@ theorem proj_type_preservation
         have hCtx : projCtx (t :: Γ) r = projTy t r :: projCtx Γ r := by
           simp [projCtx]
         rw [hCtx] at hIH
-        rw [projTy_arrow hrpn, hEff]
+        rw [projTy_arrow_of_mem hrpn, hEff]
         apply Network.TypedN.abs
         -- Need TypedN (Θ \ {r}) (projTy t r :: projCtx Γ r) bodyP (projTy t' r) (projEffRow ē r)
         -- hIH gives (pnTy (.arrow t ps ē t') \ {r}); need monotonicity since
@@ -1770,7 +1781,7 @@ theorem proj_type_preservation
           -- projTy t r = .bot since r ∉ pnTy t
           have htBot : projTy t r = .bot :=
             projTy_bot_of_not_mem (fun h => hp (Or.inl h))
-          rw [projTy_arrow hrpn, htBot]
+          rw [projTy_arrow_of_mem hrpn, htBot]
           -- Need TypedN ... (.val .bot) (.arrow .bot (projEffRow ē r) (projTy t' r)) []
           by_cases hrpnt' : r ∈ Choreo.pnTy t'
           · -- r ∈ pnTy t' but r ∉ pnChoreo body: projTy t' r may be non-bot
@@ -1800,14 +1811,36 @@ theorem proj_type_preservation
       -- r ∈ pnChoreo Γ m1 (left) → r ∈ pnTy (.arrow t ps ē t') by lem_pn_subset_choreo
       --   (TypedC Γ m1 T ē → pnChoreo Γ m1 ⊆ pnTy T ∪ pnEffRow ē ⊆ pnTy T):
       -- PENDING: lem_pn_subset_choreo
-      sorry
+      have hP1 := ihm1 r hr _ h1
+      have hP2 := ihm2 r hr _ h2
+      by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
+      · rw [projTy_arrow_of_mem hrpn] at hP1
+        exact Network.TypedN.app _ _ _ _ _ _ _ hP1 hP2
+      · rw [projTy_bot_of_not_mem hrpn] at hP1
+        simp [pnTy] at hrpn
+        rw [projTy_bot_of_not_mem hrpn.2.1] at hP2
+        rw [projTy_bot_of_not_mem hrpn.2.2.1]
+        exact Network.TypedN.app _ _ _ _ _ _ _
+          (Network.TypedN.sub _ _ _ _ _ _ _ hP1 (Network.TySub.trans _ _ _ (Network.TySub.bot_unfold) (Network.TySub.arrow _ _ _ _ _ _ (Network.TySub.refl _) (Network.TySub.refl _) (by simp [Network.EffRow.sub]))) (by simp [Network.EffRow.sub]))
+          hP2
     | app_bot _ _ _ P1 P2 hp h1 h2 =>
       -- PM = .val .bot; r ∉ pnChoreo Γ m1, r ∉ pnChoreo Γ m2
       -- From lem_pn_subset_choreo: r ∉ pnTy (.arrow t ps ē t') → projTy = .bot
       -- TypedN.bot gives .val .bot : .bot; then sub with TySub.bot (if projTy t' r = .bot)
       -- or bot_unfold + arrow sub (if projTy t' r = .arrow ...)
       -- PENDING: lem_pn_subset_choreo + pnTy containment for t'
-      sorry
+      have hP1 := ihm1 r hr _ h1
+      have hP2 := ihm2 r hr _ h2
+      rw [not_or] at hp
+      rw [(lem_proj_bot h1).mpr hp.1] at hP1
+      rw [(lem_proj_bot h2).mpr hp.2] at hP2
+      by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
+      · rw [projTy_arrow_of_mem hrpn] at hP1
+        -- exact Network.TypedN.app _ _ _ _ _ _ _ hP1 hP2
+        sorry
+      · simp [pnTy] at hrpn
+        rw [projTy_bot_of_not_mem hrpn.2.2.1]
+        exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _) (Network.TySub.refl _) (by simp [Network.EffRow.sub])
   | ite Θ Γ m m1 m2 q t ē hqΘ hCond hBranch1 hBranch2 ihCond ih1 ih2 =>
     intro r hr PM hProj
     cases hProj with
@@ -1824,11 +1857,18 @@ theorem proj_type_preservation
       -- TypedN.app needs: PM_c typed, merged typed at projTy t r
       -- PENDING: lem_MergeProc_typed
       --   MergeProc PM1 PM2 merged → TypedN PM1 τ ē → TypedN PM2 τ ē → TypedN merged τ ē
+      have hqq' := Choreo.lem_baseat_participant_unique _ _ hWFF hWFD _ _ _ _ _ _ _ _ _ _ hCond hTypedM
+      subst hqq'
+      have hP1 := ih1 r hr PM1 hM1
+      have hP2 := ih2 r hr PM2 hM2
+      -- TODO: add shifting in ite projection rule
+      -- exact Network.TypedN.app _ _ _ _ _ _ _
+      --   (Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.abs _ _ _ _ _ _ (lem_MergeProc_typed hMerge hP1 hP2)) (Network.TySub.refl _) (by simp [Network.EffRow.sub]))
+      --   hCond'
       sorry
     | ite_obs_out _ _ _ _ PM1 PM2 merged hpM hM1 hM2 hMerge =>
       -- r ∉ pnChoreo Γ m; PM = merged; need TypedN merged (projTy t r) (projEffRow ē r)
-      -- PENDING: lem_MergeProc_typed (same as above)
-      sorry
+      exact lem_MergeProc_typed hMerge (ih1 r hr PM1 hM1) (ih2 r hr PM2 hM2)
   | letIn Θ Γ t1 t2 m1 m2 ē hpn hm1 hm2 ihm1 ihm2 =>
     intro r hr PM hProj
     have hCtx : projCtx (t1 :: Γ) r = projTy t1 r :: projCtx Γ r := by simp [projCtx]
@@ -1860,7 +1900,15 @@ theorem proj_type_preservation
     --     projTy (substPNamesTy qs ps t) r = substPNamesTy (qs.eraseIdx i) (ps.eraseIdx i) (projTy t r)
     --     (projection commutes with process-name substitution)
     -- r ∉ ps: ProjChoreo.call_bot → .val .bot; MISMATCH
-    intro r hr; sorry
+    intro r hr PM hProj
+    cases hProj with
+    | call_in _ _ _ i hIdx => sorry
+    | call_bot _ _ _ hIdx =>
+      have hrps : r ∉ ps.toFinset := by
+        simp at hIdx
+        sorry
+      -- TODO: show that both projTy and projEffRow give .bot when r ∉ ps
+      sorry
   | handle Θ Γ m h t ē qs rs sig
       hSig hName hParams hLen hNodup hEffVarTy hContVarTy hSubset hpn
       hEffBody hRetBody hM ihEffBody ihRetBody ihM =>
