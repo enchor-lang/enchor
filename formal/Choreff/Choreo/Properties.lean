@@ -139,7 +139,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
       TypedEC F D Θ Γ rest Θ' τ₁ (.baseat "Bool" p) ē' ē →
       TypedC F D Θ Γ mt τ₂ ē →
       TypedC F D Θ Γ me τ₂ ē →
-      TypedEC F D Θ Γ (.frame (.ite mt me) rest) Θ' τ₁ τ₂ ē' ē
+      TypedEC F D Θ Γ (.frame (.ite p mt me) rest) Θ' τ₁ τ₂ ē' ē
 
   -- [ELetL]   Θ ; Γ, t ⊢ M₂ : τ₂ | ē   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → t | ē
   --           ──────────────────────────────────────────────────────────
@@ -696,7 +696,8 @@ theorem lem_pn_in_pctx (F : List CEffSig) (D : List CProcDef)
       exact ⟨Finset.union_subset ihm1.1 ihm2.1, ht', ihm1.2.2⟩
     | ite Θ Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 =>
       simp only [pnChoreo]
-      exact ⟨Finset.union_subset (Finset.union_subset ihm.1 ihm1.1) ihm2.1, ihm1.2.1, ihm.2.2⟩
+      exact ⟨Finset.union_subset (Finset.union_subset (Finset.union_subset
+        (Finset.singleton_subset_iff.mpr hp) ihm.1) ihm1.1) ihm2.1, ihm1.2.1, ihm.2.2⟩
     | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 =>
       simp only [pnChoreo]
       exact ⟨Finset.union_subset (Finset.union_subset ht ihm1.1) ihm2.1, ihm2.2.1, ihm1.2.2⟩
@@ -806,7 +807,7 @@ theorem lem_weakening_pn_choreo
     have hPnM1 := lem_weakening_pn_choreo F D Θ Γ Δ Γ' m1
     have hPnM2 := lem_weakening_pn_choreo F D Θ Γ Δ Γ' m2
     simp only [shiftChoreo, pnChoreo, hPnM1, hPnM2]
-  | ite m m1 m2 =>
+  | ite p m m1 m2 =>
     have hPnM := lem_weakening_pn_choreo F D Θ Γ Δ Γ' m
     have hPnM1 := lem_weakening_pn_choreo F D Θ Γ Δ Γ' m1
     have hPnM2 := lem_weakening_pn_choreo F D Θ Γ Δ Γ' m2
@@ -1021,9 +1022,7 @@ theorem lem_pnChoreo_nonempty
     rcases ihM1 with ⟨p, hp⟩
     exact ⟨p, Or.inl hp⟩
   | ite Θ Γ m m1 m2 p t ē hp hM hM1 hM2 ihM ihM1 ihM2 =>
-    simp [pnChoreo]
-    rcases ihM with ⟨p, hp⟩
-    exact ⟨p, Or.inl hp⟩
+    exact ⟨p, by simp [pnChoreo]⟩
   | letIn Θ Γ t1 t2 m1 m2 ē hPnT1 hM1 hM2 ihM1 ihM2 =>
     simp [pnChoreo]
     rcases ihM1 with ⟨p, hp⟩
@@ -1349,21 +1348,21 @@ theorem lem_inv_app
   | _ => simp at h
 
 -- lem_inv_ite: invert TypedC for a conditional.
--- Returns: ∃ p, p ∈ Θ  ∧  cond : Bool@p | ē  ∧  branches : τ | ē
+-- Returns: p_owner ∈ Θ  ∧  cond : Bool@p_owner | ē  ∧  branches : τ | ē
 theorem lem_inv_ite
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (m mt me : Choreo) (τ : Ty) (ē : List Effect)
-    (hM : TypedC F D Θ Γ (.ite m mt me) τ ē) :
-    ∃ p, p ∈ Θ ∧ TypedC F D Θ Γ m (.baseat "Bool" p) ē ∧
-         TypedC F D Θ Γ mt τ ē ∧ TypedC F D Θ Γ me τ ē := by
-  generalize h : (Choreo.ite m mt me) = M at hM
-  induction hM generalizing m mt me with
+    (Θ : PCtx) (Γ : TyCtx) (p_owner : PName) (m mt me : Choreo) (τ : Ty) (ē : List Effect)
+    (hM : TypedC F D Θ Γ (.ite p_owner m mt me) τ ē) :
+    p_owner ∈ Θ ∧ TypedC F D Θ Γ m (.baseat "Bool" p_owner) ē ∧
+    TypedC F D Θ Γ mt τ ē ∧ TypedC F D Θ Γ me τ ē := by
+  generalize h : (Choreo.ite p_owner m mt me) = M at hM
+  induction hM generalizing p_owner m mt me with
   | ite _ _ _ _ _ p _ _ hp hm hmt hme =>
-    simp only [Choreo.ite.injEq] at h; obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨p, hp, hm, hmt, hme⟩
+    simp only [Choreo.ite.injEq] at h; obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+    exact ⟨hp, hm, hmt, hme⟩
   | sub _ _ _ t₁ t₂ ē₁ ē₂ _ hTyPn hEffPn hTySub hEffSub ihInner =>
-    obtain ⟨p, hpΘ, hm', hmt', hme'⟩ := ihInner m mt me h
-    exact ⟨p, hpΘ,
+    obtain ⟨hpΘ, hm', hmt', hme'⟩ := ihInner p_owner m mt me h
+    exact ⟨hpΘ,
       TypedC.sub _ _ _ _ _ _ _ hm' (by simp [pnTy]; exact hpΘ) hEffPn (TySub.refl _) hEffSub,
       TypedC.sub _ _ _ _ _ _ _ hmt' hTyPn hEffPn hTySub hEffSub,
       TypedC.sub _ _ _ _ _ _ _ hme' hTyPn hEffPn hTySub hEffSub⟩
@@ -1657,16 +1656,19 @@ theorem lem_varSub_pn_choreo
       (Finset.union_subset
         (Finset.Subset.trans hPnM1 (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right))
         (Finset.Subset.trans hPnM2 (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right)))
-  | ite m m1 m2 =>
+  | ite p m m1 m2 =>
     simp [substChoreo, pnChoreo]
     have hPnM := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m V τ hV
     have hPnM1 := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m1 V τ hV
     have hPnM2 := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m2 V τ hV
-    exact Finset.union_subset
-      (Finset.Subset.trans hPnM Finset.subset_union_left)
+    -- goal after simp: insert p (pn(subst m) ∪ (pn(subst m1) ∪ pn(subst m2)))
+    --                ⊆ insert p (pn m ∪ (pn m1 ∪ pn m2))
+    exact Finset.insert_subset_insert p
       (Finset.union_subset
-        (Finset.Subset.trans hPnM1 (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right))
-        (Finset.Subset.trans hPnM2 (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right)))
+        (Finset.Subset.trans hPnM Finset.subset_union_left)
+        (Finset.union_subset
+          (Finset.Subset.trans hPnM1 (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right))
+          (Finset.Subset.trans hPnM2 (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right))))
   | select p q l m =>
     simp [substChoreo, pnChoreo]
     have hPnM := lem_varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m V τ hV
@@ -1978,9 +1980,9 @@ theorem lem_effectsToContexts
         simp only [EvalCtx.boundVariables]
         obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih Θ Γ t ē hm
         exact ⟨Θ', τ', ē', TypedEC.appR Θ Γ rest Θ' v ps τ' t τ ē ē' hRest (lem_val_EffectFree F D hWFF Θ Γ v _ ē hv), hHole⟩
-      | .ite mt me =>
+      | .ite p mt me =>
         simp only [EvalCtx.fill, Frame.fill] at hM
-        obtain ⟨p, hpΘ, hm, hmt, hme⟩ := lem_inv_ite F D Θ Γ (rest.fill M) mt me τ ē hM
+        obtain ⟨hpΘ, hm, hmt, hme⟩ := lem_inv_ite F D Θ Γ p (rest.fill M) mt me τ ē hM
         simp only [EvalCtx.boundVariables]
         obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih Θ Γ (.baseat "Bool" p) ē hm
         exact ⟨Θ', τ', ē', TypedEC.ite Θ Γ rest Θ' p [] mt me τ' τ ē ē' hpΘ hRest hmt hme, hHole⟩
@@ -2335,12 +2337,13 @@ theorem lem_effectErase_strong
   | ite Θ Γ m mt me p t ē hp hm hmt hme ihm ihmt ihme =>
     intro hPn
     simp only [pnChoreo] at hPn
-    have hS : ∀ S, S ⊆ pnChoreo Γ m ∪ pnChoreo Γ mt ∪ pnChoreo Γ me →
+    -- pnChoreo Γ (.ite p m mt me) = {p} ∪ pnChoreo Γ m ∪ pnChoreo Γ mt ∪ pnChoreo Γ me
+    have hS : ∀ S, S ⊆ {p} ∪ pnChoreo Γ m ∪ pnChoreo Γ mt ∪ pnChoreo Γ me →
         S ⊆ eff.params.toFinset ∧ S ≠ eff.params.toFinset :=
       fun S hS => ⟨Finset.Subset.trans hS hPn.1,
         fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ hS))⟩
     exact TypedC.ite Θ Γ m mt me p (eraseEffTy eff t) (eraseEffRow eff ē) hp
-      (ihm  (hS _ (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_left)))
+      (ihm  (hS _ (Finset.Subset.trans (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left) Finset.subset_union_left)))
       (ihmt (hS _ (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left)))
       (ihme (hS _ Finset.subset_union_right))
   | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 =>
@@ -2682,33 +2685,33 @@ theorem lem_preservationSmall
   -- ── ite case ─────────────────────────────────────────────────────────────────
   -- Applicable rules: ifTrue (→ mt), ifFalse (→ me), commute (with .ite frame).
   | ite Θ Γ m mt me p τ ē hp hm hmt hme ihm ihmt ihme =>
-    generalize h : Choreo.ite m mt me = M_gen
+    generalize h : Choreo.ite p m mt me = M_gen
     intro M' lbl hRed
     cases hRed with
     | ifTrue p' mt' me' =>
-      -- h : .ite m mt me = .ite (.val (.const (.bool true) p')) mt' me'
-      -- → mt = mt', M' = mt
+      -- h : .ite p m mt me = .ite p' (.val (.const (.bool true) p')) mt' me'
+      -- → p = p', mt = mt', M' = mt
       simp only [Choreo.ite.injEq] at h
-      exact h.2.1 ▸ hmt
+      exact h.2.2.1 ▸ hmt
     | ifFalse p' mt' me' =>
-      -- → me = me', M' = me
+      -- → p = p', me = me', M' = me
       simp only [Choreo.ite.injEq] at h
-      exact h.2.2 ▸ hme
+      exact h.2.2.2 ▸ hme
     | commute f a m' _ =>
       cases f with
-      | ite mt_f me_f =>
-        -- .ite (a.fill m') mt_f me_f -> a.fill (.ite m' mt_f me_f)
+      | ite p_f mt_f me_f =>
+        -- .ite p_f (a.fill m') mt_f me_f -> a.fill (.ite p_f m' mt_f me_f)
         obtain ⟨rfl⟩ := h
         cases a with
         | letA t_a m2_a =>
-          -- .ite (letIn t_a m2_a m') mt me -> letIn t_a m2_a (.ite m' mt me)
+          -- .ite p (letIn t_a m2_a m') mt me -> letIn t_a m2_a (.ite p m' mt me)
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill]
           obtain ⟨ht_a, hm_a, hm'⟩ := lem_inv_letIn F D Θ Γ t_a m2_a m' (Ty.baseat "Bool" p) ē hm
           have hIte := TypedC.ite Θ (t_a :: Γ) m' (shiftChoreo 0 1 mt) (shiftChoreo 0 1 me) p τ ē hp hm'
             (lem_weakening_choreo F D Θ Γ [t_a] mt τ ē hmt) (lem_weakening_choreo F D Θ Γ [t_a] me τ ē hme)
-          exact TypedC.letIn Θ Γ t_a τ m2_a (Choreo.ite m' (shiftChoreo 0 1 mt) (shiftChoreo 0 1 me)) ē ht_a hm_a hIte
+          exact TypedC.letIn Θ Γ t_a τ m2_a (Choreo.ite p m' (shiftChoreo 0 1 mt) (shiftChoreo 0 1 me)) ē ht_a hm_a hIte
         | selA p' q l =>
-          -- .ite (selA p q l m') mt me -> selA p q l (.ite m' mt me)
+          -- .ite p (selA p' q l m') mt me -> selA p' q l (.ite p m' mt me)
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill, shiftChoreo_zero]
           obtain ⟨hp', hq, hm'⟩ := lem_inv_sel F D Θ Γ p' q l m' (Ty.baseat "Bool" p) ē hm
           have hIte := TypedC.ite Θ Γ m' mt me p τ ē hp hm' hmt hme
@@ -3332,23 +3335,23 @@ theorem lem_progressEff
       | true => rw [hVal]; exact Or.inr (Or.inl ⟨_, _, ChoreoStep.tau p {p} EvalCtx.nil _ _ (ChoreoRed.ifTrue p mt me) (Finset.mem_singleton_self p) (Steppable.hole p Γ)⟩)
       | false => rw [hVal]; exact Or.inr (Or.inl ⟨_, _, ChoreoStep.tau p {p} EvalCtx.nil _ _ (ChoreoRed.ifFalse p mt me) (Finset.mem_singleton_self p) (Steppable.hole p Γ)⟩)
     | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
-      have hStep' : ChoreoStep F D Γ (m.ite mt me) lbl (M'.ite mt me) := by
+      have hStep' : ChoreoStep F D Γ (.ite p m mt me) lbl (.ite p M' mt me) := by
         cases hStep with
-        | com p q ctx M1 M2 hRed hPStep hQStep =>
-          exact ChoreoStep.com p q (EvalCtx.frame (Frame.ite mt me) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.ite mt me) ctx hPStep) (Steppable.frame q Γ (Frame.ite mt me) ctx hQStep)
-        | sel p q l ctx M1 M2 hRed hPStep hQStep =>
-          exact ChoreoStep.sel p q l (EvalCtx.frame (Frame.ite mt me) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.ite mt me) ctx hPStep) (Steppable.frame q Γ (Frame.ite mt me) ctx hQStep)
-        | tau p ps ctx M1 M2 hRed hP hPStep =>
-          exact ChoreoStep.tau p ps (EvalCtx.frame (Frame.ite mt me) ctx) M1 M2 hRed hP (Steppable.frame p Γ (Frame.ite mt me) ctx hPStep)
-        | tau_norm p ctx M1 M2 hRed hPStep =>
-          exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.ite mt me) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.ite mt me) ctx hPStep)
-      exact Or.inr (Or.inl ⟨M'.ite mt me, lbl, hStep'⟩)
+        | com p' q ctx M1 M2 hRed hPStep hQStep =>
+          exact ChoreoStep.com p' q (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep) (Steppable.frame q Γ (Frame.ite p mt me) ctx hQStep)
+        | sel p' q l ctx M1 M2 hRed hPStep hQStep =>
+          exact ChoreoStep.sel p' q l (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep) (Steppable.frame q Γ (Frame.ite p mt me) ctx hQStep)
+        | tau p' ps ctx M1 M2 hRed hP hPStep =>
+          exact ChoreoStep.tau p' ps (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed hP (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep)
+        | tau_norm p' ctx M1 M2 hRed hPStep =>
+          exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep)
+      exact Or.inr (Or.inl ⟨.ite p M' mt me, lbl, hStep'⟩)
     | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
-      have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.ite mt me) ctx) := by
+      have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.ite p mt me) ctx) := by
         simp [SteppableAll]
-        intro p hp
-        exact Steppable.frame p Γ (Frame.ite mt me) ctx (hSteppable p hp)
-      have hDecomp' : (EvalCtx.frame (Frame.ite mt me) ctx).fill ((Choreo.val (Val.raise eff)).app (Choreo.val v)) = Choreo.ite m mt me := by
+        intro p' hp'
+        exact Steppable.frame p' Γ (Frame.ite p mt me) ctx (hSteppable p' hp')
+      have hDecomp' : (EvalCtx.frame (Frame.ite p mt me) ctx).fill ((Choreo.val (Val.raise eff)).app (Choreo.val v)) = .ite p m mt me := by
         simp [EvalCtx.fill, Frame.fill]
         rw [hDecomp]
       exact Or.inr (Or.inr ⟨_, eff, v, hEffIn, hSteppable', hUnbound, hDecomp'⟩)
@@ -3791,7 +3794,7 @@ theorem lem_pnTy_inner_unique
     exact ihm Θ' t' ē' hm'
   | ite _ Γ _ m1 _ _ t_ite ē_ite _ _ _ _ _ ihm1 _ =>
     -- Both branches have the same type; use the then-branch IH.
-    obtain ⟨_, _, _, hm1', _⟩ := lem_inv_ite F D Θ' Γ _ m1 _ t' ē' hM'
+    obtain ⟨_, _, hm1', _⟩ := lem_inv_ite F D Θ' Γ _ _ m1 _ t' ē' hM'
     exact ihm1 Θ' t' ē' hm1'
   | letIn _ Γ t1 _ _ m2 _ _ _ _ _ ihm2 =>
     -- m2 is typed under t1 :: Γ in both derivations; apply IH.

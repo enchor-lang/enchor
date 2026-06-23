@@ -52,7 +52,7 @@ mutual
     | .val v             => .val (shiftVal c d v)
     | .app m1 m2         => .app (shiftChoreo c d m1) (shiftChoreo c d m2)
     | .letIn ty m1 m2    => .letIn ty (shiftChoreo c d m1) (shiftChoreo (c + 1) d m2)
-    | .ite m1 m2 m3      => .ite (shiftChoreo c d m1) (shiftChoreo c d m2) (shiftChoreo c d m3)
+    | .ite p m1 m2 m3      => .ite p (shiftChoreo c d m1) (shiftChoreo c d m2) (shiftChoreo c d m3)
     | .select p q l m    => .select p q l (shiftChoreo c d m)
     | .handle body h     => .handle (shiftChoreo c d body) (shiftCHandler c d h)
     | .call f ps         => .call f ps
@@ -83,7 +83,7 @@ def shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
   | c, .app m1 m2      => by simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero c m2]
   | c, .letIn t m1 m2  => by
       simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero (c + 1) m2]
-  | c, .ite m1 m2 m3   => by
+  | c, .ite p m1 m2 m3   => by
       simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero c m2, shiftChoreo_zero c m3]
   | c, .select _ _ _ m => by simp [shiftChoreo, shiftChoreo_zero c m]
   | c, .handle body h  => by
@@ -115,7 +115,7 @@ mutual
     | .val u             => .val (substVal i v u)
     | .app m1 m2         => .app (substChoreo i v m1) (substChoreo i v m2)
     | .letIn ty m1 m2    => .letIn ty (substChoreo i v m1) (substChoreo (i + 1) v m2)
-    | .ite m1 m2 m3    => .ite (substChoreo i v m1) (substChoreo i v m2) (substChoreo i v m3)
+    | .ite p m1 m2 m3    => .ite p (substChoreo i v m1) (substChoreo i v m2) (substChoreo i v m3)
     | .select p q l m    => .select p q l (substChoreo i v m)
     | .handle    body h  => .handle (substChoreo i v body) (substCHandler i v h)
     | .call f ps         => .call f ps
@@ -141,7 +141,7 @@ mutual
     | .letIn ty m1 m2    => .letIn (substPNamesTy qs ps ty)
                                    (substPNamesChoreo qs ps m1)
                                    (substPNamesChoreo qs ps m2)
-    | .ite m1 m2 m3      => .ite  (substPNamesChoreo qs ps m1)
+    | .ite p m1 m2 m3    => .ite (substPName qs ps p) (substPNamesChoreo qs ps m1)
                                   (substPNamesChoreo qs ps m2)
                                   (substPNamesChoreo qs ps m3)
     | .select p q l m    => .select (substPName qs ps p) (substPName qs ps q) l

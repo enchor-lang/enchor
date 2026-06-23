@@ -56,7 +56,7 @@ mutual
     | .val v           => pnVal Γ v
     | .app m1 m2       => pnChoreo Γ m1 ∪ pnChoreo Γ m2
     | .letIn t m1 m2   => pnTy t ∪ pnChoreo Γ m1 ∪ pnChoreo (t :: Γ) m2
-    | .ite m1 m2 m3    => pnChoreo Γ m1 ∪ pnChoreo Γ m2 ∪ pnChoreo Γ m3
+    | .ite p m1 m2 m3  => {p} ∪ pnChoreo Γ m1 ∪ pnChoreo Γ m2 ∪ pnChoreo Γ m3
     | .select p q _ m  => {p, q} ∪ pnChoreo Γ m
     | .handle m h      => pnChoreo Γ m ∪ pnCHandler Γ h
     | .call _ ps       => ps.toFinset
@@ -121,7 +121,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D Θ Γ m (.baseat "Bool" p) ē →
       TypedC F D Θ Γ m1 t ē →
       TypedC F D Θ Γ m2 t ē →
-      TypedC F D Θ Γ (.ite m m1 m2) t ē
+      TypedC F D Θ Γ (.ite p m m1 m2) t ē
 
   -- [TLet]
   | letIn (Θ : PCtx) (Γ : TyCtx) (t1 t2 : Ty) (m1 m2 : Choreo) (ē : List Effect) :
