@@ -9,10 +9,6 @@ import Mathlib.Data.Finmap
 -- effect/process signatures F D. Every ProjVal/ProjChoreo constructor carries a
 -- TypedC hypothesis, so typing is available by case-analysis on a projection
 -- derivation without needing a separate hypothesis in each theorem.
---
--- ite_owner uses the projection role p directly as the owner in the term
--- (.ite p M M1 M2), deriving ownership from the TypedC.ite typing rule
--- (which requires M : Bool@p). The separate q and hp : p = q are gone.
 
 namespace Choreff
 
@@ -202,7 +198,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (hM  : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hM1 : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2 : ProjChoreo F D hWFF hWFD p Γ M2 PM2) :
-      ProjChoreo F D hWFF hWFD p Γ (.ite M M1 M2) (.ite PM PM1 PM2)
+      ProjChoreo F D hWFF hWFD p Γ (.ite p M M1 M2) (.ite PM PM1 PM2)
 
   -- Observer cases: p is not the owner but is involved in the condition M.
   | ite_obs_in (Γ : List Choreo.Ty)
@@ -211,13 +207,13 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       -- (hp: p ∉ pnTy tM)
       (hpM : p ∈ pnChoreo Γ M)
     --   (hTyped  : TypedC F D Θ Γ (.ite M M1 M2) ty el)
+      -- TODO: shift merged to account for the new binder.
       (q: PName) (hpq : p ≠ q)
-      (hTypedM : TypedC F D Θ Γ M (Choreo.Ty.baseat α q) el)
       (hM      : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hM1     : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2     : ProjChoreo F D hWFF hWFD p Γ M2 PM2)
       (hMerge  : MergeProc PM1 PM2 merged) :
-      ProjChoreo F D hWFF hWFD p Γ (.ite M M1 M2) (.app (.val (.lam .bot merged)) PM)
+      ProjChoreo F D hWFF hWFD p Γ (.ite p M M1 M2) (.app (.val (.lam .bot merged)) PM)
 
   | ite_obs_out (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
@@ -227,7 +223,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (hM1     : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2     : ProjChoreo F D hWFF hWFD p Γ M2 PM2)
       (hMerge  : MergeProc PM1 PM2 merged) :
-      ProjChoreo F D hWFF hWFD p Γ (.ite M M1 M2) merged
+      ProjChoreo F D hWFF hWFD p Γ (.ite p M M1 M2) merged
 
   | select_sender (Γ : List Choreo.Ty) (q : PName)
       (l : BrLabel) (M : Choreo.Choreo) (PM : Network.Proc)

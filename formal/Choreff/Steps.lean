@@ -6,7 +6,7 @@ namespace Choreff
 
 open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC PCtx CEffSig CProcDef TyCtx Ty Val Choreo CHandler ChoreoRed ChoreoNormRed ChoreoCommuteRed ChoreoStep Steppable SteppableAll CLabel)
 open Network  (Proc Handler ProcRed ProcStep PLabel substProc substVal substBrs substPNamesProc substHandler NetStep NetStepSilent_Star)
-open Projection (ProphecyRed ProphecyProcRed ProphecyStep DegenerateCtx DegenerateHdlCtx DegenerateFrame)
+open Projection (ProphecyRed ProphecyProcRed ProphecyProcRed_Refl ProphecyStep DegenerateCtx DegenerateHdlCtx DegenerateFrame)
 
 -- ─── Definitions ─────────────────────────────────────────────────────────────
 
@@ -832,6 +832,17 @@ theorem lem_sub_prophecy
   | handle R h => sorry
   | call f ps => sorry
 
+theorem lem_raise_prophecy
+    (E : Network.EvalCtx) (v : Network.Val) (eff : Effect)
+    (hNotBound : eff ∉ E.boundHandlers)
+    (hProphecy : ProphecyRed D (E.fill (Proc.app (Proc.val (Network.Val.raise eff)) (Proc.val v))) P1) :
+    ∃ (E' : Network.EvalCtx) (v' : Network.Val),
+      eff ∉ E'.boundHandlers ∧
+      P1 = E'.fill (Proc.app (Proc.val (Network.Val.raise eff)) (Proc.val v')) ∧
+      ProphecyProcRed_Refl D (E.fill (Proc.val (Network.Val.var 0))) (E'.fill (Proc.val (Network.Val.var 0))) := by
+  sorry
+
+
 -- Prophecy Theorem (Completeness)
 
 -- Auxiliary: DegenerateCtx is mutually inductive with DegenerateHdlCtx so `induction` is
@@ -1197,5 +1208,17 @@ theorem projection_soundness
       ChoreoNormRed F D_c [] M₁ M' ∧
       ChoreoRed F D_c [] M' μ' M₂ := by
   sorry
+
+-- Bisimulation
+
+-- theorem bisimulation_completeness
+--     (M : Choreo) (N : Network.Network)
+--     (hTypedM : TypedC F D_c Θ [] M T [])
+--     (hTypedN : TypedN )
+--     (hProj : Projection F D_c hWFF hWFD ps M PM)
+--     (hProphecy : ProphecyStep_Star D N PM)
+--     (hStep : ChoreoRed F D_c [] M μ M') :
+--     ∃ N', NetStep D N μ N' ∧ ProphecyStep_Star D N' PM := by
+--   sorry
 
 end Choreff

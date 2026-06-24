@@ -1612,10 +1612,22 @@ private lemma lem_TySub_bot_arrow (τ : Network.Ty) (ē : List Effect)
   .trans _ _ _ (.bot_unfold)
     (.arrow .bot .bot .bot τ [] ē .bot h (by simp [Network.EffRow.sub]))
 
--- ⊥ ≤ (τ₁ → τ₂) → ⊥ ≤ τ₁ and ⊥ ≤ τ₂
+-- ⊥ ≤ (τ₁ →^ē τ₂) implies ⊥ ≤ τ₂  (codomain only)
+-- The domain direction ⊥ ≤ τ₁ does NOT follow in general: the domain is contravariant,
+-- so the derivation yields TySub τ₁ .bot rather than TySub .bot τ₁, and recovering
+-- the latter requires τ₁'s nested arrow effect rows to be empty (not always true).
+-- Proof: generalise the arrow type, induct on the TySub derivation;
+-- bot_unfold gives τ₂ = .bot directly; trans delegates to its second IH.
 private lemma lem_TySub_bot_arrow_conv (τ₁ τ₂ : Network.Ty) (ē : List Effect)
-    (h : Network.TySub .bot (.arrow τ₁ ē τ₂)) : Network.TySub .bot τ₁ ∧ Network.TySub .bot τ₂ :=
-  sorry
+    (h : Network.TySub .bot (.arrow τ₁ ē τ₂)) : Network.TySub .bot τ₂ := by
+  generalize hτ : Network.Ty.arrow τ₁ ē τ₂ = τ at h
+  induction h with
+  | bot_unfold =>
+    simp only [Network.Ty.arrow.injEq] at hτ
+    obtain ⟨-, -, rfl⟩ := hτ
+    exact .bot
+  | trans _ _ _ _ _ _ ih2 => exact ih2 hτ
+  | _ => simp at hτ
 
 -- ─── §5.3 Theorem: Projection preserves typing ────────────────────────────────
 --
@@ -1806,11 +1818,6 @@ theorem proj_type_preservation
     cases hProj with
     | app_in _ _ _ P1 P2 hp h1 h2 =>
       -- PM = .app P1 P2
-      -- ihm1: P1 : projTy (.arrow t ps ē t') r = .arrow (projTy t r) (projEffRow ē r) (projTy t' r)
-      -- but that equation holds only when r ∈ pnTy (.arrow t ps ē t').
-      -- r ∈ pnChoreo Γ m1 (left) → r ∈ pnTy (.arrow t ps ē t') by lem_pn_subset_choreo
-      --   (TypedC Γ m1 T ē → pnChoreo Γ m1 ⊆ pnTy T ∪ pnEffRow ē ⊆ pnTy T):
-      -- PENDING: lem_pn_subset_choreo
       have hP1 := ihm1 r hr _ h1
       have hP2 := ihm2 r hr _ h2
       by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
@@ -1825,10 +1832,6 @@ theorem proj_type_preservation
           hP2
     | app_bot _ _ _ P1 P2 hp h1 h2 =>
       -- PM = .val .bot; r ∉ pnChoreo Γ m1, r ∉ pnChoreo Γ m2
-      -- From lem_pn_subset_choreo: r ∉ pnTy (.arrow t ps ē t') → projTy = .bot
-      -- TypedN.bot gives .val .bot : .bot; then sub with TySub.bot (if projTy t' r = .bot)
-      -- or bot_unfold + arrow sub (if projTy t' r = .arrow ...)
-      -- PENDING: lem_pn_subset_choreo + pnTy containment for t'
       have hP1 := ihm1 r hr _ h1
       have hP2 := ihm2 r hr _ h2
       rw [not_or] at hp
@@ -1969,7 +1972,14 @@ theorem proj_type_preservation
           -- if r ∈ eff.params then findIdx? finds it → projEffect returns some, contradiction
           -- PENDING: List.findIdx?_isSome (or equivalent) to close this
           -- The key fact: r ∈ eff.params ↔ projEffect eff r ≠ none
-          sorry
+          simp [projEffect] at hProjEff
+          subst hParams hEff
+          cases h_eq : List.findIdx? (fun x => x == r) eff.params with
+          | none =>
+            rw [List.findIdx?_eq_none_iff.mpr] at h_eq; sorry
+            -- simp [h_eq] at hProjEff
+            sorry
+          | some i => sorry
         have hprojTy : projTy (.arrow t1 [] [eff] t2) r = .bot :=
           projTy_bot_of_not_mem (by
             -- need r ∉ pnTy (.arrow t1 [] [eff] t2)

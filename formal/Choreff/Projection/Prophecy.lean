@@ -72,6 +72,12 @@ inductive ProphecyProcRed (D : List Network.ProcDef) : Proc → Proc → Prop wh
   | step (P P' : Proc) (O : DegenerateCtx) (hStep : ProphecyRed D P P') :
       ProphecyProcRed D (O.fill P) (O.fill P')
 
+
+inductive ProphecyProcRed_Refl (D : List Network.ProcDef) : Proc → Proc → Prop where
+  | refl (P : Proc) : ProphecyProcRed_Refl D P P
+  | step (P P' : Proc) (hRed : ProphecyProcRed D P P') : ProphecyProcRed_Refl D P P'
+
+
 inductive ProphecyStep (D : List Network.ProcDef) : Network.Network → Network.Network → Prop where
   | step (p : PName) (P P' : Proc) (O : DegenerateCtx) (N : Network.Network)
       (hLookup : Finmap.lookup p N = some (O.fill P))
