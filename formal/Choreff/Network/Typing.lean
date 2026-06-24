@@ -1,5 +1,6 @@
 import Choreff.Network.Syntax
 import Choreff.Network.Semantics
+import Mathlib.Data.Finset.Basic
 
 -- Network language typing rules.
 --
@@ -20,11 +21,24 @@ def constTy : Const → BaseTy
   | .bool _ => "Bool"
   | .unit   => "Unit"
 
+-- ─── Process names mentioned in terms ────────────────────────────────────────
+
+def pnEff : Effect → Finset PName
+  | e => e.params.toFinset
+
+def pnEffRow (ē : List Effect) : Finset PName :=
+  ē.foldl (fun acc e => acc ∪ pnEff e) ∅
+
+def pnTy : Ty → Finset PName
+  | .arrow t1 ē t2 => pnTy t1 ∪ pnTy t2 ∪ pnEffRow ē
+  | .base _        => ∅
+  | .bot           => ∅
+
 -- ─── Effect subtyping ─────────────────────────────────────────────────────────
 --
 -- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect rows are sets)
 
-def EffRow.sub (e1 e2 : List Effect) : Prop := e1 ⊆ e2
+def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffRow e1 ⊆ Θ ∧ pnEffRow e2 ⊆ Θ
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 --
@@ -39,25 +53,31 @@ def EffRow.sub (e1 e2 : List Effect) : Prop := e1 ⊆ e2
 --   ⊥ ≤ ⊥ → ⊥        (unfold)
 --   ⊥ → ⊥ ≤ ⊥        (fold; justified by pBot: ⊥ ⊥ ⟹ ⊥)
 
-inductive TySub : Ty → Ty → Prop where
-  | base  (α : BaseTy) : TySub (.base α) (.base α)
-  | bot   : TySub .bot .bot
+inductive TySub (Θ : PCtx) : Ty → Ty → Prop where
+  | base  (α : BaseTy) : TySub Θ (.base α) (.base α)
+  | bot   : TySub Θ .bot .bot
   | arrow (t2 t1 t1' t2' : Ty) (e1 e2 : List Effect) :
-      TySub t2 t1 →
-      TySub t1' t2' →
-      EffRow.sub e1 e2 →
-      TySub (.arrow t1 e1 t1') (.arrow t2 e2 t2')
-  | bot_unfold : TySub .bot (.arrow .bot [] .bot)
-  | bot_fold  : TySub (.arrow .bot [] .bot) .bot
-  | trans (a b c : Ty) : TySub a b → TySub b c → TySub a c
+      TySub Θ t2 t1 →
+      TySub Θ t1' t2' →
+      EffRow.sub Θ e1 e2 →
+      TySub Θ (.arrow t1 e1 t1') (.arrow t2 e2 t2')
+  | bot_unfold : TySub Θ .bot (.arrow .bot [] .bot)
+  | trans (t1 t2 t3 : Ty) :
+      TySub Θ t1 t2 →
+      TySub Θ t2 t3 →
+      TySub Θ t1 t3
 
 
-def TySub.refl (t : Ty) : TySub t t :=
+def TySub.refl (Θ : PCtx) (t : Ty) (h : pnTy t ⊆ Θ) : TySub Θ t t :=
   match t with
   | .base α => TySub.base α
   | .bot     => TySub.bot
-  | .arrow t1 e t2 =>
-      TySub.arrow t1 t1 t2 t2 e e (TySub.refl t1) (TySub.refl t2) (List.Subset.refl _)
+  | .arrow t1 e t2 => by
+      simp [pnTy] at h
+      exact TySub.arrow t1 t1 t2 t2 e e
+        (TySub.refl Θ t1 (Finset.Subset.trans Finset.subset_union_left h))
+        (TySub.refl Θ t2 (Finset.Subset.trans (.trans Finset.subset_union_left Finset.subset_union_right) h))
+        (by simp [EffRow.sub]; exact Finset.Subset.trans (.trans Finset.subset_union_right Finset.subset_union_right) h)
 
 -- ─── Typing judgment ──────────────────────────────────────────────────────────
 --
@@ -175,8 +195,8 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   -- [Sub]   T₁ ≤ T₂,  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
       TypedN F D Θ Γ P τ₁ ē₁ →
-      TySub τ₁ τ₂ →
-      EffRow.sub ē₁ ē₂ →
+      TySub Θ τ₁ τ₂ →
+      EffRow.sub Θ ē₁ ē₂ →
       TypedN F D Θ Γ P τ₂ ē₂
 
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────

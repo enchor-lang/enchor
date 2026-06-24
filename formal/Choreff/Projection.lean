@@ -201,29 +201,32 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       ProjChoreo F D hWFF hWFD p Γ (.ite p M M1 M2) (.ite PM PM1 PM2)
 
   -- Observer cases: p is not the owner but is involved in the condition M.
+  -- Observer-in: p ≠ q (q is the owner), p is involved in the condition M.
   | ite_obs_in (Γ : List Choreo.Ty)
         -- (Θ : PCtx) (ty tM : Choreo.Ty) (el : List Effect)
       (M M1 M2 : Choreo.Choreo) (PM PM1 PM2 merged : Network.Proc)
       -- (hp: p ∉ pnTy tM)
       (hpM : p ∈ pnChoreo Γ M)
-    --   (hTyped  : TypedC F D Θ Γ (.ite M M1 M2) ty el)
+    --   (hTyped  : TypedC F D Θ Γ (.ite q M M1 M2) ty el)
       -- TODO: shift merged to account for the new binder.
       (q: PName) (hpq : p ≠ q)
       (hM      : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hM1     : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2     : ProjChoreo F D hWFF hWFD p Γ M2 PM2)
       (hMerge  : MergeProc PM1 PM2 merged) :
-      ProjChoreo F D hWFF hWFD p Γ (.ite p M M1 M2) (.app (.val (.lam .bot merged)) PM)
+      ProjChoreo F D hWFF hWFD p Γ (.ite q M M1 M2) (.app (.val (.lam .bot merged)) PM)
 
+  -- Observer-out: p ≠ q (q is the owner), p is not involved in the condition M.
   | ite_obs_out (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
       (M M1 M2 : Choreo.Choreo) (PM1 PM2 merged : Network.Proc)
       (hpM : p ∉ pnChoreo Γ M)
-    --   (hTyped  : TypedC F D Θ Γ (.ite M M1 M2) ty el)
+    --   (hTyped  : TypedC F D Θ Γ (.ite q M M1 M2) ty el)
+      (q : PName) (hpq : p ≠ q)
       (hM1     : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2     : ProjChoreo F D hWFF hWFD p Γ M2 PM2)
       (hMerge  : MergeProc PM1 PM2 merged) :
-      ProjChoreo F D hWFF hWFD p Γ (.ite p M M1 M2) merged
+      ProjChoreo F D hWFF hWFD p Γ (.ite q M M1 M2) merged
 
   | select_sender (Γ : List Choreo.Ty) (q : PName)
       (l : BrLabel) (M : Choreo.Choreo) (PM : Network.Proc)
