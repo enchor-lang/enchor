@@ -15,11 +15,6 @@ namespace Choreff.Choreo
 abbrev TyCtx := List Ty
 abbrev PCtx  := Finset PName
 
--- ─── Effect subtyping  (ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂) ─────────────────────────────
-
-def EffRow.sub (e1 e2 : List Effect) : Prop := e1 ⊆ e2
-
-
 -- ─── Process names mentioned in terms ────────────────────────────────────────
 
 def pnEff : Effect → Finset PName
@@ -62,15 +57,20 @@ mutual
     | .call _ ps       => ps.toFinset
 end
 
+-- ─── Effect subtyping  (ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂) ─────────────────────────────
+
+def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := pnEffRow e2 ⊆ Θ ∧ e1 ⊆ e2
+
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 
-inductive TySub : Ty → Ty → Prop where
-  | baseat    (α : BaseTy) (p : PName) : TySub (.baseat α p) (.baseat α p)
+inductive TySub (Θ: PCtx): Ty → Ty → Prop where
+  | baseat    (α : BaseTy) (p : PName) : p ∈ Θ → TySub Θ (.baseat α p) (.baseat α p)
   | arrow (t1 t1' t2 t2' : Ty) (ps ps' : List PName) (e1 e2 : List Effect) :
-      TySub t2 t1 → TySub t1' t2' →
+      TySub Θ t2 t1 → TySub Θ t1' t2' →
       pnTy (.arrow t1 ps e1 t1') ⊆ pnTy (.arrow t2 ps' e2 t2') →
-      EffRow.sub e1 e2 →
-      TySub (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
+      pnTy (.arrow t2 ps' e2 t2') ⊆ Θ →
+      EffRow.sub Θ e1 e2 →
+      TySub Θ (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
 
 -- ─── Mutually recursive typing judgments ─────────────────────────────────────
 
@@ -179,10 +179,8 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   -- [TSub]  t ≤ t',  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : List Effect) :
       TypedC F D Θ Γ m t ē1 →
-      pnTy t' ⊆ Θ →
-      pnEffRow ē2 ⊆ Θ →
-      TySub t t' →
-      EffRow.sub ē1 ē2 →
+      TySub Θ t t' →
+      EffRow.sub Θ ē1 ē2 →
       TypedC F D Θ Γ m t' ē2
 
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────
