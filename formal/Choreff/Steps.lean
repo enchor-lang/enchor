@@ -1,6 +1,6 @@
 import Choreff.Choreo.Properties
 import Choreff.Projection.Properties
-import Choreff.Projection.Prophecy
+import Choreff.Prophecy
 
 namespace Choreff
 
@@ -41,8 +41,8 @@ inductive redexAt (F: List CEffSig) (D: List CProcDef) (Γ : TyCtx) (p : PName) 
     : redexAt F D Γ p Δ
   -- | recv (q : PName) (M: Choreo) (hpq: p ≠ q)
   --   : redexAt F D Γ p (.app (.val (.com q p)) M)
-  | ite (M M1 M2: Choreo) (hp : p ∈ (pnChoreo Γ M1 ∪ pnChoreo Γ M2) \ pnChoreo Γ M)
-    : redexAt F D Γ p (.ite M M1 M2)
+  | ite (p' : PName) (M M1 M2: Choreo) (hp : p ∈ (pnChoreo Γ M1 ∪ pnChoreo Γ M2) \ pnChoreo Γ M)
+    : redexAt F D Γ p (.ite p' M M1 M2)
   | handle (M: Choreo) (H: CHandler) (hp : p ∈ pnCHandler Γ H \ H.eff.params.toFinset)
     : redexAt F D Γ p (.handle M H)
   -- (∃ (Δ' : Choreo), ChoreoNormRed F D Γ Δ Δ')
@@ -194,7 +194,6 @@ theorem lem_chorNextStepEff
       cases hM with
       | app Θ Γ m1' m2' t t' ps ē hm1 hm2 =>
         -- We induct on the typing derivation for m1.
-        -- TODO
         generalize ht : (t.arrow ps ē τ) = t' at hm1
         generalize hΓ : [] = Γ at hm1
         induction hm1 with
@@ -400,19 +399,19 @@ theorem lem_proj_redex_to_redex
           absurd hNotNorm
           exact ⟨_, hRed⟩
         | _ => contradiction
-    | ite m m1 m2 =>
+    | ite p m m1 m2 =>
       cases hPδ with
       | ite_owner _ _ _ _ PM PM1 PM2 hTypedM hM hM1 hM2 =>
         cases hRed with
         | norm _ Δ' hRed =>
           absurd hNotNorm
           exact ⟨Δ', hRed⟩
-        | ite _ _ _ hp =>
+        | ite _ _ _ _ hp =>
           simp at hp
           absurd Choreo.lem_baseat_pname_in_pnChoreo F D_c hWFF hWFD _ _ _ _ _ _ hTypedM
           exact hp.2
         | step _ Δ' lbl hRed hp =>
-          generalize hIte : Choreo.ite m m1 m2 = Δ at hRed
+          generalize hIte : Choreo.ite r m m1 m2 = Δ at hRed
           cases hRed with
           | ifTrue =>
             simp [pnLbl] at hp
@@ -435,34 +434,31 @@ theorem lem_proj_redex_to_redex
               | const_in =>
                 exact ⟨_, _, Network.ProcRed.pIfFalse _ _⟩
           | _ => contradiction
-      | ite_obs_in _ _ _ _ PM PM1 PM2 merged hrM q hrq hTypedM hM hM1 hM2 hMerge =>
+      | ite_obs_in _ _ _ _ PM PM1 PM2 merged hrM q hrq hM hM1 hM2 hMerge =>
         cases hRed with
         | norm _ Δ' hRed =>
           absurd hNotNorm
           exact ⟨Δ', hRed⟩
-        | ite _ _ _ hp =>
+        | ite _ _ _ _ hp =>
           simp at hp
           absurd hrM
           exact hp.2
         | step _ Δ' lbl hRed hp =>
-          generalize hIte : Choreo.ite m m1 m2 = Δ at hRed
+          generalize hIte : Choreo.ite p m m1 m2 = Δ at hRed
           cases hRed with
           | ifTrue | ifFalse =>
             simp [pnLbl] at hp
             subst hp
-            obtain ⟨rfl, rfl, rfl⟩ := hIte
-            have hqM := Choreo.lem_baseat_pname_in_pnChoreo F D_c hWFF hWFD _ _ _ _ _ _ hTypedM
-            simp [pnChoreo, pnVal] at hqM
-            absurd hqM
-            exact hrq.symm
+            obtain ⟨_, _, rfl⟩ := hIte
+            contradiction
           | _ => contradiction
-      | ite_obs_out _ _ _ _ PM1 PM2 merge hrM hM1 hM2 hMerge =>
+      | ite_obs_out _ _ _ _ PM1 PM2 merge hrM q hrq hM1 hM2 hMerge =>
         cases hRed with
         | norm _ Δ' hRed =>
           absurd hNotNorm
           exact ⟨Δ', hRed⟩
         | step _ Δ' lbl hRed hp =>
-          generalize hIte : Choreo.ite m m1 m2 = Δ at hRed
+          generalize hIte : Choreo.ite p m m1 m2 = Δ at hRed
           cases hRed with
           | ifTrue | ifFalse =>
             simp [pnLbl] at hp
@@ -470,7 +466,7 @@ theorem lem_proj_redex_to_redex
             obtain ⟨rfl, rfl, rfl⟩ := hIte
             simp [pnChoreo, pnVal] at hrM
           | _ => contradiction
-        | ite _ _ _ hp =>
+        | ite _ _ _ _ hp =>
           have hNotBot : PM1 ≠ .val .bot ∨ PM2 ≠ .val .bot := by
             simp at hp
             by_cases hpn: r ∈ pnChoreo Γ m1
@@ -682,6 +678,7 @@ inductive ProphecyStep_Star (D : List Network.ProcDef) : Network.Network → Net
   | step (N1 N2 N3 : Network.Network) : ProphecyStep D N1 N2 → ProphecyStep_Star D N2 N3 → ProphecyStep_Star D N1 N3
 
 theorem lem_prophecy_sub
+    (hWFD : Network.WFProcDefs F D)
     (hProphecy : ProphecyProcRed D P P') (v: Network.Val) (i : ℕ):
     ProphecyProcRed D (substProc i v P) (substProc i v P') := by
   cases hProphecy with
@@ -740,27 +737,27 @@ theorem lem_prophecy_sub
     | offer => sorry
     | lam t O' =>
       simp [DegenerateCtx.fill, substProc, substVal]
-      have h' := lem_prophecy_sub (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
+      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
       sorry
     | appR R O' =>
       simp [DegenerateCtx.fill, substProc]
-      have h' := lem_prophecy_sub (ProphecyProcRed.step _ _ O' hRed) v i
+      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v i
       sorry
     | ifThen R O' R' =>
       simp [DegenerateCtx.fill, substProc]
-      have h' := lem_prophecy_sub (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
+      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
       sorry
     | ifElse R R' O'=>
       simp [DegenerateCtx.fill, substProc]
-      have h' := lem_prophecy_sub (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
+      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
       sorry
     | handle R HO' =>
       simp [DegenerateCtx.fill, substProc]
-      -- have h' := lem_prophecy_sub (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
+      -- have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
       sorry
     | fix t O' =>
       simp [DegenerateCtx.fill, substProc, substVal]
-      have h' := lem_prophecy_sub (ProphecyProcRed.step _ _ O' hRed) v (i + 2)
+      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 2)
       sorry
 
 theorem lem_prophecy_shiftVal

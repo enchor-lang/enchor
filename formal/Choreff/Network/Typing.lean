@@ -38,7 +38,7 @@ def pnTy : Ty → Finset PName
 --
 -- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect rows are sets)
 
-def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffRow e1 ⊆ Θ ∧ pnEffRow e2 ⊆ Θ
+def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffRow e2 ⊆ Θ
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 --

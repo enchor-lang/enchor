@@ -1,4 +1,4 @@
-import Choreff.Projection
+import Choreff.Projection.Defs
 import Choreff.Network.Semantics
 
 namespace Choreff.Projection

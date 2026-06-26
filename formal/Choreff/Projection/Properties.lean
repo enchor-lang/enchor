@@ -1,8 +1,8 @@
-import Choreff.Projection
+import Choreff.Projection.Defs
 import Choreff.Choreo.Properties
 import Choreff.Network.Semantics
 import Choreff.Network.Typing
-import Choreff.Projection.Prophecy
+import Choreff.Prophecy
 
 -- Properties of Projection (§5.2 of choreo-par.lyx).
 --
@@ -1498,50 +1498,63 @@ private lemma projEffRow_eq_filterMap {ē : List Effect} {r : PName} :
     | none   => simp [ih]
     | some e' => simp [ih, List.append_assoc]
 
-private lemma lem_projEffRow_sub (r : PName) {ē1 ē2 : List Effect}
-    (h : Choreo.EffRow.sub ē1 ē2) :
-    Network.EffRow.sub (projEffRow ē1 r) (projEffRow ē2 r) := by
-  simp only [projEffRow_eq_filterMap]
-  intro x hx
-  simp only [List.mem_filterMap] at *
-  obtain ⟨e, he, hpe⟩ := hx
-  exact ⟨e, h he, hpe⟩
+private lemma lem_projEffRow_sub (Θ : PCtx) (r : PName) {ē1 ē2 : List Effect}
+    (h : Choreo.EffRow.sub Θ ē1 ē2) :
+    Network.EffRow.sub (Θ \ {r}) (projEffRow ē1 r) (projEffRow ē2 r) := by
+  simp only [Choreo.EffRow.sub] at h
+  simp only [projEffRow_eq_filterMap, Network.EffRow.sub]
+  refine ⟨?_, ?_⟩
+  · intro x hx
+    simp only [List.mem_filterMap] at *
+    obtain ⟨e, he, hpe⟩ := hx
+    exact ⟨e, h.2 he, hpe⟩
+  · sorry
 
--- ─── Helper: Network.TySub transitivity ─────────────────────────────────────
+-- -- ─── Helper: Network.TySub transitivity ─────────────────────────────────────
 
-private theorem TySub_trans : ∀ {a b c : Network.Ty},
-    Network.TySub a b → Network.TySub b c → Network.TySub a c
-  | _, _, _, .base _, h2 => h2
-  | _, _, _, .bot, h2 => h2
-  | _, _, _, .arrow t2 t1 t1' t2' e1 e2 hc hco he, h2 => by
-    cases h2 with
-    | arrow t3 _ _ t3' _ e3 hc' hco' he' =>
-      exact .arrow t3 t1 t1' t3' e1 e3 (TySub_trans hc' hc) (TySub_trans hco hco') (he.trans he')
-  | _, _, _, .bot_unfold, _ => sorry
+-- private theorem TySub_trans : ∀ {a b c : Network.Ty},
+--     Network.TySub a b → Network.TySub b c → Network.TySub a c
+--   | _, _, _, .base _, h2 => h2
+--   | _, _, _, .bot, h2 => h2
+--   | _, _, _, .arrow t2 t1 t1' t2' e1 e2 hc hco he, h2 => by
+--     cases h2 with
+--     | arrow t3 _ _ t3' _ e3 hc' hco' he' =>
+--       exact .arrow t3 t1 t1' t3' e1 e3 (TySub_trans hc' hc) (TySub_trans hco hco') (he.trans he')
+--   | _, _, _, .bot_unfold e, h2 =>
+--     match h2 with
+--     | .arrow _ _ _ _ _ _ hc hco _ =>
+--       match hc with
+--       | .bot =>
+--         match hco with
+--         | .bot => .bot_unfold _
+--         | .bot_unfold _ => sorry
 
 -- ─── Helper: Network.TySub is reflexive ──────────────────────────────────────
 
-private def TySub_refl : ∀ (τ : Network.Ty), Network.TySub τ τ
-  | .base α   => .base α
-  | .bot      => .bot
-  | .arrow t e t' => .arrow t t t' t' e e (TySub_refl t) (TySub_refl t') (List.Subset.refl _)
+private def TySub_refl : ∀ (τ : Network.Ty), Network.pnTy τ ⊆ Θ → Network.TySub Θ τ τ
+  | .base α, hpn   => .base α
+  | .bot, hpn      => .bot
+  | .arrow t e t', hpn => by
+    simp [Network.pnTy] at hpn
+    exact .arrow t t t' t' e e (TySub_refl t (sorry)) (TySub_refl t' (sorry)) (by simp [Network.EffRow.sub]; sorry)
 
 -- ─── Helper: projTy preserves Choreo type subtyping ──────────────────────────
 
-private lemma lem_projTy_TySub (r : PName) : ∀ {t t' : Choreo.Ty},
-    Choreo.TySub t t' → Network.TySub (projTy t r) (projTy t' r)
-  | _, _, .baseat α p => by
+private lemma lem_projTy_TySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
+    Choreo.TySub Θ t t' → Network.TySub (Θ \ {r}) (projTy t r) (projTy t' r)
+  | _, _, .baseat α p hp => by
       by_cases h : r = p
       · subst h; simp only [projTy, beq_self_eq_true, ↓reduceIte]; exact .base α
       · simp only [projTy, show (r == p) = false from beq_false_of_ne h]; exact .bot
-  | _, _, .arrow t1 t1' t2 t2' ps ps' e1 e2 h1 h2 hpn heff => by
-      have ih1 := lem_projTy_TySub r h1  -- Network.TySub (projTy t2 r) (projTy t1 r)
-      have ih2 := lem_projTy_TySub r h2  -- Network.TySub (projTy t1' r) (projTy t2' r)
+  | _, _, .arrow t1 t1' t2 t2' ps ps' e1 e2 h1 h2 hpn hpnθ heff => by
+      have ih1 := lem_projTy_TySub Θ r h1  -- Network.TySub (projTy t2 r) (projTy t1 r)
+      have ih2 := lem_projTy_TySub Θ r h2  -- Network.TySub (projTy t1' r) (projTy t2' r)
+      have heff' := lem_projEffRow_sub Θ r heff
       by_cases hr1 : r ∈ Choreo.pnTy (.arrow t1 ps e1 t1')
       · -- r is in the domain arrow's pnTy, so also in the codomain arrow's
         have hr2 := hpn hr1
         rw [projTy_arrow_of_mem hr1, projTy_arrow_of_mem hr2]
-        exact .arrow _ _ _ _ _ _ ih1 ih2 (lem_projEffRow_sub r heff)
+        exact .arrow _ _ _ _ _ _ ih1 ih2 heff'
       · -- r not in domain arrow's pnTy → projTy gives .bot for it
         rw [projTy_bot_of_not_mem hr1]
         by_cases hr2 : r ∈ Choreo.pnTy (.arrow t2 ps' e2 t2')
@@ -1555,8 +1568,8 @@ private lemma lem_projTy_TySub (r : PName) : ∀ {t t' : Choreo.Ty},
           rw [ht1] at ih1   -- ih1 : Network.TySub (projTy t2 r) .bot
           rw [ht1'] at ih2  -- ih2 : Network.TySub .bot (projTy t2' r)
           -- .bot ≤ .arrow .bot ē .bot ≤ .arrow (projTy t2 r) (projEffRow e2 r) (projTy t2' r)
-          exact TySub_trans (.bot_unfold)
-            (.arrow _ _ _ _ _ _ ih1 ih2 (by simp [Network.EffRow.sub]))
+          exact Network.TySub.trans _ _ _ (Network.TySub.bot_unfold)
+            (.arrow _ _ _ _ _ _ ih1 ih2 (by simp [Network.EffRow.sub]; simp [Network.EffRow.sub] at heff'; exact heff'.2))
         · rw [projTy_bot_of_not_mem hr2]; exact .bot
 
 private lemma lem_pnTy_arrow (hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')) :
@@ -1580,19 +1593,19 @@ private lemma lem_pnTy_arrow (hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')) :
 private lemma lem_TySub_bot_of_typed_bot
     {FN : List Network.EffSig} {DN : List Network.ProcDef}
     {Θ : Network.PCtx} {Γ : Network.TyCtx} {τ : Network.Ty} {ē : List Effect}
-    (h : Network.TypedN FN DN Θ Γ (.val .bot) τ ē) : Network.TySub .bot τ := by
+    (h : Network.TypedN FN DN Θ Γ (.val .bot) τ ē) : Network.TySub Θ .bot τ := by
   generalize hP : Network.Proc.val .bot = P at h
   induction h with
   | bot => exact .bot
-  | sub _ _ _ _ _ _ _ h_sub _ ih => exact TySub_trans (ih hP) h_sub
+  | sub _ _ _ _ _ _ _ h_tysub _ ih => exact Network.TySub.trans _ _ _ (ih hP) h_tysub
   | _ => simp_all
 
 -- ⊥ ≤ τ → ⊥ ≤ (⊥ → τ)
 -- via: ⊥ ≤ ⊥ →^ē ⊥  (bot_unfold)  +  ⊥ → ⊥ ≤ ⊥ → τ  (arrow, using h)
-private lemma lem_TySub_bot_arrow (τ : Network.Ty) (ē : List Effect)
-    (h : Network.TySub .bot τ) : Network.TySub .bot (.arrow .bot ē τ) :=
-  TySub_trans (.bot_unfold)
-    (.arrow .bot .bot .bot τ [] ē .bot h (by simp [Network.EffRow.sub]))
+private lemma lem_TySub_bot_arrow (τ : Network.Ty)
+    (h : Network.TySub Θ .bot τ) : Network.TySub Θ .bot (.arrow .bot [] τ) :=
+  Network.TySub.trans _ _ _ (.bot_unfold)
+    (.arrow .bot .bot .bot τ _ _ .bot h (by simp [Network.EffRow.sub, Network.pnEffRow]))
 
 -- ⊥ ≤ (τ₁ →^ē τ₂) implies ⊥ ≤ τ₂  (codomain only)
 -- The domain direction ⊥ ≤ τ₁ does NOT follow in general: the domain is contravariant,
@@ -1600,15 +1613,19 @@ private lemma lem_TySub_bot_arrow (τ : Network.Ty) (ē : List Effect)
 -- the latter requires τ₁'s nested arrow effect rows to be empty (not always true).
 -- Proof: generalise the arrow type, induct on the TySub derivation;
 -- bot_unfold gives τ₂ = .bot directly; trans delegates to its second IH.
-private lemma lem_TySub_bot_arrow_conv (τ₁ τ₂ : Network.Ty) (ē : List Effect)
-    (h : Network.TySub .bot (.arrow τ₁ ē τ₂)) : Network.TySub .bot τ₂ := by
-  generalize hτ : Network.Ty.arrow τ₁ ē τ₂ = τ at h
-  cases h with
-  | bot_unfold =>
-    simp only [Network.Ty.arrow.injEq] at hτ
-    obtain ⟨-, -, rfl⟩ := hτ
-    exact .bot
-  | _ => simp at hτ
+-- private lemma lem_TySub_bot_arrow_conv (τ₁ τ₂ : Network.Ty) (ē : List Effect)
+--     (h : Network.TySub Θ .bot (.arrow τ₁ ē τ₂)) : Network.TySub Θ .bot τ₂ := by
+--   generalize hτ : Network.Ty.arrow τ₁ ē τ₂ = τ at h
+--   cases h with
+--   | bot_unfold =>
+--     simp only [Network.Ty.arrow.injEq] at hτ
+--     obtain ⟨-, -, rfl⟩ := hτ
+--     exact .bot
+--   | bot => simp at hτ
+--   | trans t1 t2 t3 h12 h23 =>
+--     rw [←hτ] at h23
+--     have hsub := Network.TySub.trans _ _ _ h12 h23
+--     exact lem_TySub_bot_arrow_conv τ₁ τ₂ ē hsub
 
 -- ─── §5.3 Theorem: Projection preserves typing ────────────────────────────────
 --
@@ -1637,329 +1654,332 @@ theorem lem_MergeProc_typed
       exact Network.TypedN.offer _ _ _ _ _ _ hp hBrs
     | _, _ => sorry
 
-theorem proj_type_preservation
-    (F : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
-    (D_n : List Network.ProcDef)
-    (hDn : IsProjProcDefs F D_c hWFF hWFD D_n)
-    (Θ : PCtx) (Γ : List Choreo.Ty) (M : Choreo.Choreo)
-    (T : Choreo.Ty) (ē : List Effect)
-    (hTyped : TypedC F D_c Θ Γ M T ē) :
-    ∀ p ∈ Θ, ∀ PM : Network.Proc, ProjChoreo F D_c hWFF hWFD p Γ M PM →
-      Network.TypedN (projCEffSigs F) D_n (Θ \ {p})
-        (projCtx Γ p) PM (projTy T p) (projEffRow ē p) := by
-  induction hTyped with
-  | com Θ Γ p q α hp hq =>
-    intro r hr PM hProj
-    have hEff : projEffRow [] r = [] := by simp [projEffRow]
-    cases hProj with
-    | val _ _ _ hv =>
-      cases hv with
-      | com_send _ _ hpq =>
-        -- r unified with p (sender); PM = .val (.send q); hpq : p ≠ q
-        have hTy : projTy (.arrow (.baseat α p) [] [] (.baseat α q)) p =
-            .arrow (.base α) [] .bot := by
-          simp [projTy, Choreo.pnTy, projEffRow, hpq]
-        rw [hTy, hEff]
-        exact Network.TypedN.send _ _ q (.base α)
-          (by simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hq, hpq.symm⟩)
-      | com_recv _ _ hpq =>
-        -- r unified with q (receiver); PM = .val (.recv p); hpq : q ≠ p
-        have hTy : projTy (.arrow (.baseat α p) [] [] (.baseat α q)) q =
-            .arrow .bot [] (.base α) := by
-          simp [projTy, Choreo.pnTy, projEffRow, hpq]
-        rw [hTy, hEff]
-        exact Network.TypedN.recv _ _ p (.base α)
-          (by simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hp, hpq.symm⟩)
-      | com_bot _ _ _ hq' hr' =>
-        -- r stays (observer); PM = .val .bot; hq' : r ≠ p, hr' : r ≠ q
-        have hTy : projTy (.arrow (.baseat α p) [] [] (.baseat α q)) r = .bot := by
-          simp [projTy, Choreo.pnTy, hq', hr']
-        rw [hTy, hEff]
-        exact Network.TypedN.bot _ _
-  | sel Θ Γ p q l m t ē hp hq hm ihm =>
-    -- select_sender: r unified to p (sender), PM = .select q l PM'; TypedN.choose (q ∈ Θ \ {p})
-    -- select_receiver: r unified to q (receiver), PM = .offer p [(l, PM')]; TypedN.offer (p ∈ Θ \ {q})
-    -- select_obs: r stays (observer), PM = PM'; IH directly
-    intro r hr PM hProj
-    cases hProj with
-    | select_sender _ _ _ _ PM' hpq hM' =>
-      -- r unified with p; hpq : p ≠ q
-      exact Network.TypedN.choose _ _ q l PM' _ _
-        (by simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hq, hpq.symm⟩)
-        (ihm p hr PM' hM')
-    | select_receiver _ _ _ _ PM' hpq hM' =>
-      -- r unified with q; hpq : q ≠ p
-      apply Network.TypedN.offer
-      · simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hp, hpq.symm⟩
-      · intro l' P' h
-        simp only [List.mem_singleton] at h
-        cases h
-        exact ihm q hr PM' hM'
-    | select_obs _ _ _ _ _ _ _ _ hM' =>
-      -- PM is the outer variable unified with the constructor's PM
-      exact ihm r hr PM hM'
-  | var Θ Γ x t hLookup hpn =>
-    -- var_in: r ∈ pnTy t, PM = .val (.var x); TypedN.var
-    -- var_bot: r ∉ pnTy t, PM = .val .bot; TypedN.bot
-    intro r hr PM hProj
-    have hEff : projEffRow [] r = [] := by simp [projEffRow]
-    cases hProj with
-    | val _ _ _ hv =>
-      cases hv with
-      | var_in _ _ _ _ =>
-        have hCtxLookup : (projCtx Γ r)[x]? = some (projTy t r) := by
-          unfold projCtx; rw [List.getElem?_map, hLookup]; rfl
-        rw [hEff]; exact Network.TypedN.var _ _ _ _ hCtxLookup
-      | var_bot _ _ hL hp' =>
-        have hTy : projTy t r = .bot :=
-          projTy_bot_of_not_mem ((Option.some.inj (hL.symm.trans hLookup)) ▸ hp')
-        rw [hTy, hEff]; exact Network.TypedN.bot _ _
-  | const Θ Γ c q hqΘ =>
-    -- const_in: r = q (unified), PM = .val (.const c); TypedN.const
-    -- const_bot: r ≠ q, PM = .val .bot; TypedN.bot
-    intro r hr PM hProj
-    have hEff : projEffRow [] r = [] := by simp [projEffRow]
-    cases hProj with
-    | val _ _ _ hv =>
-      cases hv with
-      | const_in _ _ =>
-        -- r = q unified; projTy (.baseat (constTy c) q) q = .base (constTy c)
-        have hTy : projTy (.baseat (constTy c) q) q = .base (constTy c) := by
-          simp [projTy]
-        rw [hTy, hEff]; exact Network.TypedN.const _ _ _
-      | const_bot _ _ _ heq =>
-        -- heq : r ≠ q; projTy (.baseat (constTy c) q) r = .bot
-        have hpn : r ∉ Choreo.pnTy (.baseat (constTy c) q) := by simp [Choreo.pnTy, heq]
-        have hTy : projTy (.baseat (constTy c) q) r = .bot := projTy_bot_of_not_mem hpn
-        rw [hTy, hEff]; exact Network.TypedN.bot _ _
-  | abs Θ Γ t t' ps ē body hBody hpn ihm =>
-    intro r hr PM hProj
-    have hEff : projEffRow [] r = [] := by simp [projEffRow]
-    -- lem_pn_in_pctx: pnChoreo (t :: Γ) body ⊆ pnTy (.arrow t ps ē t')
-    have hpnChoreo := (Choreo.lem_pn_in_pctx F D_c hWFF hWFD _ _ _ _ _ hBody).1
-    cases hProj with
-    | val _ _ _ hv =>
-      cases hv with
-      | lam_in _ _ _ _ hp hb =>
-        -- hp : r ∈ pnTy t ∨ r ∈ pnChoreo (t :: Γ) body
-        -- hb : ProjChoreo ... r (t :: Γ) body bodyP
-        -- PM = .val (.lam (projTy t r) bodyP)
-        -- In both sub-cases r ∈ pnTy (.arrow t ps ē t'):
-        --   r ∈ pnTy t : directly (pnTy t ⊆ pnTy (.arrow ...) via union)
-        --   r ∈ pnChoreo body : from hpnChoreo
-        have hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t') := by
-          rcases hp with h | h
-          · simp only [Choreo.pnTy, Finset.mem_union, List.mem_toFinset]
-            exact Or.inl (Or.inl (Or.inr h))
-          · exact hpnChoreo h
-        have hIH := ihm r hrpn _ hb
-        -- hIH : TypedN ... (pnTy (.arrow t ps ē t') \ {r}) (projCtx (t :: Γ) r) bodyP (projTy t' r) (projEffRow ē r)
-        have hCtx : projCtx (t :: Γ) r = projTy t r :: projCtx Γ r := by
-          simp [projCtx]
-        rw [hCtx] at hIH
-        rw [projTy_arrow_of_mem hrpn, hEff]
-        apply Network.TypedN.abs
-        -- Need TypedN (Θ \ {r}) (projTy t r :: projCtx Γ r) bodyP (projTy t' r) (projEffRow ē r)
-        -- hIH gives (pnTy (.arrow t ps ē t') \ {r}); need monotonicity since
-        -- pnTy (.arrow t ps ē t') \ {r} ⊆ Θ \ {r} (from hpn)
-        -- TODO: requires TypedN_mono : Θ₁ ⊆ Θ₂ → TypedN F D Θ₁ Γ P τ ē → TypedN F D Θ₂ Γ P τ ē
-        sorry
-      | lam_bot _ _ _ _ hp hb =>
-        -- hp : ¬(r ∈ pnTy t ∨ r ∈ pnChoreo (t :: Γ) body)
-        -- PM = .val .bot
-        rw [hEff]
-        by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
-        · -- r ∈ pnTy (.arrow t ps ē t') but r ∉ pnTy t (from hp) and r ∉ pnChoreo body
-          -- projTy t r = .bot since r ∉ pnTy t
-          have htBot : projTy t r = .bot :=
-            projTy_bot_of_not_mem (fun h => hp (Or.inl h))
-          rw [projTy_arrow_of_mem hrpn, htBot]
-          -- Need TypedN ... (.val .bot) (.arrow .bot (projEffRow ē r) (projTy t' r)) []
-          by_cases hrpnt' : r ∈ Choreo.pnTy t'
-          · -- r ∈ pnTy t' but r ∉ pnChoreo body: projTy t' r may be non-bot
-            -- lem_pnTy_inner_sub_pnChoreo gives only pnTy_inner t' ⊆ pnChoreo body,
-            -- not pnTy t' ⊆ pnChoreo body (difference arises for arrow t')
-            -- TODO: auxiliary lemma or additional bot subtyping rule needed
-            rw [not_or] at hp
-            rw [(lem_proj_bot hb).mpr hp.2] at hb
-            have htSub := lem_TySub_bot_arrow (projTy t' r) (projEffRow ē r) (lem_TySub_bot_of_typed_bot (ihm r hrpn _ hb))
-            exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _) htSub (List.Subset.refl _)
-          · -- r ∉ pnTy t': projTy t' r = .bot; use bot_unfold
-            rw [projTy_bot_of_not_mem hrpnt']
-            exact Network.TypedN.sub _ _ _ .bot (.arrow .bot (projEffRow ē r) .bot) [] []
-              (Network.TypedN.bot _ _)
-              (TySub_trans (Network.TySub.bot_unfold) (Network.TySub.arrow _ _ _ _ [] (projEffRow ē r) (Network.TySub.refl _) (Network.TySub.refl _) (by simp [Network.EffRow.sub])))
-              (List.nil_subset _)
-        · -- r ∉ pnTy (.arrow t ps ē t'): projTy = .bot, PM = .val .bot
-          rw [projTy_bot_of_not_mem hrpn]
-          exact Network.TypedN.bot _ _
-  | app Θ Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 =>
-    intro r hr PM hProj
-    cases hProj with
-    | app_in _ _ _ P1 P2 hp h1 h2 =>
-      -- PM = .app P1 P2
-      have hP1 := ihm1 r hr _ h1
-      have hP2 := ihm2 r hr _ h2
-      by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
-      · rw [projTy_arrow_of_mem hrpn] at hP1
-        exact Network.TypedN.app _ _ _ _ _ _ _ hP1 hP2
-      · rw [projTy_bot_of_not_mem hrpn] at hP1
-        simp [pnTy] at hrpn
-        rw [projTy_bot_of_not_mem hrpn.2.1] at hP2
-        rw [projTy_bot_of_not_mem hrpn.2.2.1]
-        exact Network.TypedN.app _ _ _ _ _ _ _
-          (Network.TypedN.sub _ _ _ _ _ _ _ hP1 (TySub_trans (Network.TySub.bot_unfold) (Network.TySub.arrow _ _ _ _ _ _ (Network.TySub.refl _) (Network.TySub.refl _) (by simp [Network.EffRow.sub]))) (by simp [Network.EffRow.sub]))
-          hP2
-    | app_bot _ _ _ P1 P2 hp h1 h2 =>
-      -- PM = .val .bot; r ∉ pnChoreo Γ m1, r ∉ pnChoreo Γ m2
-      have hP1 := ihm1 r hr _ h1
-      have hP2 := ihm2 r hr _ h2
-      rw [not_or] at hp
-      rw [(lem_proj_bot h1).mpr hp.1] at hP1
-      rw [(lem_proj_bot h2).mpr hp.2] at hP2
-      by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
-      · rw [projTy_arrow_of_mem hrpn] at hP1
-        -- TODO: use lem_TySub_bot_arrow_conv here to type .bot as (projTy t' r)
-        sorry
-      · simp [pnTy] at hrpn
-        rw [projTy_bot_of_not_mem hrpn.2.2.1]
-        exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _) (Network.TySub.refl _) (by simp [Network.EffRow.sub])
-  | ite Θ Γ m m1 m2 q t ē hqΘ hCond hBranch1 hBranch2 ihCond ih1 ih2 =>
-    intro r hr PM hProj
-    cases hProj with
-    | ite_owner _ _ _ _ PM_c PM1 PM2 hTypedM hM hM1 hM2 =>
-      -- q is the condition owner (r unified with q)
-      have hcondTy : projTy (.baseat "Bool" q) q = .base "Bool" := by simp [projTy]
-      have hTN_c := ihCond q hqΘ PM_c hM; rw [hcondTy] at hTN_c
-      exact Network.TypedN.ite _ _ PM_c PM1 PM2 _ _ hTN_c (ih1 q hqΘ PM1 hM1) (ih2 q hqΘ PM2 hM2)
-    | ite_obs_in _ _ _ _ PM_c PM1 PM2 merged hpM q' hpq hM hM1 hM2 hMerge =>
-      -- r ≠ condition owner; r ∈ pnChoreo Γ m; PM = .app (.val (.lam .bot merged)) PM_c
-      -- PENDING: lem_MergeProc_typed + typing of lam wrapper
-      sorry
-    | ite_obs_out _ _ _ _ PM1 PM2 merged hpM q' hpq hM1 hM2 hMerge =>
-      -- r ∉ pnChoreo Γ m; PM = merged; need TypedN merged (projTy t r) (projEffRow ē r)
-      exact lem_MergeProc_typed hMerge (ih1 r hr PM1 hM1) (ih2 r hr PM2 hM2)
-  | letIn Θ Γ t1 t2 m1 m2 ē hpn hm1 hm2 ihm1 ihm2 =>
-    intro r hr PM hProj
-    have hCtx : projCtx (t1 :: Γ) r = projTy t1 r :: projCtx Γ r := by simp [projCtx]
-    cases hProj with
-    | letIn_in _ _ _ _ P1 P2 hp h1 h2 =>
-      -- PM = .app (.val (.lam (projTy t1 r) P2)) P1
-      -- ihm2 gives P2 typed under projTy t1 r :: projCtx Γ r
-      have hP2 := ihm2 r hr P2 h2; rw [hCtx] at hP2
-      -- abs: typed under projCtx Γ r at [] effects
-      have hAbs : Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
-          (.val (.lam (projTy t1 r) P2)) (.arrow (projTy t1 r) (projEffRow ē r) (projTy t2 r)) [] :=
-        Network.TypedN.abs _ _ _ _ _ _ hP2
-      -- sub: lift [] to projEffRow ē r
-      have hAbsSub := Network.TypedN.sub _ _ _ _ _ [] (projEffRow ē r) hAbs (TySub_refl _) (List.nil_subset _)
-      -- ihm1 gives P1 typed at projTy t1 r
-      have hP1 := ihm1 r hr P1 h1
-      exact Network.TypedN.app _ _ _ _ _ _ _ hAbsSub hP1
-    | letIn_obs _ _ _ _ P2 hp h2 =>
-      -- PM = P2; r ∉ pnTy t1 (so projTy t1 r = .bot) and r ∉ pnChoreo Γ m1
-      -- ihm2 gives P2 typed under .bot :: projCtx Γ r; but goal needs projCtx Γ r.
-      -- PENDING: binder-removal lemma
-      --   (the .bot binder is never used, but we need a de Bruijn index shift lemma)
-      sorry
-  | call Θ Γ f ps qs t ē body hInD hLen hNodup hps =>
-    -- Choreography: .call f ps, type = substPNamesTy qs ps t, effs = substPNamesEffRow qs ps ē
-    -- r ∈ ps at position i: ProjChoreo.call_in → .call (f ++ "_" ++ i) (ps.eraseIdx i)
-    --   Need network ProcDef with name (f ++ "_" ++ i) in D_n, obtained from hDn.
-    --   Key auxiliary lemma needed:
-    --     projTy (substPNamesTy qs ps t) r = substPNamesTy (qs.eraseIdx i) (ps.eraseIdx i) (projTy t r)
-    --     (projection commutes with process-name substitution)
-    -- r ∉ ps: ProjChoreo.call_bot → .val .bot; MISMATCH
-    intro r hr PM hProj
-    cases hProj with
-    | call_in _ _ _ i hIdx => sorry
-    | call_bot _ _ _ hIdx =>
-      have hrps : r ∉ ps.toFinset := by
-        simp at hIdx
-        sorry
-      -- TODO: show that both projTy and projEffRow give .bot when r ∉ ps
-      sorry
-  | handle Θ Γ m h t ē qs rs sig
-      hSig hName hParams hLen hNodup hEffVarTy hContVarTy hSubset hpn
-      hEffBody hRetBody hM ihEffBody ihRetBody ihM =>
-    -- ihEffBody : ∀ r ∈ pnTy h.contVarTy, ∃ PE, ProjChoreo ... r (h.contVarTy :: h.effVarTy :: Γ) h.effBody PE
-    --              ∧ TypedN ... (projCtx (h.contVarTy :: h.effVarTy :: Γ) r) PE (projTy t r) (projEffRow ē r)
-    -- ihRetBody : ∀ r ∈ pnTy h.contVarTy, ∃ PR, ProjChoreo ... r (h.retVarTy :: Γ) h.retBody PR
-    --              ∧ TypedN ... (projCtx (h.retVarTy :: Γ) r) PR (projTy t r) (projEffRow ē r)
-    -- ihM       : ∀ r ∈ h.eff.params.toFinset, ∃ PM_m, ProjChoreo ... r Γ m PM_m
-    --              ∧ TypedN ... (projCtx Γ r) PM_m (projTy h.retVarTy r) (projEffRow (h.eff :: ē) r)
-    -- r ∈ h.eff.params: ProjChoreo.handle_in; construct ProjHandlerInScope; TypedN.handle
-    --   projEffect h.eff r = some eff' (since r ∈ h.eff.params)
-    --   ihM applies (r ∈ h.eff.params.toFinset)
-    -- r ∉ h.eff.params ∧ r ∈ pnCHandler Γ h: ProjChoreo.handle_handler
-    --   ProjHandlerOutOfScope; TypedN.app + fixpoint construction
-    -- r ∉ h.eff.params ∧ r ∉ pnCHandler Γ h: ProjChoreo.handle_obs; PM = PM_m from ihM
-    --   NOTE: ihM requires r ∈ h.eff.params.toFinset. Since r ∉ h.eff.params here, ihM
-    --   does not directly apply. The handled term m is typed under h.eff.params.toFinset,
-    --   not Θ. We need r to also participate in m's participant set, which is a subtlety.
-    --   PENDING: this sub-case needs careful analysis.
-    intro r hr; sorry
-  | raise Θ Γ ps qs t1 t2 sig eff hSig hps hName hParams hEff hLen hNodup ht1 ht2 =>
-    intro r hr PM hProj
-    -- pnTy t1, t2 ⊆ ps.toFinset: from WF (pnTy sig.argType ⊆ sig.params = qs) +
-    --   lem_pnTy_substPNames (pnTy t = image of pnTy sig... under substPName qs ps) +
-    --   lem_procsub_in_p (substPName maps qs → ps)
-    obtain ⟨_, hArgSub, hRetSub⟩ := hWFF.2 sig hSig
-    have hpnT1 : Choreo.pnTy t1 ⊆ ps.toFinset := by
-      intro q hq
-      rw [ht1, Choreo.lem_pnTy_substPNames] at hq
-      obtain ⟨q₀, hq₀mem, rfl⟩ := Finset.mem_image.mp hq
-      exact List.mem_toFinset.mpr (Choreo.lem_procsub_in_p qs ps q₀
-        (List.mem_toFinset.mp (hParams ▸ hArgSub hq₀mem)) hLen)
-    have hpnT2 : Choreo.pnTy t2 ⊆ ps.toFinset := by
-      intro q hq
-      rw [ht2, Choreo.lem_pnTy_substPNames] at hq
-      obtain ⟨q₀, hq₀mem, rfl⟩ := Finset.mem_image.mp hq
-      exact List.mem_toFinset.mpr (Choreo.lem_procsub_in_p qs ps q₀
-        (List.mem_toFinset.mp (hParams ▸ hRetSub hq₀mem)) hLen)
-    cases hProj with
-    | val _ _ _ hv =>
-      cases hv with
-      | raise_in _ _ _ hProjEff =>
-        -- hProjEff : projEffect eff r = some e'
-        -- → r ∈ eff.params, so projTy (.arrow t1 [] [eff] t2) r = .arrow ... [e'] ...
-        -- Need TypedN.raise for the matching network sig in projCEffSigs F.
-        -- PENDING: lem_projTy_commutes_substPNamesTy
-        --   projTy (substPNamesTy qs ps sig.argType) r
-        --     = substPNamesTy (qs.eraseIdx i) (ps.eraseIdx i) (projTy sig.argType r)
-        --   where i is the index of r in eff.params = ps.
-        sorry
-      | raise_bot _ _ hProjEff =>
-        -- hProjEff : projEffect eff r = none
-        -- → r ∉ eff.params = ps (by: if r ∈ eff.params then findIdx? ≠ none → projEffect ≠ none)
-        -- → r ∉ pnTy t1, r ∉ pnTy t2, r ∉ eff.params
-        -- → projTy (.arrow t1 [] [eff] t2) r = .bot → TypedN.bot
-        have hNotInPs : r ∉ ps := by
-          intro hmem
-          -- if r ∈ eff.params then findIdx? finds it → projEffect returns some, contradiction
-          -- PENDING: List.findIdx?_isSome (or equivalent) to close this
-          -- The key fact: r ∈ eff.params ↔ projEffect eff r ≠ none
-          simp [projEffect] at hProjEff
-          subst hParams hEff
-          cases h_eq : List.findIdx? (fun x => x == r) eff.params with
-          | none =>
-            rw [List.findIdx?_eq_none_iff.mpr] at h_eq; sorry
-            -- simp [h_eq] at hProjEff
-            sorry
-          | some i => sorry
-        have hprojTy : projTy (.arrow t1 [] [eff] t2) r = .bot :=
-          projTy_bot_of_not_mem (by
-            -- need r ∉ pnTy (.arrow t1 [] [eff] t2)
-            -- = r ∉ pnTy t1 ∪ pnTy t2 ∪ pnEff eff ∪ {}
-            -- follows from hpnT1, hpnT2 (pnTy ti ⊆ ps.toFinset, r ∉ ps),
-            -- and hEff (eff.params = ps) for pnEff eff = eff.params.toFinset
-            sorry)
-        rw [hprojTy]; exact Network.TypedN.bot _ _
-  | sub Θ Γ m t t' ē1 ē2 hm hpn hpe hTySub hEffSub ihm =>
-    -- ihm : ∀ r ∈ Θ, ∃ PM, ProjChoreo ... r Γ m PM ∧ TypedN ... PM (projTy t r) (projEffRow ē1 r)
-    intro r hr PM hProj
-    have hTN := ihm r hr PM hProj
-    exact Network.TypedN.sub _ _ _ _ _ _ _ hTN (lem_projTy_TySub r hTySub) (lem_projEffRow_sub r hEffSub)
+-- theorem proj_type_preservation
+--     (F : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
+--     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
+--     (D_n : List Network.ProcDef)
+--     (hDn : IsProjProcDefs F D_c hWFF hWFD D_n)
+--     (Θ : PCtx) (Γ : List Choreo.Ty) (M : Choreo.Choreo)
+--     (T : Choreo.Ty) (ē : List Effect)
+--     (hTyped : TypedC F D_c Θ Γ M T ē) :
+--     ∀ p ∈ Θ, ∀ PM : Network.Proc, ProjChoreo F D_c hWFF hWFD p Γ M PM →
+--       Network.TypedN (projCEffSigs F) D_n (Θ \ {p})
+--         (projCtx Γ p) PM (projTy T p) (projEffRow ē p) := by
+--   induction hTyped with
+--   | com Θ Γ p q α hp hq =>
+--     intro r hr PM hProj
+--     have hEff : projEffRow [] r = [] := by simp [projEffRow]
+--     cases hProj with
+--     | val _ _ _ hv =>
+--       cases hv with
+--       | com_send _ _ hpq =>
+--         -- r unified with p (sender); PM = .val (.send q); hpq : p ≠ q
+--         have hTy : projTy (.arrow (.baseat α p) [] [] (.baseat α q)) p =
+--             .arrow (.base α) [] .bot := by
+--           simp [projTy, Choreo.pnTy, projEffRow, hpq]
+--         rw [hTy, hEff]
+--         exact Network.TypedN.send _ _ q (.base α)
+--           (by simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hq, hpq.symm⟩)
+--       | com_recv _ _ hpq =>
+--         -- r unified with q (receiver); PM = .val (.recv p); hpq : q ≠ p
+--         have hTy : projTy (.arrow (.baseat α p) [] [] (.baseat α q)) q =
+--             .arrow .bot [] (.base α) := by
+--           simp [projTy, Choreo.pnTy, projEffRow, hpq]
+--         rw [hTy, hEff]
+--         exact Network.TypedN.recv _ _ p (.base α)
+--           (by simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hp, hpq.symm⟩)
+--       | com_bot _ _ _ hq' hr' =>
+--         -- r stays (observer); PM = .val .bot; hq' : r ≠ p, hr' : r ≠ q
+--         have hTy : projTy (.arrow (.baseat α p) [] [] (.baseat α q)) r = .bot := by
+--           simp [projTy, Choreo.pnTy, hq', hr']
+--         rw [hTy, hEff]
+--         exact Network.TypedN.bot _ _
+--   | sel Θ Γ p q l m t ē hp hq hm ihm =>
+--     -- select_sender: r unified to p (sender), PM = .select q l PM'; TypedN.choose (q ∈ Θ \ {p})
+--     -- select_receiver: r unified to q (receiver), PM = .offer p [(l, PM')]; TypedN.offer (p ∈ Θ \ {q})
+--     -- select_obs: r stays (observer), PM = PM'; IH directly
+--     intro r hr PM hProj
+--     cases hProj with
+--     | select_sender _ _ _ _ PM' hpq hM' =>
+--       -- r unified with p; hpq : p ≠ q
+--       exact Network.TypedN.choose _ _ q l PM' _ _
+--         (by simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hq, hpq.symm⟩)
+--         (ihm p hr PM' hM')
+--     | select_receiver _ _ _ _ PM' hpq hM' =>
+--       -- r unified with q; hpq : q ≠ p
+--       apply Network.TypedN.offer
+--       · simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hp, hpq.symm⟩
+--       · intro l' P' h
+--         simp only [List.mem_singleton] at h
+--         cases h
+--         exact ihm q hr PM' hM'
+--     | select_obs _ _ _ _ _ _ _ _ hM' =>
+--       -- PM is the outer variable unified with the constructor's PM
+--       exact ihm r hr PM hM'
+--   | var Θ Γ x t hLookup hpn =>
+--     -- var_in: r ∈ pnTy t, PM = .val (.var x); TypedN.var
+--     -- var_bot: r ∉ pnTy t, PM = .val .bot; TypedN.bot
+--     intro r hr PM hProj
+--     have hEff : projEffRow [] r = [] := by simp [projEffRow]
+--     cases hProj with
+--     | val _ _ _ hv =>
+--       cases hv with
+--       | var_in _ _ _ _ =>
+--         have hCtxLookup : (projCtx Γ r)[x]? = some (projTy t r) := by
+--           unfold projCtx; rw [List.getElem?_map, hLookup]; rfl
+--         rw [hEff]; exact Network.TypedN.var _ _ _ _ hCtxLookup
+--       | var_bot _ _ hL hp' =>
+--         have hTy : projTy t r = .bot :=
+--           projTy_bot_of_not_mem ((Option.some.inj (hL.symm.trans hLookup)) ▸ hp')
+--         rw [hTy, hEff]; exact Network.TypedN.bot _ _
+--   | const Θ Γ c q hqΘ =>
+--     -- const_in: r = q (unified), PM = .val (.const c); TypedN.const
+--     -- const_bot: r ≠ q, PM = .val .bot; TypedN.bot
+--     intro r hr PM hProj
+--     have hEff : projEffRow [] r = [] := by simp [projEffRow]
+--     cases hProj with
+--     | val _ _ _ hv =>
+--       cases hv with
+--       | const_in _ _ =>
+--         -- r = q unified; projTy (.baseat (constTy c) q) q = .base (constTy c)
+--         have hTy : projTy (.baseat (constTy c) q) q = .base (constTy c) := by
+--           simp [projTy]
+--         rw [hTy, hEff]; exact Network.TypedN.const _ _ _
+--       | const_bot _ _ _ heq =>
+--         -- heq : r ≠ q; projTy (.baseat (constTy c) q) r = .bot
+--         have hpn : r ∉ Choreo.pnTy (.baseat (constTy c) q) := by simp [Choreo.pnTy, heq]
+--         have hTy : projTy (.baseat (constTy c) q) r = .bot := projTy_bot_of_not_mem hpn
+--         rw [hTy, hEff]; exact Network.TypedN.bot _ _
+--   | abs Θ Γ t t' ps ē body hBody hpn ihm =>
+--     intro r hr PM hProj
+--     have hEff : projEffRow [] r = [] := by simp [projEffRow]
+--     -- lem_pn_in_pctx: pnChoreo (t :: Γ) body ⊆ pnTy (.arrow t ps ē t')
+--     have hpnChoreo := (Choreo.lem_pn_in_pctx F D_c hWFF hWFD _ _ _ _ _ hBody).1
+--     cases hProj with
+--     | val _ _ _ hv =>
+--       cases hv with
+--       | lam_in _ _ _ _ hp hb =>
+--         -- hp : r ∈ pnTy t ∨ r ∈ pnChoreo (t :: Γ) body
+--         -- hb : ProjChoreo ... r (t :: Γ) body bodyP
+--         -- PM = .val (.lam (projTy t r) bodyP)
+--         -- In both sub-cases r ∈ pnTy (.arrow t ps ē t'):
+--         --   r ∈ pnTy t : directly (pnTy t ⊆ pnTy (.arrow ...) via union)
+--         --   r ∈ pnChoreo body : from hpnChoreo
+--         have hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t') := by
+--           rcases hp with h | h
+--           · simp only [Choreo.pnTy, Finset.mem_union, List.mem_toFinset]
+--             exact Or.inl (Or.inl (Or.inr h))
+--           · exact hpnChoreo h
+--         have hIH := ihm r hrpn _ hb
+--         -- hIH : TypedN ... (pnTy (.arrow t ps ē t') \ {r}) (projCtx (t :: Γ) r) bodyP (projTy t' r) (projEffRow ē r)
+--         have hCtx : projCtx (t :: Γ) r = projTy t r :: projCtx Γ r := by
+--           simp [projCtx]
+--         rw [hCtx] at hIH
+--         rw [projTy_arrow_of_mem hrpn, hEff]
+--         apply Network.TypedN.abs
+--         -- Need TypedN (Θ \ {r}) (projTy t r :: projCtx Γ r) bodyP (projTy t' r) (projEffRow ē r)
+--         -- hIH gives (pnTy (.arrow t ps ē t') \ {r}); need monotonicity since
+--         -- pnTy (.arrow t ps ē t') \ {r} ⊆ Θ \ {r} (from hpn)
+--         -- TODO: requires TypedN_mono : Θ₁ ⊆ Θ₂ → TypedN F D Θ₁ Γ P τ ē → TypedN F D Θ₂ Γ P τ ē
+--         sorry
+--       | lam_bot _ _ _ _ hp hb =>
+--         -- hp : ¬(r ∈ pnTy t ∨ r ∈ pnChoreo (t :: Γ) body)
+--         -- PM = .val .bot
+--         rw [hEff]
+--         by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
+--         · -- r ∈ pnTy (.arrow t ps ē t') but r ∉ pnTy t (from hp) and r ∉ pnChoreo body
+--           -- projTy t r = .bot since r ∉ pnTy t
+--           have htBot : projTy t r = .bot :=
+--             projTy_bot_of_not_mem (fun h => hp (Or.inl h))
+--           rw [projTy_arrow_of_mem hrpn, htBot]
+--           -- Need TypedN ... (.val .bot) (.arrow .bot (projEffRow ē r) (projTy t' r)) []
+--           by_cases hrpnt' : r ∈ Choreo.pnTy t'
+--           · -- r ∈ pnTy t' but r ∉ pnChoreo body: projTy t' r may be non-bot
+--             -- lem_pnTy_inner_sub_pnChoreo gives only pnTy_inner t' ⊆ pnChoreo body,
+--             -- not pnTy t' ⊆ pnChoreo body (difference arises for arrow t')
+--             -- TODO: auxiliary lemma or additional bot subtyping rule needed
+--             rw [not_or] at hp
+--             rw [(lem_proj_bot hb).mpr hp.2] at hb
+--             have htSub := lem_TySub_bot_arrow (projTy t' r) (projEffRow ē r) (lem_TySub_bot_of_typed_bot (ihm r hrpn _ hb))
+--             exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _) (by sorry) htSub (List.Subset.refl _)
+--           · -- r ∉ pnTy t': projTy t' r = .bot; use bot_unfold
+--             rw [projTy_bot_of_not_mem hrpnt']
+--             exact Network.TypedN.sub _ _ _ .bot (.arrow .bot (projEffRow ē r) .bot) [] []
+--               (Network.TypedN.bot _ _)
+--               (by sorry)
+--               (.bot_unfold (projEffRow ē r))
+--               (List.nil_subset _)
+--         · -- r ∉ pnTy (.arrow t ps ē t'): projTy = .bot, PM = .val .bot
+--           rw [projTy_bot_of_not_mem hrpn]
+--           exact Network.TypedN.bot _ _
+--   | app Θ Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 =>
+--     intro r hr PM hProj
+--     cases hProj with
+--     | app_in _ _ _ P1 P2 hp h1 h2 =>
+--       -- PM = .app P1 P2
+--       have hP1 := ihm1 r hr _ h1
+--       have hP2 := ihm2 r hr _ h2
+--       by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
+--       · rw [projTy_arrow_of_mem hrpn] at hP1
+--         exact Network.TypedN.app _ _ _ _ _ _ _ hP1 hP2
+--       · rw [projTy_bot_of_not_mem hrpn] at hP1
+--         simp [pnTy] at hrpn
+--         rw [projTy_bot_of_not_mem hrpn.2.1] at hP2
+--         rw [projTy_bot_of_not_mem hrpn.2.2.1]
+--         exact Network.TypedN.app _ _ _ _ _ _ _
+--           (Network.TypedN.sub _ _ _ _ _ _ _ hP1 (by sorry) (.bot_unfold (projEffRow ē r)) (List.Subset.refl _))
+--           hP2
+--     | app_bot _ _ _ P1 P2 hp h1 h2 =>
+--       -- PM = .val .bot; r ∉ pnChoreo Γ m1, r ∉ pnChoreo Γ m2
+--       have hP1 := ihm1 r hr _ h1
+--       have hP2 := ihm2 r hr _ h2
+--       rw [not_or] at hp
+--       rw [(lem_proj_bot h1).mpr hp.1] at hP1
+--       rw [(lem_proj_bot h2).mpr hp.2] at hP2
+--       by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
+--       · rw [projTy_arrow_of_mem hrpn] at hP1
+--         exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _)
+--           (by sorry)
+--           (lem_TySub_bot_arrow_conv _ _ _ (lem_TySub_bot_of_typed_bot hP1))
+--           (by simp [Network.EffRow.sub])
+--       · simp [pnTy] at hrpn
+--         rw [projTy_bot_of_not_mem hrpn.2.2.1]
+--         exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _) (by sorry) (Network.TySub.refl _) (by simp [Network.EffRow.sub])
+--   | ite Θ Γ m m1 m2 q t ē hqΘ hCond hBranch1 hBranch2 ihCond ih1 ih2 =>
+--     intro r hr PM hProj
+--     cases hProj with
+--     | ite_owner _ _ _ _ PM_c PM1 PM2 hTypedM hM hM1 hM2 =>
+--       -- q is the condition owner (r unified with q)
+--       have hcondTy : projTy (.baseat "Bool" q) q = .base "Bool" := by simp [projTy]
+--       have hTN_c := ihCond q hqΘ PM_c hM; rw [hcondTy] at hTN_c
+--       exact Network.TypedN.ite _ _ PM_c PM1 PM2 _ _ hTN_c (ih1 q hqΘ PM1 hM1) (ih2 q hqΘ PM2 hM2)
+--     | ite_obs_in _ _ _ _ PM_c PM1 PM2 merged hpM q' hpq hM hM1 hM2 hMerge =>
+--       -- r ≠ condition owner; r ∈ pnChoreo Γ m; PM = .app (.val (.lam .bot merged)) PM_c
+--       -- PENDING: lem_MergeProc_typed + typing of lam wrapper
+--       sorry
+--     | ite_obs_out _ _ _ _ PM1 PM2 merged hpM q' hpq hM1 hM2 hMerge =>
+--       -- r ∉ pnChoreo Γ m; PM = merged; need TypedN merged (projTy t r) (projEffRow ē r)
+--       exact lem_MergeProc_typed hMerge (ih1 r hr PM1 hM1) (ih2 r hr PM2 hM2)
+--   | letIn Θ Γ t1 t2 m1 m2 ē hpn hm1 hm2 ihm1 ihm2 =>
+--     intro r hr PM hProj
+--     have hCtx : projCtx (t1 :: Γ) r = projTy t1 r :: projCtx Γ r := by simp [projCtx]
+--     cases hProj with
+--     | letIn_in _ _ _ _ P1 P2 hp h1 h2 =>
+--       -- PM = .app (.val (.lam (projTy t1 r) P2)) P1
+--       -- ihm2 gives P2 typed under projTy t1 r :: projCtx Γ r
+--       have hP2 := ihm2 r hr P2 h2; rw [hCtx] at hP2
+--       -- abs: typed under projCtx Γ r at [] effects
+--       have hAbs : Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
+--           (.val (.lam (projTy t1 r) P2)) (.arrow (projTy t1 r) (projEffRow ē r) (projTy t2 r)) [] :=
+--         Network.TypedN.abs _ _ _ _ _ _ hP2
+--       -- sub: lift [] to projEffRow ē r
+--       have hAbsSub := Network.TypedN.sub _ _ _ _ _ [] (projEffRow ē r) hAbs (by sorry) (TySub_refl _) (List.nil_subset _)
+--       -- ihm1 gives P1 typed at projTy t1 r
+--       have hP1 := ihm1 r hr P1 h1
+--       exact Network.TypedN.app _ _ _ _ _ _ _ hAbsSub hP1
+--     | letIn_obs _ _ _ _ P2 hp h2 =>
+--       -- PM = P2; r ∉ pnTy t1 (so projTy t1 r = .bot) and r ∉ pnChoreo Γ m1
+--       -- ihm2 gives P2 typed under .bot :: projCtx Γ r; but goal needs projCtx Γ r.
+--       -- PENDING: binder-removal lemma
+--       --   (the .bot binder is never used, but we need a de Bruijn index shift lemma)
+--       sorry
+--   | call Θ Γ f ps qs t ē body hInD hLen hNodup hps =>
+--     -- Choreography: .call f ps, type = substPNamesTy qs ps t, effs = substPNamesEffRow qs ps ē
+--     -- r ∈ ps at position i: ProjChoreo.call_in → .call (f ++ "_" ++ i) (ps.eraseIdx i)
+--     --   Need network ProcDef with name (f ++ "_" ++ i) in D_n, obtained from hDn.
+--     --   Key auxiliary lemma needed:
+--     --     projTy (substPNamesTy qs ps t) r = substPNamesTy (qs.eraseIdx i) (ps.eraseIdx i) (projTy t r)
+--     --     (projection commutes with process-name substitution)
+--     -- r ∉ ps: ProjChoreo.call_bot → .val .bot; MISMATCH
+--     intro r hr PM hProj
+--     cases hProj with
+--     | call_in _ _ _ i hIdx => sorry
+--     | call_bot _ _ _ hIdx =>
+--       have hrps : r ∉ ps.toFinset := by
+--         simp at hIdx
+--         sorry
+--       -- TODO: show that both projTy and projEffRow give .bot when r ∉ ps
+--       sorry
+--   | handle Θ Γ m h t ē qs rs sig
+--       hSig hName hParams hLen hNodup hEffVarTy hContVarTy hSubset hpn
+--       hEffBody hRetBody hM ihEffBody ihRetBody ihM =>
+--     -- ihEffBody : ∀ r ∈ pnTy h.contVarTy, ∃ PE, ProjChoreo ... r (h.contVarTy :: h.effVarTy :: Γ) h.effBody PE
+--     --              ∧ TypedN ... (projCtx (h.contVarTy :: h.effVarTy :: Γ) r) PE (projTy t r) (projEffRow ē r)
+--     -- ihRetBody : ∀ r ∈ pnTy h.contVarTy, ∃ PR, ProjChoreo ... r (h.retVarTy :: Γ) h.retBody PR
+--     --              ∧ TypedN ... (projCtx (h.retVarTy :: Γ) r) PR (projTy t r) (projEffRow ē r)
+--     -- ihM       : ∀ r ∈ h.eff.params.toFinset, ∃ PM_m, ProjChoreo ... r Γ m PM_m
+--     --              ∧ TypedN ... (projCtx Γ r) PM_m (projTy h.retVarTy r) (projEffRow (h.eff :: ē) r)
+--     -- r ∈ h.eff.params: ProjChoreo.handle_in; construct ProjHandlerInScope; TypedN.handle
+--     --   projEffect h.eff r = some eff' (since r ∈ h.eff.params)
+--     --   ihM applies (r ∈ h.eff.params.toFinset)
+--     -- r ∉ h.eff.params ∧ r ∈ pnCHandler Γ h: ProjChoreo.handle_handler
+--     --   ProjHandlerOutOfScope; TypedN.app + fixpoint construction
+--     -- r ∉ h.eff.params ∧ r ∉ pnCHandler Γ h: ProjChoreo.handle_obs; PM = PM_m from ihM
+--     --   NOTE: ihM requires r ∈ h.eff.params.toFinset. Since r ∉ h.eff.params here, ihM
+--     --   does not directly apply. The handled term m is typed under h.eff.params.toFinset,
+--     --   not Θ. We need r to also participate in m's participant set, which is a subtlety.
+--     --   PENDING: this sub-case needs careful analysis.
+--     intro r hr; sorry
+--   | raise Θ Γ ps qs t1 t2 sig eff hSig hps hName hParams hEff hLen hNodup ht1 ht2 =>
+--     intro r hr PM hProj
+--     -- pnTy t1, t2 ⊆ ps.toFinset: from WF (pnTy sig.argType ⊆ sig.params = qs) +
+--     --   lem_pnTy_substPNames (pnTy t = image of pnTy sig... under substPName qs ps) +
+--     --   lem_procsub_in_p (substPName maps qs → ps)
+--     obtain ⟨_, hArgSub, hRetSub⟩ := hWFF.2 sig hSig
+--     have hpnT1 : Choreo.pnTy t1 ⊆ ps.toFinset := by
+--       intro q hq
+--       rw [ht1, Choreo.lem_pnTy_substPNames] at hq
+--       obtain ⟨q₀, hq₀mem, rfl⟩ := Finset.mem_image.mp hq
+--       exact List.mem_toFinset.mpr (Choreo.lem_procsub_in_p qs ps q₀
+--         (List.mem_toFinset.mp (hParams ▸ hArgSub hq₀mem)) hLen)
+--     have hpnT2 : Choreo.pnTy t2 ⊆ ps.toFinset := by
+--       intro q hq
+--       rw [ht2, Choreo.lem_pnTy_substPNames] at hq
+--       obtain ⟨q₀, hq₀mem, rfl⟩ := Finset.mem_image.mp hq
+--       exact List.mem_toFinset.mpr (Choreo.lem_procsub_in_p qs ps q₀
+--         (List.mem_toFinset.mp (hParams ▸ hRetSub hq₀mem)) hLen)
+--     cases hProj with
+--     | val _ _ _ hv =>
+--       cases hv with
+--       | raise_in _ _ _ hProjEff =>
+--         -- hProjEff : projEffect eff r = some e'
+--         -- → r ∈ eff.params, so projTy (.arrow t1 [] [eff] t2) r = .arrow ... [e'] ...
+--         -- Need TypedN.raise for the matching network sig in projCEffSigs F.
+--         -- PENDING: lem_projTy_commutes_substPNamesTy
+--         --   projTy (substPNamesTy qs ps sig.argType) r
+--         --     = substPNamesTy (qs.eraseIdx i) (ps.eraseIdx i) (projTy sig.argType r)
+--         --   where i is the index of r in eff.params = ps.
+--         sorry
+--       | raise_bot _ _ hProjEff =>
+--         -- hProjEff : projEffect eff r = none
+--         -- → r ∉ eff.params = ps (by: if r ∈ eff.params then findIdx? ≠ none → projEffect ≠ none)
+--         -- → r ∉ pnTy t1, r ∉ pnTy t2, r ∉ eff.params
+--         -- → projTy (.arrow t1 [] [eff] t2) r = .bot → TypedN.bot
+--         have hNotInPs : r ∉ ps := by
+--           intro hmem
+--           -- if r ∈ eff.params then findIdx? finds it → projEffect returns some, contradiction
+--           -- PENDING: List.findIdx?_isSome (or equivalent) to close this
+--           -- The key fact: r ∈ eff.params ↔ projEffect eff r ≠ none
+--           simp [projEffect] at hProjEff
+--           subst hParams hEff
+--           cases h_eq : List.findIdx? (fun x => x == r) eff.params with
+--           | none =>
+--             rw [List.findIdx?_eq_none_iff.mpr] at h_eq; sorry
+--             -- simp [h_eq] at hProjEff
+--             sorry
+--           | some i => sorry
+--         have hprojTy : projTy (.arrow t1 [] [eff] t2) r = .bot :=
+--           projTy_bot_of_not_mem (by
+--             -- need r ∉ pnTy (.arrow t1 [] [eff] t2)
+--             -- = r ∉ pnTy t1 ∪ pnTy t2 ∪ pnEff eff ∪ {}
+--             -- follows from hpnT1, hpnT2 (pnTy ti ⊆ ps.toFinset, r ∉ ps),
+--             -- and hEff (eff.params = ps) for pnEff eff = eff.params.toFinset
+--             sorry)
+--         rw [hprojTy]; exact Network.TypedN.bot _ _
+--   | sub Θ Γ m t t' ē1 ē2 hm hpn hpe hTySub hEffSub ihm =>
+--     -- ihm : ∀ r ∈ Θ, ∃ PM, ProjChoreo ... r Γ m PM ∧ TypedN ... PM (projTy t r) (projEffRow ē1 r)
+--     intro r hr PM hProj
+--     have hTN := ihm r hr PM hProj
+--     exact Network.TypedN.sub _ _ _ _ _ _ _ hTN (by sorry) (lem_projTy_TySub r hTySub) (lem_projEffRow_sub r hEffSub)
 
 end Choreff
