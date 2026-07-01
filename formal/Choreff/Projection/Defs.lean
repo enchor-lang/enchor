@@ -16,7 +16,7 @@ open Choreo (pnTy pnEff pnChoreo pnVal pnCHandler TypedC PCtx)
 
 -- ─── Merge (partial) ─────────────────────────────────────────────────────────
 
-private def labelsDisjoint (bs1 bs2 : List (BrLabel × Network.Proc)) : Bool :=
+def labelsDisjoint (bs1 bs2 : List (BrLabel × Network.Proc)) : Bool :=
   (bs1.map Prod.fst).all fun l => !(bs2.map Prod.fst).contains l
 
 inductive MergeProc : Network.Proc → Network.Proc → Network.Proc → Prop where
@@ -178,13 +178,12 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (h1 : ProjChoreo F D hWFF hWFD p Γ M1 P1) (h2 : ProjChoreo F D hWFF hWFD p (T :: Γ) M2 P2) :
       ProjChoreo F D hWFF hWFD p Γ (.letIn T M1 M2) (.app (.val (.lam (projTy T p) P2)) P1)
 
-  -- TODO: shift indices in P2 to account for the projected-away binder.
   | letIn_obs (Γ : List Choreo.Ty)
       --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
       (T : Choreo.Ty) (M1 M2 : Choreo.Choreo) (P2 : Network.Proc)
     --   (hTyped : TypedC F D Θ Γ (.letIn T M1 M2) ty el)
       (hp : ¬(p ∈ pnTy T ∨ p ∈ pnChoreo Γ M1))
-      (h2 : ProjChoreo F D hWFF hWFD p (T :: Γ) M2 P2) :
+      (h2 : ProjChoreo F D hWFF hWFD p (T :: Γ) M2 (Network.shiftProc 0 1 P2)) :
       ProjChoreo F D hWFF hWFD p Γ (.letIn T M1 M2) P2
 
   -- Owner case: p is the owner, so the term is (.ite p M M1 M2).
@@ -194,7 +193,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (M M1 M2 : Choreo.Choreo) (PM PM1 PM2 : Network.Proc)
       -- (hp : p ∈ pnTy tM)
     --   (hTyped : TypedC F D Θ Γ (.ite M M1 M2) ty el)
-      (hTypedM : TypedC F D Θ Γ M (Choreo.Ty.baseat α p) el)
+      -- (hTypedM : TypedC F D Θ Γ M (Choreo.Ty.baseat α p) el)
       (hM  : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hM1 : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2 : ProjChoreo F D hWFF hWFD p Γ M2 PM2) :
@@ -208,13 +207,12 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       -- (hp: p ∉ pnTy tM)
       (hpM : p ∈ pnChoreo Γ M)
     --   (hTyped  : TypedC F D Θ Γ (.ite q M M1 M2) ty el)
-      -- TODO: shift merged to account for the new binder.
       (q: PName) (hpq : p ≠ q)
       (hM      : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hM1     : ProjChoreo F D hWFF hWFD p Γ M1 PM1)
       (hM2     : ProjChoreo F D hWFF hWFD p Γ M2 PM2)
       (hMerge  : MergeProc PM1 PM2 merged) :
-      ProjChoreo F D hWFF hWFD p Γ (.ite q M M1 M2) (.app (.val (.lam .bot merged)) PM)
+      ProjChoreo F D hWFF hWFD p Γ (.ite q M M1 M2) (.app (.val (.lam .bot (Network.shiftProc 0 1 merged))) PM)
 
   -- Observer-out: p ≠ q (q is the owner), p is not involved in the condition M.
   | ite_obs_out (Γ : List Choreo.Ty)
@@ -320,9 +318,9 @@ inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProc
                               merged) :
        ProjHandlerOutOfScope F D hWFF hWFD p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
-         (.val (.fix .bot
+         (.val (.fix (projTy retVarTy p)
                  (.app (.val (.lam (projTy contVarTy p) merged))
-                       (.val (.lam .bot (.app (.val (.var 2)) (.val .bot)))))))
+                       (.val (.lam (projTy effVarTy p) (.app (.val (.var 2)) (.val .bot)))))))
 
 end
 

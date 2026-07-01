@@ -158,21 +158,29 @@ private theorem TySub_self_ctx {Θ : PCtx} {t1 t2 : Ty} (h : TySub Θ t1 t2) :
 
 -- ─── Commute-only reduction ───────────────────────────────────────────────────
 --
--- A single commute step: ℱ[𝒜[M]] → 𝒜[shift(ℱ)[M]] when pn(M) ⊄ pn(𝒜).
+-- A single commute step: ℱ[𝒜[M]] → 𝒜[shift(ℱ)[M]] when the condition holds.
+-- Condition mirrors ChoreoRed.commute: non-handle frame, OR pn(inner) ⊄ pn(𝒜).
 def IsChoreoCommuteStep (Γ : TyCtx) (m m' : Choreo) : Prop :=
   ∃ (f : Frame) (a : AnsCtx) (inner : Choreo),
     m  = f.fill (a.fill inner) ∧
     m' = a.fill ((shiftFrame 0 a.binderCount f).fill inner) ∧
-    ¬ (∀ p, p ∈ pnChoreo Γ inner → p ∈ a.pn Γ)
+    ((¬∃ H, f = Frame.handle H) ∨ (¬pnChoreo (a.binders ++ Γ) inner ⊆ a.pn Γ))
 
--- Reflexive-transitive closure of commute steps only.
-inductive ChoreoCommuteRed (D : List CProcDef) (Γ : TyCtx) : Choreo → Choreo → Prop where
-  | base (m : Choreo) :
+-- Reflexive-transitive closure of commute steps, closed under evaluation contexts.
+inductive ChoreoCommuteRed (D : List CProcDef) : TyCtx → Choreo → Choreo → Prop where
+  | base (Γ : TyCtx) (m : Choreo) :
       ChoreoCommuteRed D Γ m m
-  | step (m m'' m' : Choreo) :
+  | step (Γ : TyCtx) (m m'' m' : Choreo) :
       IsChoreoCommuteStep Γ m m'' →
       ChoreoCommuteRed D Γ m'' m' →
       ChoreoCommuteRed D Γ m m'
+  | lift (Γ : TyCtx) (ctx : EvalCtx) (m m' : Choreo) :
+      ChoreoCommuteRed D (ctx.boundVariables ++ Γ) m m' →
+      ChoreoCommuteRed D Γ (ctx.fill m) (ctx.fill m')
+  | trans (Γ : TyCtx) (m1 m2 m3 : Choreo) :
+      ChoreoCommuteRed D Γ m1 m2 →
+      ChoreoCommuteRed D Γ m2 m3 →
+      ChoreoCommuteRed D Γ m1 m3
 
 -- ─── Evaluation context typing ────────────────────────────────────────────────
 --
@@ -1549,6 +1557,22 @@ theorem lem_inv_handle
       hSig, hName, hSigPs, hLen, hNodup, hIn, hT1, hTk, hPn, hEff, hRet, hm⟩
   | _ => simp at heq
 
+-- lemma lem_inv_call
+--     (hM: TypedC F D Θ Γ (.call f ps) τ ē) :
+--     ∃ qs M τ' ē',
+--       { name := f, params := qs, body := M, ty := τ', effs := ē' } ∈ D
+--       ∧ TySub Θ (substPNamesTy qs ps τ') τ ∧ EffRow.sub Θ (substPNamesEffRow qs ps ē') ē := by
+--   generalize heq : (Choreo.call f ps) = M at hM
+--   induction hM with
+--   | call _ _ _ _ qs _ _ _ hDef =>
+--     obtain ⟨rfl⟩ := heq
+--     -- have hpn := lem_pn_in_pctx F D Θ Γ (.call f ps) τ ē hM
+--     exact ⟨_, _, _, _, hDef, TySub.refl _ (sorry), ⟨sorry, by simp⟩⟩
+--   | sub _ _ _ t₁ t₂ ē₁ ē₂ _ hTySub hEffSub ihInner =>
+--     obtain ⟨qs, M, τ', ē', hDef, hTySub', hEffSub'⟩ := ihInner heq
+--     exact ⟨qs, M, τ', ē', hDef, TySub.trans _ _ _ hTySub' hTySub, ⟨hEffSub.1, List.Subset.trans hEffSub'.2 hEffSub.2⟩⟩
+--   | _ => simp at heq
+
 -- ─── Helpers: TySub on baseat is reflexive-only ──────────────────────────────
 
 private theorem TySub_baseat_right {Θ : PCtx} {α : BaseTy} {p : PName} {t : Ty}
@@ -1923,7 +1947,7 @@ theorem lem_varSub_choreo
 
 -- ─── Evaluation Context Lemmas ───────────────────────────────────────────────
 
-private theorem lem_context_pctx_monotone
+lemma lem_context_pctx_monotone
     (F : List CEffSig) (D : List CProcDef)
     (Θ Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
     (hCtx : TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē₁ ē₂) :
@@ -1941,7 +1965,7 @@ private theorem lem_context_pctx_monotone
     exact Finset.Subset.trans ih (Finset.Subset.trans hIn hTkPn)
   | sub Θ Γ ctx Θ' _ _ _ _ _ _ _ _ _ _ _ _ _ _ hInner ih => exact ih
 
-private theorem lem_pn_in_pctx_context
+lemma lem_pn_in_pctx_context
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)

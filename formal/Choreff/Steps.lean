@@ -4,7 +4,7 @@ import Choreff.Prophecy
 
 namespace Choreff
 
-open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC PCtx CEffSig CProcDef TyCtx Ty Val Choreo CHandler ChoreoRed ChoreoNormRed ChoreoCommuteRed ChoreoStep Steppable SteppableAll CLabel)
+open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC PCtx CEffSig CProcDef TyCtx Ty Val Choreo CHandler ChoreoRed ChoreoNormRed ChoreoCommuteRed IsChoreoCommuteStep ChoreoStep Steppable SteppableAll CLabel shiftFrame shiftAnsCtx shiftEvalCtx shiftCHandler shiftChoreo)
 open Network  (Proc Handler ProcRed ProcStep PLabel substProc substVal substBrs substPNamesProc substHandler NetStep NetStepSilent_Star)
 open Projection (ProphecyRed ProphecyProcRed ProphecyProcRed_Refl ProphecyStep DegenerateCtx DegenerateHdlCtx DegenerateFrame)
 
@@ -32,7 +32,7 @@ def commuteNormalForm (M : Choreo) (Γ : TyCtx) (p : PName) : Prop :=
     maximalCtx M Γ ctx p M' →
     ∃ (as: List AnsCtx) (fs: List Frame),
     -- ctx = as[fs]
-    ctx = fs.foldr (fun f acc => .frame f acc) (as.foldr (fun a acc => .ans a acc) .nil)
+    ctx = as.foldr (fun a acc => .ans a acc) (fs.foldr (fun f acc => .frame f acc) .nil)
 
 inductive redexAt (F: List CEffSig) (D: List CProcDef) (Γ : TyCtx) (p : PName) : Choreo → Prop where
   | norm (Δ : Choreo) (Δ' : Choreo) (hRed : ChoreoRed F D Γ Δ .norm Δ')
@@ -52,6 +52,221 @@ inductive redexAt (F: List CEffSig) (D: List CProcDef) (Γ : TyCtx) (p : PName) 
   -- ∨ ∃ (M: Choreo) (H: CHandler), Δ = .handle M H ∧ p ∈ pnCHandler Γ H \ pnChoreo Γ M
 
 
+-- --- Auxiliary helpers ───────────────────────────────────────────────────────
+
+-- Accumulated shift of a frame after bubbling it outward through a list of AnsCtxs.
+-- Each AnsCtx a_i in as_ shifts by a_i.binderCount (for the let-binder it introduces).
+private def shiftFrameThroughAnss (f : Frame) (as_ : List AnsCtx) : Frame :=
+  as_.foldl (fun f' a => shiftFrame 0 a.binderCount f') f
+
+-- Build an A*[F*] eval context: answering contexts outermost, frames innermost.
+private def mkAFCtx (as_ : List AnsCtx) (fs : List Frame) : EvalCtx :=
+  as_.foldr (fun a acc => EvalCtx.ans a acc) (fs.foldr (fun f acc => EvalCtx.frame f acc) EvalCtx.nil)
+
+-- (EvalCtx.ans a .nil).boundVariables = a.binders
+private lemma boundVars_ans_nil (a : AnsCtx) :
+    (EvalCtx.ans a EvalCtx.nil).boundVariables = a.binders := by
+  cases a <;> simp [EvalCtx.boundVariables, AnsCtx.binders]
+
+-- Fill distributes over context composition for AnsCtx lists:
+--   (as_.foldr .ans .nil).fill (ctx_inner.fill N) = (as_.foldr .ans ctx_inner).fill N
+private lemma lem_ans_fill_compose (as_ : List AnsCtx) (ctx_inner : EvalCtx) (N : Choreo) :
+    (as_.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill (ctx_inner.fill N) =
+    (as_.foldr (fun a acc => EvalCtx.ans a acc) ctx_inner).fill N := by
+  induction as_ with
+  | nil => simp [EvalCtx.fill]
+  | cons a as' ih =>
+    simp only [List.foldr, EvalCtx.fill, ih]
+
+-- Congruence: lift a commute reduction under a single frame.
+private lemma ChoreoCommuteRed.under_frame
+    {D : List CProcDef} {Γ : TyCtx} {m m' : Choreo} (f : Frame)
+    (h : ChoreoCommuteRed D Γ m m') :
+    ChoreoCommuteRed D Γ (f.fill m) (f.fill m') := by
+  have h1 : ChoreoCommuteRed D ([] ++ Γ) m m' := by simpa using h
+  have h2 := ChoreoCommuteRed.lift Γ (EvalCtx.frame f EvalCtx.nil) m m' h1
+  simpa [EvalCtx.fill, EvalCtx.boundVariables] using h2
+
+-- Congruence: lift a commute reduction under a single AnsCtx.
+private lemma ChoreoCommuteRed.under_ans
+    {D : List CProcDef} {Γ : TyCtx} {m m' : Choreo} (a : AnsCtx)
+    (h : ChoreoCommuteRed D (a.binders ++ Γ) m m') :
+    ChoreoCommuteRed D Γ (a.fill m) (a.fill m') := by
+  have heq := boundVars_ans_nil a
+  have h1 : ChoreoCommuteRed D ((EvalCtx.ans a EvalCtx.nil).boundVariables ++ Γ) m m' := heq ▸ h
+  have h2 := ChoreoCommuteRed.lift Γ (EvalCtx.ans a EvalCtx.nil) m m' h1
+  simpa [EvalCtx.fill] using h2
+
+-- lem_bubble_frame_through_ans_ctxs:
+-- Bubble frame f outward past answering-context list as_:
+--   f[as_[M]] →*_commute as_[(shiftFrameThroughAnss f as_)[M]]
+-- Each commute step's condition is sorry'd; proved from typing in the main theorem.
+private lemma lem_bubble_frame_through_ans_ctxs
+    (D : List CProcDef) (Γ : TyCtx) (f : Frame) (as_ : List AnsCtx) (M : Choreo) :
+    ChoreoCommuteRed D Γ
+      (f.fill ((as_.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill M))
+      ((as_.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
+        ((shiftFrameThroughAnss f as_).fill M)) := by
+  induction as_ generalizing f with
+  | nil =>
+    simp [shiftFrameThroughAnss, EvalCtx.fill]
+    exact ChoreoCommuteRed.base _ _
+  | cons a as' ih =>
+    simp only [List.foldr, EvalCtx.fill, shiftFrameThroughAnss, List.foldl]
+    -- Goal: ChoreoCommuteRed D Γ
+    --   (f.fill (a.fill (as'.fill M)))
+    --   (a.fill (as'.fill ((shiftFrameThroughAnss (shiftFrame 0 a.binderCount f) as').fill M)))
+    let f' := shiftFrame 0 a.binderCount f
+    let M' := (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill M
+    -- Step 1: top-level commute  f[a[M']] →_commute a[f'[M']]
+    have hstep : IsChoreoCommuteStep Γ (f.fill (a.fill M')) (a.fill (f'.fill M')) :=
+      ⟨f, a, M', rfl, rfl, sorry⟩  -- commute condition; established by typing in the full proof
+    have step1 : ChoreoCommuteRed D Γ (f.fill (a.fill M')) (a.fill (f'.fill M')) :=
+      ChoreoCommuteRed.step _ _ _ _ hstep (ChoreoCommuteRed.base _ _)
+    -- Step 2: lift IH for f' under a.
+    --   f'[M'] →*_commute as'[(shiftFrameThroughAnss f' as')[M]]
+    -- under_ans needs ChoreoCommuteRed D (a.binders ++ Γ); IH gives D Γ.
+    -- For selA: a.binders = [] so a.binders ++ Γ = Γ — IH applies directly.
+    -- For letA: a.binders = [ty] — requires context-independence of pnChoreo; left as sorry.
+    have step2 : ChoreoCommuteRed D Γ (a.fill (f'.fill M'))
+        (a.fill ((as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
+          ((shiftFrameThroughAnss f' as').fill M))) := by
+      apply ChoreoCommuteRed.under_ans
+      cases a with
+      | letA ty M1 => simp only [AnsCtx.binders]; sorry
+      | selA p q l => simpa [AnsCtx.binders] using ih f'
+    exact ChoreoCommuteRed.trans _ _ _ _ step1 step2
+
+-- lem_cnf_aux:
+-- For any EvalCtx E steppable at q, rearrange E into A*[F*] form via commute steps:
+--   E.fill N →*_commute (mkAFCtx as_ fs).fill N
+-- with q ∉ a.pn Γ for every a ∈ as_.
+private lemma lem_cnf_aux
+    (D : List CProcDef) (q : PName) (Γ : TyCtx) (N : Choreo)
+    (E : EvalCtx) (hStep : Steppable q Γ E) :
+    ∃ (as_ : List AnsCtx) (fs : List Frame),
+      (∀ a ∈ as_, q ∉ a.pn Γ) ∧
+      ChoreoCommuteRed D Γ (E.fill N) ((mkAFCtx as_ fs).fill N) := by
+  induction E with
+  | nil =>
+    exact ⟨[], [], fun _ h => absurd h List.not_mem_nil, ChoreoCommuteRed.base _ _⟩
+  | frame f rest ih =>
+    -- Steppable through a frame is automatic (frames never block).
+    have hStep' : Steppable q Γ rest := by cases hStep; assumption
+    obtain ⟨as', fs', has', hred'⟩ := ih hStep'
+    -- Lift hred' under f: f[rest.fill N] →*_commute f[A*'[F*'[N]]]
+    have hred_f := ChoreoCommuteRed.under_frame f hred'
+    -- Bubble f outward through A*': f[A*'[F*'[N]]] →*_commute A*'[(shift^k f)[F*'[N]]]
+    --   = (mkAFCtx as' ((shiftFrameThroughAnss f as') :: fs')).fill N
+    -- Uses lem_bubble_frame_through_ans_ctxs with M = (fs'.foldr (.frame) .nil).fill N,
+    -- together with the identity (as_.foldr .ans .nil).fill (B.fill N) = (mkAFCtx as_ (B :: ·)).fill N.
+    have hbubble : ChoreoCommuteRed D Γ
+        (f.fill ((mkAFCtx as' fs').fill N))
+        ((mkAFCtx as' ((shiftFrameThroughAnss f as') :: fs')).fill N) := by
+      -- Unfold mkAFCtx and use lem_ans_fill_compose to expose the AnsCtx-list / Frame-list split,
+      -- then apply lem_bubble_frame_through_ans_ctxs to bubble f through the AnsCtx list.
+      have h_lhs : (mkAFCtx as' fs').fill N =
+          (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
+            ((fs'.foldr (fun f' acc => EvalCtx.frame f' acc) EvalCtx.nil).fill N) := by
+        unfold mkAFCtx; rw [← lem_ans_fill_compose]
+      have h_rhs : (mkAFCtx as' (shiftFrameThroughAnss f as' :: fs')).fill N =
+          (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
+            ((shiftFrameThroughAnss f as').fill
+              ((fs'.foldr (fun f' acc => EvalCtx.frame f' acc) EvalCtx.nil).fill N)) := by
+        unfold mkAFCtx; simp only [List.foldr]
+        rw [← lem_ans_fill_compose]; simp only [EvalCtx.fill]
+      rw [h_lhs, h_rhs]
+      exact lem_bubble_frame_through_ans_ctxs D Γ f as' _
+    exact ⟨as', (shiftFrameThroughAnss f as') :: fs', has',
+      ChoreoCommuteRed.trans _ _ _ _ hred_f hbubble⟩
+  | ans a rest ih =>
+    -- Steppable through an AnsCtx: q ∉ a.pn Γ and steppable on rest.
+    have hqa : q ∉ a.pn Γ := by cases hStep; assumption
+    have hStep' : Steppable q Γ rest := by cases hStep; assumption
+    obtain ⟨as', fs', has', hred'⟩ := ih hStep'
+    -- Lift hred' under a: a[rest.fill N] →*_commute a[A*'[F*'[N]]] = (a :: A*')[F*'][N]
+    -- NOTE: under_ans requires ChoreoCommuteRed D (a.binders ++ Γ), but IH gives D Γ.
+    -- For selA: a.binders = [], so a.binders ++ Γ = Γ. ✓
+    -- For letA: a.binders = [ty]. A context-independence result is needed:
+    --   pnChoreo [] m = pnChoreo [ty] m for closed m (IsChoreoCommuteStep condition unchanged).
+    -- Left as sorry; see note in lem_bubble_frame_through_ans_ctxs.
+    have hred_a : ChoreoCommuteRed D Γ (a.fill (rest.fill N)) (a.fill ((mkAFCtx as' fs').fill N)) := by
+      apply ChoreoCommuteRed.under_ans
+      cases a with
+      | letA ty M1 =>
+        -- a.binders = [ty]; need ChoreoCommuteRed D ([ty] ++ Γ) ...
+        -- Requires context-independence of pnChoreo for closed commute steps.
+        simp only [AnsCtx.binders]; sorry
+      | selA p q l =>
+        -- a.binders = []; [].++ Γ = Γ, so hred' applies directly.
+        simpa [AnsCtx.binders] using hred'
+    have heq : a.fill ((mkAFCtx as' fs').fill N) = (mkAFCtx (a :: as') fs').fill N := by
+      simp [mkAFCtx, EvalCtx.fill]
+    exact ⟨a :: as', fs',
+      fun b hb => by
+        simp only [List.mem_cons] at hb
+        rcases hb with rfl | hb
+        · exact hqa
+        · exact has' b hb,
+      heq ▸ hred_a⟩
+
+-- lem_extract_maxCtx:
+-- For any choreography M and process q, extract the maximal steppable prefix context.
+-- Returns ctx and N such that M = ctx.fill N, ctx is steppable at q, and N is stuck:
+--   no Frame or non-blocking AnsCtx can be peeled from N.
+-- Proof: structural recursion on M via mutual block (Choreo is mutually inductive).
+-- Frames are always peelable; AnsCtx.selA is peelable only when q ∉ {p', q'}.
+mutual
+private lemma lem_extract_maxCtx (q : PName) (M : Choreo) :
+    ∃ ctx N, Steppable q [] ctx ∧ M = ctx.fill N ∧
+      ¬ (∃ (f : Frame) (M'' : Choreo), N = f.fill M'') ∧
+      ¬ (∃ (a : AnsCtx) (M'' : Choreo), N = a.fill M'' ∧ q ∉ a.pn []) := by
+  cases M with
+  | val v =>
+    refine ⟨.nil, .val v, .hole q [], rfl, ?_, ?_⟩
+    · rintro ⟨f, _, h⟩; cases f <;> simp [Frame.fill] at h
+    · rintro ⟨a, _, h, _⟩; cases a <;> simp [AnsCtx.fill] at h
+  | app M1 M2 =>
+    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
+    refine ⟨.frame (.appL M2) ctx1, N1, .frame q [] (.appL M2) ctx1 hSt1, ?_, hNF1, hNA1⟩
+    simp only [EvalCtx.fill, Frame.fill]; rw [← hEq1]
+  | letIn T M1 M2 =>
+    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
+    refine ⟨.frame (.letL T M2) ctx1, N1, .frame q [] (.letL T M2) ctx1 hSt1, ?_, hNF1, hNA1⟩
+    simp only [EvalCtx.fill, Frame.fill]; rw [← hEq1]
+  | ite p M1 M2 M3 =>
+    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
+    refine ⟨.frame (.ite p M2 M3) ctx1, N1, .frame q [] (.ite p M2 M3) ctx1 hSt1, ?_, hNF1, hNA1⟩
+    simp only [EvalCtx.fill, Frame.fill]; rw [← hEq1]
+  | select p' q' l M1 =>
+    by_cases hqa : q ∉ (AnsCtx.selA p' q' l).pn []
+    · obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
+      refine ⟨.ans (.selA p' q' l) ctx1, N1, .ans q [] (.selA p' q' l) ctx1 hqa hSt1, ?_, hNF1, hNA1⟩
+      simp only [EvalCtx.fill, AnsCtx.fill]; rw [← hEq1]
+    · push_neg at hqa
+      refine ⟨.nil, .select p' q' l M1, .hole q [], rfl, ?_, ?_⟩
+      · rintro ⟨f, _, h⟩; cases f <;> simp [Frame.fill] at h
+      · rintro ⟨a, M'', hfill, hpn⟩
+        cases a with
+        | letA t m => simp [AnsCtx.fill] at hfill
+        | selA p'' q'' l'' =>
+            -- (.selA p'' q'' l'').fill M'' = .select p'' q'' l'' M''.
+            -- For this to equal .select p' q' l M1, injection gives p' = p'' and q' = q''.
+            simp only [AnsCtx.fill, AnsCtx.pn] at hfill hpn
+            have hp : p' = p'' := by injection hfill
+            have hq' : q' = q'' := by injection hfill
+            rw [← hp, ← hq'] at hpn
+            exact absurd hqa hpn
+  | handle M1 H =>
+    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
+    refine ⟨.frame (.handle H) ctx1, N1, .frame q [] (.handle H) ctx1 hSt1, ?_, hNF1, hNA1⟩
+    simp only [EvalCtx.fill, Frame.fill]; rw [← hEq1]
+  | call f' ps =>
+    refine ⟨.nil, .call f' ps, .hole q [], rfl, ?_, ?_⟩
+    · rintro ⟨f, _, h⟩; cases f <;> simp [Frame.fill] at h
+    · rintro ⟨a, _, h, _⟩; cases a <;> simp [AnsCtx.fill] at h
+end
+
 -- --- Lemmas and Theorems ────────────────────────────────────────────────────
 
 -- lem_existenceCommuteNormalForm (Existence of Commute-Normal Form)
@@ -66,32 +281,38 @@ theorem lem_existenceCommuteNormalForm
     (τ : Ty) (ē : List Effect)
     (hM : TypedC F D θ [] M τ ē) (hN: ∀ p, p ∈ ps → commuteNormalForm M [] p) (hq: q ∉ ps) :
     ∃ M', (∀ p, p ∈ q :: ps → commuteNormalForm M' [] p) ∧ ChoreoCommuteRed D [] M M' := by
-  sorry
---   -- Proof. Let Eq be an evaluation context. (i.e. it is steppable at q.)
---   -- We begin by proving that for any N where Eq [N] is in commute-normal form for p,
---   -- there exists E ̃ q such that: (1) Eq [N] τ  ↠ E ̃ q [N] using only (commute) reductions;
---   -- (2) E ̃ q [N] is in commute-normal form for p; and
---   -- (3) E ̃ q = A∗ [F ∗] for some A∗, F ∗  where q ∉ pn(A∗).
---   -- We prove the result by induction on the structure of Eq.
---   --   (1) If Eq = • then E ̃ q = Eq.
---   --   (2) Let Eq = E′  q [F ]. By the induction hypothesis, E′  q[F [N]] τ  ↠ E ̃ ′  q [F [N]] using only (commute)  reductions,
---   --       where E ̃ ′  q = A∗ [F ∗] and q ∉ pn(A∗).
---   --       Then E ̃ q = E ̃ ′  q[F ].
---   --   (3) Let Eq = E′  q [A], where q ∉ pn(A).
---   --       By the induction hypothesis, E′  q[A[N]] τ  ↠ E ̃ ′  q [A [N ]]  using only (commute) reductions,
---   --       where E ̃ ′  q = A∗ [F ∗] and q ∉ pn(A∗).
---   --       Observe E ̃ ′  q[A[N]] τ  ↠ A∗ [A [F ∗ [N]]] using only (commute) steps.
---   --       Let E ̃ q = A∗ [A [F ∗]].  It remains only to show E ̃ q [N] is in commute-normal form for each p ∈ p.
---   --       1. Assume p ∉ pn(A∗). Then A∗ [F ∗] is an evaluation context at p.
---   --          Since we assumed  E ̃ ′  q [A [N]] was in commute-normal form for p, there are two possibilities for A:
---   --          a. A = selectr,s l • where p ∈ {r, s}. Then E ̃ q [N] = A∗ [selectr,s l F ∗ [N]], which is in  commute-normal form for p.
---   --          b. A = let x : T = M′ in • where p ∈ pn(M′). Then E ̃ q [N] = A∗ [let x : T =  M′ in F ∗ [N]], which is in commute-normal form for p.
---   --       2. Otherwise, p ∈ pn(A∗). There are two cases:
---   --          a. A∗ = A∗  1 [selectr,s l A∗  2] where p ∈ {r, s}. Then E ̃ q [N] = A∗  1 [selectr,s l A∗  2[A[F ∗[N]]]]  is still in commute-normal form for p.
---   --          b. A∗ = A∗  1 [let x : T = M′ in A∗  2] where p ∈ pn(M′). Then E ̃ q [N] is still in commutenormal form for p.
---   -- Now, let Eq be the maximal evaluation context such that M = Eq [N] for some N.
---   -- As we showed  above, there exists E ̃ q such that (1) Eq [N] τ  ↠ E ̃ q [N] using only (commute) reductions, (2) E ̃ q [N] is  in commute-normal form for p, and (3) E ̃ q = A∗ [F ∗] for some A∗, F ∗ where q ∉ pn(A∗).
---   -- Hence  E ̃ q [N] is in commute-normal form for p and q.
+  -- Step 1: Extract the maximal steppable context for q in M.
+  -- Find ctx and N such that M = ctx.fill N, ctx is steppable at q,
+  -- and N has no further steppable layer (stuck for q at top level).
+  obtain ⟨ctx, N, hStep, hMaxEq, hNoFrame, hNoAns⟩ := lem_extract_maxCtx q M
+  -- Step 2: Rearrange ctx into A*[F*] form via commute steps.
+  -- lem_cnf_aux gives as_, fs_ with q ∉ a.pn [] for all a ∈ as_, and
+  -- ChoreoCommuteRed D [] (ctx.fill N) ((mkAFCtx as_ fs_).fill N).
+  obtain ⟨as_, fs_, has_, hRed⟩ := lem_cnf_aux D q [] N ctx hStep
+  -- Witness: M' = (mkAFCtx as_ fs_).fill N = A*[F*[N]]
+  refine ⟨(mkAFCtx as_ fs_).fill N, ?_, ?_⟩
+  · -- Step 3: Show commuteNormalForm M' [] p for all p ∈ q :: ps.
+    intro p hp
+    simp only [List.mem_cons] at hp
+    rcases hp with rfl | hp
+    · -- Case p = q: M' = A*[F*[N]] is in commuteNormalForm at q.
+      -- The maximal steppable decomposition of M' at q is (mkAFCtx as_ fs_, N):
+      --   all AnsCtx layers in as_ satisfy q ∉ a.pn [], and frames always pass.
+      --   N is stuck for q (inherited from hNoFrame, hNoAns, after reverifying for M').
+      -- Hence any valid maximalCtx ctx' for M' at q satisfies ctx' = mkAFCtx as_ fs_,
+      --   which is by construction in A*[F*] form.
+      intro ctx' N' hMax'
+      -- ctx' = mkAFCtx as_ fs_ follows from uniqueness of the maximal steppable decomposition
+      -- of (mkAFCtx as_ fs_).fill N at q (all layers of mkAFCtx pass q, N is stuck).
+      exact ⟨as_, fs_, by sorry⟩
+    · -- Case p ∈ ps: commute steps preserve commuteNormalForm for other participants.
+      -- The commute steps only reorder frames and non-blocking AnsCtxs for q.
+      -- The maximalCtx decomposition for p is unaffected:
+      --   all commute steps are A*[F*] reorderings for q, not p.
+      -- This requires a stability lemma: ChoreoCommuteRed preserves commuteNormalForm.
+      sorry
+  · -- Step 4: M →*_commute M'. From hRed and hMaxEq.
+    rw [hMaxEq]; exact hRed
 
 -- -- lem_existenceNormalForm (Existence of Normal Form)
 -- -- For any closed choreography M (Γ = []), there exists M_r in normal form
@@ -117,6 +338,7 @@ theorem lem_existenceNormalForm
 -- --   (3) M = ℰ[raise_{F(p̄)} V] for some ℰ where p̄ are steppable in ℰ, F(p̄) ∈ ē, and F(p̄) ∉ ℰ.boundHandlers.
 theorem lem_chorNextStepEff
     (F : List CEffSig) (D : List CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : List Effect) (p: PName)
     (hM : TypedC F D Θ [] M τ ē)
     (hp : p ∈ pnChoreo [] M) :
@@ -153,10 +375,15 @@ theorem lem_chorNextStepEff
     have hPinPs : p ∈ ps := by
       simp [pnChoreo] at hp
       exact hp
-    -- use hM to show f is in D and has the correct type,
-    -- then use the definition of ChoreoRed to show Δ = .call f ps is a redex at p.
-    -- exact Or.inl ⟨[], .call f ps, by simp [Steppable.hole, EvalCtx.fill, redexAt]⟩
-    sorry
+    -- use hM to show f is in D and has the correct type
+    have hDef : ∃ (qs : List PName) (τ' : Ty) (ē' : List Effect) (M' : Choreo),
+      {name := f, params := qs, ty := τ', effs := ē', body := M'} ∈ D
+      ∧ ps.length = qs.length
+      ∧ ps.Nodup
+      ∧ τ = Choreo.substPNamesTy qs ps τ' ∧ ē' = Choreo.substPNamesEffRow qs ps ē := by
+      sorry
+    rcases hDef with ⟨qs, τ', ē', M', hDef, hLen, hNodup, hτ, hē⟩
+    exact Or.inl ⟨EvalCtx.nil, .call f ps, by simp [Steppable.hole], redexAt.step _ _ _ (ChoreoRed.def_ f _ _ _ _ _ hDef hLen hNodup) (by simp [pnLbl, hPinPs]), by simp [EvalCtx.fill]⟩
   | select q r l m =>
     -- 1. If p is q or r, then M = ctx [Δ] where ctx = • and Δ = M.
     -- 2. Otherwise, by the inductive hypothesis, we have three cases:
@@ -164,7 +391,20 @@ theorem lem_chorNextStepEff
     --   (b) m = 𝒜₁[𝒜₂[…[v]…]] where p ∉ pn(𝒜⋆), so M = sel q r l (𝒜₁[𝒜₂[…[v]…]]).
     --   (c) m = ctx [raise V] where p is steppable in ctx, F(p̄) ∈ ē, and F(p̄) ∉ ctx.boundHandlers,
     --       so M = sel q r l (ctx [raise V]) = (sel q r l ctx) [raise V].
-    sorry
+    by_cases hpr : p = q ∨ p = r
+    · -- Case 1: p is q or r, so M = ctx [Δ] where ctx = • and Δ = M.
+      exact Or.inl ⟨EvalCtx.nil, .select q r l m, by simp [Steppable.hole], redexAt.step _ _ _ (ChoreoRed.select q r l m) (by simp [pnLbl, hpr]), by simp [EvalCtx.fill]⟩
+    · -- Case 2: p is not q or r, so we apply the inductive hypothesis to m.
+      simp [pnChoreo] at hp
+      have hpn := (Choreo.lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hM).1
+      simp [pnChoreo] at hpn
+      obtain ⟨hq, hr, hm⟩ := Choreo.lem_inv_sel F D Θ [] q r l _ _ _ hM
+      rw [not_or] at hpr
+      simp [hpr] at hp
+      have hInd := lem_chorNextStepEff F D hWFF hWFD Θ m τ ē p hm hp
+      cases hInd with
+      | inl hl => sorry
+      | inr hr => sorry
   | letIn t m1 m2 => sorry
     -- 1. If p ∉ pn(m1), then p ∈ pn(m2). Let a = (letin t m1 •). By induction hypothesis for m2, there are three cases:
     --  (a) m2 = ctx' [Δ] where Δ is a redex at p and ctx' is steppable at p, so M = (letin t m1 ctx') [Δ].
@@ -197,19 +437,27 @@ theorem lem_chorNextStepEff
         generalize ht : (t.arrow ps ē τ) = t' at hm1
         generalize hΓ : [] = Γ at hm1
         induction hm1 with
-        | com Γ p q α hp hq => sorry
-        | sel Γ p q l m t ē hp hq hm ihm => sorry
-        | var Γ x t hLookup hPn => sorry
-        | const Γ c p hp => sorry
-        | abs Γ t t' ps ē body hBody hPn ihBody => sorry
-        | app Γ m1 m2 t t' ps ē hm1 hm2 ihm1 ihm2 => sorry
-        | ite Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 => sorry
-        | letIn Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 => sorry
-        | call Γ f ps qs t ē body hDef hLen hNodup => sorry
-        | handle Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hIn hT1 hTk hPn hEff hRet hm ihEff ihRet ihm => sorry
-        | raise Γ ps qs t1 t2 sig eff hSig hName hSigPs hEffPs hLen hNodup ht1 ht2 => sorry
-        | sub Γ m t₁ t₂ ē₁ ē₂ hInner hTySub hEffSub ihInner => sorry
-      | sub Γ m t₁ t₂ ē₁ ē₂ hInner hTySub hEffSub => sorry
+        | com Θ Γ p q α hp hq => sorry
+        | sel Θ Γ p q l m t ē hp hq hm ihm =>
+          have hCommuteCond : (¬∃ H, Frame.appL m2 = Frame.handle H) ∨ ¬pnChoreo ((AnsCtx.selA p q l).binders ++ Γ) m ⊆ AnsCtx.pn Γ (AnsCtx.selA p q l) := by simp [AnsCtx.pn, AnsCtx.binders]
+          have hCommute := ChoreoRed.commute (F := F) (D := D) (Frame.appL m2) (AnsCtx.selA p q l) m hCommuteCond
+          exact ⟨.nil, (Choreo.select p q l m).app m2, by simp [Steppable.hole], redexAt.norm _ _ hCommute, by simp [EvalCtx.fill]⟩
+        | var Θ Γ x t hLookup hPn => subst hΓ; contradiction
+        | const Θ Γ c p hp => contradiction
+        | abs Θ Γ t t' ps ē body hBody hPn ihBody =>
+          exact ⟨.nil, (Choreo.val (Val.lam t body)).app m2, by simp [Steppable.hole], redexAt.norm _ _ (ChoreoRed.app _ _ _), by simp [EvalCtx.fill]⟩
+        | app Θ Γ m1' m2' t t' ps ē hm1' hm2' ihm1' ihm2' => sorry
+        | ite Θ Γ m m1' m2' p t ē hp' hm hm1' hm2' ihm ihm1' ihm2' => sorry
+        | letIn Θ Γ t1 t2 m1' m2' ē hm1 hm2 ihm1 ihm2 =>
+          have hCommuteCond : (¬∃ H, Frame.appL m2 = Frame.handle H) ∨ ¬pnChoreo ((AnsCtx.letA t1 m1').binders ++ Γ) m2' ⊆ AnsCtx.pn Γ (AnsCtx.letA t1 m1') := by simp [AnsCtx.pn, AnsCtx.binders]
+          have hCommute := ChoreoRed.commute (F := F) (D := D) (Frame.appL m2) (AnsCtx.letA t1 m1') m2' hCommuteCond
+          simp [AnsCtx.binderCount, AnsCtx.fill, Frame.fill] at hCommute
+          exact ⟨.nil, (Choreo.letIn t1 m1' m2').app m2, by simp [Steppable.hole], redexAt.norm _ _ hCommute, by simp [EvalCtx.fill]⟩
+        | call Θ Γ f ps qs t ē body hDef hLen hNodup => sorry
+        | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hIn hT1 hTk hPn hEff hRet hm ihEff ihRet ihm => sorry
+        | raise Θ Γ ps qs t1 t2 sig eff hSig hName hSigPs hEffPs hLen hNodup ht1 ht2 => sorry
+        | sub Θ Γ m t₁ t₂ ē₁ ē₂ hInner hTySub hEffSub ihInner => sorry
+      | sub Θ Γ m t₁ t₂ ē₁ ē₂ hInner hTySub hEffSub => sorry
     left
     exact hApp
   | handle m h => sorry
@@ -231,6 +479,7 @@ theorem lem_chorNextStepEff
 --   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value and p ∉ pn(𝒜⋆).
 theorem lem_chorNextStep
     (F : List CEffSig) (D : List CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (p: PName)
     (hM : TypedC F D Θ [] M τ [])
     (hp : p ∈ pnChoreo [] M) :
@@ -247,7 +496,7 @@ theorem lem_chorNextStep
           | .selA p _ _ => (Γ, p ∉ a.pn Γ ∧ res)) ([], True)).snd ∧
         ansCtxs.foldr (fun a acc => a.fill acc) (.val v) = M) := by
     -- Apply lem_chorNextStepEff and rule out the third case since ē = [].
-  have h := lem_chorNextStepEff F D Θ M τ [] p hM hp
+  have h := lem_chorNextStepEff F D hWFF hWFD Θ M τ [] p hM hp
   rcases h with h1 | h2 | ⟨_, eff, _, _, _, hEffMem, _⟩
   · exact Or.inl h1
   · exact Or.inr h2
@@ -296,7 +545,7 @@ theorem lem_contextSub ... := by
 theorem lem_proj_redex_to_redex
     -- (F   : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
-    (D_n : List Network.ProcDef)
+    (D_n : List Network.ProcDef) (hD : IsProjProcDefs F D_c hWFF hWFD D_n)
     (Γ : List Choreo.Ty) (Δ : Choreo.Choreo) (r : PName)
     (hTypedΔ : Choreo.TypedC F D_c Θ Γ Δ τ ē)
     (hRed : redexAt F D_c Γ r Δ)
@@ -359,7 +608,15 @@ theorem lem_proj_redex_to_redex
             rw [not_or]
             exact hr.1
         | _ => contradiction
-    | call f ps => sorry
+    | call f ps =>
+      have hDef : ∃ (qs : List PName) (τ' : Ty) (ē' : List Effect) (M' : Choreo),
+        {name := f, params := qs, ty := τ', effs := ē', body := M'} ∈ D_c
+        ∧ ps.length = qs.length
+        ∧ ps.Nodup
+        ∧ τ = Choreo.substPNamesTy qs ps τ' ∧ ē' = Choreo.substPNamesEffRow qs ps ē := by
+        sorry
+      rcases hDef with ⟨qs, τ', ē', M', hDef, hLen, hNodup, hτ, hē⟩
+      sorry
     | select p q l m =>
       cases hRed with
       | norm _ Δ' hRed =>
@@ -401,15 +658,16 @@ theorem lem_proj_redex_to_redex
         | _ => contradiction
     | ite p m m1 m2 =>
       cases hPδ with
-      | ite_owner _ _ _ _ PM PM1 PM2 hTypedM hM hM1 hM2 =>
+      | ite_owner _ _ _ _ PM PM1 PM2 hM hM1 hM2 =>
         cases hRed with
         | norm _ Δ' hRed =>
           absurd hNotNorm
           exact ⟨Δ', hRed⟩
         | ite _ _ _ _ hp =>
           simp at hp
-          absurd Choreo.lem_baseat_pname_in_pnChoreo F D_c hWFF hWFD _ _ _ _ _ _ hTypedM
-          exact hp.2
+          -- absurd Choreo.lem_baseat_pname_in_pnChoreo F D_c hWFF hWFD _ _ _ _ _ _ hTypedM
+          -- exact hp.2
+          sorry
         | step _ Δ' lbl hRed hp =>
           generalize hIte : Choreo.ite r m m1 m2 = Δ at hRed
           cases hRed with
@@ -518,8 +776,9 @@ theorem lem_proj_redex_to_redex
                   | val _ _ vP hv =>
                     exact ⟨_, _, Network.ProcRed.pHandle _ _ _ hNotBound'⟩
                 | raise_bot _ _ hEff =>
+                  simp [pnChoreo, pnVal, Choreo.pnEff] at hr
                   simp [projEffect] at hEff
-                  -- contradiction
+                  -- TODO: hEff contradicts hr.1
                   sorry
             | app_bot _ _ _ P1 P2 hr h1 h2 =>
               simp [pnChoreo, pnVal, Choreo.pnEff] at hr
@@ -669,6 +928,41 @@ private lemma fill_offer_inv (E : Network.EvalCtx) (δ : Proc) (p : PName)
     obtain ⟨_, hfδ⟩ := ih (Network.Frame.fill f δ) h
     cases f <;> simp [Network.Frame.fill] at hfδ
 
+-- Helper: if E.fill δ = Proc.app P Q, three cases:
+--   (1) E = [] and δ = app P Q (top-level),
+--   (2) E = E' ++ [appL Q] and E'.fill δ = P (step inside function),
+--   (3) E = E' ++ [appR v] and E'.fill δ = Q and P = val v (step inside argument).
+private lemma fill_app_inv (E : Network.EvalCtx) (δ P Q : Proc)
+    (h : Network.EvalCtx.fill E δ = Proc.app P Q) :
+    (E = [] ∧ δ = Proc.app P Q)
+    ∨ (∃ E' : Network.EvalCtx, E = E' ++ [Network.Frame.appL Q]
+        ∧ Network.EvalCtx.fill E' δ = P)
+    ∨ (∃ (E' : Network.EvalCtx) (v : Network.Val), E = E' ++ [Network.Frame.appR v]
+        ∧ Network.EvalCtx.fill E' δ = Q ∧ P = Proc.val v) := by
+  revert δ
+  induction E with
+  | nil => intro δ h; exact Or.inl ⟨rfl, h⟩
+  | cons f tl ih =>
+    intro δ h
+    rcases ih (Network.Frame.fill f δ) h with ⟨htl, hfδ⟩ | ⟨tl', htl, hP⟩ | ⟨tl', v, htl, hQ, hPval⟩
+    · -- tl = [], f.fill δ = app P Q
+      subst htl
+      cases f with
+      | appL p2 =>
+        simp only [Network.Frame.fill] at hfδ
+        obtain ⟨hδP, hQp2⟩ := Proc.app.inj hfδ
+        exact Or.inr (Or.inl ⟨[], by simp [hQp2], hδP ▸ rfl⟩)
+      | appR v =>
+        simp only [Network.Frame.fill] at hfδ
+        obtain ⟨hPval, hδQ⟩ := Proc.app.inj hfδ
+        exact Or.inr (Or.inr ⟨[], v, by simp, hδQ ▸ rfl, hPval.symm⟩)
+      | ite pt pe => simp [Network.Frame.fill] at hfδ
+      | handle hnd => simp [Network.Frame.fill] at hfδ
+    · subst htl
+      exact Or.inr (Or.inl ⟨f :: tl', by simp [List.cons_append], hP⟩)
+    · subst htl
+      exact Or.inr (Or.inr ⟨f :: tl', v, by simp [List.cons_append], hQ, hPval⟩)
+
 inductive ProphecyProcRed_Star (D : List Network.ProcDef) : Proc → Proc → Prop where
   | refl (P : Proc) : ProphecyProcRed_Star D P P
   | step (P1 P2 P3 : Proc) : ProphecyProcRed D P1 P2 → ProphecyProcRed_Star D P2 P3 → ProphecyProcRed_Star D P1 P3
@@ -678,7 +972,7 @@ inductive ProphecyStep_Star (D : List Network.ProcDef) : Network.Network → Net
   | step (N1 N2 N3 : Network.Network) : ProphecyStep D N1 N2 → ProphecyStep_Star D N2 N3 → ProphecyStep_Star D N1 N3
 
 theorem lem_prophecy_sub
-    (hWFD : Network.WFProcDefs F D)
+    -- (hWFD : Network.WFProcDefs F D)
     (hProphecy : ProphecyProcRed D P P') (v: Network.Val) (i : ℕ):
     ProphecyProcRed D (substProc i v P) (substProc i v P') := by
   cases hProphecy with
@@ -737,19 +1031,19 @@ theorem lem_prophecy_sub
     | offer => sorry
     | lam t O' =>
       simp [DegenerateCtx.fill, substProc, substVal]
-      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
+      -- have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
       sorry
     | appR R O' =>
       simp [DegenerateCtx.fill, substProc]
-      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v i
+      -- have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v i
       sorry
     | ifThen R O' R' =>
       simp [DegenerateCtx.fill, substProc]
-      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
+      -- have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
       sorry
     | ifElse R R' O'=>
       simp [DegenerateCtx.fill, substProc]
-      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
+      -- have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 1)
       sorry
     | handle R HO' =>
       simp [DegenerateCtx.fill, substProc]
@@ -757,7 +1051,7 @@ theorem lem_prophecy_sub
       sorry
     | fix t O' =>
       simp [DegenerateCtx.fill, substProc, substVal]
-      have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 2)
+      -- have h' := lem_prophecy_sub hWFD (ProphecyProcRed.step _ _ O' hRed) v (i + 2)
       sorry
 
 theorem lem_prophecy_shiftVal
@@ -840,22 +1134,89 @@ theorem lem_raise_prophecy
   sorry
 
 
+-- Lift a ProcStep under a fixed value left argument in app.
+private lemma procStep_wrap_appR {D : List Network.ProcDef} {P P' : Proc} {lbl : PLabel}
+    (v : Network.Val) (hStep : ProcStep D P lbl P') :
+    ProcStep D (Proc.app (Proc.val v) P) lbl (Proc.app (Proc.val v) P') := by
+  rcases hStep with ⟨δ, δ', E, l, hRed⟩
+  -- After rcases: P = E.fill δ, P' = E.fill δ', l = lbl.
+  -- Rewrite both sides as (E ++ [appR v]).fill δ / δ'.
+  have hfill : ∀ x, Network.EvalCtx.fill (E ++ [Network.Frame.appR v]) x =
+      Proc.app (Proc.val v) (Network.EvalCtx.fill E x) := fun x => by
+    rw [evalCtx_fill_append_singleton]; simp [Network.Frame.fill]
+  simp only [← hfill]
+  exact ProcStep.step δ δ' _ lbl hRed
+
+-- Lift a ProcStep under a fixed right argument in app (step in function position).
+private lemma procStep_wrap_appL {D : List Network.ProcDef} {P P' : Proc} {lbl : PLabel}
+    (R : Proc) (hStep : ProcStep D P lbl P') :
+    ProcStep D (Proc.app P R) lbl (Proc.app P' R) := by
+  rcases hStep with ⟨δ, δ', E, l, hRed⟩
+  have hfill : ∀ x, Network.EvalCtx.fill (E ++ [Network.Frame.appL R]) x =
+      Proc.app (Network.EvalCtx.fill E x) R := fun x => by
+    rw [evalCtx_fill_append_singleton]; simp [Network.Frame.fill]
+  simp only [← hfill]
+  exact ProcStep.step δ δ' _ lbl hRed
+
+-- Lift ProphecyProcRed_Star under a fixed right argument in app (step in function position).
+private lemma prophecyProcRed_star_appL {D : List Network.ProcDef} {P P' : Proc}
+    (R : Proc) (hProp : ProphecyProcRed_Star D P P') :
+    ProphecyProcRed_Star D (Proc.app P R) (Proc.app P' R) := by
+  induction hProp with
+  | refl => exact ProphecyProcRed_Star.refl _
+  | step A B C hAB _ ih =>
+    rcases hAB with ⟨α, β, O', hR'⟩
+    exact ProphecyProcRed_Star.step _ _ _
+      (ProphecyProcRed.step α β (DegenerateCtx.frame (Network.Frame.appL R) O') hR')
+      ih
+
+-- Lift a ProcStep under a fixed then/else in ite (step in condition position).
+private lemma procStep_wrap_ite {D : List Network.ProcDef} {P P' : Proc} {lbl : PLabel}
+    (R1 R2 : Proc) (hStep : ProcStep D P lbl P') :
+    ProcStep D (Proc.ite P R1 R2) lbl (Proc.ite P' R1 R2) := by
+  rcases hStep with ⟨δ, δ', E, l, hRed⟩
+  have hfill : ∀ x, Network.EvalCtx.fill (E ++ [Network.Frame.ite R1 R2]) x =
+      Proc.ite (Network.EvalCtx.fill E x) R1 R2 := fun x => by
+    rw [evalCtx_fill_append_singleton]; simp [Network.Frame.fill]
+  simp only [← hfill]
+  exact ProcStep.step δ δ' _ lbl hRed
+
+-- Lift ProphecyProcRed_Star under a fixed then/else in ite (step in condition position).
+private lemma prophecyProcRed_star_ite {D : List Network.ProcDef} {P P' : Proc}
+    (R1 R2 : Proc) (hProp : ProphecyProcRed_Star D P P') :
+    ProphecyProcRed_Star D (Proc.ite P R1 R2) (Proc.ite P' R1 R2) := by
+  induction hProp with
+  | refl => exact ProphecyProcRed_Star.refl _
+  | step A B C hAB _ ih =>
+    rcases hAB with ⟨α, β, O', hR'⟩
+    exact ProphecyProcRed_Star.step _ _ _
+      (ProphecyProcRed.step α β (DegenerateCtx.frame (Network.Frame.ite R1 R2) O') hR')
+      ih
+
+-- Lift ProphecyProcRed_Star under a fixed left argument in app.
+private lemma prophecyProcRed_star_appR {D : List Network.ProcDef} {P P' : Proc}
+    (R : Proc) (hProp : ProphecyProcRed_Star D P P') :
+    ProphecyProcRed_Star D (Proc.app R P) (Proc.app R P') := by
+  induction hProp with
+  | refl => exact ProphecyProcRed_Star.refl _
+  | step A B C hAB _ ih =>
+    rcases hAB with ⟨α, β, O', hR'⟩
+    exact ProphecyProcRed_Star.step _ _ _
+      (ProphecyProcRed.step α β (DegenerateCtx.appR R O') hR')
+      ih
+
 -- Prophecy Theorem (Completeness)
 
--- Auxiliary: DegenerateCtx is mutually inductive with DegenerateHdlCtx so `induction` is
--- unavailable. The proof is structured as `cases O` with explicit recursive calls to
--- lem_prophecy_completeness_proc on smaller witnesses (marked sorry for now).
-theorem lem_prophecy_completeness_proc
-  (hProphecy : ProphecyProcRed D P P1)
-  (hStep : ProcStep D P1 lbl P2) :
-  ∃ P3,
-    (ProcStep D P lbl P3 ∨ (∃ P', ProcStep D P .silent P' ∧ ProcStep D P' lbl P3))
-    ∧ (ProphecyProcRed_Star D P3 P2) := by
-  -- Decompose ProphecyProcRed: P = O.fill Δ, P1 = O.fill Δ', hPropRed : ProphecyRed D Δ Δ'
-  cases hProphecy with
-  | step Δ Δ' O hPropRed =>
-  -- hStep : ProcStep D (O.fill Δ') lbl P2
-  -- Structural case split on the degenerate context O
+-- DegenerateCtx is mutually inductive with DegenerateHdlCtx so `induction` is unavailable.
+-- This auxiliary takes O explicitly to allow `termination_by sizeOf O`.
+private theorem lem_prophecy_completeness_proc_aux
+    {D : List Network.ProcDef} {Δ Δ' : Proc} {lbl : PLabel} {P2 : Proc}
+    (O : DegenerateCtx)
+    (hPropRed : ProphecyRed D Δ Δ')
+    (hStep : ProcStep D (O.fill Δ') lbl P2) :
+    ∃ P3,
+      (ProcStep D (O.fill Δ) lbl P3 ∨ (∃ P', ProcStep D (O.fill Δ) .silent P' ∧ ProcStep D P' lbl P3))
+      ∧ ProphecyProcRed_Star D P3 P2 := by
   cases O with
 
   -- ─── Case O = hole ───────────────────────────────────────────────────────
@@ -916,7 +1277,7 @@ theorem lem_prophecy_completeness_proc
           exact ⟨Network.Frame.fill F R,
             Or.inl (ProcStep.step _ _ [F] (.offerL p l'') (ProcRed.offer p l'' [(l'', R)] R (by simp))),
             ProphecyProcRed_Star.refl _⟩
-      | lamapp τ L =>
+      | lamapp τ R' =>
         -- P1 = app (val (lam τ (F.fill R))) L.
         -- (a) L is a value: step is β, P2 = (F.fill R)[0 := L] = F.fill (R[0 := L]).
         --     P takes the same β step.  P --τ--> P3 = P2.
@@ -925,15 +1286,80 @@ theorem lem_prophecy_completeness_proc
         -- Note: hNotRaise ensures L is not a raise expression (excludes raise-in-arg case).
         -- TODO: decompose hStep; case-split on E ([] vs [appR (lam τ (F.fill R))] ++ E').
         simp only [DegenerateFrame.fill] at *
-        sorry
+        by_cases hVal : ∃ (L : Network.Val), R' = Proc.val L
+        · rcases hVal with ⟨L, hVal⟩
+          subst hVal
+          sorry
+        · sorry
 
     | bottom R =>
       -- (bottom): P = app (val bot) R, P1 = app (val (lam bot (val bot))) R.
-      -- (a) R = val bot: P1 --τ--> val bot = P2.  P --τ--> val bot too, P3 = val bot.
-      -- (b) R ≠ val bot: step from P1 reduces R, E = [appR (lam bot (val bot))] ++ E'.
-      --     P --μ--> P3 = app (val bot) (E'.fill δ') ~> P2 by (bottom).
-      -- TODO: case-split on R; decompose hStep accordingly.
-      sorry
+      -- (DegenerateCtx.fill was already simplified by the hole => simp above.)
+      generalize hQ : Proc.app (Proc.val (Network.Val.lam Network.Ty.bot (Proc.val Network.Val.bot))) R = Q
+        at hStep
+      rcases hStep with ⟨δ, δ', E, lbl', hRed⟩
+      rcases fill_app_inv E δ
+              (Proc.val (Network.Val.lam Network.Ty.bot (Proc.val Network.Val.bot))) R hQ.symm with
+        ⟨rfl, rfl⟩ | ⟨E', rfl, hP⟩ | ⟨E', v, rfl, hR, hPval⟩
+
+      · -- E = []: top-level step on app (val (lam bot (val bot))) R
+        -- Only pApp can fire (function = val (lam bot (val bot))), forcing R = val v.
+        simp only [Network.EvalCtx.fill, List.foldl] at *
+        -- P2 = δ'. hRed : ProcRed D (app (val (lam bot (val bot))) R) lbl' δ'
+        cases hRed with
+        | pApp ty body v =>
+          -- Lean unifies: ty = bot, body = val bot, R = val v.
+          -- δ' = substProc 0 v (val bot) = val bot.
+          -- (a) v = bot: P = app (val bot) (val bot) --pBot--> val bot
+          -- (b) v ≠ bot: P = app (val bot) (val v) has no matching step
+          --     (pBot needs both args = val bot; no other rule applies).
+          --     This case requires a typing hypothesis (well-typed bot-application
+          --     implies the argument also has type bot, hence equals val bot).
+          by_cases hVBot : v = Network.Val.bot
+          · subst hVBot
+            simp [substProc, substVal]
+            exact ⟨Proc.val Network.Val.bot,
+              Or.inl (ProcStep.step _ _ [] .silent Network.ProcRed.pBot),
+              ProphecyProcRed_Star.refl _⟩
+          · -- Semantic gap: app (val bot) (val v) with v ≠ bot has no ProcRed rule.
+            -- Requires typing to establish v = bot.
+
+            sorry
+
+      · -- E = E' ++ [appL R]: step inside the function position.
+        -- But the function (val (lam bot (val bot))) is a value, so this is impossible.
+        obtain ⟨rfl, rfl⟩ := evalCtx_fill_ne_val E' δ
+            (Network.Val.lam Network.Ty.bot (Proc.val Network.Val.bot)) hP
+        -- δ = val (lam bot (val bot)) is a value; no ProcRed rule applies.
+        cases hRed
+
+      · -- E = E' ++ [appR v]: step inside R, so v = lam bot (val bot) (from hPval).
+        -- P2 = app (val v) (E'.fill δ').
+        -- P = app (val bot) R = app (val bot) (E'.fill δ)   (since hR : E'.fill δ = R).
+        -- Step: P --lbl'--> app (val bot) (E'.fill δ')  via (E' ++ [appR Val.bot]).
+        -- Prophecy: app (val bot) (E'.fill δ') ~> P2 via bottom.
+        rw [evalCtx_fill_append_singleton] at *
+        simp only [Network.Frame.fill] at *
+        have hveq := Proc.val.inj hPval
+        -- hveq : Val.lam bot (val bot) = v
+        subst hveq
+        -- P2 = app (val (lam bot (val bot))) (E'.fill δ')
+        -- hR  : E'.fill δ = R
+        refine ⟨Proc.app (Proc.val Network.Val.bot) (Network.EvalCtx.fill E' δ'),
+          Or.inl ?_, ?_⟩
+        · -- ProcStep D (app (val bot) R) lbl' (app (val bot) (E'.fill δ'))
+          rw [show Proc.app (Proc.val Network.Val.bot) R =
+                Network.EvalCtx.fill (E' ++ [Network.Frame.appR Network.Val.bot]) δ from by
+                rw [evalCtx_fill_append_singleton]; simp [Network.Frame.fill, hR],
+              show Proc.app (Proc.val Network.Val.bot) (Network.EvalCtx.fill E' δ') =
+                Network.EvalCtx.fill (E' ++ [Network.Frame.appR Network.Val.bot]) δ' from by
+                rw [evalCtx_fill_append_singleton]; simp [Network.Frame.fill]]
+          exact ProcStep.step δ δ' _ lbl hRed
+        · -- ProphecyProcRed_Star D (app (val bot) (E'.fill δ')) (app (val (lam bot (val bot))) (E'.fill δ'))
+          exact ProphecyProcRed_Star.step _ _ _
+            (ProphecyProcRed.step _ _ DegenerateCtx.hole
+              (ProphecyRed.bottom (Network.EvalCtx.fill E' δ')))
+            (ProphecyProcRed_Star.refl _)
 
   -- ─── Case O = frame F rest ───────────────────────────────────────────────
   -- P = F.fill (rest.fill Δ), P1 = F.fill (rest.fill Δ')
@@ -944,33 +1370,144 @@ theorem lem_prophecy_completeness_proc
     cases F with
     | appL R =>
       -- P = app (rest.fill Δ) R, P1 = app (rest.fill Δ') R.
-      -- Analyse E from hStep:
-      --   E = [appL R] ++ E' (step inside function): apply IH to rest; wrap with appL R.
-      --   E = [appR v] ++ E' with rest.fill Δ' = v (step in R): rest.fill Δ ~> v via compute;
-      --     P --τ--> P1, direct step.
-      --   E = [] (whole app is redex, e.g. β): rest.fill Δ' is a λ/fix/call value;
-      --     propagate via compute, P --τ--> P1.
-      -- TODO: decompose hStep and case-split on E
-      sorry
+      simp only [Network.Frame.fill] at hStep ⊢
+      generalize hQ : Proc.app (rest.fill Δ') R = Q at hStep
+      rcases hStep with ⟨δ, δ', E, l, hRed⟩
+      rcases fill_app_inv E δ (rest.fill Δ') R hQ.symm with
+        ⟨rfl, rfl⟩ | ⟨E', rfl, hP⟩ | ⟨E', v, rfl, hInner, hPval⟩
+      · simp only [Network.EvalCtx.fill, List.foldl] at *
+        by_cases hVal : ∃ (v : Network.Val), rest.fill Δ = Proc.val v
+        · rcases hVal with ⟨v, hVal⟩
+          rw [hVal]
+          cases rest with
+          | lam t O'' =>
+            simp [DegenerateCtx.fill] at *
+            cases hRed with
+            | pApp _ _ v' =>
+              subst hVal
+              exact ⟨substProc 0 v' (O''.fill Δ),
+                Or.inl (ProcStep.step _ _ [] .silent (ProcRed.pApp t (O''.fill Δ) v')),
+                ProphecyProcRed_Star.step _ _ _ (lem_prophecy_sub (ProphecyProcRed.step _ _ O'' hPropRed) v' 0) (ProphecyProcRed_Star.refl _)⟩
+          | hole =>
+            simp [DegenerateCtx.fill] at *
+            cases hPropRed with
+            | compute _ _ hStep =>
+              cases hStep with | _ => contradiction
+            | prune => contradiction
+            | commute F B P =>
+              cases F with | _ => contradiction
+            | bottom => contradiction
+          | frame F => cases F with | _ => contradiction
+          | degFrame B => cases B with | _ => contradiction
+          | fix t O'' =>
+            simp [DegenerateCtx.fill] at *
+            cases hRed with
+            | pFix _ _ v' =>
+              subst hVal
+              exact ⟨substProc 0 v' (substProc 1 (Network.Val.fix t (O''.fill Δ)) (O''.fill Δ)),
+                -- Or.inl (ProcStep.step _ _ [] .silent (ProcRed.pApp t (O''.fill Δ) v')),
+                Or.inl (ProcStep.step _ _ [] .silent (ProcRed.pFix t (O''.fill Δ) v')),
+                ProphecyProcRed_Star.step _ _ _
+                  -- TODO: for the remaining sorry, we need to apply a combination of lem_prophecy_sub and lem_sub_prophecy
+                  (lem_prophecy_sub (by sorry) v' 0)
+                  (ProphecyProcRed_Star.refl _)⟩
+          | _ => simp [DegenerateCtx.fill] at *
+        · generalize hQ' : Proc.app (rest.fill Δ') R = Q' at hRed
+          cases hRed with
+          | pApp t body v =>
+            obtain ⟨h, rfl⟩ := Network.Proc.app.inj hQ'
+            -- rw [h]
+            cases hPropRed with
+            | compute _ _ hStep => sorry
+            | prune =>
+              absurd hVal
+              -- exact ⟨_, h⟩
+              sorry
+            | _ =>
+              sorry
+          | _ => sorry
+      · -- E = E' ++ [appL R]: step inside rest.fill Δ' (function position). Apply IH.
+        rw [evalCtx_fill_append_singleton] at *
+        simp only [Network.Frame.fill] at *
+        have hInnerStep : ProcStep D (rest.fill Δ') lbl (Network.EvalCtx.fill E' δ') :=
+          hP ▸ ProcStep.step δ δ' E' lbl hRed
+        rcases lem_prophecy_completeness_proc_aux rest hPropRed hInnerStep with
+          ⟨P3', hStep3, hProp3⟩
+        refine ⟨Proc.app P3' R, ?_, ?_⟩
+        · rcases hStep3 with hDirect | ⟨Pmid, hSilent, hLabeled⟩
+          · exact Or.inl (procStep_wrap_appL R hDirect)
+          · exact Or.inr ⟨Proc.app Pmid R,
+              procStep_wrap_appL R hSilent, procStep_wrap_appL R hLabeled⟩
+        · exact prophecyProcRed_star_appL R hProp3
+      · -- E = E' ++ [appR v]: step inside R with rest.fill Δ' = val v.
+        -- To use appR v from P = app (rest.fill Δ) R we need rest.fill Δ to be
+        -- a value too. The prophecy on rest doesn't guarantee this directly.
+        -- Gap: requires knowing the prophecy corresponds to a compute (silent) step.
+        rw [evalCtx_fill_append_singleton] at *
+        simp only [Network.Frame.fill] at *
+        sorry
     | appR v =>
       -- P = app (val v) (rest.fill Δ), P1 = app (val v) (rest.fill Δ').
-      -- E starts with [appR v] ++ E'; apply IH to rest with inner step, wrap with appR v.
-      -- TODO: extract inner step and apply IH recursively
-      sorry
+      simp only [Network.Frame.fill] at hStep ⊢
+      generalize hQ : Proc.app (Proc.val v) (rest.fill Δ') = Q at hStep
+      rcases hStep with ⟨δ, δ', E, l, hRed⟩
+      rcases fill_app_inv E δ (Proc.val v) (rest.fill Δ') hQ.symm with
+        ⟨rfl, rfl⟩ | ⟨E', rfl, hP⟩ | ⟨E', v', rfl, hInner, hPval⟩
+      · -- E = []: top-level step on app (val v) (rest.fill Δ').
+        -- Requires rest.fill Δ' to be a value. Same gap as in DegenerateCtx.appR.
+        -- Gap: requires knowing the prophecy step on rest is a compute step.
+        simp only [Network.EvalCtx.fill, List.foldl] at *
+        sorry
+      · -- E = E' ++ [appL (rest.fill Δ')]: step inside val v. Impossible (val is a value).
+        obtain ⟨rfl, rfl⟩ := evalCtx_fill_ne_val E' δ v hP
+        cases hRed
+      · -- E = E' ++ [appR v']: step inside rest.fill Δ' with val v = val v' so v' = v.
+        rw [evalCtx_fill_append_singleton] at *
+        simp only [Network.Frame.fill] at *
+        have hveq := Proc.val.inj hPval
+        subst hveq
+        have hInnerStep : ProcStep D (rest.fill Δ') lbl (Network.EvalCtx.fill E' δ') :=
+          hInner ▸ ProcStep.step δ δ' E' lbl hRed
+        rcases lem_prophecy_completeness_proc_aux rest hPropRed hInnerStep with
+          ⟨P3', hStep3, hProp3⟩
+        refine ⟨Proc.app (Proc.val v) P3', ?_, ?_⟩
+        · rcases hStep3 with hDirect | ⟨Pmid, hSilent, hLabeled⟩
+          · exact Or.inl (procStep_wrap_appR v hDirect)
+          · exact Or.inr ⟨Proc.app (Proc.val v) Pmid,
+              procStep_wrap_appR v hSilent, procStep_wrap_appR v hLabeled⟩
+        · exact prophecyProcRed_star_appR (Proc.val v) hProp3
     | ite R1 R2 =>
       -- P = ite (rest.fill Δ) R1 R2, P1 = ite (rest.fill Δ') R1 R2.
-      -- E = [] (p-if): rest.fill Δ' is a bool value, rest.fill Δ ~> via compute, P --τ--> P1.
-      -- E = [ite R1 R2] ++ E': apply IH to rest; wrap with ite.
-      -- TODO: decompose and case-split on E
-      sorry
+      simp only [Network.Frame.fill] at hStep ⊢
+      generalize hQ : Proc.ite (rest.fill Δ') R1 R2 = Q at hStep
+      rcases hStep with ⟨δ, δ', E, l, hRed⟩
+      rcases fill_ite_inv E δ (rest.fill Δ') R1 R2 hQ.symm with
+        ⟨rfl, rfl⟩ | ⟨E', rfl, hR⟩
+      · -- E = []: top-level step (pIfTrue or pIfFalse); rest.fill Δ' is a bool value.
+        -- Same gap as appL: the prophecy might not be a compute step.
+        -- Gap: requires knowing the prophecy on rest is a compute step.
+        simp only [Network.EvalCtx.fill, List.foldl] at *
+        sorry
+      · -- E = E' ++ [ite R1 R2]: step inside condition rest.fill Δ'. Apply IH.
+        rw [evalCtx_fill_append_singleton] at *
+        simp only [Network.Frame.fill] at *
+        have hInnerStep : ProcStep D (rest.fill Δ') lbl (Network.EvalCtx.fill E' δ') :=
+          hR ▸ ProcStep.step δ δ' E' lbl hRed
+        rcases lem_prophecy_completeness_proc_aux rest hPropRed hInnerStep with
+          ⟨P3', hStep3, hProp3⟩
+        refine ⟨Proc.ite P3' R1 R2, ?_, ?_⟩
+        · rcases hStep3 with hDirect | ⟨Pmid, hSilent, hLabeled⟩
+          · exact Or.inl (procStep_wrap_ite R1 R2 hDirect)
+          · exact Or.inr ⟨Proc.ite Pmid R1 R2,
+              procStep_wrap_ite R1 R2 hSilent, procStep_wrap_ite R1 R2 hLabeled⟩
+        · exact prophecyProcRed_star_ite R1 R2 hProp3
     | handle h =>
       -- P = handle (rest.fill Δ) h, P1 = handle (rest.fill Δ') h.
-      -- E = [], step = p-return: rest.fill Δ' is a value → compute, P --τ--> P1.
-      -- E = [], step = p-handle: rest.fill Δ' = E'[raise eff v].
-      --   By lem_raise-prophecy-converse: either rest.fill Δ --τ--> rest.fill Δ' (P --τ--> P1),
-      --   or rest.fill Δ = E''[raise eff v] and we step from P directly.
-      -- E = [handle h] ++ E': apply IH to rest; wrap with handle.
-      -- TODO: decompose and case-split on E and step rule
+      -- E = [], step = pReturn: rest.fill Δ' is a value → compute gap.
+      -- E = [], step = pHandle: rest.fill Δ' = E'[raise eff v] → compute gap or direct step.
+      -- E = [handle h] ++ E': IH + wrap. Requires handle inversion lemma (not yet available).
+      -- Gap: handle-frame inversion and the top-level cases need auxiliary lemmas.
+      simp only [Network.Frame.fill] at hStep ⊢
       sorry
 
   -- ─── Case O = degFrame B rest ────────────────────────────────────────────
@@ -1114,7 +1651,62 @@ theorem lem_prophecy_completeness_proc
   -- P = app R (rest.fill Δ), P1 = app R (rest.fill Δ').
   | appR R rest =>
     simp only [DegenerateCtx.fill] at hStep ⊢
-    sorry
+    generalize hQ : Proc.app R (rest.fill Δ') = Q at hStep
+    rcases hStep with ⟨δ, δ', E, lbl', hRed⟩
+    rcases fill_app_inv E δ R (rest.fill Δ') hQ.symm with
+      ⟨rfl, rfl⟩ | ⟨E', rfl, hP⟩ | ⟨E', v, rfl, hInner, hRval⟩
+
+    · -- E = []: top-level step on app R (rest.fill Δ').
+      -- This fires when rest.fill Δ' is a value and R has the right shape (e.g. lam, fix).
+      -- Handling requires knowing whether the prophecy step on rest corresponds to a silent
+      -- step (compute case) or purely structural rewriting (prune/commute/bottom).
+      -- Leave as sorry: a full proof would case-split on hPropRed and show that
+      -- rest.fill Δ can silent-step to rest.fill Δ' (compute) or take the same top-level
+      -- step directly (if Δ = Δ', i.e. no change in the relevant part).
+      sorry
+
+    · -- E = E' ++ [appL (rest.fill Δ')]: step inside R (the function position).
+      -- R = E'.fill δ, and the step does not touch rest.fill Δ' at all.
+      -- Take the same step in P = app R (rest.fill Δ) via E' ++ [appL (rest.fill Δ)].
+      -- P3 = app (E'.fill δ') (rest.fill Δ).
+      -- ProphecyProcRed_Star: app (E'.fill δ') (rest.fill Δ) ~> app (E'.fill δ') (rest.fill Δ')
+      --   via one prophecy step at DegenerateCtx.appR (E'.fill δ') rest.
+      rw [evalCtx_fill_append_singleton] at *
+      simp only [Network.Frame.fill] at *
+      -- hP : E'.fill δ = R
+      refine ⟨Proc.app (Network.EvalCtx.fill E' δ') (rest.fill Δ), Or.inl ?_, ?_⟩
+      · rw [show Proc.app R (rest.fill Δ) =
+              Network.EvalCtx.fill (E' ++ [Network.Frame.appL (rest.fill Δ)]) δ from by
+              rw [evalCtx_fill_append_singleton]; simp [Network.Frame.fill, hP],
+            show Proc.app (Network.EvalCtx.fill E' δ') (rest.fill Δ) =
+              Network.EvalCtx.fill (E' ++ [Network.Frame.appL (rest.fill Δ)]) δ' from by
+              rw [evalCtx_fill_append_singleton]; simp [Network.Frame.fill]]
+        exact ProcStep.step δ δ' _ lbl hRed
+      · -- P2 = app (E'.fill δ') (rest.fill Δ') after the simp above; one prophecy step suffices.
+        exact ProphecyProcRed_Star.step _ _ _
+          (ProphecyProcRed.step Δ Δ' (DegenerateCtx.appR (Network.EvalCtx.fill E' δ') rest) hPropRed)
+          (ProphecyProcRed_Star.refl _)
+
+    · -- E = E' ++ [appR v]: step inside rest.fill Δ' with R = val v.
+      -- Apply IH (recursive call) to rest with the inner ProcStep.
+      rw [evalCtx_fill_append_singleton] at *
+      simp only [Network.Frame.fill] at *
+      -- hRval : R = Proc.val v, hInner : E'.fill δ = rest.fill Δ'
+      subst hRval
+      -- Inner step: ProcStep D (rest.fill Δ') lbl (E'.fill δ')
+      have hInnerStep : ProcStep D (rest.fill Δ') lbl (Network.EvalCtx.fill E' δ') :=
+        hInner ▸ ProcStep.step δ δ' E' lbl hRed
+      -- IH applied to rest
+      rcases lem_prophecy_completeness_proc_aux rest hPropRed hInnerStep with
+        ⟨P3', hStep3, hProp3⟩
+      -- Wrap result: P3_out = app (val v) P3'
+      refine ⟨Proc.app (Proc.val v) P3', ?_, ?_⟩
+      · rcases hStep3 with hDirect | ⟨Pmid, hSilent, hLabeled⟩
+        · exact Or.inl (procStep_wrap_appR v hDirect)
+        · exact Or.inr ⟨Proc.app (Proc.val v) Pmid,
+            procStep_wrap_appR v hSilent, procStep_wrap_appR v hLabeled⟩
+      · -- P2 = app (val v) (E'.fill δ'), lift hProp3 under app (val v) –
+        exact prophecyProcRed_star_appR (Proc.val v) hProp3
 
   -- ─── Case O = handle R hdlCtx ────────────────────────────────────────────
   -- (handle R hdlCtx).fill Δ = handle R (hdlCtx.fill Δ)
@@ -1144,6 +1736,17 @@ theorem lem_prophecy_completeness_proc
   | fix τ rest =>
     simp only [DegenerateCtx.fill] at hStep ⊢
     exact absurd hStep (fun h => ProcStep_val_false D _ lbl P2 h)
+
+termination_by sizeOf O
+
+theorem lem_prophecy_completeness_proc
+    (hProphecy : ProphecyProcRed D P P1)
+    (hStep : ProcStep D P1 lbl P2) :
+    ∃ P3,
+      (ProcStep D P lbl P3 ∨ (∃ P', ProcStep D P .silent P' ∧ ProcStep D P' lbl P3))
+      ∧ ProphecyProcRed_Star D P3 P2 := by
+  rcases hProphecy with ⟨Δ, Δ', O, hPropRed⟩
+  exact lem_prophecy_completeness_proc_aux O hPropRed hStep
 
 theorem lem_prophecy_completeness
     (M : Choreo) (N : Network.Network)

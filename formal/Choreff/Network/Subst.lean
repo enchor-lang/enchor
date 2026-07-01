@@ -74,6 +74,46 @@ mutual
     | (l, b) :: rest => (l, shiftProc c d b) :: shiftBrs c d rest
 end
 
+mutual
+
+def shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
+  | c, .var i     => by simp [shiftVal]
+  | c, .lam t b   => by
+      show Val.lam t (shiftProc (c + 1) 0 b) = Val.lam t b
+      exact congrArg (Val.lam t) (shiftProc_zero (c + 1) b)
+  | c, .fix t b   => by
+      show Val.fix t (shiftProc (c + 2) 0 b) = Val.fix t b
+      exact congrArg (Val.fix t) (shiftProc_zero (c + 2) b)
+  | _, .bot     => rfl
+  | _, .send _ => rfl
+  | _, .recv _ => rfl
+  | _, .const _ => rfl
+  | _, .raise _   => rfl
+
+def shiftProc_zero : ∀ (c : Nat) (m : Proc), shiftProc c 0 m = m
+  | c, .val v          => by
+      show Proc.val (shiftVal c 0 v) = Proc.val v
+      exact congrArg Proc.val (shiftVal_zero c v)
+  | c, .app m1 m2      => by simp [shiftProc, shiftProc_zero c m1, shiftProc_zero c m2]
+  | c, .ite m1 m2 m3   => by
+      simp [shiftProc, shiftProc_zero c m1, shiftProc_zero c m2, shiftProc_zero c m3]
+  | c, .select _ _ m => by simp [shiftProc, shiftProc_zero c m]
+  | c, .offer _ m => by simp [shiftProc, shiftBrs_zero c m]
+  | c, .handle body h  => by
+      simp [shiftProc, shiftProc_zero c body, shiftHandler_zero c h]
+  | _, .call _ _       => rfl
+
+def shiftHandler_zero : ∀ (c : Nat) (h : Handler), shiftHandler c 0 h = h
+  | c, .mk _ _ _ be _ br => by
+      simp [shiftHandler, shiftProc_zero (c + 2) be, shiftProc_zero (c + 1) br]
+
+def shiftBrs_zero : ∀ (c : Nat) (brs : List (BrLabel × Proc)), shiftBrs c 0 brs = brs
+  | c, [] => rfl
+  | c, (l, b) :: rest => by
+      simp [shiftBrs, shiftProc_zero c b, shiftBrs_zero c rest]
+
+end
+
 -- ─── Term-variable substitution ──────────────────────────────────────────────
 --
 -- substVal i v u: replace free index i in u with v.

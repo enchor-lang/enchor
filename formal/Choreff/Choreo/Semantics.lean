@@ -205,7 +205,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   -- in the frame's contents must be lifted by a.binderCount to remain valid.
   -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
   | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
-      ¬pnChoreo (a.binders ++ Γ) m ⊆ a.pn Γ →
+      (¬∃ H, f = Frame.handle H) ∨ (¬pnChoreo (a.binders ++ Γ) m ⊆ a.pn Γ) →
       ChoreoRed F D Γ
         (f.fill (a.fill m))
         .norm

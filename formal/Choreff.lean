@@ -7,6 +7,7 @@ import Choreff.Network.Syntax
 import Choreff.Network.Subst
 import Choreff.Network.Semantics
 import Choreff.Network.Typing
+import Choreff.Network.Properties
 
 import Choreff.Choreo.Syntax
 import Choreff.Choreo.Subst
@@ -14,5 +15,8 @@ import Choreff.Choreo.Semantics
 import Choreff.Choreo.Typing
 import Choreff.Choreo.Properties
 
-import Choreff.Projection
+import Choreff.Projection.Defs
 import Choreff.Projection.Properties
+
+import Choreff.Prophecy
+import Choreff.Steps
