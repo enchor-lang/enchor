@@ -230,3 +230,35 @@ and greatest_common_subtype ?(effects_check = true) t1 t2 =
       None
   | TyADT (n1, ps1), TyADT (n2, ps2) when n1 = n2 && ps1 = ps2 -> Some (TyADT (n1, ps1))
   | _ -> None
+
+(* ================================================================== *)
+(** {1 TC → EPP annotation table} *)
+(* ================================================================== *)
+
+(** Type information recorded by the TC pass for consumption by the EPP pass.
+    Each variant is keyed on a specific source location in the annotation table. *)
+type tc_annot =
+  | TCError      of string
+    (** Keyed on the expression that produced the error (direct or propagated).
+        EPP emits [[%ocaml.error]] nodes for all processes at that location. *)
+  | VarProcs     of StringSet.t
+    (** Keyed on [Pexp_ident] location.
+        Stores [mentioned_procs_of_ty var_ty] so EPP knows which processes own the variable. *)
+  | BindTy       of choreo_ty
+    (** Keyed on [pvb_expr.pexp_loc] for each let-binding RHS.
+        Stores the choreographic type of the RHS so EPP can call [project_pattern]. *)
+  | CondOwner    of string
+    (** Keyed on [Pexp_ifthenelse] location.
+        Stores the owning process of the condition (TC verifies it is [TyAt p]). *)
+  | MatchScrut   of choreo_ty
+    (** Keyed on [Pexp_match] location (pattern-only match).
+        Stores the choreographic type of the scrutinee. *)
+  | HandlerScrut of { scrut_ty : choreo_ty; handler_procs : string list }
+    (** Keyed on [Pexp_match] location (handler match).
+        Stores the scrutinee type and the process scope (= body.mentioned_procs). *)
+  | HandlerArgTy of choreo_ty
+    (** Keyed on the handler case's [eff_arg_pat.ppat_loc].
+        Stores the fully-substituted type of the effect argument, for [project_pattern]. *)
+
+(** The annotation table passed between the TC and EPP passes. *)
+type tc_annots = (Location.t, tc_annot) Hashtbl.t
