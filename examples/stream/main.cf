@@ -1,0 +1,43 @@
+effect Yield[A]: int@A => unit@A
+
+let create_stream[A, B] (producer: unit@A -> { Yield[A] } unit@A) (on_value: int@A -> [B] unit@A): unit@A =
+    try[A]
+        producer ()@A
+    with
+    | v -> select[A, B] "done"; v
+    | effect (Yield[A] v), cont ->
+        select[A, B] "produce";
+        let _ = on_value v in
+        cont ()@A
+
+let producer[A] (n: int@A) (i: int@A) (_: unit@A): { Yield[A] } unit@A =
+    if i < n then
+        let _ = Printf@A.printf ("Producing value: %d\n"@A, i): unit@A in
+        let _ = perform (Yield[A] i) in
+        producer[A] n (i + 1@A) ()@A
+    else
+        ()@A
+
+let stream_map[A, B] (stream: (int@A -> [B] unit@A) -> unit@A) (f: (int@A -> int@A)) (on_value: int@A -> [B] unit@A): unit@A =
+    stream (fun (v: int@A) -> on_value (f v))
+
+let stream_com1[A, B] (producer: unit@A -> { Yield[A] } unit@A): { Yield[B] } unit@B =
+    try[A]
+        producer ()@A
+    with 
+    | v -> select[A, B] "done"; ()@B
+    | effect (Yield[A] v), cont ->
+        select[A, B] "produce";
+        let _ = perform (Yield[B] (com[A, B] v)) in
+        cont ()@A
+
+let stream_com[A, B] (stream: (int@A -> [B] unit@A) -> unit@A) (on_value: int@B -> [A] unit@B): unit@B =
+    let _ = stream (fun (v: int@A) -> let _ = on_value (com[A, B] v) in ()@A) in 
+    ()@B
+
+
+let main[P, Q]: unit@Q =
+    let stream_at_P = create_stream[P, Q] (producer[P] 10@P 0@P) in
+    let stream_at_Q = stream_com[P, Q] stream_at_P in
+    let stream_mapped = stream_map[Q, P] stream_at_Q (fun (v: int@Q) -> v * 2@Q + 1@Q) in
+    stream_mapped (fun (v: int@Q) -> Printf@Q.printf ("%d\n"@Q, v): unit@Q)

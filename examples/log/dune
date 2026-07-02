@@ -1,0 +1,6 @@
+(executable
+ (name main)
+ (preprocess (pps choreff_ppx))
+ (libraries choreff_runtime)
+ (ocamlopt_flags (:standard -rectypes -w -5-27-32-39))
+ (ocamlc_flags (:standard -rectypes -w -5-27-32-39)))
