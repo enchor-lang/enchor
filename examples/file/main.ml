@@ -30,8 +30,8 @@ let read_file(C, S) (path: string [@at C]) : string [@at C] = "File content" [@a
 
 let print_file(C, S) (path: string [@at C]) : unit [@at C] =
     match
-        let _ = check_exists(C, S) path in
-        let _ = check_readable(C, S) path in
+        check_exists(C, S) path;
+        check_readable(C, S) path;
         read_file(C, S) path
     with
     | effect (Error err_msg), _j [@procs (C, S)] -> [%at C (prerr_string err_msg)]

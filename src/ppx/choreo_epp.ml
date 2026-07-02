@@ -517,7 +517,14 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
     let mentioned = StringSet.union e1_epp.epp_mentioned e2_epp.epp_mentioned in
     make_epp env (fun proc ->
       if StringSet.mem proc mentioned then
-        esequence ~loc [proj_of ~loc e1_epp proc; proj_of ~loc e2_epp proc]
+        let e2_proj = proj_of ~loc e2_epp proc in
+        if StringSet.mem proc e1_epp.epp_mentioned then
+          (* esequence ~loc [proj_of ~loc e1_epp proc; e2_proj] *)
+          pexp_let ~loc Nonrecursive 
+            [value_binding ~loc ~pat:(ppat_any ~loc) ~expr:(proj_of ~loc e1_epp proc)]
+            e2_proj
+        else
+          e2_proj
       else
         bottom ~loc)
 
