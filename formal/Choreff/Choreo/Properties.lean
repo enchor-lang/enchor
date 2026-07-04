@@ -1557,21 +1557,22 @@ theorem lem_inv_handle
       hSig, hName, hSigPs, hLen, hNodup, hIn, hT1, hTk, hPn, hEff, hRet, hm⟩
   | _ => simp at heq
 
--- lemma lem_inv_call
---     (hM: TypedC F D Θ Γ (.call f ps) τ ē) :
---     ∃ qs M τ' ē',
---       { name := f, params := qs, body := M, ty := τ', effs := ē' } ∈ D
---       ∧ TySub Θ (substPNamesTy qs ps τ') τ ∧ EffRow.sub Θ (substPNamesEffRow qs ps ē') ē := by
---   generalize heq : (Choreo.call f ps) = M at hM
---   induction hM with
---   | call _ _ _ _ qs _ _ _ hDef =>
---     obtain ⟨rfl⟩ := heq
---     -- have hpn := lem_pn_in_pctx F D Θ Γ (.call f ps) τ ē hM
---     exact ⟨_, _, _, _, hDef, TySub.refl _ (sorry), ⟨sorry, by simp⟩⟩
---   | sub _ _ _ t₁ t₂ ē₁ ē₂ _ hTySub hEffSub ihInner =>
---     obtain ⟨qs, M, τ', ē', hDef, hTySub', hEffSub'⟩ := ihInner heq
---     exact ⟨qs, M, τ', ē', hDef, TySub.trans _ _ _ hTySub' hTySub, ⟨hEffSub.1, List.Subset.trans hEffSub'.2 hEffSub.2⟩⟩
---   | _ => simp at heq
+lemma lem_inv_call
+    (hM: TypedC F D Θ Γ (.call f ps) τ ē) :
+    ∃ qs M τ' ē',
+      { name := f, params := qs, body := M, ty := τ', effs := ē' } ∈ D
+      ∧ ps.length = qs.length ∧ ps.Nodup
+      ∧ TySub Θ (substPNamesTy qs ps τ') τ ∧ EffRow.sub Θ (substPNamesEffRow qs ps ē') ē := by
+  generalize heq : (Choreo.call f ps) = M at hM
+  induction hM with
+  | call _ _ _ _ qs _ _ _ hDef hLen hNodup =>
+    obtain ⟨rfl⟩ := heq
+    -- have hpn := lem_pn_in_pctx F D Θ Γ (.call f ps) τ ē hM
+    exact ⟨_, _, _, _, hDef, hLen, hNodup, TySub.refl _ (sorry), ⟨sorry, by simp⟩⟩
+  | sub _ _ _ t₁ t₂ ē₁ ē₂ _ hTySub hEffSub ihInner =>
+    obtain ⟨qs, M, τ', ē', hDef, hLen, hNodup, hTySub', hEffSub'⟩ := ihInner heq
+    exact ⟨qs, M, τ', ē', hDef, hLen, hNodup, TySub.trans _ _ _ hTySub' hTySub, ⟨hEffSub.1, List.Subset.trans hEffSub'.2 hEffSub.2⟩⟩
+  | _ => simp at heq
 
 -- ─── Helpers: TySub on baseat is reflexive-only ──────────────────────────────
 
@@ -2594,28 +2595,28 @@ private theorem lem_steppable_ctx_empty_binders
     have hSteppable' : SteppableAll ps Γ rest := by
       intro p hp
       cases hSteppable p hp with
-      | frame f _ hRest' => exact hRest'
+      | frame _ _ _ hRest' => exact hRest'
     exact ih ps hSteppable' hΘ
   | appR Θ Γ rest Θ' v ps' τ₁ τ₂ τ₃ ē ē' hRest hv ih =>
     simp [EvalCtx.boundVariables]
     have hSteppable' : SteppableAll ps Γ rest := by
       intro p hp
       cases hSteppable p hp with
-      | frame f _ hRest' => exact hRest'
+      | frame _ _ _ hRest' => exact hRest'
     exact ih ps hSteppable' hΘ
   | ite Θ Γ rest Θ' p ps' mt me τ₁ τ₂ ē ē' hp hRest hmt hme ih =>
     simp [EvalCtx.boundVariables]
     have hSteppable' : SteppableAll ps Γ rest := by
       intro p hp
       cases hSteppable p hp with
-      | frame f _ hRest' => exact hRest'
+      | frame _ _ _ hRest' => exact hRest'
     exact ih ps hSteppable' hΘ
   | letL Θ Γ rest Θ' m₂ _ t τ₁ τ₂ ē ē' hPn hRest hm₂ ih =>
     simp [EvalCtx.boundVariables]
     have hSteppable' : SteppableAll ps Γ rest := by
       intro p hp
       cases hSteppable p hp with
-      | frame f _ hRest' => exact hRest'
+      | frame _ _ _ hRest' => exact hRest'
     exact ih ps hSteppable' hΘ
   | letR Θ Γ rest Θ' m t τ₁ τ₂ ē ē' hPn hRest hm ih =>
     simp [SteppableAll] at hSteppable
@@ -2623,18 +2624,18 @@ private theorem lem_steppable_ctx_empty_binders
     rcases hpInt with ⟨p, hp⟩
     rw [←hΘ] at hPn
     cases hSteppable p (List.mem_toFinset.mp (hPn hp)) with
-    | ans a _ hPn' hRest' => simp [AnsCtx.pn] at hPn'; obtain ⟨hp', _⟩ := hPn'; contradiction
+    | ans _ _ _ hPn' hRest' => simp [AnsCtx.pn] at hPn'; obtain ⟨hp', _⟩ := hPn'; contradiction
   | selA Θ Γ rest Θ' p q l τ₁ τ₂ ē ē' hp hq hRest ih =>
     simp [SteppableAll] at hSteppable
     cases hSteppable p (List.mem_toFinset.mp (hΘ.symm ▸ hp)) with
-    | ans a _ hPn' hRest' => simp [AnsCtx.pn] at hPn'
+    | ans _ _ _ hPn' hRest' => simp [AnsCtx.pn] at hPn'
   | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' qs rs sig
         hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hRestPn hEffBody hRetBody hRest ih =>
     simp [EvalCtx.boundVariables]
     have hSteppable' : SteppableAll h.eff.params Γ rest := by
       intro p hp
       cases hSteppable p (List.mem_toFinset.mp (hΘ.symm ▸ hTkPn (hIn (List.mem_toFinset.mpr hp)))) with
-      | frame f _ hRest' => exact hRest'
+      | frame _ _ _ hRest' => exact hRest'
     exact ih h.eff.params hSteppable' (by simp)
   | sub Θ Γ ℰ Θ' τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂' hPnτ₁' hPnē₁' hτ₁Sub hτ₂Sub hē₁Sub hē₂Sub hInner ih =>
     exact ih ps hSteppable hΘ
@@ -3109,21 +3110,20 @@ theorem lem_preservationSmall
             rw [hRetBody]
             exact lem_weakening_general F D (pnTy h.contVarTy) Γ [t_a] [h.retVarTy] h.retBody t ē hRet
 
-          simp [AnsCtx.pn, AnsCtx.binders] at hPnCommute
+          simp [AnsCtx.pn] at hPnCommute
           have hm_a' : TypedC F D Θ Γ m2_a t_a ē := by
             -- pn of sub-terms from typing.
             have hM2aPn := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hm_a
-            have hM'Pn  := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hm'
             -- pnChoreo Γ m2_a ⊊ h.eff.params: if equal, hPnCommute is contradicted.
             have hM2aNeq : pnChoreo Γ m2_a ≠ h.eff.params.toFinset := by
               intro heq
-              exact hPnCommute
-                (Finset.Subset.trans hM'Pn.1 (heq ▸ Finset.subset_union_right))
+              absurd hPnCommute
+              exact (heq ▸ Finset.subset_union_right)
             -- pnTy t_a ⊊ h.eff.params: same argument.
             have hTaNeq : pnTy t_a ≠ h.eff.params.toFinset := by
               intro heq
-              exact hPnCommute
-                (Finset.Subset.trans hM'Pn.1 (heq ▸ Finset.subset_union_left))
+              absurd hPnCommute
+              exact (heq ▸ Finset.subset_union_left)
             -- Strong erasure: TypedC ... m2_a (eraseEffTy h.eff t_a) (eraseEffRow h.eff (h.eff :: ē))
             have hErased := lem_effectErase_strong F D hWFF hWFD h.eff.params.toFinset Γ m2_a t_a
               (h.eff :: ē) h.eff hm_a ⟨hM2aPn.1, hM2aNeq⟩
@@ -3406,8 +3406,8 @@ theorem lem_progressEff
                 exact ChoreoStep.sel p' q' l (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.appR (Val.com p q)) ctx hPStep) (Steppable.frame q' Γ (Frame.appR (Val.com p q)) ctx hQStep)
               | tau p' ps ctx M1 M2 hRed hP hPStep =>
                 exact ChoreoStep.tau p' ps (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed hP (Steppable.frame p' Γ (Frame.appR (Val.com p q)) ctx hPStep)
-              | tau_norm p' ctx M1 M2 hRed hPStep =>
-                exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.appR (Val.com p q)) ctx hPStep)
+              | tau_norm p' ctx M1 M2 hRed =>
+                exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed
             rw [←hv] at hStep'
             exact Or.inr (Or.inl ⟨(Choreo.val v).app M', lbl, hStep'⟩)
           | Or.inr (Or.inr ⟨ctx, eff', v', hEffIn', hSteppable', hUnbound', hDecomp'⟩) =>
@@ -3417,10 +3417,11 @@ theorem lem_progressEff
               by simp only [EvalCtx.fill, Frame.fill]; rw [← hv, hDecomp']⟩)
         | Or.inr (Or.inl ⟨t1, body, hv_lam⟩) =>
           rw [hv_lam] at hFree
-          obtain ⟨p, _⟩ := lem_pnVal_nonempty (hWFF := hWFF) (hWFD := hWFD) hFree
+          obtain ⟨p, hPnVal⟩ := lem_pnVal_nonempty (hWFF := hWFF) (hWFD := hWFD) hFree
           rw [hv_lam]
           exact Or.inr (Or.inl ⟨_, _, ChoreoStep.tau_norm p EvalCtx.nil _ _
-            (ChoreoRed.app t1 body m2) (Steppable.hole p Γ)⟩)
+            (ChoreoRed.app t1 body m2) -- (Steppable.hole p Γ) (by simp [pnChoreo, EvalCtx.boundVariables]; exact Or.inl hPnVal)
+            ⟩)
         | Or.inr (Or.inr (Or.inl ⟨x, hv_var⟩)) =>
           rw [hv_var, ← hΓ] at hFree
           exact (lem_val_var_empty F D Θ x (t.arrow ps ē t') hFree).elim
@@ -3441,8 +3442,8 @@ theorem lem_progressEff
                 exact ChoreoStep.sel p' q' l (EvalCtx.frame (Frame.appR (Val.raise eff)) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.appR (Val.raise eff)) ctx hPStep) (Steppable.frame q' Γ (Frame.appR (Val.raise eff)) ctx hQStep)
               | tau p' ps ctx M1 M2 hRed hP hPStep =>
                 exact ChoreoStep.tau p' ps (EvalCtx.frame (Frame.appR (Val.raise eff)) ctx) M1 M2 hRed hP (Steppable.frame p' Γ (Frame.appR (Val.raise eff)) ctx hPStep)
-              | tau_norm p' ctx M1 M2 hRed hPStep =>
-                exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.appR (Val.raise eff)) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.appR (Val.raise eff)) ctx hPStep)
+              | tau_norm p' ctx M1 M2 hRed =>
+                exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.appR (Val.raise eff)) ctx) M1 M2 hRed -- (Steppable.frame p' Γ (Frame.appR (Val.raise eff)) ctx hPStep) hPn
             exact Or.inr (Or.inl ⟨(Choreo.val (Val.raise eff)).app M', lbl, hStep'⟩)
           | Or.inr (Or.inr ⟨ctx, eff', v', hEffIn', hSteppable', hUnbound', hDecomp'⟩) =>
             exact Or.inr (Or.inr ⟨EvalCtx.frame (Frame.appR (Val.raise eff)) ctx, eff', v', hEffIn',
@@ -3459,8 +3460,8 @@ theorem lem_progressEff
           exact ChoreoStep.sel p q l (EvalCtx.frame (Frame.appL m2) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.appL m2) ctx hPStep) (Steppable.frame q Γ (Frame.appL m2) ctx hQStep)
         | tau p ps ctx M1 M2 hRed hP hPStep =>
           exact ChoreoStep.tau p ps (EvalCtx.frame (Frame.appL m2) ctx) M1 M2 hRed hP (Steppable.frame p Γ (Frame.appL m2) ctx hPStep)
-        | tau_norm p ctx M1 M2 hRed hPStep =>
-          exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.appL m2) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.appL m2) ctx hPStep)
+        | tau_norm p ctx M1 M2 hRed =>
+          exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.appL m2) ctx) M1 M2 hRed
       exact Or.inr (Or.inl ⟨M'.app m2, lbl, hStep'⟩)
     | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
       have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.appL m2) ctx) := by
@@ -3492,8 +3493,8 @@ theorem lem_progressEff
           exact ChoreoStep.sel p' q l (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep) (Steppable.frame q Γ (Frame.ite p mt me) ctx hQStep)
         | tau p' ps ctx M1 M2 hRed hP hPStep =>
           exact ChoreoStep.tau p' ps (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed hP (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep)
-        | tau_norm p' ctx M1 M2 hRed hPStep =>
-          exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep)
+        | tau_norm p' ctx M1 M2 hRed =>
+          exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed -- (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep) hPn
       exact Or.inr (Or.inl ⟨.ite p M' mt me, lbl, hStep'⟩)
     | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
       have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.ite p mt me) ctx) := by
@@ -3521,8 +3522,8 @@ theorem lem_progressEff
           exact ChoreoStep.sel p q l (EvalCtx.frame (Frame.letL t1 m2) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.letL t1 m2) ctx hPStep) (Steppable.frame q Γ (Frame.letL t1 m2) ctx hQStep)
         | tau p ps ctx M1 M2 hRed hP hPStep =>
           exact ChoreoStep.tau p ps (EvalCtx.frame (Frame.letL t1 m2) ctx) M1 M2 hRed hP (Steppable.frame p Γ (Frame.letL t1 m2) ctx hPStep)
-        | tau_norm p ctx M1 M2 hRed hPStep =>
-          exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.letL t1 m2) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.letL t1 m2) ctx hPStep)
+        | tau_norm p ctx M1 M2 hRed =>
+          exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.letL t1 m2) ctx) M1 M2 hRed -- (Steppable.frame p Γ (Frame.letL t1 m2) ctx hPStep) hPn
       exact Or.inr (Or.inl ⟨.letIn t1 M' m2, lbl, hStep'⟩)
     | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
       have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.letL t1 m2) ctx) := by
@@ -3574,8 +3575,8 @@ theorem lem_progressEff
           exact ChoreoStep.sel p q l (EvalCtx.frame (Frame.handle h) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.handle h) ctx hPStep) (Steppable.frame q Γ (Frame.handle h) ctx hQStep)
         | tau p ps ctx M1 M2 hRed hP hPStep =>
           exact ChoreoStep.tau p ps (EvalCtx.frame (Frame.handle h) ctx) M1 M2 hRed hP (Steppable.frame p Γ (Frame.handle h) ctx hPStep)
-        | tau_norm p ctx M1 M2 hRed hPStep =>
-          exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.handle h) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.handle h) ctx hPStep)
+        | tau_norm p ctx M1 M2 hRed =>
+          exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.handle h) ctx) M1 M2 hRed
       exact Or.inr (Or.inl ⟨M'.handle h, lbl, hStep'⟩)
     | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
       by_cases hEffInHandler : eff = h.eff

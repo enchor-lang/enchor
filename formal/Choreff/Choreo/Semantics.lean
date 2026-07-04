@@ -130,7 +130,7 @@ inductive Steppable : PName → TyCtx → EvalCtx → Prop where
       Steppable p Γ (.frame f rest)
   | ans   : ∀ p Γ a rest,
       p ∉ a.pn Γ →
-      Steppable p Γ rest →
+      Steppable p (a.binders ++ Γ) rest →
       Steppable p Γ (.ans a rest)
 
 def SteppableAll (ps : List PName) (Γ : TyCtx) (ctx : EvalCtx) : Prop :=
@@ -205,7 +205,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   -- in the frame's contents must be lifted by a.binderCount to remain valid.
   -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
   | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
-      (¬∃ H, f = Frame.handle H) ∨ (¬pnChoreo (a.binders ++ Γ) m ⊆ a.pn Γ) →
+      ¬(∃ H, f = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) →
       ChoreoRed F D Γ
         (f.fill (a.fill m))
         .norm
@@ -235,11 +235,19 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   | return_ (h : CHandler) (v : Val) :
       ChoreoRed F D Γ (.handle (.val v) h) (.parts h.eff.params.toFinset) (substChoreo 0 v h.retBody)
 
-inductive ChoreoNormRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo → Choreo → Prop where
-  | base (m : Choreo) :
+inductive ChoreoNormRed (F : List CEffSig) (D : List CProcDef) : TyCtx → Choreo → Choreo → Prop where
+  | base (Γ : TyCtx) (m : Choreo) :
       ChoreoNormRed F D Γ m m
-  | normRed (m m'' m' : Choreo) :
+  | normRed (Γ : TyCtx) (m m'' m' : Choreo) :
       ChoreoRed F D Γ m .norm m'' →
+      ChoreoNormRed F D Γ m'' m' →
+      ChoreoNormRed F D Γ m m'
+  -- Congruence: reduce a subterm inside an evaluation context.
+  | lift (Γ : TyCtx) (ctx : EvalCtx) (m m' : Choreo) :
+      ChoreoNormRed F D (ctx.boundVariables ++ Γ) m m' →
+      ChoreoNormRed F D Γ (ctx.fill m) (ctx.fill m')
+  | trans (Γ : TyCtx) (m m'' m' : Choreo) :
+      ChoreoNormRed F D Γ m m'' →
       ChoreoNormRed F D Γ m'' m' →
       ChoreoNormRed F D Γ m m'
 
@@ -257,7 +265,8 @@ inductive ChoreoStep (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo
   -- [c-norm]
   | tau_norm (p : PName) (ctx : EvalCtx) (m m' : Choreo) :
       ChoreoRed F D (ctx.boundVariables ++ Γ) m .norm m' →
-      Steppable p Γ ctx → -- TODO: is this necessary?
+      -- Steppable p Γ ctx →
+      -- p ∈ pnChoreo (ctx.boundVariables ++ Γ) m →
       ChoreoStep F D Γ (ctx.fill m) .tau (ctx.fill m')
 
   -- [c-com]

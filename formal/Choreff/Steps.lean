@@ -24,6 +24,7 @@ def normalForm (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx) (M : Choreo) 
 
 def maximalCtx (M : Choreo) (Γ : TyCtx) (ctx : EvalCtx) (p : PName) (M' : Choreo) : Prop :=
   M = ctx.fill M' ∧
+  p ∈ pnChoreo Γ M' ∧
   ¬ (∃ (f: Frame) (M'': Choreo), M' = f.fill M'')
   ∧ ¬ (∃ (a: AnsCtx) (M'': Choreo), M' = a.fill M'' ∧ p ∉ a.pn Γ)
 
@@ -97,118 +98,162 @@ private lemma ChoreoCommuteRed.under_ans
   have h2 := ChoreoCommuteRed.lift Γ (EvalCtx.ans a EvalCtx.nil) m m' h1
   simpa [EvalCtx.fill] using h2
 
+-- Helper: from Steppable through mkAFCtx, derive Steppable through the AnsCtx-only part.
+private lemma steppable_mkAFCtx_to_ans
+    (q : PName) (Γ : TyCtx) (as_ : List AnsCtx) (fs : List Frame) :
+    Steppable q Γ (mkAFCtx as_ fs) →
+    Steppable q Γ (as_.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil) := by
+  induction as_ generalizing Γ with
+  | nil => intro _; exact Steppable.hole q Γ
+  | cons a as' ih =>
+    simp only [mkAFCtx, List.foldr]
+    intro hSt
+    have hqa : q ∉ a.pn Γ := by cases hSt; assumption
+    have hSt_inner : Steppable q (a.binders ++ Γ) (mkAFCtx as' fs) := by cases hSt; assumption
+    exact Steppable.ans q Γ a _ hqa (ih (a.binders ++ Γ) hSt_inner)
+
+-- Helper: AnsCtx-only Steppable implies Steppable through any mkAFCtx (frames never block).
+private lemma steppable_ans_to_mkAFCtx
+    (q : PName) (Γ : TyCtx) (as_ : List AnsCtx) (fs : List Frame) :
+    Steppable q Γ (as_.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil) →
+    Steppable q Γ (mkAFCtx as_ fs) := by
+  induction as_ generalizing Γ with
+  | nil =>
+    intro _
+    simp only [mkAFCtx, List.foldr]
+    induction fs with
+    | nil => exact Steppable.hole q Γ
+    | cons f₀ fs₀ ih₀ => exact Steppable.frame q Γ f₀ _ ih₀
+  | cons a as' ih =>
+    simp only [mkAFCtx, List.foldr]
+    intro hSt
+    have hqa : q ∉ a.pn Γ := by cases hSt; assumption
+    have hSt_inner : Steppable q (a.binders ++ Γ)
+        (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil) := by cases hSt; assumption
+    exact Steppable.ans q Γ a _ hqa (ih (a.binders ++ Γ) hSt_inner)
+
 -- lem_bubble_frame_through_ans_ctxs:
 -- Bubble frame f outward past answering-context list as_:
 --   f[as_[M]] →*_commute as_[(shiftFrameThroughAnss f as_)[M]]
--- Each commute step's condition is sorry'd; proved from typing in the main theorem.
+-- Requires q steppable through as_ and q ∈ pnChoreo Γ (as_[M]).
+-- For handle frames, the commute condition is proved from q ∈ pnChoreo (a.binders++Γ) M'
+-- (derived from hqM and q ∉ a.pn Γ) together with q ∉ a.pn Γ.
 private lemma lem_bubble_frame_through_ans_ctxs
-    (D : List CProcDef) (Γ : TyCtx) (f : Frame) (as_ : List AnsCtx) (M : Choreo) :
+    (D : List CProcDef) (q : PName) (f : Frame) (as_ : List AnsCtx) (M : Choreo) :
+    ∀ (Γ : TyCtx),
+    Steppable q Γ (as_.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil) →
+    q ∈ pnChoreo Γ ((as_.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill M) →
     ChoreoCommuteRed D Γ
       (f.fill ((as_.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill M))
       ((as_.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
         ((shiftFrameThroughAnss f as_).fill M)) := by
   induction as_ generalizing f with
   | nil =>
+    intro Γ _hSt _hqM
     simp [shiftFrameThroughAnss, EvalCtx.fill]
     exact ChoreoCommuteRed.base _ _
   | cons a as' ih =>
+    intro Γ hSt hqM
     simp only [List.foldr, EvalCtx.fill, shiftFrameThroughAnss, List.foldl]
-    -- Goal: ChoreoCommuteRed D Γ
-    --   (f.fill (a.fill (as'.fill M)))
-    --   (a.fill (as'.fill ((shiftFrameThroughAnss (shiftFrame 0 a.binderCount f) as').fill M)))
     let f' := shiftFrame 0 a.binderCount f
     let M' := (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill M
+    -- Decompose hSt
+    have hqa : q ∉ a.pn Γ := by cases hSt; assumption
+    have hSt' : Steppable q (a.binders ++ Γ)
+        (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil) := by cases hSt; assumption
+    -- q ∈ pnChoreo (a.binders ++ Γ) M': since q ∉ a.pn Γ, q must come from M', not a's own pn
+    have hqM' : q ∈ pnChoreo (a.binders ++ Γ) M' := by
+      cases a with
+      | letA ty m1 =>
+        simp only [List.foldr, EvalCtx.fill, AnsCtx.fill, AnsCtx.pn,
+                   pnChoreo, Finset.mem_union] at hqM hqa
+        rcases hqM with ((h | h) | h)
+        · exact absurd (Or.inl h) hqa
+        · exact absurd (Or.inr h) hqa
+        · exact h
+      | selA p' q' l' =>
+        simp only [List.foldr, EvalCtx.fill, AnsCtx.fill, AnsCtx.pn,
+                   pnChoreo, Finset.mem_union,
+                   Finset.mem_insert, Finset.mem_singleton] at hqM hqa
+        rcases hqM with ((rfl | rfl) | h)
+        · exact absurd (Or.inl rfl) hqa
+        · exact absurd (Or.inr rfl) hqa
+        · exact h
     -- Step 1: top-level commute  f[a[M']] →_commute a[f'[M']]
+    -- For handle f: commute condition holds since q ∈ pnChoreo (a.binders++Γ) M' and q ∉ a.pn Γ.
     have hstep : IsChoreoCommuteStep Γ (f.fill (a.fill M')) (a.fill (f'.fill M')) :=
-      ⟨f, a, M', rfl, rfl, sorry⟩  -- commute condition; established by typing in the full proof
+      ⟨f, a, M', rfl, rfl, by
+        by_cases hHandle : ∃ H, f = Frame.handle H
+        · right; intro h; exact absurd (h hqM') hqa
+        · left; exact hHandle⟩
     have step1 : ChoreoCommuteRed D Γ (f.fill (a.fill M')) (a.fill (f'.fill M')) :=
       ChoreoCommuteRed.step _ _ _ _ hstep (ChoreoCommuteRed.base _ _)
     -- Step 2: lift IH for f' under a.
-    --   f'[M'] →*_commute as'[(shiftFrameThroughAnss f' as')[M]]
-    -- under_ans needs ChoreoCommuteRed D (a.binders ++ Γ); IH gives D Γ.
-    -- For selA: a.binders = [] so a.binders ++ Γ = Γ — IH applies directly.
-    -- For letA: a.binders = [ty] — requires context-independence of pnChoreo; left as sorry.
+    -- IH applied at (a.binders ++ Γ) gives ChoreoCommuteRed D (a.binders ++ Γ); under_ans applies.
     have step2 : ChoreoCommuteRed D Γ (a.fill (f'.fill M'))
         (a.fill ((as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
           ((shiftFrameThroughAnss f' as').fill M))) := by
       apply ChoreoCommuteRed.under_ans
-      cases a with
-      | letA ty M1 => simp only [AnsCtx.binders]; sorry
-      | selA p q l => simpa [AnsCtx.binders] using ih f'
+      exact ih f' (a.binders ++ Γ) hSt' hqM'
     exact ChoreoCommuteRed.trans _ _ _ _ step1 step2
 
 -- lem_cnf_aux:
--- For any EvalCtx E steppable at q, rearrange E into A*[F*] form via commute steps:
---   E.fill N →*_commute (mkAFCtx as_ fs).fill N
--- with q ∉ a.pn Γ for every a ∈ as_.
+-- For any EvalCtx E steppable at q, rearrange E.fill N to (mkAFCtx as_ fs).fill N via commute steps.
+-- Requires: q ∈ pnChoreo Γ' N for all Γ' (q appears as a literal in N, context-independent).
 private lemma lem_cnf_aux
-    (D : List CProcDef) (q : PName) (Γ : TyCtx) (N : Choreo)
-    (E : EvalCtx) (hStep : Steppable q Γ E) :
+    (D : List CProcDef) (q : PName) (N : Choreo)
+    (hqN : ∀ Γ', q ∈ pnChoreo Γ' N) (E : EvalCtx) :
+    ∀ (Γ : TyCtx), Steppable q Γ E →
     ∃ (as_ : List AnsCtx) (fs : List Frame),
-      (∀ a ∈ as_, q ∉ a.pn Γ) ∧
+      Steppable q Γ (mkAFCtx as_ fs) ∧
       ChoreoCommuteRed D Γ (E.fill N) ((mkAFCtx as_ fs).fill N) := by
   induction E with
   | nil =>
-    exact ⟨[], [], fun _ h => absurd h List.not_mem_nil, ChoreoCommuteRed.base _ _⟩
+    intro Γ _hStep
+    exact ⟨[], [], Steppable.hole q Γ, ChoreoCommuteRed.base _ _⟩
   | frame f rest ih =>
-    -- Steppable through a frame is automatic (frames never block).
+    intro Γ hStep
     have hStep' : Steppable q Γ rest := by cases hStep; assumption
-    obtain ⟨as', fs', has', hred'⟩ := ih hStep'
+    obtain ⟨as', fs', hSt', hred'⟩ := ih Γ hStep'
     -- Lift hred' under f: f[rest.fill N] →*_commute f[A*'[F*'[N]]]
     have hred_f := ChoreoCommuteRed.under_frame f hred'
-    -- Bubble f outward through A*': f[A*'[F*'[N]]] →*_commute A*'[(shift^k f)[F*'[N]]]
-    --   = (mkAFCtx as' ((shiftFrameThroughAnss f as') :: fs')).fill N
-    -- Uses lem_bubble_frame_through_ans_ctxs with M = (fs'.foldr (.frame) .nil).fill N,
-    -- together with the identity (as_.foldr .ans .nil).fill (B.fill N) = (mkAFCtx as_ (B :: ·)).fill N.
+    -- Split mkAFCtx as' fs' for the bubble call
+    have h_lhs : (mkAFCtx as' fs').fill N =
+        (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
+          ((fs'.foldr (fun f' acc => EvalCtx.frame f' acc) EvalCtx.nil).fill N) := by
+      unfold mkAFCtx; rw [← lem_ans_fill_compose]
+    have h_rhs : (mkAFCtx as' (shiftFrameThroughAnss f as' :: fs')).fill N =
+        (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
+          ((shiftFrameThroughAnss f as').fill
+            ((fs'.foldr (fun f' acc => EvalCtx.frame f' acc) EvalCtx.nil).fill N)) := by
+      unfold mkAFCtx; simp only [List.foldr]
+      rw [← lem_ans_fill_compose]; simp only [EvalCtx.fill]
+    -- Steppable through ans-only part and pnChoreo witness for the bubble call
+    have hSt_ans := steppable_mkAFCtx_to_ans q Γ as' fs' hSt'
+    have hqM_bubble : q ∈ pnChoreo Γ
+        ((as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
+          ((fs'.foldr (fun f' acc => EvalCtx.frame f' acc) EvalCtx.nil).fill N)) := by
+      rw [← h_lhs]; exact (Choreo.evalCtx_fill_pn Γ (mkAFCtx as' fs') N).2.2 (hqN _)
+    -- Bubble f outward through as': f[A*'[F*'[N]]] →*_commute A*'[(shift^k f)[F*'[N]]]
     have hbubble : ChoreoCommuteRed D Γ
         (f.fill ((mkAFCtx as' fs').fill N))
         ((mkAFCtx as' ((shiftFrameThroughAnss f as') :: fs')).fill N) := by
-      -- Unfold mkAFCtx and use lem_ans_fill_compose to expose the AnsCtx-list / Frame-list split,
-      -- then apply lem_bubble_frame_through_ans_ctxs to bubble f through the AnsCtx list.
-      have h_lhs : (mkAFCtx as' fs').fill N =
-          (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
-            ((fs'.foldr (fun f' acc => EvalCtx.frame f' acc) EvalCtx.nil).fill N) := by
-        unfold mkAFCtx; rw [← lem_ans_fill_compose]
-      have h_rhs : (mkAFCtx as' (shiftFrameThroughAnss f as' :: fs')).fill N =
-          (as'.foldr (fun a acc => EvalCtx.ans a acc) EvalCtx.nil).fill
-            ((shiftFrameThroughAnss f as').fill
-              ((fs'.foldr (fun f' acc => EvalCtx.frame f' acc) EvalCtx.nil).fill N)) := by
-        unfold mkAFCtx; simp only [List.foldr]
-        rw [← lem_ans_fill_compose]; simp only [EvalCtx.fill]
       rw [h_lhs, h_rhs]
-      exact lem_bubble_frame_through_ans_ctxs D Γ f as' _
-    exact ⟨as', (shiftFrameThroughAnss f as') :: fs', has',
+      exact lem_bubble_frame_through_ans_ctxs D q f as' _ Γ hSt_ans hqM_bubble
+    exact ⟨as', (shiftFrameThroughAnss f as') :: fs',
+      steppable_ans_to_mkAFCtx q Γ as' _ hSt_ans,
       ChoreoCommuteRed.trans _ _ _ _ hred_f hbubble⟩
   | ans a rest ih =>
-    -- Steppable through an AnsCtx: q ∉ a.pn Γ and steppable on rest.
+    intro Γ hStep
     have hqa : q ∉ a.pn Γ := by cases hStep; assumption
-    have hStep' : Steppable q Γ rest := by cases hStep; assumption
-    obtain ⟨as', fs', has', hred'⟩ := ih hStep'
-    -- Lift hred' under a: a[rest.fill N] →*_commute a[A*'[F*'[N]]] = (a :: A*')[F*'][N]
-    -- NOTE: under_ans requires ChoreoCommuteRed D (a.binders ++ Γ), but IH gives D Γ.
-    -- For selA: a.binders = [], so a.binders ++ Γ = Γ. ✓
-    -- For letA: a.binders = [ty]. A context-independence result is needed:
-    --   pnChoreo [] m = pnChoreo [ty] m for closed m (IsChoreoCommuteStep condition unchanged).
-    -- Left as sorry; see note in lem_bubble_frame_through_ans_ctxs.
-    have hred_a : ChoreoCommuteRed D Γ (a.fill (rest.fill N)) (a.fill ((mkAFCtx as' fs').fill N)) := by
-      apply ChoreoCommuteRed.under_ans
-      cases a with
-      | letA ty M1 =>
-        -- a.binders = [ty]; need ChoreoCommuteRed D ([ty] ++ Γ) ...
-        -- Requires context-independence of pnChoreo for closed commute steps.
-        simp only [AnsCtx.binders]; sorry
-      | selA p q l =>
-        -- a.binders = []; [].++ Γ = Γ, so hred' applies directly.
-        simpa [AnsCtx.binders] using hred'
+    have hStep' : Steppable q (a.binders ++ Γ) rest := by cases hStep; assumption
+    obtain ⟨as', fs', hSt', hred'⟩ := ih (a.binders ++ Γ) hStep'
+    -- Lift hred' under a: IH gives ChoreoCommuteRed D (a.binders ++ Γ), so under_ans applies directly.
+    have hred_a : ChoreoCommuteRed D Γ (a.fill (rest.fill N)) (a.fill ((mkAFCtx as' fs').fill N)) :=
+      ChoreoCommuteRed.under_ans a hred'
     have heq : a.fill ((mkAFCtx as' fs').fill N) = (mkAFCtx (a :: as') fs').fill N := by
       simp [mkAFCtx, EvalCtx.fill]
-    exact ⟨a :: as', fs',
-      fun b hb => by
-        simp only [List.mem_cons] at hb
-        rcases hb with rfl | hb
-        · exact hqa
-        · exact has' b hb,
-      heq ▸ hred_a⟩
+    exact ⟨a :: as', fs', Steppable.ans q Γ a _ hqa hSt', heq ▸ hred_a⟩
 
 -- lem_extract_maxCtx:
 -- For any choreography M and process q, extract the maximal steppable prefix context.
@@ -217,55 +262,113 @@ private lemma lem_cnf_aux
 -- Proof: structural recursion on M via mutual block (Choreo is mutually inductive).
 -- Frames are always peelable; AnsCtx.selA is peelable only when q ∉ {p', q'}.
 mutual
-private lemma lem_extract_maxCtx (q : PName) (M : Choreo) :
-    ∃ ctx N, Steppable q [] ctx ∧ M = ctx.fill N ∧
+private lemma lem_extract_maxCtx (q : PName) (M : Choreo) (Γ : TyCtx) :
+    ∃ ctx N, Steppable q Γ ctx ∧ M = ctx.fill N ∧
       ¬ (∃ (f : Frame) (M'' : Choreo), N = f.fill M'') ∧
-      ¬ (∃ (a : AnsCtx) (M'' : Choreo), N = a.fill M'' ∧ q ∉ a.pn []) := by
+      ¬ (∃ (a : AnsCtx) (M'' : Choreo), N = a.fill M'' ∧ q ∉ a.pn (ctx.boundVariables ++ Γ)) := by
   cases M with
   | val v =>
-    refine ⟨.nil, .val v, .hole q [], rfl, ?_, ?_⟩
+    refine ⟨.nil, .val v, .hole q Γ, rfl, ?_, ?_⟩
     · rintro ⟨f, _, h⟩; cases f <;> simp [Frame.fill] at h
     · rintro ⟨a, _, h, _⟩; cases a <;> simp [AnsCtx.fill] at h
   | app M1 M2 =>
-    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
-    refine ⟨.frame (.appL M2) ctx1, N1, .frame q [] (.appL M2) ctx1 hSt1, ?_, hNF1, hNA1⟩
+    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1 Γ
+
+    refine ⟨.frame (.appL M2) ctx1, N1, .frame q Γ (.appL M2) ctx1 hSt1, ?_, hNF1, hNA1⟩
     simp only [EvalCtx.fill, Frame.fill]; rw [← hEq1]
   | letIn T M1 M2 =>
-    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
-    refine ⟨.frame (.letL T M2) ctx1, N1, .frame q [] (.letL T M2) ctx1 hSt1, ?_, hNF1, hNA1⟩
-    simp only [EvalCtx.fill, Frame.fill]; rw [← hEq1]
+    by_cases hq_la : q ∉ (AnsCtx.letA T M1).pn Γ
+    · -- (letA T M1) is non-blocking for q: follow q into the body M2
+      obtain ⟨ctx2, N2, hSt2, hEq2, hNF2, hNA2⟩ := lem_extract_maxCtx q M2 ([T] ++ Γ)
+      refine ⟨.ans (.letA T M1) ctx2, N2, .ans q Γ (.letA T M1) ctx2 hq_la hSt2, ?_, hNF2, ?_⟩
+      · simp only [EvalCtx.fill, AnsCtx.fill]; rw [← hEq2]
+      · simp [EvalCtx.boundVariables]; simp at hNA2; exact hNA2
+    · -- (letA T M1) is blocking for q (q ∈ pnTy T ∪ pnChoreo Γ M1): fall through into M1
+      obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1 Γ
+      refine ⟨.frame (.letL T M2) ctx1, N1, .frame q Γ (.letL T M2) ctx1 hSt1, ?_, hNF1, hNA1⟩
+      simp only [EvalCtx.fill, Frame.fill]; rw [← hEq1]
   | ite p M1 M2 M3 =>
-    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
-    refine ⟨.frame (.ite p M2 M3) ctx1, N1, .frame q [] (.ite p M2 M3) ctx1 hSt1, ?_, hNF1, hNA1⟩
+    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1 Γ
+    refine ⟨.frame (.ite p M2 M3) ctx1, N1, .frame q Γ (.ite p M2 M3) ctx1 hSt1, ?_, hNF1, hNA1⟩
     simp only [EvalCtx.fill, Frame.fill]; rw [← hEq1]
   | select p' q' l M1 =>
-    by_cases hqa : q ∉ (AnsCtx.selA p' q' l).pn []
-    · obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
-      refine ⟨.ans (.selA p' q' l) ctx1, N1, .ans q [] (.selA p' q' l) ctx1 hqa hSt1, ?_, hNF1, hNA1⟩
+    by_cases hqa : q ∉ (AnsCtx.selA p' q' l).pn Γ
+    · obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1 Γ
+      refine ⟨.ans (.selA p' q' l) ctx1, N1, .ans q Γ (.selA p' q' l) ctx1 hqa hSt1, ?_, hNF1, hNA1⟩
       simp only [EvalCtx.fill, AnsCtx.fill]; rw [← hEq1]
-    · push_neg at hqa
-      refine ⟨.nil, .select p' q' l M1, .hole q [], rfl, ?_, ?_⟩
+    · push Not at hqa
+      refine ⟨.nil, .select p' q' l M1, .hole q Γ, rfl, ?_, ?_⟩
       · rintro ⟨f, _, h⟩; cases f <;> simp [Frame.fill] at h
       · rintro ⟨a, M'', hfill, hpn⟩
         cases a with
         | letA t m => simp [AnsCtx.fill] at hfill
         | selA p'' q'' l'' =>
-            -- (.selA p'' q'' l'').fill M'' = .select p'' q'' l'' M''.
-            -- For this to equal .select p' q' l M1, injection gives p' = p'' and q' = q''.
             simp only [AnsCtx.fill, AnsCtx.pn] at hfill hpn
             have hp : p' = p'' := by injection hfill
             have hq' : q' = q'' := by injection hfill
             rw [← hp, ← hq'] at hpn
             exact absurd hqa hpn
   | handle M1 H =>
-    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1
-    refine ⟨.frame (.handle H) ctx1, N1, .frame q [] (.handle H) ctx1 hSt1, ?_, hNF1, hNA1⟩
+    obtain ⟨ctx1, N1, hSt1, hEq1, hNF1, hNA1⟩ := lem_extract_maxCtx q M1 Γ
+    refine ⟨.frame (.handle H) ctx1, N1, .frame q Γ (.handle H) ctx1 hSt1, ?_, hNF1, hNA1⟩
     simp only [EvalCtx.fill, Frame.fill]; rw [← hEq1]
   | call f' ps =>
-    refine ⟨.nil, .call f' ps, .hole q [], rfl, ?_, ?_⟩
+    refine ⟨.nil, .call f' ps, .hole q Γ, rfl, ?_, ?_⟩
     · rintro ⟨f, _, h⟩; cases f <;> simp [Frame.fill] at h
     · rintro ⟨a, _, h, _⟩; cases a <;> simp [AnsCtx.fill] at h
 end
+
+-- [REMOVED] lem_uniqueness_of_maximalCtx was dropped because uniqueness of maximalCtx
+-- decompositions fails: for `app (val v₁) (val v₂)` with q ∈ pn(v₁) ∩ pn(v₂), both
+-- (frame (appL (val v₂)) nil, val v₁) and (frame (appR v₁) nil, val v₂) are valid.
+-- The weaker statement "all maximalCtx decompositions have ctx in A*[F*] form" suffices
+-- for commuteNormalForm, which already quantifies over all decompositions.
+
+-- --- New supporting lemmas ───────────────────────────────────────────────────
+
+-- lem_cnf_form:
+-- If M = (mkAFCtx as_ fs_).fill N where q passes all as_ layers (Steppable q [] (mkAFCtx as_ fs_))
+-- and N is stuck at q (no frame at top; any AnsCtx a at top has q ∈ a.pn []), then
+-- every maximalCtx decomposition of M at q has ctx in A*[F*] form, i.e., commuteNormalForm M [] q.
+--
+-- Proof sketch: any maximalCtx (ctx', N') of M at q must peel all as_ AnsCtx layers
+-- (leaving one would mean N' starts with a non-blocking AnsCtx for q, violating condition 2),
+-- then some frames (stopping mid-frame-list would leave a frame at top of N', violating condition 1).
+-- The remaining ctx' is as_ (answers) followed by some Frame sequence — exactly A*[F*] form.
+--
+-- [SEMANTIC GAP] A subtle difficulty: after peeling all as_ and all fs_, we're at N.
+-- N is stuck (hNoFrame, hNoAns). But could there be another maximalCtx decomposition where
+-- we peel FEWER layers by peeling from within a frame's payload? For example, if fs_ = [appL m2]
+-- and N = val v (so M' = app (val v) m2), we can also peel appR v and get N' = m2.
+-- In that case ctx' = frame (appR v) nil, which is still A*[F*] form. So the conclusion holds
+-- but the proof must account for all such "alternative" peeling paths.
+private lemma lem_cnf_form (D : List CProcDef) (q : PName)
+    (as_ : List AnsCtx) (fs_ : List Frame) (N : Choreo)
+    (hStep : Steppable q [] (mkAFCtx as_ fs_))
+    (hNoFrame : ¬ ∃ (f : Frame) (M'' : Choreo), N = f.fill M'')
+    (hNoAns : ¬ ∃ (a : AnsCtx) (M'' : Choreo), N = a.fill M'' ∧ q ∉ a.pn []) :
+    commuteNormalForm ((mkAFCtx as_ fs_).fill N) [] q := by
+  sorry
+
+-- lem_commuteNormalForm_stable:
+-- Commute steps (for process q) preserve commuteNormalForm at any other participant p.
+-- A single commute step f[a[m]] → a[f'[m]] reorders a frame past an AnsCtx.
+-- Since commuteNormalForm requires ctx to be in A*[F*] form for ALL decompositions,
+-- and this reordering preserves the A*[F*] property (it moves a frame inward, which
+-- doesn't break the "answers before frames" invariant), the property is maintained.
+--
+-- [SEMANTIC GAP] The proof requires case analysis on where p appears relative to the
+-- commuted frame/AnsCtx: if p is inside m (unchanged), if p is in the frame f contents
+-- (now shifted to f'), or if p is in the AnsCtx a. Each case must show the new ctx for p
+-- is in A*[F*] form. The most subtle case is when p appears in a's pn: then a was blocking
+-- p before the step (so p's maximalCtx was outside the commuted region), and after the step
+-- a is still blocking p (the AnsCtx is unchanged), so the situation is symmetric.
+private lemma lem_commuteNormalForm_stable (D : List CProcDef) (p : PName) :
+    ∀ (M M' : Choreo),
+    ChoreoCommuteRed D [] M M' →
+    commuteNormalForm M [] p →
+    commuteNormalForm M' [] p := by
+  sorry
 
 -- --- Lemmas and Theorems ────────────────────────────────────────────────────
 
@@ -282,37 +385,48 @@ theorem lem_existenceCommuteNormalForm
     (hM : TypedC F D θ [] M τ ē) (hN: ∀ p, p ∈ ps → commuteNormalForm M [] p) (hq: q ∉ ps) :
     ∃ M', (∀ p, p ∈ q :: ps → commuteNormalForm M' [] p) ∧ ChoreoCommuteRed D [] M M' := by
   -- Step 1: Extract the maximal steppable context for q in M.
-  -- Find ctx and N such that M = ctx.fill N, ctx is steppable at q,
-  -- and N has no further steppable layer (stuck for q at top level).
-  obtain ⟨ctx, N, hStep, hMaxEq, hNoFrame, hNoAns⟩ := lem_extract_maxCtx q M
+  obtain ⟨ctx, N, hStep, hMaxEq, hNoFrame, hNoAns⟩ := lem_extract_maxCtx q M []
   -- Step 2: Rearrange ctx into A*[F*] form via commute steps.
-  -- lem_cnf_aux gives as_, fs_ with q ∉ a.pn [] for all a ∈ as_, and
-  -- ChoreoCommuteRed D [] (ctx.fill N) ((mkAFCtx as_ fs_).fill N).
-  obtain ⟨as_, fs_, has_, hRed⟩ := lem_cnf_aux D q [] N ctx hStep
+  -- [SEMANTIC GAP] hqN requires q ∈ pnChoreo Γ' N for all Γ'. The true condition needed
+  -- by lem_cnf_aux is q ∈ pnChoreo (ctx.boundVariables ++ []) N (i.e., q appears in N
+  -- at the effective context). lem_extract_maxCtx does NOT guarantee this: for `app M1 M2`
+  -- where q only appears in M2 (not M1), the extraction goes into M1 and N doesn't contain q.
+  --
+  -- Fix path A: Modify lem_extract_maxCtx to take q ∈ pnChoreo Γ M as input and output
+  --   q ∈ pnChoreo (ctx.boundVariables ++ Γ) N. The app case must check whether q ∈ pnChoreo Γ M1
+  --   (use appL) or q ∈ pnChoreo Γ M2 with M1 = val v (use appR), otherwise declare vacuous.
+  -- Fix path B: Check whether q ∈ pnChoreo ctx.boundVariables N; if not, take M' = M
+  --   (commuteNormalForm is vacuous since any maximalCtx at q requires q ∈ pnChoreo [] N').
+  -- If q ∈ pnChoreo ctx.boundVariables N, then q ∈ pnChoreo Γ' N for all Γ' via monotonicity:
+  --   pnChoreo [] N ⊆ pnChoreo Γ' N holds because for var i: pnChoreo [] (var i) = ∅ ⊆ anything,
+  --   and literal process names (com, const, select, etc.) appear in pnChoreo for any Γ'.
+  --   However, q ∈ pnChoreo ctx.bv N does NOT imply q ∈ pnChoreo [] N (variable lookup differs),
+  --   so additional care is needed when ctx.boundVariables is non-empty.
+  have hqN : ∀ Γ', q ∈ pnChoreo Γ' N := sorry
+  obtain ⟨as_, fs_, hSt_, hRed⟩ := lem_cnf_aux D q N hqN ctx [] hStep
   -- Witness: M' = (mkAFCtx as_ fs_).fill N = A*[F*[N]]
   refine ⟨(mkAFCtx as_ fs_).fill N, ?_, ?_⟩
-  · -- Step 3: Show commuteNormalForm M' [] p for all p ∈ q :: ps.
-    intro p hp
+  · intro p hp
     simp only [List.mem_cons] at hp
     rcases hp with rfl | hp
-    · -- Case p = q: M' = A*[F*[N]] is in commuteNormalForm at q.
-      -- The maximal steppable decomposition of M' at q is (mkAFCtx as_ fs_, N):
-      --   all AnsCtx layers in as_ satisfy q ∉ a.pn [], and frames always pass.
-      --   N is stuck for q (inherited from hNoFrame, hNoAns, after reverifying for M').
-      -- Hence any valid maximalCtx ctx' for M' at q satisfies ctx' = mkAFCtx as_ fs_,
-      --   which is by construction in A*[F*] form.
-      intro ctx' N' hMax'
-      -- ctx' = mkAFCtx as_ fs_ follows from uniqueness of the maximal steppable decomposition
-      -- of (mkAFCtx as_ fs_).fill N at q (all layers of mkAFCtx pass q, N is stuck).
-      exact ⟨as_, fs_, by sorry⟩
-    · -- Case p ∈ ps: commute steps preserve commuteNormalForm for other participants.
-      -- The commute steps only reorder frames and non-blocking AnsCtxs for q.
-      -- The maximalCtx decomposition for p is unaffected:
-      --   all commute steps are A*[F*] reorderings for q, not p.
-      -- This requires a stability lemma: ChoreoCommuteRed preserves commuteNormalForm.
-      sorry
-  · -- Step 4: M →*_commute M'. From hRed and hMaxEq.
-    rw [hMaxEq]; exact hRed
+    · -- Case p = q: apply lem_cnf_form to show commuteNormalForm at q.
+      -- We pass the stuck conditions on N. hNoAns from lem_extract_maxCtx uses
+      -- a.pn (ctx.boundVariables ++ []), while lem_cnf_form expects a.pn [].
+      -- Since a.pn [] ⊆ a.pn ctx.bv (pnChoreo monotone in context), q ∉ a.pn ctx.bv
+      -- implies q ∉ a.pn []. So hNoAns implies the condition for lem_cnf_form.
+      -- After `rcases rfl`, Lean substitutes q := p, so use p here.
+      apply lem_cnf_form D p as_ fs_ N hSt_ hNoFrame
+      -- Remaining goal: ¬ ∃ (a : AnsCtx) M'', N = a.fill M'' ∧ p ∉ a.pn []
+      -- We have hNoAns : ¬ ∃ a M'', N = a.fill M'' ∧ p ∉ AnsCtx.pn (ctx.boundVariables ++ []) a
+      -- Since a.pn [] ⊆ a.pn ctx.bv (pnChoreo monotone), p ∉ a.pn ctx.bv implies p ∉ a.pn [].
+      -- [SEMANTIC GAP] Requires monotonicity: a.pn [] ⊆ a.pn (ctx.boundVariables ++ []).
+      -- For selA: a.pn is constant in Γ. For letA ty m: pnChoreo [] m ⊆ pnChoreo ctx.bv m.
+      intro ⟨a, M'', hfill, hpn⟩
+      apply hNoAns
+      exact ⟨a, M'', hfill, fun hq_ctx => hpn (by sorry)⟩
+    · -- Case p ∈ ps: commute steps preserve commuteNormalForm at p by lem_commuteNormalForm_stable.
+      exact lem_commuteNormalForm_stable D p M _ (hMaxEq ▸ hRed) (hN p hp)
+  · rw [hMaxEq]; exact hRed
 
 -- -- lem_existenceNormalForm (Existence of Normal Form)
 -- -- For any closed choreography M (Γ = []), there exists M_r in normal form
