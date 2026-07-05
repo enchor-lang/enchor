@@ -164,7 +164,7 @@ def IsChoreoCommuteStep (Γ : TyCtx) (m m' : Choreo) : Prop :=
   ∃ (f : Frame) (a : AnsCtx) (inner : Choreo),
     m  = f.fill (a.fill inner) ∧
     m' = a.fill ((shiftFrame 0 a.binderCount f).fill inner) ∧
-    ((¬∃ H, f = Frame.handle H) ∨ (¬pnChoreo (a.binders ++ Γ) inner ⊆ a.pn Γ))
+    (¬(∃ H, f = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ))
 
 -- Reflexive-transitive closure of commute steps, closed under evaluation contexts.
 inductive ChoreoCommuteRed (D : List CProcDef) : TyCtx → Choreo → Choreo → Prop where
