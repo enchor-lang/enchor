@@ -99,6 +99,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   -- [NTVar]
   | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (τ : Ty) :
       Γ[x]? = some τ →
+      pnTy τ ⊆ Θ →
       TypedN F D Θ Γ (.val (.var x)) τ []
 
   -- [NTConst]
@@ -108,16 +109,19 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   -- [NTSend]   p ∈ Θ
   | send (Θ : PCtx) (Γ : TyCtx) (p : PName) (τ : Ty) :
       p ∈ Θ →
+      pnTy τ ⊆ Θ →
       TypedN F D Θ Γ (.val (.send p)) (.arrow τ [] .bot) []
 
   -- [NTRecv]   p ∈ Θ
   | recv (Θ : PCtx) (Γ : TyCtx) (p : PName) (τ : Ty) :
       p ∈ Θ →
+      pnTy τ ⊆ Θ →
       TypedN F D Θ Γ (.val (.recv p)) (.arrow .bot [] τ) []
 
   -- [NTAbs]
   | abs (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : List Effect) (body : Proc) :
       TypedN F D Θ (τ :: Γ) body τ' ē →
+      pnTy (.arrow τ ē τ') ⊆ Θ →
       TypedN F D Θ Γ (.val (.lam τ body)) (.arrow τ ē τ') []
 
   -- [NTApp]
@@ -140,16 +144,21 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TypedN F D Θ Γ (.select p l P) τ ē
 
   -- [NTOff]   p ∈ Θ, all branches have type τ | ē
+  --   (the extra pn side conditions matter when `branches = []`, where the
+  --   ∀-premise is vacuous and would otherwise leave τ, ē unconstrained)
   | offer (Θ : PCtx) (Γ : TyCtx) (p : PName) (branches : List (BrLabel × Proc))
           (τ : Ty) (ē : List Effect) :
       p ∈ Θ →
       (∀ l P, (l, P) ∈ branches → TypedN F D Θ Γ P τ ē) →
+      pnTy τ ⊆ Θ →
+      pnEffRow ē ⊆ Θ →
       TypedN F D Θ Γ (.offer p branches) τ ē
 
   -- [NTFix]   μ f. λ x:τ. body  :  τ →^ē τ'
   --   body is typed under two binders: idx 0 = x : τ, idx 1 = f : τ →^ē τ'
   | fix (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : List Effect) (body : Proc) :
       TypedN F D Θ (τ :: .arrow τ ē τ' :: Γ) body τ' ē →
+      pnTy (.arrow τ ē τ') ⊆ Θ →
       TypedN F D Θ Γ (.val (.fix τ body)) (.arrow τ ē τ') []
 
   -- [NTDef]   (f(q̄):τ|ē=P) ∈ D,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
@@ -176,7 +185,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       h.eff.params.toFinset ⊆ Θ →
       TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ ē →
       TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ ē →
-      TypedN F D Θ Γ P τ (h.eff :: ē) →
+      TypedN F D Θ Γ P h.retVarTy (h.eff :: ē) →
       TypedN F D Θ Γ (.handle P h) τ ē
 
   -- [NTRaise]   (F(q̄):τ₁→τ₂) ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
@@ -202,10 +211,10 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────
 
 -- Well-formedness of a single effect signature:
--- Declared parameters are distinct.
--- (No pnTy condition: network types carry no process-name annotations.)
+-- Declared parameters are distinct, and all process names mentioned in the
+-- argument/return types (via nested effect rows) are among the declared params.
 def WFEffSig (sig : EffSig) : Prop :=
-  sig.params.Nodup
+  sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params.toFinset ∧ pnTy sig.retType ⊆ sig.params.toFinset
 
 -- Well-formedness of all effect signatures.
 -- Requires distinct effect names so that lookup by name is unambiguous.
@@ -213,11 +222,13 @@ def WFEffSigs (F : List EffSig) : Prop :=
   (F.map (·.name)).Nodup ∧ ∀ sig ∈ F, WFEffSig sig
 
 -- Well-formedness of a single procedure definition:
--- Declared parameters are non-empty and distinct, and the body is closed
--- and well-typed under the declared parameter list.
+-- Declared parameters are non-empty and distinct, the body is closed and
+-- well-typed under the declared parameter list, and all process names in the
+-- result type and effect row are among the declared parameters.
 def WFProcDef (F : List EffSig) (D : List ProcDef) (d : ProcDef) : Prop :=
   ¬d.params.isEmpty ∧
-  d.params.Nodup ∧ TypedN F D d.params.toFinset [] d.body d.ty d.effs
+  d.params.Nodup ∧ TypedN F D d.params.toFinset [] d.body d.ty d.effs ∧
+  pnTy d.ty ⊆ d.params.toFinset ∧ pnEffRow d.effs ⊆ d.params.toFinset
 
 -- Well-formedness of all procedure definitions.
 -- Requires distinct procedure names so that lookup by name is unambiguous.
