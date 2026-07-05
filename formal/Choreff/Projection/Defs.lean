@@ -256,20 +256,20 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
   | handle_handler (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
       (M : Choreo.Choreo) (h : Choreo.CHandler)
-      (PM fixProc : Network.Proc)
+      (PM : Network.Proc)
+      (fixProc : Network.Val)
     --   (hTyped : TypedC F D Θ Γ (.handle M h) ty el)
-      (hps : p ∉ h.eff.params) (hpn : p ∈ pnCHandler Γ h)
+      (hps : p ∉ h.eff.params) (hpn : p ∈ pnChoreo Γ M ∪ pnCHandler Γ h)
       (hM  : ProjChoreo F D hWFF hWFD p Γ M PM)
       (hh  : ProjHandlerOutOfScope F D hWFF hWFD p Γ h fixProc) :
-      ProjChoreo F D hWFF hWFD p Γ (.handle M h) (.app fixProc PM)
+      ProjChoreo F D hWFF hWFD p Γ (.handle M h) (.app (.val fixProc) PM)
 
-  | handle_obs (Γ : List Choreo.Ty)
+  | handle_bot (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-      (M : Choreo.Choreo) (h : Choreo.CHandler) (PM : Network.Proc)
+      (M : Choreo.Choreo) (h : Choreo.CHandler)
     --   (hTyped : TypedC F D Θ Γ (.handle M h) ty el)
-      (hps : p ∉ h.eff.params) (hpn : p ∉ pnCHandler Γ h)
-      (hM  : ProjChoreo F D hWFF hWFD p Γ M PM) :
-      ProjChoreo F D hWFF hWFD p Γ (.handle M h) PM
+      (hps : p ∉ h.eff.params) (hpn : p ∉ pnChoreo Γ M ∪ pnCHandler Γ h) :
+      ProjChoreo F D hWFF hWFD p Γ (.handle M h) (.val .bot)
 
   | call_in (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
@@ -306,7 +306,7 @@ inductive ProjHandlerInScope (F : List Choreo.CEffSig) (D : List Choreo.CProcDef
 
 inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (p : PName) :
-    List Choreo.Ty → Choreo.CHandler → Network.Proc → Prop where
+    List Choreo.Ty → Choreo.CHandler → Network.Val → Prop where
   | mk (Γ : List Choreo.Ty)
        (eff : Effect) (effVarTy contVarTy retVarTy : Choreo.Ty)
        (effBody retBody : Choreo.Choreo)
@@ -318,9 +318,9 @@ inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProc
                               merged) :
        ProjHandlerOutOfScope F D hWFF hWFD p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
-         (.val (.fix (projTy retVarTy p)
+         (.fix (projTy retVarTy p)
                  (.app (.val (.lam (projTy contVarTy p) merged))
-                       (.val (.lam (projTy effVarTy p) (.app (.val (.var 2)) (.val .bot)))))))
+                       (.val (.lam (projTy effVarTy p) (.app (.val (.var 2)) (.val .bot))))))
 
 end
 

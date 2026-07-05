@@ -56,32 +56,32 @@ def DegenerateHdlCtx.fill : DegenerateHdlCtx → Proc → Handler
 
 end
 
-inductive ProphecyRed (D : List Network.ProcDef): Proc → Proc → Prop where
-  | compute (P P' : Proc) (hStep : Network.ProcRed D P .silent P') :
-      ProphecyRed D P P'
+inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef): Proc → Proc → Prop where
+  | compute (P P' : Proc) (hStep : Network.ProcRed FSig D P .silent P') :
+      ProphecyRed FSig D P P'
   | prune (q : PName) (branches : List (BrLabel × Proc)) (branches' : List (BrLabel × Proc))
       (hSub : branches' ⊆ branches) :
-      ProphecyRed D (Proc.offer q branches) (Proc.offer q branches')
+      ProphecyRed FSig D (Proc.offer q branches) (Proc.offer q branches')
   | commute (F : Frame) (B : DegenerateFrame) (P : Proc)
       (hNotRaise : ¬∃ (τ : Ty) (ctx : Network.EvalCtx) (eff : Effect) (v : Network.Val), B = DegenerateFrame.lamapp τ (ctx.fill (.app (.val (.raise eff)) (.val v)))) :
-      ProphecyRed D (F.fill (B.fill P)) (B.fill (F.fill P))
+      ProphecyRed FSig D (F.fill (B.fill P)) (B.fill (F.fill P))
   | bottom (P : Proc) :
-      ProphecyRed D (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
+      ProphecyRed FSig D (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
 
-inductive ProphecyProcRed (D : List Network.ProcDef) : Proc → Proc → Prop where
-  | step (P P' : Proc) (O : DegenerateCtx) (hStep : ProphecyRed D P P') :
-      ProphecyProcRed D (O.fill P) (O.fill P')
-
-
-inductive ProphecyProcRed_Refl (D : List Network.ProcDef) : Proc → Proc → Prop where
-  | refl (P : Proc) : ProphecyProcRed_Refl D P P
-  | step (P P' : Proc) (hRed : ProphecyProcRed D P P') : ProphecyProcRed_Refl D P P'
+inductive ProphecyProcRed (FSig : List Network.EffSig) (D : List Network.ProcDef) : Proc → Proc → Prop where
+  | step (P P' : Proc) (O : DegenerateCtx) (hStep : ProphecyRed FSig D P P') :
+      ProphecyProcRed FSig D (O.fill P) (O.fill P')
 
 
-inductive ProphecyStep (D : List Network.ProcDef) : Network.Network → Network.Network → Prop where
+inductive ProphecyProcRed_Refl (FSig : List Network.EffSig) (D : List Network.ProcDef) : Proc → Proc → Prop where
+  | refl (P : Proc) : ProphecyProcRed_Refl FSig D P P
+  | step (P P' : Proc) (hRed : ProphecyProcRed FSig D P P') : ProphecyProcRed_Refl FSig D P P'
+
+
+inductive ProphecyStep (FSig : List Network.EffSig) (D : List Network.ProcDef) : Network.Network → Network.Network → Prop where
   | step (p : PName) (P P' : Proc) (O : DegenerateCtx) (N : Network.Network)
       (hLookup : Finmap.lookup p N = some (O.fill P))
-      (hStep : ProphecyRed D P P') :
-      ProphecyStep D N (Finmap.insert p (O.fill P') N)
+      (hStep : ProphecyRed FSig D P P') :
+      ProphecyStep FSig D N (Finmap.insert p (O.fill P') N)
 
 end Choreff.Projection
