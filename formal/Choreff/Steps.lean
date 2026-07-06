@@ -1238,10 +1238,9 @@ theorem lem_proj_redex_to_redex
             obtain ⟨Θ', ⟨t', ē', hCtx, hRaise⟩⟩ :=
               Choreo.lem_effectsToContexts F D_c hWFF hWFD _ _ _ _ _ _ hBody
             -- TODO: complete lem_proj_frame_in
-            have hRaiseProj : ∃ PRaise, ProjChoreo F D_c hWFF hWFD r (ctx.boundVariables ++ Γ) ((Choreo.val (Val.raise h.eff)).app (Choreo.val v)) PRaise := by
-               -- TODO: prove a lemma: if (ctx.fill M) is projectable, then M is projectable
-              sorry
-            rcases hRaiseProj with ⟨PRaise, hRaiseProj⟩
+            have hCtxProj := lem_proj_evalCtx F D_c hWFF hWFD (projCEffSigs F) D_n _ _ (hSteppable r hps) hM
+            rcases hCtxProj with ⟨_, _, hProj⟩
+            rcases hProj _ _ _ _ _ hBody hM with ⟨PRaise, hRaiseProj, _⟩
             have hPM : ∃ (PCtx : Network.EvalCtx), PM = PCtx.fill PRaise := by sorry
             rcases hPM with ⟨PCtx, hPM⟩
             rw [hPM]
@@ -1257,7 +1256,7 @@ theorem lem_proj_redex_to_redex
                   cases h2 with
                   | val _ _ vP hv =>
                     sorry
-                    -- exact ⟨_, _, Network.ProcRed.pHandle _ _ _ hNotBound'⟩
+                    -- exact ⟨_, _, Network.ProcRed.pHandle _ _ _ _ hNotBound' sorry sorry⟩
                 | raise_bot _ _ hEff =>
                   simp [pnChoreo, pnVal, Choreo.pnEff] at hr
                   simp [projEffect] at hEff
@@ -1385,7 +1384,7 @@ private lemma choreoRed_app_redex_step_false {F : List CEffSig} {D : List CProcD
     (hRed : ChoreoRed F D Γ ((ctx.fill Δ2).app Y) lbl Δ') (hpLbl : p ∈ pnLbl lbl)
     (hRedex : redexAt F D (ctx.boundVariables ++ Γ) p Δ2) : False :=
   choreoRed_app_step_false hRed hpLbl
-    (fun v hv => redexAt_not_val ((evalCtx_fill_eq_val hv).2 ▸ hRedex))
+    (fun _ hv => redexAt_not_val ((evalCtx_fill_eq_val hv).2 ▸ hRedex))
 
 -- Symmetric version: (val V).app Y stepping — (app) needs V = lam (norm-labeled, ruled out
 -- via pnLbl), (com) needs Y to be a value.
@@ -1405,7 +1404,7 @@ private lemma choreoRed_valapp_redex_step_false {F : List CEffSig} {D : List CPr
     (hRed : ChoreoRed F D Γ ((Choreo.val V).app (ctx.fill Δ2)) lbl Δ') (hpLbl : p ∈ pnLbl lbl)
     (hRedex : redexAt F D (ctx.boundVariables ++ Γ) p Δ2) : False :=
   choreoRed_valapp_step_false hRed hpLbl
-    (fun v hv => redexAt_not_val ((evalCtx_fill_eq_val hv).2 ▸ hRedex))
+    (fun _ hv => redexAt_not_val ((evalCtx_fill_eq_val hv).2 ▸ hRedex))
 
 -- If (ite r X mt me) takes a labeled step in which p participates, and X is not a value,
 -- the only possible rule is (commute) — ruled out via pnLbl exactly as above.
@@ -1425,7 +1424,7 @@ private lemma choreoRed_ite_redex_step_false {F : List CEffSig} {D : List CProcD
     (hRed : ChoreoRed F D Γ (Choreo.ite r (ctx.fill Δ2) mt me) lbl Δ') (hpLbl : p ∈ pnLbl lbl)
     (hRedex : redexAt F D (ctx.boundVariables ++ Γ) p Δ2) : False :=
   choreoRed_ite_step_false hRed hpLbl
-    (fun v hv => redexAt_not_val ((evalCtx_fill_eq_val hv).2 ▸ hRedex))
+    (fun _ hv => redexAt_not_val ((evalCtx_fill_eq_val hv).2 ▸ hRedex))
 
 -- Every notion-of-reduction rule's label participants are already among the input
 -- term's participants (checked against every ChoreoRed constructor: com/select include
@@ -1447,7 +1446,7 @@ private lemma choreoRed_mem_of_label {F : List CEffSig} {D : List CProcDef} {Γ 
   | app _ _ _ => simp [pnLbl] at hp
   | letVal ty v m =>
       simp only [pnLbl] at hp
-      simp only [pnChoreo, pnVal, Finset.mem_union]
+      simp only [pnChoreo, Finset.mem_union]
       tauto
   | ifTrue p' mt me =>
       simp only [pnLbl, Finset.mem_singleton] at hp
@@ -1572,6 +1571,176 @@ private lemma raise_base_absurd {F : List CEffSig} {D : List CProcDef} {Γ : TyC
     | letA _ _ => simp [EvalCtx.fill, AnsCtx.fill] at hEq
     | selA _ _ _ => simp [EvalCtx.fill, AnsCtx.fill] at hEq
 
+-- Two INDEPENDENT raise-decompositions of the SAME term, for DIFFERENT target effects,
+-- can never coexist. Structurally: either the two EvalCtx spines clash outright (app/ite/
+-- letIn/handle shape mismatches, or one side collapsing to a bare value via
+-- raise_ctx_not_val), or matching layers (appL/appL, appR/appR, ite/ite, letL/letL,
+-- handle/handle) recurse via ih, or the spines "cross" at a letL/letA boundary — in which
+-- case the frozen value/body slot on one side is already known (via
+-- lem_pn_raise_sub_pnChoreo) to contain p as a participant, contradicting the other side's
+-- Steppable requirement that this very slot be free of p.
+private lemma raise_vs_raise_absurd
+    {H H' : CHandler} {v v' : Val} {p : PName}
+    (hHNe : H.eff ≠ H'.eff)
+    (hpMem : p ∈ H.eff.params.toFinset) (hpMem' : p ∈ H'.eff.params.toFinset) :
+    ∀ (ctx0 : EvalCtx) (Γ : TyCtx) (ctx0' : EvalCtx),
+    SteppableAll H.eff.params Γ ctx0 → SteppableAll H'.eff.params Γ ctx0' →
+    ctx0.fill (Choreo.app (Choreo.val (Val.raise H.eff)) (Choreo.val v)) =
+      ctx0'.fill (Choreo.app (Choreo.val (Val.raise H'.eff)) (Choreo.val v')) →
+    False := by
+  intro ctx0
+  induction ctx0 with
+  | nil =>
+    intro Γ ctx0' _ _ hEq
+    cases ctx0' with
+    | nil =>
+      injection hEq with h1 _
+      injection h1 with h1'
+      injection h1' with h1''
+      exact hHNe h1''
+    | frame f' ctx0'' =>
+      cases f' with
+      | appL Y' =>
+        simp only [EvalCtx.fill, Frame.fill] at hEq
+        injection hEq with h1 _
+        exact raise_ctx_not_val h1.symm
+      | appR V' =>
+        simp only [EvalCtx.fill, Frame.fill] at hEq
+        injection hEq with _ h2
+        exact raise_ctx_not_val h2.symm
+      | ite _ _ _ => simp [EvalCtx.fill, Frame.fill] at hEq
+      | letL _ _ => simp [EvalCtx.fill, Frame.fill] at hEq
+      | handle _ => simp [EvalCtx.fill, Frame.fill] at hEq
+    | ans a' ctx0'' => cases a' <;> simp [EvalCtx.fill, AnsCtx.fill] at hEq
+  | frame f ctx0_smaller ih =>
+    intro Γ ctx0' hSteppableAll hSteppableAll' hEq
+    have hSA : SteppableAll H.eff.params Γ ctx0_smaller :=
+      fun r hr => by cases hSteppableAll r hr with | frame _ _ _ h => exact h
+    cases ctx0' with
+    | nil =>
+      cases f with
+      | appL Y =>
+        simp only [EvalCtx.fill, Frame.fill] at hEq
+        injection hEq with h1 _
+        exact raise_ctx_not_val h1
+      | appR V =>
+        simp only [EvalCtx.fill, Frame.fill] at hEq
+        injection hEq with _ h2
+        exact raise_ctx_not_val h2
+      | ite _ _ _ => simp [EvalCtx.fill, Frame.fill] at hEq
+      | letL _ _ => simp [EvalCtx.fill, Frame.fill] at hEq
+      | handle _ => simp [EvalCtx.fill, Frame.fill] at hEq
+    | frame f' ctx0'_smaller =>
+      have hSA' : SteppableAll H'.eff.params Γ ctx0'_smaller :=
+        fun r hr => by cases hSteppableAll' r hr with | frame _ _ _ h => exact h
+      cases f with
+      | appL Y =>
+        cases f' with
+        | appL Y' =>
+          simp only [EvalCtx.fill, Frame.fill] at hEq
+          injection hEq with h1 _
+          exact ih Γ ctx0'_smaller hSA hSA' h1
+        | appR V' =>
+          simp only [EvalCtx.fill, Frame.fill] at hEq
+          injection hEq with h1 _
+          exact raise_ctx_not_val h1
+        | _ => simp [EvalCtx.fill, Frame.fill] at hEq
+      | appR V =>
+        cases f' with
+        | appR V' =>
+          simp only [EvalCtx.fill, Frame.fill] at hEq
+          injection hEq with _ h2
+          exact ih Γ ctx0'_smaller hSA hSA' h2
+        | appL Y' =>
+          simp only [EvalCtx.fill, Frame.fill] at hEq
+          injection hEq with h1 _
+          exact raise_ctx_not_val h1.symm
+        | _ => simp [EvalCtx.fill, Frame.fill] at hEq
+      | ite r M1 M2 =>
+        cases f' with
+        | ite r' M1' M2' =>
+          simp only [EvalCtx.fill, Frame.fill] at hEq
+          injection hEq with _ h2 _ _
+          exact ih Γ ctx0'_smaller hSA hSA' h2
+        | _ => simp [EvalCtx.fill, Frame.fill] at hEq
+      | letL t M2 =>
+        cases f' with
+        | letL t' M2' =>
+          simp only [EvalCtx.fill, Frame.fill] at hEq
+          injection hEq with _ h2 _
+          exact ih Γ ctx0'_smaller hSA hSA' h2
+        | _ => simp [EvalCtx.fill, Frame.fill] at hEq
+      | handle Hf =>
+        cases f' with
+        | handle Hf' =>
+          simp only [EvalCtx.fill, Frame.fill] at hEq
+          injection hEq with h1 _
+          exact ih Γ ctx0'_smaller hSA hSA' h1
+        | _ => simp [EvalCtx.fill, Frame.fill] at hEq
+    | ans a' ctx0'_smaller =>
+      cases f with
+      | letL t M2 =>
+        cases a' with
+        | letA t' m' =>
+          simp only [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
+          injection hEq with _ h2 _
+          have hpInM' : p ∈ pnChoreo Γ m' :=
+            h2 ▸ lem_pn_raise_sub_pnChoreo Γ ctx0_smaller H.eff v hpMem
+          cases hSteppableAll' p (List.mem_toFinset.mp hpMem') with
+          | ans _ _ _ hPn _ =>
+            simp only [AnsCtx.pn, Finset.mem_union, not_or] at hPn
+            exact hPn.2 hpInM'
+        | selA _ _ _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
+      | _ =>
+        cases a' with
+        | letA _ _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
+        | selA _ _ _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
+  | ans a ctx0_smaller ih =>
+    intro Γ ctx0' hSteppableAll hSteppableAll' hEq
+    cases a with
+    | selA r s l =>
+      have hSA : SteppableAll H.eff.params Γ ctx0_smaller :=
+        fun r' hr' => by cases hSteppableAll r' hr' with | ans _ _ _ _ h => simpa using h
+      cases ctx0' with
+      | nil => simp [EvalCtx.fill, AnsCtx.fill] at hEq
+      | frame f' ctx0'_smaller => cases f' <;> simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
+      | ans a' ctx0'_smaller =>
+        cases a' with
+        | selA r' s' l' =>
+          simp only [EvalCtx.fill, AnsCtx.fill] at hEq
+          injection hEq with _ _ _ h4
+          have hSA' : SteppableAll H'.eff.params Γ ctx0'_smaller :=
+            fun r'' hr'' => by cases hSteppableAll' r'' hr'' with | ans _ _ _ _ h => simpa using h
+          exact ih Γ ctx0'_smaller hSA hSA' h4
+        | letA _ _ => simp [EvalCtx.fill, AnsCtx.fill] at hEq
+    | letA t m =>
+      have hSA : SteppableAll H.eff.params (t :: Γ) ctx0_smaller :=
+        fun r' hr' => by cases hSteppableAll r' hr' with | ans _ _ _ _ h => simpa using h
+      cases ctx0' with
+      | nil => simp [EvalCtx.fill, AnsCtx.fill] at hEq
+      | frame f' ctx0'_smaller =>
+        cases f' with
+        | letL t' M2' =>
+          simp only [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
+          injection hEq with _ h2 _
+          have hpInM : p ∈ pnChoreo Γ m := by
+            rw [h2]; exact lem_pn_raise_sub_pnChoreo Γ ctx0'_smaller H'.eff v' hpMem'
+          cases hSteppableAll p (List.mem_toFinset.mp hpMem) with
+          | ans _ _ _ hPn _ =>
+            simp only [AnsCtx.pn, Finset.mem_union, not_or] at hPn
+            exact hPn.2 hpInM
+        | _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
+      | ans a' ctx0'_smaller =>
+        cases a' with
+        | letA t' m' =>
+          simp only [EvalCtx.fill, AnsCtx.fill] at hEq
+          injection hEq with h1 _ h3
+          subst h1
+          have hSA' : SteppableAll H'.eff.params (t :: Γ) ctx0'_smaller :=
+            fun r' hr' => by cases hSteppableAll' r' hr' with | ans _ _ _ _ h => simpa using h
+          exact ih (t :: Γ) ctx0'_smaller hSA hSA' h3
+        | selA _ _ _ => simp [EvalCtx.fill, AnsCtx.fill] at hEq
+
 -- If (letIn t X m) takes a labeled step in which p participates, and X is not a value,
 -- the only possible rule is (commute) — ruled out via pnLbl exactly as above.
 private lemma choreoRed_letIn_step_false {F : List CEffSig} {D : List CProcDef} {Γ : TyCtx}
@@ -1589,7 +1758,7 @@ private lemma choreoRed_letIn_redex_step_false {F : List CEffSig} {D : List CPro
     (hRed : ChoreoRed F D Γ (Choreo.letIn t (ctx.fill Δ2) m) lbl Δ') (hpLbl : p ∈ pnLbl lbl)
     (hRedex : redexAt F D (ctx.boundVariables ++ Γ) p Δ2) : False :=
   choreoRed_letIn_step_false hRed hpLbl
-    (fun v hv => redexAt_not_val ((evalCtx_fill_eq_val hv).2 ▸ hRedex))
+    (fun _ hv => redexAt_not_val ((evalCtx_fill_eq_val hv).2 ▸ hRedex))
 
 -- Inductive step of the ctx0-induction, "rest2 = nil" sub-case: Δ2 = f.fill(ctx0'.fill(raise))
 -- directly. appL/appR/ite/letL all resolve via not-a-value (norm/step) plus, for ite/letL,
@@ -1598,8 +1767,10 @@ private lemma choreoRed_letIn_redex_step_false {F : List CEffSig} {D : List CPro
 -- witnessed by an *unrelated* nested handle/raise living in some other frame's side content
 -- (e.g. inside appL's argument), which this argument does not rule out.
 private lemma raise_frame_direct_absurd {F : List CEffSig} {D : List CProcDef} {Γ : TyCtx}
-    {H : CHandler} {v : Val} {p q : PName} {f : Frame} {ctx0' : EvalCtx}
-    (hpMem : p ∈ H.eff.params.toFinset) (hqMem : q ∈ H.eff.params.toFinset)
+    {H : CHandler} {v : Val} {p: PName} {f : Frame} {ctx0' : EvalCtx}
+    (hpMem : p ∈ H.eff.params.toFinset)
+    (hSteppableAll' : SteppableAll H.eff.params Γ ctx0')
+    (hNotBound : H.eff ∉ (EvalCtx.frame f ctx0').boundHandlers)
     (hRed2p : redexAt F D Γ p
       (f.fill (ctx0'.fill (Choreo.app (Choreo.val (Val.raise H.eff)) (Choreo.val v)))))
     (hNormSub : normalForm F D Γ
@@ -1631,7 +1802,27 @@ private lemma raise_frame_direct_absurd {F : List CEffSig} {D : List CProcDef} {
       exact (Finset.mem_sdiff.mp hp).2
         (Finset.mem_union_left _ (lem_pn_raise_sub_pnChoreo Γ ctx0' H.eff v hpMem))
   | handle H' =>
-    sorry
+    have hHNe : H.eff ≠ H'.eff := by
+      simp only [EvalCtx.boundHandlers, List.mem_append, List.mem_singleton, not_or] at hNotBound
+      exact hNotBound.2
+    cases hRed2p with
+    | norm _ _ hRed => exact absurd ⟨_, hRed⟩ (hNormSub .nil _ rfl)
+    | step _ Δ' lbl hRed hp =>
+      simp only [Frame.fill] at hRed
+      generalize hEq : Choreo.handle (ctx0'.fill (Choreo.app (Choreo.val (Val.raise H.eff)) (Choreo.val v))) H' = M0 at hRed
+      cases hRed with
+      | return_ _ v'' =>
+        injection hEq with h1 _
+        exact raise_ctx_not_val h1
+      | commute f a m _ => simp [pnLbl] at hp
+      | handle sig ctx0'' h'' v'' hSteppableAll'' hSig hName hNotBound'' =>
+        injection hEq with hEqFill hHeq
+        subst hHeq
+        simp only [pnLbl] at hp
+        exact raise_vs_raise_absurd hHNe hpMem hp ctx0' Γ ctx0'' hSteppableAll' hSteppableAll'' hEqFill
+      | _ => simp at hEq
+    | handle m'' H''' hp'' =>
+      exact (Finset.mem_sdiff.mp hp'').2 (lem_pn_raise_sub_pnChoreo Γ ctx0' H.eff v hpMem)
 
 -- normalForm is inherited by the subterm underneath a single Frame layer: if nothing anywhere
 -- in `f.fill X` admits a .norm step, the same holds for X alone (composing with `f`'s own
@@ -1662,6 +1853,7 @@ private lemma raise_vs_ctx0_absurd
     {F : List CEffSig} {D : List CProcDef} {H : CHandler} {v : Val} {p q : PName} :
     ∀ (ctx0 : EvalCtx) (Γ : TyCtx) (rest2 : EvalCtx) (Δ2 : Choreo),
     SteppableAll H.eff.params Γ ctx0 →
+    H.eff ∉ ctx0.boundHandlers →
     p ∈ H.eff.params.toFinset → q ∈ H.eff.params.toFinset →
     rest2.fill Δ2 = ctx0.fill (Choreo.app (Choreo.val (Val.raise H.eff)) (Choreo.val v)) →
     Steppable q Γ rest2 →
@@ -1671,18 +1863,24 @@ private lemma raise_vs_ctx0_absurd
   intro ctx0
   induction ctx0 with
   | nil =>
-    intro Γ rest2 Δ2 _ _ _ hEq _ hRed2p _ hNormSub
+    intro Γ rest2 Δ2 _ _ _ _ hEq _ hRed2p _ hNormSub
     simp only [EvalCtx.fill] at hEq
     exact raise_base_absurd hEq hRed2p hNormSub
   | frame f ctx0' ih =>
-    intro Γ rest2 Δ2 hSteppableAll hpMem hqMem hEq hSteppable2 hRed2p hRed2q hNormSub
+    intro Γ rest2 Δ2 hSteppableAll hNotBound hpMem hqMem hEq hSteppable2 hRed2p hRed2q hNormSub
     have hSteppableAll' : SteppableAll H.eff.params Γ ctx0' :=
       fun r hr => by cases (hSteppableAll r hr) with | frame _ _ _ h => exact h
+    have hNotBound' : H.eff ∉ ctx0'.boundHandlers := by
+      cases f with
+      | handle Hf =>
+        simp only [EvalCtx.boundHandlers, List.mem_append, List.mem_singleton, not_or] at hNotBound
+        exact hNotBound.1
+      | _ => simpa only [EvalCtx.boundHandlers] using hNotBound
     cases rest2 with
     | nil =>
       simp only [EvalCtx.fill] at hEq
       subst hEq
-      exact raise_frame_direct_absurd hpMem hqMem hRed2p hNormSub
+      exact raise_frame_direct_absurd hpMem hSteppableAll' hNotBound hRed2p hNormSub
     | frame f' rest2' =>
       have hSteppableRest2 : Steppable q Γ rest2' := by
         cases hSteppable2 with | frame _ _ _ h => exact h
@@ -1692,7 +1890,7 @@ private lemma raise_vs_ctx0_absurd
         | appL Y' =>
           simp only [EvalCtx.fill, Frame.fill] at hEq
           injection hEq with h1 h2
-          exact ih Γ rest2' Δ2 hSteppableAll' hpMem hqMem h1 hSteppableRest2 hRed2p hRed2q
+          exact ih Γ rest2' Δ2 hSteppableAll' hNotBound' hpMem hqMem h1 hSteppableRest2 hRed2p hRed2q
             (normalForm_frame_sub (f := Frame.appL Y') hNormSub)
         | appR V' =>
           simp only [EvalCtx.fill, Frame.fill] at hEq
@@ -1704,7 +1902,7 @@ private lemma raise_vs_ctx0_absurd
         | appR V' =>
           simp only [EvalCtx.fill, Frame.fill] at hEq
           injection hEq with h1 h2
-          exact ih Γ rest2' Δ2 hSteppableAll' hpMem hqMem h2 hSteppableRest2 hRed2p hRed2q
+          exact ih Γ rest2' Δ2 hSteppableAll' hNotBound' hpMem hqMem h2 hSteppableRest2 hRed2p hRed2q
             (normalForm_frame_sub (f := Frame.appR V') hNormSub)
         | appL Y' =>
           simp only [EvalCtx.fill, Frame.fill] at hEq
@@ -1716,7 +1914,7 @@ private lemma raise_vs_ctx0_absurd
         | ite r' M1' M2''' =>
           simp only [EvalCtx.fill, Frame.fill] at hEq
           injection hEq with h1 h2 h3 h4
-          exact ih Γ rest2' Δ2 hSteppableAll' hpMem hqMem h2 hSteppableRest2 hRed2p hRed2q
+          exact ih Γ rest2' Δ2 hSteppableAll' hNotBound' hpMem hqMem h2 hSteppableRest2 hRed2p hRed2q
             (normalForm_frame_sub (f := Frame.ite r' M1' M2''') hNormSub)
         | _ => simp [EvalCtx.fill, Frame.fill] at hEq
       | letL t M2'' =>
@@ -1724,7 +1922,7 @@ private lemma raise_vs_ctx0_absurd
         | letL t' M2''' =>
           simp only [EvalCtx.fill, Frame.fill] at hEq
           injection hEq with h1 h2 h3
-          exact ih Γ rest2' Δ2 hSteppableAll' hpMem hqMem h2 hSteppableRest2 hRed2p hRed2q
+          exact ih Γ rest2' Δ2 hSteppableAll' hNotBound' hpMem hqMem h2 hSteppableRest2 hRed2p hRed2q
             (normalForm_frame_sub (f := Frame.letL t' M2''') hNormSub)
         | _ => simp [EvalCtx.fill, Frame.fill] at hEq
       | handle H' =>
@@ -1732,7 +1930,7 @@ private lemma raise_vs_ctx0_absurd
         | handle H'' =>
           simp only [EvalCtx.fill, Frame.fill] at hEq
           injection hEq with h1 h2
-          exact ih Γ rest2' Δ2 hSteppableAll' hpMem hqMem h1 hSteppableRest2 hRed2p hRed2q
+          exact ih Γ rest2' Δ2 hSteppableAll' hNotBound' hpMem hqMem h1 hSteppableRest2 hRed2p hRed2q
             (normalForm_frame_sub (f := Frame.handle H'') hNormSub)
         | _ => simp [EvalCtx.fill, Frame.fill] at hEq
     | ans a' rest2' =>
@@ -1756,7 +1954,8 @@ private lemma raise_vs_ctx0_absurd
         | letA _ _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
         | selA _ _ _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
   | ans a ctx0' ih =>
-    intro Γ rest2 Δ2 hSteppableAll hpMem hqMem hEq hSteppable2 hRed2p hRed2q hNormSub
+    intro Γ rest2 Δ2 hSteppableAll hNotBound hpMem hqMem hEq hSteppable2 hRed2p hRed2q hNormSub
+    have hNotBound' : H.eff ∉ ctx0'.boundHandlers := by simpa only [EvalCtx.boundHandlers] using hNotBound
     cases a with
     | selA r s l =>
       -- selA binds nothing, so Γ is unchanged for ctx0' — same shape as the frame case above.
@@ -1791,7 +1990,7 @@ private lemma raise_vs_ctx0_absurd
           injection hEq with h1 h2 h3 h4
           have hSteppableRest2 : Steppable q Γ rest2' := by
             cases hSteppable2 with | ans _ _ _ _ h => simpa using h
-          exact ih Γ rest2' Δ2 hSteppableAll' hpMem hqMem h4 hSteppableRest2 hRed2p hRed2q
+          exact ih Γ rest2' Δ2 hSteppableAll' hNotBound' hpMem hqMem h4 hSteppableRest2 hRed2p hRed2q
             (by simpa using normalForm_ans_sub (a := AnsCtx.selA r' s' l') hNormSub)
         | letA _ _ => simp [EvalCtx.fill, AnsCtx.fill] at hEq
     | letA t m =>
@@ -1857,7 +2056,7 @@ private lemma raise_vs_ctx0_absurd
               simpa [EvalCtx.boundVariables, List.append_assoc] using hRed2p
             have hRed2q' : redexAt F D (rest2'.boundVariables ++ t' :: Γ) q Δ2 := by
               simpa [EvalCtx.boundVariables, List.append_assoc] using hRed2q
-            exact ih (t' :: Γ) rest2' Δ2 hSteppableAll' hpMem hqMem hEq'
+            exact ih (t' :: Γ) rest2' Δ2 hSteppableAll' hNotBound' hpMem hqMem hEq'
               (by simpa using hSteppableRest2) hRed2p' hRed2q' hNormSub'
         | selA _ _ _ => simp [EvalCtx.fill, AnsCtx.fill] at hEq
 
@@ -1916,8 +2115,9 @@ lemma lem_normalForm_unique_decomp
                 simp only [pnLbl] at hpLbl'
                 have hSteppableRest2 : Steppable q Γ rest2 := by
                   cases hSteppable2 with | frame _ _ _ h => exact h
-                exact raise_vs_ctx0_absurd ctx0 Γ rest2 Δ2 hSteppableAll hpLbl hpLbl' hEqFill
-                  hSteppableRest2 hRed2p hRed2q (normalForm_frame_sub (f := Frame.handle H) hNorm)
+                exact raise_vs_ctx0_absurd ctx0 Γ rest2 Δ2 hSteppableAll hNotBound hpLbl hpLbl'
+                  hEqFill hSteppableRest2 hRed2p hRed2q
+                  (normalForm_frame_sub (f := Frame.handle H) hNorm)
               | return_ _ v' =>
                 injection hEq3 with hXv _
                 exact evalCtx_fill_not_val hRed2q hXv
@@ -2075,7 +2275,7 @@ lemma lem_normalForm_unique_decomp
             | step _ Δ' lbl' hRed2p hpLbl' =>
               simp [EvalCtx.boundVariables] at hRed2q
               absurd choreoRed_mem_of_label hRed2p hpLbl'
-              simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo] at hp
+              simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo] at hp
               exact hp.2.1
             | letIn t' m1' m2' hp' =>
               simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo] at hp hp'
@@ -2102,7 +2302,7 @@ lemma lem_normalForm_unique_decomp
               exact ⟨_, hRed2p⟩
             | step _ Δ' lbl' hRed2p hpLbl' =>
               have hMem := choreoRed_mem_of_label hRed2p hpLbl'
-              simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo,
+              simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo,
                 Finset.mem_union, Finset.mem_sdiff, not_or] at hp
               tauto
             | letIn t' m1' m2' hp' =>
@@ -2165,7 +2365,7 @@ lemma lem_normalForm_unique_decomp
                 (hNorm (EvalCtx.frame (.ite p' m1 m2) rest2) Δ2 (by simp [EvalCtx.fill, Frame.fill, hEq]))
             | step _ Δ' lbl' hRed2p hpLbl' =>
               have hMem := choreoRed_mem_of_label hRed2p hpLbl'
-              simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo,
+              simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo,
                 Finset.mem_union, Finset.mem_sdiff, not_or] at hp
               tauto
             | letIn t' m1'' m2'' hp' =>
@@ -2220,7 +2420,7 @@ lemma lem_normalForm_unique_decomp
                   (hNorm (EvalCtx.frame (.handle H) rest2) Δ2 (by simp [EvalCtx.fill, Frame.fill, hEq]))
               | step _ Δ' lbl' hRed2p hpLbl'' =>
                 have hMem := choreoRed_mem_of_label hRed2p hpLbl''
-                simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo,
+                simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo,
                   Finset.mem_union, Finset.mem_sdiff, not_or] at hp
                 tauto
               | letIn t' m1'' m2'' hp' =>
@@ -2254,7 +2454,7 @@ lemma lem_normalForm_unique_decomp
                 (hNorm (EvalCtx.frame (.handle H) rest2) Δ2 (by simp [EvalCtx.fill, Frame.fill, hEq]))
             | step _ Δ' lbl' hRed2p hpLbl' =>
               have hMem := choreoRed_mem_of_label hRed2p hpLbl'
-              simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo,
+              simp [EvalCtx.boundVariables, hEq, Choreo.lem_EvalCtx_fill_pnChoreo,
                 Finset.mem_union, Finset.mem_sdiff, not_or] at hp
               tauto
             | letIn t' m1'' m2'' hp' =>
@@ -2372,7 +2572,7 @@ lemma lem_normalForm_unique_decomp
               (hNorm (EvalCtx.frame (.ite r m1 m2) rest1) Δ1 (by simp [EvalCtx.fill, Frame.fill]))
           | step _ Δ' lbl hRed1p hpLbl =>
             have hMem := choreoRed_mem_of_label hRed1p hpLbl
-            simp [EvalCtx.boundVariables, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo,
+            simp [EvalCtx.boundVariables, Choreo.lem_EvalCtx_fill_pnChoreo,
               Finset.mem_union, Finset.mem_sdiff, not_or] at hp'
             tauto
           | letIn t' m1'' m2'' hp'' =>
@@ -2425,7 +2625,7 @@ lemma lem_normalForm_unique_decomp
               (hNorm (EvalCtx.frame (.letL T M2) rest1) Δ1 (by simp [EvalCtx.fill, Frame.fill]))
           | step _ Δ' lbl hRed1p hpLbl =>
             have hMem := choreoRed_mem_of_label hRed1p hpLbl
-            simp [EvalCtx.boundVariables, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo,
+            simp [EvalCtx.boundVariables, Choreo.lem_EvalCtx_fill_pnChoreo,
               Finset.mem_union, Finset.mem_sdiff, not_or] at hp'
             tauto
           | letIn t'' m1'' m2'' hp'' =>
@@ -2469,19 +2669,19 @@ lemma lem_normalForm_unique_decomp
                   (by simp [EvalCtx.fill, Frame.fill]))
             | step _ Δ' lbl hRed1q hpLbl =>
               have hMem := choreoRed_mem_of_label hRed1q hpLbl
-              simp [EvalCtx.boundVariables, ← hEq, Choreo.lem_EvalCtx_fill_pnChoreo] at hPn
+              simp [← hEq, Choreo.lem_EvalCtx_fill_pnChoreo] at hPn
               exact (hPn.2.1 hMem).elim
             | letIn t' m1'' m2'' hp'' =>
               have hMem := redexAt_letIn_mem hp''
-              simp [EvalCtx.boundVariables, ← hEq, Choreo.lem_EvalCtx_fill_pnChoreo] at hPn
+              simp [← hEq, Choreo.lem_EvalCtx_fill_pnChoreo] at hPn
               exact (hPn.2.1 hMem).elim
             | ite p'' m'' m1'' m2'' hp'' =>
               have hMem := redexAt_ite_mem (r := p'') hp''
-              simp [EvalCtx.boundVariables, ← hEq, Choreo.lem_EvalCtx_fill_pnChoreo] at hPn
+              simp [← hEq, Choreo.lem_EvalCtx_fill_pnChoreo] at hPn
               exact (hPn.2.1 hMem).elim
             | handle m'' H'' hp'' =>
               have hMem := redexAt_handle_mem hp''
-              simp [EvalCtx.boundVariables, ← hEq, Choreo.lem_EvalCtx_fill_pnChoreo] at hPn
+              simp [← hEq, Choreo.lem_EvalCtx_fill_pnChoreo] at hPn
               exact (hPn.2.1 hMem).elim
         | selA r s l => simp [EvalCtx.fill, AnsCtx.fill] at hM2
     | handle H =>
@@ -2515,8 +2715,8 @@ lemma lem_normalForm_unique_decomp
                 simp only [pnLbl] at hpLbl''
                 have hSteppableRest1 : Steppable p Γ rest1 := by
                   cases hSteppable1 with | frame _ _ _ h => exact h
-                exact (raise_vs_ctx0_absurd ctx0 Γ rest1 Δ1 hSteppableAll hpLbl'' hpLbl hEqFill
-                  hSteppableRest1 hRed1q hRed1p
+                exact (raise_vs_ctx0_absurd ctx0 Γ rest1 Δ1 hSteppableAll hNotBound hpLbl'' hpLbl
+                  hEqFill hSteppableRest1 hRed1q hRed1p
                   (normalForm_frame_sub (f := Frame.handle H) hNorm)).elim
               | return_ _ v' =>
                 injection hΔ2 with hXv _
@@ -2530,8 +2730,7 @@ lemma lem_normalForm_unique_decomp
               | norm _ _ hRed1q =>  exact absurd ⟨_, hRed1q⟩ (hNorm (EvalCtx.frame (.handle H) rest1) Δ1 (by simp [EvalCtx.fill, Frame.fill]))
               | step _ Δ' lbl hRed1q hpLbl =>
                 have hMem := choreoRed_mem_of_label hRed1q hpLbl
-                simp [EvalCtx.boundVariables, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo,
-                  Finset.mem_union, Finset.mem_sdiff, not_or] at hq
+                simp [Choreo.lem_EvalCtx_fill_pnChoreo, Finset.mem_union, not_or] at hq
                 simp [EvalCtx.boundVariables] at hMem
                 absurd hMem; exact hq.2.1
               | letIn t m1 m2 hq' =>
@@ -2554,7 +2753,7 @@ lemma lem_normalForm_unique_decomp
               (hNorm (EvalCtx.frame (.handle H) rest1) Δ1 (by simp [EvalCtx.fill, Frame.fill]))
           | step _ Δ' lbl hRed1p hpLbl =>
             have hMem := choreoRed_mem_of_label hRed1p hpLbl
-            simp [EvalCtx.boundVariables, Choreo.lem_EvalCtx_fill_pnChoreo, pnChoreo,
+            simp [EvalCtx.boundVariables, Choreo.lem_EvalCtx_fill_pnChoreo,
               Finset.mem_union, Finset.mem_sdiff, not_or] at hp''
             tauto
           | letIn t' m1'' m2'' hp' =>
