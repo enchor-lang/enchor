@@ -99,6 +99,14 @@ def EvalCtx.depth : EvalCtx → Nat
   | .ans (.letA _ _) rest  => EvalCtx.depth rest + 1
   | .ans (.selA _ _ _) rest => EvalCtx.depth rest
 
+def EvalCtx.depth_eq_boundVariables_length : ∀ (ctx : EvalCtx), EvalCtx.depth ctx = (EvalCtx.boundVariables ctx).length
+  | nil => rfl
+  | .frame _ rest => EvalCtx.depth_eq_boundVariables_length rest
+  | .ans (.letA _ _) rest =>
+    by simp [EvalCtx.depth, EvalCtx.boundVariables]; rw [EvalCtx.depth_eq_boundVariables_length rest]
+  | .ans (.selA _ _ _) rest =>
+    by simp [EvalCtx.depth, EvalCtx.boundVariables]; rw [EvalCtx.depth_eq_boundVariables_length rest]
+
 -- ─── Shifting for evaluation contexts ────────────────────────────────────────
 -- Used when building the delimited continuation in (handle):
 -- the frame/AnsCtx contents must be lifted by 1 to account for the cont λ.
@@ -178,7 +186,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   | letVal (ty : Ty) (v : Val) (m : Choreo) :
       ChoreoRed F D Γ
         (.letIn ty (.val v) m)
-        (.parts (pnVal Γ v))
+        (.parts (pnTy ty ∪ pnVal Γ v))
         (substChoreo 0 v m)
 
   -- (if)

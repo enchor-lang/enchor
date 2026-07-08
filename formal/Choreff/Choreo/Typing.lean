@@ -32,6 +32,11 @@ def pnTy_inner : Ty → Finset PName
   | .baseat _ p    => {p}
   | .arrow _ _ _ t => pnTy_inner t
 
+-- Process names of every domain along the currying spine (contravariant positions).
+def pnTy_dom : Ty → Finset PName
+  | .baseat _ _      => ∅
+  | .arrow t1 _ _ t2 => pnTy t1 ∪ pnTy_dom t2
+
 mutual
   def pnVal (Γ : TyCtx) : Val → Finset PName
     | .var i       => match Γ[i]? with

@@ -114,6 +114,58 @@ def shiftBrs_zero : ∀ (c : Nat) (brs : List (BrLabel × Proc)), shiftBrs c 0 b
 
 end
 
+-- ─── Shift composition: shifting twice at the same cutoff adds the amounts ────
+
+mutual
+
+theorem shiftVal_add : ∀ (c d1 d2 : Nat) (v : Val),
+    shiftVal c d1 (shiftVal c d2 v) = shiftVal c (d1 + d2) v
+  | c, d1, d2, .var i => by
+      simp only [shiftVal]
+      congr 1
+      split_ifs <;> omega
+  | c, d1, d2, .lam t b => by
+      show Val.lam t (shiftProc (c + 1) d1 (shiftProc (c + 1) d2 b))
+         = Val.lam t (shiftProc (c + 1) (d1 + d2) b)
+      exact congrArg (Val.lam t) (shiftProc_add (c + 1) d1 d2 b)
+  | c, d1, d2, .fix t b => by
+      show Val.fix t (shiftProc (c + 2) d1 (shiftProc (c + 2) d2 b))
+         = Val.fix t (shiftProc (c + 2) (d1 + d2) b)
+      exact congrArg (Val.fix t) (shiftProc_add (c + 2) d1 d2 b)
+  | _, _, _, .bot     => rfl
+  | _, _, _, .send _  => rfl
+  | _, _, _, .recv _  => rfl
+  | _, _, _, .const _ => rfl
+  | _, _, _, .raise _ => rfl
+
+theorem shiftProc_add : ∀ (c d1 d2 : Nat) (m : Proc),
+    shiftProc c d1 (shiftProc c d2 m) = shiftProc c (d1 + d2) m
+  | c, d1, d2, .val v => by
+      show Proc.val (shiftVal c d1 (shiftVal c d2 v)) = Proc.val (shiftVal c (d1 + d2) v)
+      exact congrArg Proc.val (shiftVal_add c d1 d2 v)
+  | c, d1, d2, .app m1 m2 => by
+      simp [shiftProc, shiftProc_add c d1 d2 m1, shiftProc_add c d1 d2 m2]
+  | c, d1, d2, .ite m1 m2 m3 => by
+      simp [shiftProc, shiftProc_add c d1 d2 m1, shiftProc_add c d1 d2 m2, shiftProc_add c d1 d2 m3]
+  | c, d1, d2, .select _ _ m => by simp [shiftProc, shiftProc_add c d1 d2 m]
+  | c, d1, d2, .offer _ m => by simp [shiftProc, shiftBrs_add c d1 d2 m]
+  | c, d1, d2, .handle body h => by
+      simp [shiftProc, shiftProc_add c d1 d2 body, shiftHandler_add c d1 d2 h]
+  | _, _, _, .call _ _ => rfl
+
+theorem shiftHandler_add : ∀ (c d1 d2 : Nat) (h : Handler),
+    shiftHandler c d1 (shiftHandler c d2 h) = shiftHandler c (d1 + d2) h
+  | c, d1, d2, .mk _ _ _ be _ br => by
+      simp [shiftHandler, shiftProc_add (c + 2) d1 d2 be, shiftProc_add (c + 1) d1 d2 br]
+
+theorem shiftBrs_add : ∀ (c d1 d2 : Nat) (brs : List (BrLabel × Proc)),
+    shiftBrs c d1 (shiftBrs c d2 brs) = shiftBrs c (d1 + d2) brs
+  | c, d1, d2, [] => rfl
+  | c, d1, d2, (l, b) :: rest => by
+      simp [shiftBrs, shiftProc_add c d1 d2 b, shiftBrs_add c d1 d2 rest]
+
+end
+
 -- ─── Term-variable substitution ──────────────────────────────────────────────
 --
 -- substVal i v u: replace free index i in u with v.

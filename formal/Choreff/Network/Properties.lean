@@ -249,6 +249,295 @@ theorem lem_subst_shift_comm (n d : Nat) (hnd : n ≤ d) (v' : Val) (P : Proc) :
     substProc (d + 1) v' (shiftProc n 1 P) = shiftProc n 1 (substProc d v' P) :=
   subst_shift_comm_proc n d hnd v' P
 
+-- ─── Shift-shift swap (independent cutoffs, no side condition) ───────────────
+-- shiftVal a e (shiftVal (p + a) q v) = shiftVal (p + a + e) q (shiftVal a e v)
+-- Two shifts at "independent" cutoffs (one at a, one offset by p above it)
+-- commute (with the second cutoff sliding up by e). Used for the case where a
+-- substituted variable's own index coincides with the shift-comm2 lemma below.
+
+mutual
+
+theorem shift_comm_val (p q e : Nat) : ∀ (a : Nat) (v : Val),
+    shiftVal a e (shiftVal (p + a) q v) = shiftVal (p + a + e) q (shiftVal a e v)
+  | a, .var j => by
+      simp only [shiftVal]
+      congr 1
+      split_ifs <;> omega
+  | a, .lam ty body => by
+      simp only [shiftVal]
+      have h1 : p + a + 1 = p + (a + 1) := by omega
+      have h2 : p + a + e + 1 = p + (a + 1) + e := by omega
+      rw [h1, h2]
+      exact congrArg (Val.lam ty) (shift_comm_proc p q e (a + 1) body)
+  | a, .fix ty body => by
+      simp only [shiftVal]
+      have h1 : p + a + 2 = p + (a + 2) := by omega
+      have h2 : p + a + e + 2 = p + (a + 2) + e := by omega
+      rw [h1, h2]
+      exact congrArg (Val.fix ty) (shift_comm_proc p q e (a + 2) body)
+  | _, .send _ | _, .recv _ | _, .const _ | _, .bot | _, .raise _ => rfl
+
+theorem shift_comm_proc (p q e : Nat) : ∀ (a : Nat) (P : Proc),
+    shiftProc a e (shiftProc (p + a) q P) = shiftProc (p + a + e) q (shiftProc a e P)
+  | a, .val v => congrArg Proc.val (shift_comm_val p q e a v)
+  | a, .app p1 p2 => by
+      simp only [shiftProc, shift_comm_proc p q e a p1, shift_comm_proc p q e a p2]
+  | a, .ite p1 p2 p3 => by
+      simp only [shiftProc, shift_comm_proc p q e a p1, shift_comm_proc p q e a p2,
+                 shift_comm_proc p q e a p3]
+  | a, .select l bd body => by
+      simp only [shiftProc, shift_comm_proc p q e a body]
+  | a, .offer l brs => by
+      simp only [shiftProc, shift_comm_brs p q e a brs]
+  | a, .handle body h => by
+      simp only [shiftProc, shift_comm_proc p q e a body, shift_comm_handler p q e a h]
+  | _, .call _ _ => rfl
+
+theorem shift_comm_handler (p q e : Nat) : ∀ (a : Nat) (h : Handler),
+    shiftHandler a e (shiftHandler (p + a) q h) = shiftHandler (p + a + e) q (shiftHandler a e h)
+  | a, .mk eff tx tk body_eff tr body_ret => by
+      simp only [shiftHandler]
+      have h1 : p + a + 2 = p + (a + 2) := by omega
+      have h2 : p + a + e + 2 = p + (a + 2) + e := by omega
+      have h3 : p + a + 1 = p + (a + 1) := by omega
+      have h4 : p + a + e + 1 = p + (a + 1) + e := by omega
+      rw [h1, h2, h3, h4, shift_comm_proc p q e (a + 2) body_eff,
+          shift_comm_proc p q e (a + 1) body_ret]
+
+theorem shift_comm_brs (p q e : Nat) : ∀ (a : Nat) (brs : List (BrLabel × Proc)),
+    shiftBrs a e (shiftBrs (p + a) q brs) = shiftBrs (p + a + e) q (shiftBrs a e brs)
+  | a, [] => rfl
+  | a, (l, b) :: rest => by
+      simp only [shiftBrs, shift_comm_proc p q e a b, shift_comm_brs p q e a rest]
+
+end
+
+-- Same swap, lifted to Network.Frame and Network.EvalCtx (= List Frame).
+theorem shift_comm_frame (p q e a : Nat) (f : Frame) :
+    shiftFrame a e (shiftFrame (p + a) q f) = shiftFrame (p + a + e) q (shiftFrame a e f) := by
+  cases f <;>
+    simp [shiftFrame, shift_comm_proc p q e a, shift_comm_val p q e a, shift_comm_handler p q e a]
+
+theorem shift_comm_evalCtx (p q e a : Nat) (ctx : EvalCtx) :
+    shiftEvalCtx a e (shiftEvalCtx (p + a) q ctx) = shiftEvalCtx (p + a + e) q (shiftEvalCtx a e ctx) := by
+  induction ctx with
+  | nil => rfl
+  | cons f rest ih =>
+      show shiftFrame a e (shiftFrame (p + a) q f) :: shiftEvalCtx a e (shiftEvalCtx (p + a) q rest)
+         = shiftFrame (p + a + e) q (shiftFrame a e f) :: shiftEvalCtx (p + a + e) q (shiftEvalCtx a e rest)
+      rw [shift_comm_frame p q e a f, ih]
+
+-- shiftFrame preserves whether a frame is `.handle` (and its Effect, since
+-- shiftHandler doesn't touch it), so shiftEvalCtx preserves boundHandlers.
+theorem EvalCtx.boundHandlers_shiftEvalCtx (c d : Nat) (ctx : EvalCtx) :
+    (shiftEvalCtx c d ctx).boundHandlers = ctx.boundHandlers := by
+  induction ctx with
+  | nil => rfl
+  | cons f rest ih =>
+      show EvalCtx.boundHandlers (shiftFrame c d f :: shiftEvalCtx c d rest)
+         = EvalCtx.boundHandlers (f :: rest)
+      cases f with
+      | handle h =>
+          cases h with
+          | mk eff tx tk be tr br =>
+              simp [EvalCtx.boundHandlers, shiftFrame, shiftHandler, Handler.eff, ih]
+      | _ => simp [EvalCtx.boundHandlers, shiftFrame, ih]
+
+-- ─── Subst-shift commutation, substituting *below* the shift's cutoff ────────
+-- Dual of lem_subst_shift_comm (which handles substituting *at or above* the
+-- cutoff). Here idx < c+idx+1 always, so the substituted variable sits inside
+-- the shift's "untouched" zone — but the value being substituted (v) still
+-- needs to be shifted on the side where the shift has already been applied,
+-- which is where shift_comm_val's swap is needed (case j = idx).
+
+mutual
+
+theorem subst_shift_comm2_val (idx c d : Nat) (v : Val) : ∀ u : Val,
+    substVal idx (shiftVal c d v) (shiftVal (c + idx + 1) d u) = shiftVal (c + idx) d (substVal idx v u)
+  | .var j => by
+      simp only [shiftVal, substVal]
+      by_cases hjW : j < c + idx + 1
+      · simp only [hjW, ↓reduceIte]
+        by_cases hji : j = idx
+        · simp only [hji, show (idx == idx) = true from by simp, ↓reduceIte]
+          simpa using shift_comm_val c d idx 0 v
+        · have hne : (j == idx) = false := by simp; omega
+          simp only [hne, Bool.false_eq_true, ↓reduceIte]
+          by_cases hjlt : j < idx
+          · simp only [hjlt, ↓reduceIte, shiftVal, show j < c + idx from by omega, ↓reduceIte]
+          · have hnlt : ¬ j < idx := hjlt
+            simp only [hnlt, ↓reduceIte, shiftVal, show j - 1 < c + idx from by omega, ↓reduceIte]
+      · have hnW : ¬ j < c + idx + 1 := hjW
+        simp only [hnW, ↓reduceIte]
+        have hne1 : (j + d == idx) = false := by simp; omega
+        have hnlt1 : ¬ (j + d < idx) := by omega
+        simp only [hne1, Bool.false_eq_true, ↓reduceIte, hnlt1, ↓reduceIte]
+        have hne2 : (j == idx) = false := by simp; omega
+        have hnlt2 : ¬ (j < idx) := by omega
+        simp only [shiftVal, hne2, Bool.false_eq_true, ↓reduceIte, hnlt2, ↓reduceIte,
+                   show ¬ (j - 1 < c + idx) from by omega, ↓reduceIte]
+        congr 1; omega
+  | .lam ty body => by
+      simp only [shiftVal, substVal]
+      have h1 : c + idx + 1 + 1 = c + (idx + 1) + 1 := by omega
+      have h2 : c + idx + 1 = c + (idx + 1) := by omega
+      rw [h1, h2]
+      exact congrArg (Val.lam ty) (subst_shift_comm2_proc (idx + 1) c d v body)
+  | .fix ty body => by
+      simp only [shiftVal, substVal]
+      have h1 : c + idx + 1 + 2 = c + (idx + 2) + 1 := by omega
+      have h2 : c + idx + 2 = c + (idx + 2) := by omega
+      rw [h1, h2]
+      exact congrArg (Val.fix ty) (subst_shift_comm2_proc (idx + 2) c d v body)
+  | .send _ | .recv _ | .const _ | .bot | .raise _ => rfl
+
+theorem subst_shift_comm2_proc (idx c d : Nat) (v : Val) : ∀ P : Proc,
+    substProc idx (shiftVal c d v) (shiftProc (c + idx + 1) d P) = shiftProc (c + idx) d (substProc idx v P)
+  | .val u => congrArg Proc.val (subst_shift_comm2_val idx c d v u)
+  | .app p1 p2 => by
+      simp only [shiftProc, substProc,
+                 subst_shift_comm2_proc idx c d v p1, subst_shift_comm2_proc idx c d v p2]
+  | .ite p1 p2 p3 => by
+      simp only [shiftProc, substProc,
+                 subst_shift_comm2_proc idx c d v p1, subst_shift_comm2_proc idx c d v p2,
+                 subst_shift_comm2_proc idx c d v p3]
+  | .select l bd body => by
+      simp only [shiftProc, substProc, subst_shift_comm2_proc idx c d v body]
+  | .offer l brs => by
+      simp only [shiftProc, substProc, subst_shift_comm2_brs idx c d v brs]
+  | .handle body h => by
+      simp only [shiftProc, substProc,
+                 subst_shift_comm2_proc idx c d v body, subst_shift_comm2_handler idx c d v h]
+  | .call f ps => rfl
+
+theorem subst_shift_comm2_handler (idx c d : Nat) (v : Val) : ∀ h : Handler,
+    substHandler idx (shiftVal c d v) (shiftHandler (c + idx + 1) d h)
+      = shiftHandler (c + idx) d (substHandler idx v h)
+  | .mk eff tx tk body_eff tr body_ret => by
+      simp only [shiftHandler, substHandler]
+      congr 1
+      · exact subst_shift_comm2_proc (idx + 2) c d v body_eff
+      · exact subst_shift_comm2_proc (idx + 1) c d v body_ret
+
+theorem subst_shift_comm2_brs (idx c d : Nat) (v : Val) : ∀ brs : List (BrLabel × Proc),
+    substBrs idx (shiftVal c d v) (shiftBrs (c + idx + 1) d brs) = shiftBrs (c + idx) d (substBrs idx v brs)
+  | [] => rfl
+  | (l, b) :: rest => by
+      simp only [shiftBrs, substBrs,
+                 subst_shift_comm2_proc idx c d v b, subst_shift_comm2_brs idx c d v rest]
+
+end
+
+theorem subst_shift_comm2 (c d : Nat) (v : Val) (P : Proc) :
+    substProc 0 (shiftVal c d v) (shiftProc (c + 1) d P) = shiftProc c d (substProc 0 v P) := by
+  simpa using subst_shift_comm2_proc 0 c d v P
+
+-- shiftProc distributes over Frame.fill, carrying the frame itself along
+-- (shiftFrame) — provable directly by cases on the frame shape.
+theorem shiftProc_frame_fill (c d : Nat) (f : Frame) (P : Proc) :
+    shiftProc c d (f.fill P) = (shiftFrame c d f).fill (shiftProc c d P) := by
+  cases f <;> simp [Frame.fill, shiftProc, shiftFrame]
+
+-- Generalisation to a whole EvalCtx = List Frame, by induction on the list.
+theorem shiftProc_evalCtx_fill (c d : Nat) (ctx : EvalCtx) (P : Proc) :
+    shiftProc c d (EvalCtx.fill ctx P) = EvalCtx.fill (shiftEvalCtx c d ctx) (shiftProc c d P) := by
+  induction ctx generalizing P with
+  | nil => rfl
+  | cons f rest ih =>
+      show shiftProc c d (EvalCtx.fill rest (f.fill P)) = _
+      rw [ih (f.fill P), shiftProc_frame_fill]
+      rfl
+
+-- ─── ProcRed is preserved under shiftProc (silent steps only) ────────────────
+-- Covers every rule that can actually appear as a `.silent` ProcRed step in the
+-- projection lemmas (pApp, pIfTrue, pIfFalse, pBot, pFix, pReturn, pHandle).
+-- pDef is sorry'd: it would additionally need a "closed body" fact about D
+-- (from WFProcDefs) not threaded through here.
+
+theorem ProcRed_shift {F : List EffSig} {D : List ProcDef} (c d : Nat) {P Q : Proc}
+    (h : ProcRed F D P .silent Q) :
+    ProcRed F D (shiftProc c d P) .silent (shiftProc c d Q) := by
+  cases h with
+  | pApp ty body v =>
+      simp only [shiftProc, shiftVal]
+      rw [← subst_shift_comm2 c d v body]
+      exact ProcRed.pApp ty (shiftProc (c + 1) d body) (shiftVal c d v)
+  | pIfTrue pt pe =>
+      simp only [shiftProc, shiftVal]
+      exact ProcRed.pIfTrue _ _
+  | pIfFalse pt pe =>
+      simp only [shiftProc, shiftVal]
+      exact ProcRed.pIfFalse _ _
+  | pBot =>
+      simp only [shiftProc, shiftVal]
+      exact ProcRed.pBot
+  | pFix ty body v =>
+      simp only [shiftProc, shiftVal]
+      have step1 := subst_shift_comm2_proc 1 c d (Val.fix ty body) body
+      have step2 := subst_shift_comm2_proc 0 c d v (substProc 1 (Val.fix ty body) body)
+      simp only [Nat.add_zero] at step2
+      rw [← step2, ← step1]
+      exact ProcRed.pFix ty (shiftProc (c + 2) d body) (shiftVal c d v)
+  | pDef f ps qs ty ē body hmem hlen => sorry
+  | pHandle ctx h v sig hbh hsig hname =>
+      cases h with
+      | mk eff tx tk body_eff tr body_ret =>
+        simp only [Handler.eff, Handler.effBody] at hbh hname ⊢
+        set K := Val.lam (substPNamesTy sig.params eff.params sig.retType)
+              (Proc.handle ((shiftEvalCtx 0 1 ctx).fill (Proc.val (Val.var 0)))
+                           (shiftHandler 0 1 (Handler.mk eff tx tk body_eff tr body_ret))) with hKdef
+        have step2 := subst_shift_comm2_proc 0 c d K (substProc 1 v body_eff)
+        simp only [Nat.add_zero] at step2
+        rw [← step2]
+        have step1 := subst_shift_comm2_proc 1 c d v body_eff
+        have hc2 : c + 1 + 1 = c + 2 := by omega
+        rw [hc2] at step1
+        rw [← step1]
+        simp only [shiftProc, shiftHandler]
+        rw [shiftProc_evalCtx_fill]
+        have hbh' : eff ∉ (shiftEvalCtx c d ctx).boundHandlers := by
+          rw [EvalCtx.boundHandlers_shiftEvalCtx]; exact hbh
+        have hred := ProcRed.pHandle (F := F) (D := D) (shiftEvalCtx c d ctx)
+          (Handler.mk eff tx tk (shiftProc (c + 2) d body_eff) tr (shiftProc (c + 1) d body_ret))
+          (shiftVal c d v) sig hbh' hsig hname
+        simp only [Handler.eff, Handler.effBody] at hred
+        have hK : shiftVal c d K
+          = Val.lam (substPNamesTy sig.params eff.params sig.retType)
+              (Proc.handle ((shiftEvalCtx 0 1 (shiftEvalCtx c d ctx)).fill (Proc.val (Val.var 0)))
+                           (shiftHandler 0 1 (shiftHandler c d (Handler.mk eff tx tk body_eff tr body_ret)))) := by
+          rw [hKdef]
+          simp only [shiftVal, shiftProc]
+          rw [shiftProc_evalCtx_fill]
+          have hEC : shiftEvalCtx (c + 1) d (shiftEvalCtx 0 1 ctx) = shiftEvalCtx 0 1 (shiftEvalCtx c d ctx) := by
+            have := shift_comm_evalCtx c d 1 0 ctx
+            simpa using this.symm
+          have hH : shiftHandler (c + 1) d (shiftHandler 0 1 (Handler.mk eff tx tk body_eff tr body_ret))
+              = shiftHandler 0 1 (shiftHandler c d (Handler.mk eff tx tk body_eff tr body_ret)) := by
+            have := shift_comm_handler c d 1 0 (Handler.mk eff tx tk body_eff tr body_ret)
+            simpa using this.symm
+          have hvar0 : shiftProc (c + 1) d (Proc.val (Val.var 0)) = Proc.val (Val.var 0) := by
+            simp only [shiftProc, shiftVal]
+            congr 2
+          rw [hEC, hvar0, hH]
+        rw [hK]
+        exact hred
+  | pReturn h v =>
+      cases h with
+      | mk eff tx tk body_eff tr body_ret =>
+        simp only [shiftProc, shiftHandler, Handler.retBody]
+        rw [← subst_shift_comm2 c d v body_ret]
+        exact ProcRed.pReturn _ (shiftVal c d v)
+
+-- ─── ProcStep and ProcSilentSteps are preserved under shiftProc ──────────────
+
+theorem ProcStep_shift {F : List EffSig} {D : List ProcDef} (c d : Nat) {P Q : Proc}
+    (h : ProcStep F D P .silent Q) :
+    ProcStep F D (shiftProc c d P) .silent (shiftProc c d Q) := by
+  cases h with
+  | step P0 Q0 ctx0 l hRed =>
+    rw [shiftProc_evalCtx_fill, shiftProc_evalCtx_fill]
+    exact ProcStep.step _ _ (shiftEvalCtx c d ctx0) .silent (ProcRed_shift c d hRed)
+
 -- ─── Evaluation context typing ────────────────────────────────────────────────
 --
 -- TypedEC F D Θ Γ ctx τ₁ τ₂ ē₁ ē₂
