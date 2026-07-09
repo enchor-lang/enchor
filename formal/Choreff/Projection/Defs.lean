@@ -103,7 +103,7 @@ private theorem string_toList_injective {s1 s2 : String} (h : s1.toList = s2.toL
   have := congrArg String.ofList h
   simpa [String.ofList_toList] using this
 
-private theorem string_mangle_inj {n1 n2 : String} {i1 i2 : Nat}
+theorem string_mangle_inj {n1 n2 : String} {i1 i2 : Nat}
     (heq : n1 ++ "_" ++ toString i1 = n2 ++ "_" ++ toString i2) :
     n1 = n2 ∧ i1 = i2 := by
   have hdata : n1.toList ++ '_' :: (toString i1).toList
@@ -287,19 +287,19 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
 
   | app_in (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-      (V1 : Choreo.Val) (M2 : Choreo.Choreo) (P1 : Network.Val) (P2 : Network.Proc)
+      (M1 M2 : Choreo.Choreo) (P1 P2 : Network.Proc)
     --   (hTyped : TypedC F D Θ Γ (.app M1 M2) ty el)
-      (hp : p ∈ pnVal Γ V1 ∨ p ∈ pnChoreo Γ M2)
-      (h1 : ProjVal F D hWFF hWFD p Γ V1 P1) (h2 : ProjChoreo F D hWFF hWFD p Γ M2 P2) :
-      ProjChoreo F D hWFF hWFD p Γ (.app V1 M2) (.app (Network.Proc.val P1) P2)
+      (hp : p ∈ pnChoreo Γ M1 ∨ p ∈ pnChoreo Γ M2)
+      (h1 : ProjChoreo F D hWFF hWFD p Γ M1 P1) (h2 : ProjChoreo F D hWFF hWFD p Γ M2 P2) :
+      ProjChoreo F D hWFF hWFD p Γ (.app M1 M2) (.app P1 P2)
 
   | app_bot (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-      (V1 : Choreo.Val) (M2 : Choreo.Choreo) (P1 : Network.Val) (P2 : Network.Proc)
+      (M1 M2 : Choreo.Choreo) (P1 P2 : Network.Proc)
     --   (hTyped : TypedC F D Θ Γ (.app M1 M2) ty el)
-      (hp : ¬(p ∈ pnVal Γ V1 ∨ p ∈ pnChoreo Γ M2))
-      (h1 : ProjVal F D hWFF hWFD p Γ V1 P1) (h2 : ProjChoreo F D hWFF hWFD p Γ M2 P2) :
-      ProjChoreo F D hWFF hWFD p Γ (.app V1 M2) (.val .bot)
+      (hp : ¬(p ∈ pnChoreo Γ M1 ∨ p ∈ pnChoreo Γ M2))
+      (h1 : ProjChoreo F D hWFF hWFD p Γ M1 P1) (h2 : ProjChoreo F D hWFF hWFD p Γ M2 P2) :
+      ProjChoreo F D hWFF hWFD p Γ (.app M1 M2) (.val .bot)
 
   | letIn_in (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
@@ -558,7 +558,8 @@ def IsProjProcDefs (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (D_n : List Network.ProcDef) : Prop :=
   (∀ nd, nd ∈ D_n ↔ ∃ cd ∈ D, ProjCProcDef F D hWFF hWFD cd nd) ∧
   (∀ cd ∈ D, ∀ (i : Nat) (p : PName), cd.params[i]? = some p →
-      ∃ Pbody, ProjChoreo F D hWFF hWFD p [] cd.body Pbody)
+      ∃ Pbody, ProjChoreo F D hWFF hWFD p [] cd.body Pbody) ∧
+  D_n.Nodup
 
 -- ─── Network projection ───────────────────────────────────────────────────────
 --

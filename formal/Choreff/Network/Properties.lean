@@ -598,7 +598,7 @@ theorem ProcRed_shift {F : List EffSig} {D : List ProcDef} (hWFD : WFProcDefs F 
       simp only [shiftProc]
       have hWF := hWFD.2 _ hmem
       have hClosed : shiftProc c d body = body :=
-        lem_typed_shiftfree_proc hWF.2.2.1 c d (Nat.zero_le c)
+        lem_typed_shiftfree_proc hWF.2.1 c d (Nat.zero_le c)
       rw [shift_substPNames_comm_proc qs ps c d body, hClosed]
       exact ProcRed.pDef f ps qs ty ē body hmem hlen
   | pHandle ctx h v sig hbh hsig hname =>
@@ -1019,8 +1019,8 @@ theorem lem_pn_in_pctx
   | call Γ f ps qs τ ē body hDef hLen hNodup hIn =>
       have hWF := hWFD.2 _ hDef
       have hpsTheta : ps.toFinset ⊆ Θ := fun x hx => hIn x (List.mem_toFinset.mp hx)
-      exact ⟨(lem_procsub_in_ty qs ps τ hLen hWF.2.2.2.1).trans hpsTheta,
-             (lem_procsub_in_effrow qs ps ē hLen hWF.2.2.2.2).trans hpsTheta⟩
+      exact ⟨(lem_procsub_in_ty qs ps τ hLen hWF.2.2.1).trans hpsTheta,
+             (lem_procsub_in_effrow qs ps ē hLen hWF.2.2.2).trans hpsTheta⟩
   | handle Γ qs P h τ ē sig hSig hName hSigPs hLen hNodup hEffTy hContTy hSub hEffBody hRetBody hP ihP =>
       exact ihP
   | raise Γ ps qs τ1 τ2 sig eff hSig hPs hName hSigPs hEffPs hLen hNodup hT1 hT2 =>
@@ -1150,8 +1150,8 @@ theorem lem_inv_call
       have hWF := hWFD.2 _ hDef
       have hpsTheta : ps.toFinset ⊆ Θ := fun x hx => hIn x (List.mem_toFinset.mp hx)
       exact ⟨qs, τ', ē', body, hDef, hLen, hNodup, hIn,
-        TySub.refl Θ _ ((lem_procsub_in_ty qs ps τ' hLen hWF.2.2.2.1).trans hpsTheta),
-        ⟨List.Subset.refl _, (lem_procsub_in_effrow qs ps ē' hLen hWF.2.2.2.2).trans hpsTheta⟩⟩
+        TySub.refl Θ _ ((lem_procsub_in_ty qs ps τ' hLen hWF.2.2.1).trans hpsTheta),
+        ⟨List.Subset.refl _, (lem_procsub_in_effrow qs ps ē' hLen hWF.2.2.2).trans hpsTheta⟩⟩
   | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       obtain ⟨qs, τ', ē', body, hDef, hLen, hNodup, hIn, hSub, hESub⟩ := ihInner ps h
       exact ⟨qs, τ', ē', body, hDef, hLen, hNodup, hIn,
@@ -1823,8 +1823,8 @@ theorem lem_procsub_in_proc
   | call Γ f ps' qs' τ' ē' body hDef hLen' hNodup' hInΘ =>
       simp only [substPNamesProc]
       have hWF := hWFD.2 _ hDef
-      have hpnTy' : pnTy τ' ⊆ qs'.toFinset := hWF.2.2.2.1
-      have hpnEff' : pnEffRow ē' ⊆ qs'.toFinset := hWF.2.2.2.2
+      have hpnTy' : pnTy τ' ⊆ qs'.toFinset := hWF.2.2.1
+      have hpnEff' : pnEffRow ē' ⊆ qs'.toFinset := hWF.2.2.2
       have hSubQs : ∀ p ∈ ps', p ∈ qs.toFinset := fun p hp => hΘ (hInΘ p hp)
       have hNodupMap : (ps'.map (substPName qs ps)).Nodup := by
         rw [List.nodup_map_iff_inj_on hNodup']
@@ -1984,8 +1984,8 @@ theorem procRed_preservation
       simp only [ProcDef.mk.injEq] at hEqRec
       obtain ⟨-, rfl, rfl, rfl, rfl⟩ := hEqRec
       have hWF := hWFD.2 _ hDef
-      have hWFbody : TypedN F D qs.toFinset [] body ty' ē' := hWF.2.2.1
-      have hQsNodup : qs.Nodup := hWF.2.1
+      have hWFbody : TypedN F D qs.toFinset [] body ty' ē' := hWF.2.1
+      have hQsNodup : qs.Nodup := hWF.1
       have h1 := lem_procsub_in_proc F D hWFF hWFD qs.toFinset [] body ty' ē' qs ps hLen
         hNodup'' (Finset.Subset.refl _) hWFbody
       simp only [List.map_nil] at h1

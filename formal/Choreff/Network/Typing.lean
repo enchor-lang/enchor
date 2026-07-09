@@ -226,7 +226,6 @@ def WFEffSigs (F : List EffSig) : Prop :=
 -- well-typed under the declared parameter list, and all process names in the
 -- result type and effect row are among the declared parameters.
 def WFProcDef (F : List EffSig) (D : List ProcDef) (d : ProcDef) : Prop :=
-  ¬d.params.isEmpty ∧
   d.params.Nodup ∧ TypedN F D d.params.toFinset [] d.body d.ty d.effs ∧
   pnTy d.ty ⊆ d.params.toFinset ∧ pnEffRow d.effs ⊆ d.params.toFinset
 

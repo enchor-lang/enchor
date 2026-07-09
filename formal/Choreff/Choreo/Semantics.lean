@@ -14,21 +14,21 @@ namespace Choreff.Choreo
 
 -- Frames ℱ: each frame carries the set of participant processes.
 inductive Frame : Type where
-  -- | appL   : Choreo          → Frame          -- (•) M
+  | appL   : Choreo          → Frame          -- (•) M
   | appR   : Val             → Frame          -- V (•)
   | ite    : PName → Choreo → Choreo → Frame  -- if p.(•) then M else M
   | letL   : Ty → Choreo     → Frame          -- let T = (•) in M
   | handle : CHandler        → Frame          -- handle (•) with H
 
 @[reducible] def Frame.fill : Frame → Choreo → Choreo
-  -- | .appL m2,     hole => .app hole m2
-  | .appR v,      hole => .app v hole
+  | .appL m2,     hole => .app hole m2
+  | .appR v,      hole => .app (.val v) hole
   | .ite p mt me, hole => .ite p hole mt me
   | .letL ty m2,  hole => .letIn ty hole m2
   | .handle h,    hole => .handle hole h
 
 def Frame.pn (Γ : TyCtx) : Frame → Finset PName
-  -- | .appL m2     => pnChoreo Γ m2
+  | .appL m2     => pnChoreo Γ m2
   | .appR v      => pnVal Γ v
   | .ite p mt me => {p} ∪ pnChoreo Γ mt ∪ pnChoreo Γ me
   | .letL ty m2  => pnTy ty ∪ pnChoreo (ty :: Γ) m2
@@ -112,7 +112,7 @@ def EvalCtx.depth_eq_boundVariables_length : ∀ (ctx : EvalCtx), EvalCtx.depth 
 -- the frame/AnsCtx contents must be lifted by 1 to account for the cont λ.
 
 def shiftFrame (c d : Nat) : Frame → Frame
-  -- | .appL m2     => .appL (shiftChoreo c d m2)
+  | .appL m2     => .appL (shiftChoreo c d m2)
   | .appR v      => .appR (shiftVal c d v)
   | .ite p mt me   => .ite p (shiftChoreo c d mt) (shiftChoreo c d me)
   -- letL: m2 is the body (under the let binder), so use cutoff c+1
@@ -164,7 +164,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   -- (com)   com_{p,q} (c@p)  ↦^{com_{p,q}}  c@q
   | com (p q : PName) (c : Const) :
       ChoreoRed F D Γ
-        (.app (.com p q) (.val (.const c p)))
+        (.app (.val (.com p q)) (.val (.const c p)))
         (.com p q)
         (.val (.const c q))
 
@@ -178,7 +178,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   -- (app)   (λ T. M) M'  ↦  let T = M' in M
   | app (ty : Ty) (body m' : Choreo) :
       ChoreoRed F D Γ
-        (.app (.lam ty body) m')
+        (.app (.val (.lam ty body)) m')
         .norm
         (.letIn ty m' body)
 
@@ -232,7 +232,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
       sig.name = h.eff.name →
       h.eff ∉ ctx.boundHandlers →
       ChoreoRed F D Γ
-        (.handle (ctx.fill (.app (.raise h.eff) (.val v))) h)
+        (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
         (.parts h.eff.params.toFinset)
         (substChoreo 0
           (Val.lam (substPNamesTy sig.params h.eff.params sig.retType)

@@ -50,7 +50,7 @@ mutual
 
   def shiftChoreo (c d : Nat) : Choreo → Choreo
     | .val v             => .val (shiftVal c d v)
-    | .app v m2         => .app (shiftVal c d v) (shiftChoreo c d m2)
+    | .app m1 m2         => .app (shiftChoreo c d m1) (shiftChoreo c d m2)
     | .letIn ty m1 m2    => .letIn ty (shiftChoreo c d m1) (shiftChoreo (c + 1) d m2)
     | .ite p m1 m2 m3      => .ite p (shiftChoreo c d m1) (shiftChoreo c d m2) (shiftChoreo c d m3)
     | .select p q l m    => .select p q l (shiftChoreo c d m)
@@ -80,7 +80,7 @@ def shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
   | c, .val v          => by
       show Choreo.val (shiftVal c 0 v) = Choreo.val v
       exact congrArg Choreo.val (shiftVal_zero c v)
-  | c, .app v m2      => by simp [shiftChoreo, shiftVal_zero c v, shiftChoreo_zero c m2]
+  | c, .app m1 m2      => by simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero c m2]
   | c, .letIn t m1 m2  => by
       simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero (c + 1) m2]
   | c, .ite p m1 m2 m3   => by
@@ -113,7 +113,7 @@ mutual
 
   def substChoreo (i : Nat) (v : Val) : Choreo → Choreo
     | .val u             => .val (substVal i v u)
-    | .app v' m2         => .app (substVal i v v') (substChoreo i v m2)
+    | .app m1 m2         => .app (substChoreo i v m1) (substChoreo i v m2)
     | .letIn ty m1 m2    => .letIn ty (substChoreo i v m1) (substChoreo (i + 1) v m2)
     | .ite p m1 m2 m3    => .ite p (substChoreo i v m1) (substChoreo i v m2) (substChoreo i v m3)
     | .select p q l m    => .select p q l (substChoreo i v m)
@@ -137,7 +137,7 @@ mutual
 
   def substPNamesChoreo (qs ps : List PName) : Choreo → Choreo
     | .val v             => .val (substPNamesVal qs ps v)
-    | .app v m2         => .app (substPNamesVal qs ps v) (substPNamesChoreo qs ps m2)
+    | .app m1 m2         => .app (substPNamesChoreo qs ps m1) (substPNamesChoreo qs ps m2)
     | .letIn ty m1 m2    => .letIn (substPNamesTy qs ps ty)
                                    (substPNamesChoreo qs ps m1)
                                    (substPNamesChoreo qs ps m2)
