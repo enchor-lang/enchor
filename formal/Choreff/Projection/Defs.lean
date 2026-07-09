@@ -287,19 +287,19 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
 
   | app_in (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-      (M1 M2 : Choreo.Choreo) (P1 P2 : Network.Proc)
+      (V1 : Choreo.Val) (M2 : Choreo.Choreo) (P1 : Network.Val) (P2 : Network.Proc)
     --   (hTyped : TypedC F D Θ Γ (.app M1 M2) ty el)
-      (hp : p ∈ pnChoreo Γ M1 ∨ p ∈ pnChoreo Γ M2)
-      (h1 : ProjChoreo F D hWFF hWFD p Γ M1 P1) (h2 : ProjChoreo F D hWFF hWFD p Γ M2 P2) :
-      ProjChoreo F D hWFF hWFD p Γ (.app M1 M2) (.app P1 P2)
+      (hp : p ∈ pnVal Γ V1 ∨ p ∈ pnChoreo Γ M2)
+      (h1 : ProjVal F D hWFF hWFD p Γ V1 P1) (h2 : ProjChoreo F D hWFF hWFD p Γ M2 P2) :
+      ProjChoreo F D hWFF hWFD p Γ (.app V1 M2) (.app (Network.Proc.val P1) P2)
 
   | app_bot (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-      (M1 M2 : Choreo.Choreo) (P1 P2 : Network.Proc)
+      (V1 : Choreo.Val) (M2 : Choreo.Choreo) (P1 : Network.Val) (P2 : Network.Proc)
     --   (hTyped : TypedC F D Θ Γ (.app M1 M2) ty el)
-      (hp : ¬(p ∈ pnChoreo Γ M1 ∨ p ∈ pnChoreo Γ M2))
-      (h1 : ProjChoreo F D hWFF hWFD p Γ M1 P1) (h2 : ProjChoreo F D hWFF hWFD p Γ M2 P2) :
-      ProjChoreo F D hWFF hWFD p Γ (.app M1 M2) (.val .bot)
+      (hp : ¬(p ∈ pnVal Γ V1 ∨ p ∈ pnChoreo Γ M2))
+      (h1 : ProjVal F D hWFF hWFD p Γ V1 P1) (h2 : ProjChoreo F D hWFF hWFD p Γ M2 P2) :
+      ProjChoreo F D hWFF hWFD p Γ (.app V1 M2) (.val .bot)
 
   | letIn_in (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)

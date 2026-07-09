@@ -143,15 +143,15 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TypedN F D Θ Γ P τ ē →
       TypedN F D Θ Γ (.select p l P) τ ē
 
-  -- [NTOff]   p ∈ Θ, all branches have type τ | ē
-  --   (the extra pn side conditions matter when `branches = []`, where the
-  --   ∀-premise is vacuous and would otherwise leave τ, ē unconstrained)
+  -- [NTOff]   p ∈ Θ, branches non-empty, all branches have type τ | ē
+  --   (non-emptiness matters: with `branches = []` the ∀-premise is vacuous
+  --   and would otherwise leave τ, ē unconstrained; a `branches = []` offer
+  --   can also never take a step, so excluding it costs no expressiveness)
   | offer (Θ : PCtx) (Γ : TyCtx) (p : PName) (branches : List (BrLabel × Proc))
           (τ : Ty) (ē : List Effect) :
       p ∈ Θ →
+      branches ≠ [] →
       (∀ l P, (l, P) ∈ branches → TypedN F D Θ Γ P τ ē) →
-      pnTy τ ⊆ Θ →
-      pnEffRow ē ⊆ Θ →
       TypedN F D Θ Γ (.offer p branches) τ ē
 
   -- [NTFix]   μ f. λ x:τ. body  :  τ →^ē τ'

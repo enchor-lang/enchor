@@ -54,7 +54,7 @@ mutual
 
   def pnChoreo (Γ : TyCtx) : Choreo → Finset PName
     | .val v           => pnVal Γ v
-    | .app m1 m2       => pnChoreo Γ m1 ∪ pnChoreo Γ m2
+    | .app v m2       => pnVal Γ v ∪ pnChoreo Γ m2
     | .letIn t m1 m2   => pnTy t ∪ pnChoreo Γ m1 ∪ pnChoreo (t :: Γ) m2
     | .ite p m1 m2 m3  => {p} ∪ pnChoreo Γ m1 ∪ pnChoreo Γ m2 ∪ pnChoreo Γ m3
     | .select p q _ m  => {p, q} ∪ pnChoreo Γ m
@@ -64,9 +64,15 @@ end
 
 -- ─── Effect subtyping  (ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂) ─────────────────────────────
 
-def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := pnEffRow e2 ⊆ Θ ∧ e1 ⊆ e2
+def EffRowNodup (ē : List Effect) : Prop := ∀ e ∈ ē, e.params.Nodup
+
+def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := pnEffRow e2 ⊆ Θ ∧ e1 ⊆ e2 ∧ EffRowNodup e2
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
+
+def TyEffNodup : Choreo.Ty → Prop
+  | .baseat _ _      => True
+  | .arrow t1 _ ē t2 => EffRowNodup ē ∧ TyEffNodup t1 ∧ TyEffNodup t2
 
 inductive TySub (Θ: PCtx): Ty → Ty → Prop where
   | baseat    (α : BaseTy) (p : PName) : p ∈ Θ → TySub Θ (.baseat α p) (.baseat α p)
@@ -76,6 +82,26 @@ inductive TySub (Θ: PCtx): Ty → Ty → Prop where
       pnTy (.arrow t2 ps' e2 t2') ⊆ Θ →
       EffRow.sub Θ e1 e2 →
       TySub Θ (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
+
+mutual
+
+def TyEffNodup.trans (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t1 → TyEffNodup t2
+  | _, _, .baseat _ _ hP, _ => by simp [TyEffNodup]
+  | _, _, .arrow _ _ _ _ _ _ _ _ hSub1 hSub2 _ _ hEffSub, ⟨hEff, hDom', hCodom'⟩ => by
+      -- have hEff' := hEffSub.2.2
+      exact ⟨hEffSub.2.2, TyEffNodup.conv Θ hSub1 hDom', TyEffNodup.trans Θ hSub2 hCodom'⟩
+
+def TyEffNodup.conv (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t2 → TyEffNodup t1
+  | _, _, .baseat _ _ hP, _ => by simp [TyEffNodup]
+  | _, _, .arrow _ _ _ _ _ _ e1 e2 hSub1 hSub2 _ _ hEffSub, ⟨hEff, hDom', hCodom'⟩ => by
+      have hEff' : EffRowNodup e1 := by
+        simp [EffRow.sub] at hEffSub
+        simp [EffRowNodup] at *
+        intro e he
+        exact hEff e (hEffSub.2.1 he)
+      exact ⟨hEff', TyEffNodup.trans Θ hSub1 hDom', TyEffNodup.conv Θ hSub2 hCodom'⟩
+
+end
 
 -- ─── Mutually recursive typing judgments ─────────────────────────────────────
 
@@ -111,14 +137,15 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   -- [TAbs]
   | abs (Θ : PCtx) (Γ : TyCtx) (t t' : Ty) (ps : List PName) (ē : List Effect) (body : Choreo) :
       TypedC F D (pnTy (.arrow t ps ē t')) (t :: Γ) body t' ē →
+      TyEffNodup t →
       pnTy (.arrow t ps ē t') ⊆ Θ →
       TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') []
 
   -- [TApp]
-  | app (Θ : PCtx) (Γ : TyCtx) (m1 m2 : Choreo) (t t' : Ty) (ps : List PName) (ē : List Effect) :
-      TypedC F D Θ Γ m1 (.arrow t ps ē t') ē →
+  | app (Θ : PCtx) (Γ : TyCtx) (v : Val) (m2 : Choreo) (t t' : Ty) (ps : List PName) (ē : List Effect) :
+      TypedC F D Θ Γ (.val v) (.arrow t ps ē t') ē →
       TypedC F D Θ Γ m2 t ē →
-      TypedC F D Θ Γ (.app m1 m2) t' ē
+      TypedC F D Θ Γ (.app v m2) t' ē
 
   -- [TIf]
   | ite (Θ : PCtx) (Γ : TyCtx) (m m1 m2 : Choreo) (p : PName) (t : Ty) (ē : List Effect) :
@@ -195,6 +222,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
 -- mention only the declared parameter names.
 def WFEffSig (sig : CEffSig) : Prop :=
   sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params.toFinset ∧ pnTy sig.retType ⊆ sig.params.toFinset
+  ∧ TyEffNodup sig.argType ∧ TyEffNodup sig.retType
 
 -- Well-formedness of all effect signatures.
 -- Requires distinct effect names so that lookup by name is unambiguous.
@@ -209,6 +237,7 @@ def WFProcDef (F : List CEffSig) (D : List CProcDef) (d : CProcDef) : Prop :=
   ¬d.params.isEmpty ∧
   d.params.Nodup ∧ TypedC F D d.params.toFinset [] d.body d.ty d.effs ∧
   pnTy d.ty ⊆ d.params.toFinset ∧ pnEffRow d.effs ⊆ d.params.toFinset
+  ∧ TyEffNodup d.ty ∧ EffRowNodup d.effs
 
 -- Well-formedness of all procedure definitions.
 -- Requires distinct procedure names so that lookup by name is unambiguous.
