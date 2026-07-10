@@ -10,6 +10,13 @@
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
+        ppxlib = pkgs.ocamlPackages.ppxlib.overrideAttrs (_: rec {
+          version = "0.38.0";
+          src = pkgs.fetchurl {
+            url = "https://github.com/ocaml-ppx/ppxlib/releases/download/${version}/ppxlib-${version}.tbz";
+            hash = "sha256-ieBJsxAvZnCiE9NNgC6jqw/FMKiVnS8aHo24MAY0KaM=";
+          };
+        });
         multicont = pkgs.ocamlPackages.buildDunePackage {
           pname = "multicont";
           version = "1.0.3";
@@ -21,15 +28,20 @@
         };
       in {
         devShells.default = pkgs.mkShell {
-          buildInputs = with pkgs.ocamlPackages; [
+          buildInputs = (with pkgs.ocamlPackages; [
             ocaml
             dune_3
             menhir
             ocaml-lsp
             ocamlformat
             utop
-            multicont
-            ppxlib
+          ]) ++ [ 
+            multicont 
+            ppxlib 
+            pkgs.elan 
+            pkgs.uv 
+            pkgs.python3
+            pkgs.ripgrep
           ];
         };
       });
