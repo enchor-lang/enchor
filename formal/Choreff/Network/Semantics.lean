@@ -103,11 +103,11 @@ inductive ProcRed (F : List EffSig) (D : List ProcDef) : Proc → PLabel → Pro
   -- (fix)   (μ f. λ x:τ. P) v  ↦  P[0 := v][1 := μ f. λ x:τ. P]
   --   idx 0 in P = x (arg), idx 1 in P = f (self)
   --   Substitute self first (closing idx 1), then arg (closing idx 0).
-  | pFix (ty : Ty) (body : Proc) (v : Val) :
+  | pFix (tf : Ty) (ty : Ty) (body : Proc) (v : Val) :
       ProcRed F D
-        (.app (.val (.fix ty body)) (.val v))
+        (.app (.val (.fix tf ty body)) (.val v))
         .silent
-        (substProc 0 v (substProc 1 (.fix ty body) body))
+        (substProc 0 v (substProc 1 (.fix tf ty body) body))
 
   -- (def)   f(p̄)  ↦  P[q̄ := p̄]
   | pDef (f : ProcName) (ps qs : List PName) (ty : Ty) (ē : List Effect) (body : Proc) :

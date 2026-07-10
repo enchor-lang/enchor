@@ -48,7 +48,7 @@ mutual
     | .var i       => .var (if i < c then i else i + d)
     | .lam ty body => .lam ty (shiftProc (c + 1) d body)
     -- fix has 2 binders (idx 0 = x, idx 1 = f), so free vars start at depth c+2
-    | .fix ty body => .fix ty (shiftProc (c + 2) d body)
+    | .fix t1 t2 body => .fix t1 t2 (shiftProc (c + 2) d body)
     | .send p      => .send p
     | .recv p      => .recv p
     | .const k     => .const k
@@ -81,9 +81,9 @@ def shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
   | c, .lam t b   => by
       show Val.lam t (shiftProc (c + 1) 0 b) = Val.lam t b
       exact congrArg (Val.lam t) (shiftProc_zero (c + 1) b)
-  | c, .fix t b   => by
-      show Val.fix t (shiftProc (c + 2) 0 b) = Val.fix t b
-      exact congrArg (Val.fix t) (shiftProc_zero (c + 2) b)
+  | c, .fix t1 t2 b   => by
+      show Val.fix t1 t2 (shiftProc (c + 2) 0 b) = Val.fix t1 t2 b
+      exact congrArg (Val.fix t1 t2) (shiftProc_zero (c + 2) b)
   | _, .bot     => rfl
   | _, .send _ => rfl
   | _, .recv _ => rfl
@@ -128,10 +128,10 @@ theorem shiftVal_add : ∀ (c d1 d2 : Nat) (v : Val),
       show Val.lam t (shiftProc (c + 1) d1 (shiftProc (c + 1) d2 b))
          = Val.lam t (shiftProc (c + 1) (d1 + d2) b)
       exact congrArg (Val.lam t) (shiftProc_add (c + 1) d1 d2 b)
-  | c, d1, d2, .fix t b => by
-      show Val.fix t (shiftProc (c + 2) d1 (shiftProc (c + 2) d2 b))
-         = Val.fix t (shiftProc (c + 2) (d1 + d2) b)
-      exact congrArg (Val.fix t) (shiftProc_add (c + 2) d1 d2 b)
+  | c, d1, d2, .fix t1 t2 b => by
+      show Val.fix t1 t2 (shiftProc (c + 2) d1 (shiftProc (c + 2) d2 b))
+         = Val.fix t1 t2 (shiftProc (c + 2) (d1 + d2) b)
+      exact congrArg (Val.fix t1 t2) (shiftProc_add (c + 2) d1 d2 b)
   | _, _, _, .bot     => rfl
   | _, _, _, .send _  => rfl
   | _, _, _, .recv _  => rfl
@@ -179,7 +179,7 @@ mutual
         else .var (j - 1)               -- close the gap left by removing i
     | .lam ty body => .lam ty (substProc (i + 1) v body)
     -- fix has 2 binders (idx 0 = x, idx 1 = f), so the outer index shifts by 2
-    | .fix ty body => .fix ty (substProc (i + 2) v body)
+    | .fix t1 t2 body => .fix t1 t2 (substProc (i + 2) v body)
     | .send p      => .send p
     | .recv p      => .recv p
     | .const k     => .const k
@@ -210,7 +210,7 @@ mutual
   def substPNamesVal (qs ps : List PName) : Val → Val
     | .var i       => .var i
     | .lam ty body => .lam (substPNamesTy qs ps ty) (substPNamesProc qs ps body)
-    | .fix ty body => .fix (substPNamesTy qs ps ty) (substPNamesProc qs ps body)
+    | .fix t1 t2 body => .fix (substPNamesTy qs ps t1) (substPNamesTy qs ps t2) (substPNamesProc qs ps body)
     | .send p      => .send (substPName qs ps p)
     | .recv p      => .recv (substPName qs ps p)
     | .const k     => .const k

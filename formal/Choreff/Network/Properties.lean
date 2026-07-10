@@ -25,7 +25,7 @@ private theorem subst_shift_cancel_val (c : Nat) (v : Val) : ∀ u : Val,
         simp [hne, hlt]
   | .lam ty body => by
       simp only [shiftVal, substVal, subst_shift_cancel_proc (c + 1) v body]
-  | .fix ty body => by
+  | .fix tf ty body => by
       simp only [shiftVal, substVal, subst_shift_cancel_proc (c + 2) v body]
   | .send p  => by simp [shiftVal, substVal]
   | .recv p  => by simp [shiftVal, substVal]
@@ -105,11 +105,11 @@ theorem shift_shift_val (k n d : Nat) (hnd : n ≤ d) : ∀ v : Val,
       have : k + n + 1 = (k + 1) + n := by omega
       rw [this]
       exact congrArg (Val.lam ty) (shift_shift_proc (k + 1) n d hnd body)
-  | .fix ty body => by
+  | .fix tf ty body => by
       simp only [shiftVal]
       have : k + n + 2 = (k + 2) + n := by omega
       rw [this]
-      exact congrArg (Val.fix ty) (shift_shift_proc (k + 2) n d hnd body)
+      exact congrArg (Val.fix tf ty) (shift_shift_proc (k + 2) n d hnd body)
   | .send _ | .recv _ | .const _ | .bot | .raise _ => rfl
 
 theorem shift_shift_proc (k n d : Nat) (hnd : n ≤ d) : ∀ P : Proc,
@@ -196,9 +196,9 @@ private theorem subst_shift_comm_val (n d : Nat) (hnd : n ≤ d) (v' : Val) :
       simp only [shiftVal, substVal]
       exact congrArg (Val.lam ty)
         (subst_shift_comm_proc (n + 1) (d + 1) (by omega) v' body)
-  | .fix ty body => by
+  | .fix tf ty body => by
       simp only [shiftVal, substVal]
-      exact congrArg (Val.fix ty)
+      exact congrArg (Val.fix tf ty)
         (subst_shift_comm_proc (n + 2) (d + 2) (by omega) v' body)
   | .send _ | .recv _ | .const _ | .bot | .raise _ => rfl
 
@@ -269,12 +269,12 @@ theorem shift_comm_val (p q e : Nat) : ∀ (a : Nat) (v : Val),
       have h2 : p + a + e + 1 = p + (a + 1) + e := by omega
       rw [h1, h2]
       exact congrArg (Val.lam ty) (shift_comm_proc p q e (a + 1) body)
-  | a, .fix ty body => by
+  | a, .fix tf ty body => by
       simp only [shiftVal]
       have h1 : p + a + 2 = p + (a + 2) := by omega
       have h2 : p + a + e + 2 = p + (a + 2) + e := by omega
       rw [h1, h2]
-      exact congrArg (Val.fix ty) (shift_comm_proc p q e (a + 2) body)
+      exact congrArg (Val.fix tf ty) (shift_comm_proc p q e (a + 2) body)
   | _, .send _ | _, .recv _ | _, .const _ | _, .bot | _, .raise _ => rfl
 
 theorem shift_comm_proc (p q e : Nat) : ∀ (a : Nat) (P : Proc),
@@ -383,12 +383,12 @@ theorem subst_shift_comm2_val (idx c d : Nat) (v : Val) : ∀ u : Val,
       have h2 : c + idx + 1 = c + (idx + 1) := by omega
       rw [h1, h2]
       exact congrArg (Val.lam ty) (subst_shift_comm2_proc (idx + 1) c d v body)
-  | .fix ty body => by
+  | .fix tf ty body => by
       simp only [shiftVal, substVal]
       have h1 : c + idx + 1 + 2 = c + (idx + 2) + 1 := by omega
       have h2 : c + idx + 2 = c + (idx + 2) := by omega
       rw [h1, h2]
-      exact congrArg (Val.fix ty) (subst_shift_comm2_proc (idx + 2) c d v body)
+      exact congrArg (Val.fix tf ty) (subst_shift_comm2_proc (idx + 2) c d v body)
   | .send _ | .recv _ | .const _ | .bot | .raise _ => rfl
 
 theorem subst_shift_comm2_proc (idx c d : Nat) (v : Val) : ∀ P : Proc,
@@ -443,7 +443,7 @@ private theorem shift_substPNames_comm_val (qs ps : List PName) (c d : Nat) : �
   | .var _ => by simp [shiftVal, substPNamesVal]
   | .lam ty body => by
       simp only [shiftVal, substPNamesVal, shift_substPNames_comm_proc qs ps (c + 1) d body]
-  | .fix ty body => by
+  | .fix tf ty body => by
       simp only [shiftVal, substPNamesVal, shift_substPNames_comm_proc qs ps (c + 2) d body]
   | .send _ => by simp [shiftVal, substPNamesVal]
   | .recv _ => by simp [shiftVal, substPNamesVal]
@@ -587,13 +587,13 @@ theorem ProcRed_shift {F : List EffSig} {D : List ProcDef} (hWFD : WFProcDefs F 
   | pBot =>
       simp only [shiftProc, shiftVal]
       exact ProcRed.pBot
-  | pFix ty body v =>
+  | pFix tf ty body v =>
       simp only [shiftProc, shiftVal]
-      have step1 := subst_shift_comm2_proc 1 c d (Val.fix ty body) body
-      have step2 := subst_shift_comm2_proc 0 c d v (substProc 1 (Val.fix ty body) body)
+      have step1 := subst_shift_comm2_proc 1 c d (Val.fix tf ty body) body
+      have step2 := subst_shift_comm2_proc 0 c d v (substProc 1 (Val.fix tf ty body) body)
       simp only [Nat.add_zero] at step2
       rw [← step2, ← step1]
-      exact ProcRed.pFix ty (shiftProc (c + 2) d body) (shiftVal c d v)
+      exact ProcRed.pFix tf ty (shiftProc (c + 2) d body) (shiftVal c d v)
   | pDef f ps qs ty ē body hmem hlen =>
       simp only [shiftProc]
       have hWF := hWFD.2 _ hmem
@@ -1118,21 +1118,23 @@ theorem lem_inv_lam
       exact ⟨ē, τ', TySub.trans _ _ _ hSub hTySub, hBody⟩
   | _ => simp at h
 
+-- The self-type annotation `tf` on a well-typed `fix` is forced to be the arrow
+-- type `ty →^ē τ'` by [NTFix], so inversion also yields that equation.
 theorem lem_inv_fix
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (ty : Ty) (body : Proc) (τ : Ty) (ē_outer : List Effect)
-    (hM : TypedN F D Θ Γ (.val (.fix ty body)) τ ē_outer) :
-    ∃ ē τ', TySub Θ (.arrow ty ē τ') τ ∧
+    (Θ : PCtx) (Γ : TyCtx) (tf ty : Ty) (body : Proc) (τ : Ty) (ē_outer : List Effect)
+    (hM : TypedN F D Θ Γ (.val (.fix tf ty body)) τ ē_outer) :
+    ∃ ē τ', tf = .arrow ty ē τ' ∧ TySub Θ (.arrow ty ē τ') τ ∧
       TypedN F D Θ (ty :: .arrow ty ē τ' :: Γ) body τ' ē := by
-  generalize h : (Proc.val (Val.fix ty body)) = M at hM
+  generalize h : (Proc.val (Val.fix tf ty body)) = M at hM
   induction hM with
   | fix Γ ty_abs τ'_abs ē_abs body_abs hBody_abs hPn_abs =>
       simp only [Proc.val.injEq, Val.fix.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact ⟨ē_abs, τ'_abs, TySub.refl Θ _ hPn_abs, hBody_abs⟩
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact ⟨ē_abs, τ'_abs, rfl, TySub.refl Θ _ hPn_abs, hBody_abs⟩
   | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
-      obtain ⟨ē, τ', hSub, hBody⟩ := ihInner h
-      exact ⟨ē, τ', TySub.trans _ _ _ hSub hTySub, hBody⟩
+      obtain ⟨ē, τ', hTf, hSub, hBody⟩ := ihInner h
+      exact ⟨ē, τ', hTf, TySub.trans _ _ _ hSub hTySub, hBody⟩
   | _ => simp at h
 
 theorem lem_inv_call
@@ -1956,26 +1958,29 @@ theorem procRed_preservation
       have hPnEff := (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ _ _ hP).2
       exact TypedN.sub Θ Γ (.val .bot) .bot τ [] ē (TypedN.bot Θ Γ) hCodomain
         ⟨List.nil_subset _, hPnEff⟩
-  | pFix ty body v =>
-      obtain ⟨t, hFix, hV⟩ := lem_inv_app F D hWFF hWFD Θ Γ (.val (.fix ty body)) (.val v) τ ē hP
-      obtain ⟨ē0, τ0, hArrowSub, hBody⟩ := lem_inv_fix F D Θ Γ ty body (.arrow t ē τ) ē hFix
+  | pFix tf ty body v =>
+      obtain ⟨t, hFix, hV⟩ :=
+        lem_inv_app F D hWFF hWFD Θ Γ (.val (.fix tf ty body)) (.val v) τ ē hP
+      obtain ⟨ē0, τ0, rfl, hArrowSub, hBody⟩ :=
+        lem_inv_fix F D Θ Γ tf ty body (.arrow t ē τ) ē hFix
       obtain ⟨t2, e2, t2', hEqArrow, hDomSub, hCoSub, hEffSub⟩ :=
         lem_TySub_inv_arrow_left hArrowSub
       simp only [Ty.arrow.injEq] at hEqArrow
       obtain ⟨rfl, rfl, rfl⟩ := hEqArrow
       have hPnSelf := (lem_TySub_pn_both Θ hArrowSub).1
-      have hSelfFix : TypedN F D Θ Γ (.val (.fix ty body)) (.arrow ty ē0 τ0) [] :=
+      have hSelfFix : TypedN F D Θ Γ (.val (.fix (.arrow ty ē0 τ0) ty body)) (.arrow ty ē0 τ0) [] :=
         TypedN.fix Θ Γ ty τ0 ē0 body hBody hPnSelf
-      have hStep1 := lem_varSub_proc_generalized F D Θ [ty] Γ body (.fix ty body) τ0
-        (.arrow ty ē0 τ0) ē0 [] hBody hSelfFix
+      have hStep1 := lem_varSub_proc_generalized F D Θ [ty] Γ body (.fix (.arrow ty ē0 τ0) ty body)
+        τ0 (.arrow ty ē0 τ0) ē0 [] hBody hSelfFix
       have hV_ty : TypedN F D Θ Γ (.val v) ty ē :=
         TypedN.sub Θ Γ (.val v) t ty ē ē hV hDomSub
           ⟨List.Subset.refl _, (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ _ _ hP).2⟩
       have hV_free : TypedN F D Θ Γ (.val v) ty [] := lem_val_EffectFree F D Θ Γ v ty ē hV_ty
-      have hStep2 := lem_varSub_proc F D Θ Γ (substProc 1 (.fix ty body) body) v τ0 ty ē0
-        hStep1 hV_free
-      exact TypedN.sub Θ Γ (substProc 0 v (substProc 1 (.fix ty body) body)) τ0 τ ē0 ē
-        hStep2 hCoSub hEffSub
+      have hStep2 :=
+        lem_varSub_proc F D Θ Γ (substProc 1 (.fix (.arrow ty ē0 τ0) ty body) body) v τ0 ty ē0
+          hStep1 hV_free
+      exact TypedN.sub Θ Γ (substProc 0 v (substProc 1 (.fix (.arrow ty ē0 τ0) ty body) body))
+        τ0 τ ē0 ē hStep2 hCoSub hEffSub
   | pDef f ps qs ty' ē' body hDef hLen =>
       obtain ⟨qs'', τ'', ē'', body'', hDef'', hLen'', hNodup'', hInΘ'', hSub, hESub⟩ :=
         lem_inv_call F D hWFD Θ Γ f ps τ ē hP
@@ -2103,5 +2108,99 @@ theorem procStep_preservation
       obtain ⟨τ', ē', hCtx, hP⟩ := lem_effectsToContexts F D hWFF hWFD Θ Γ ctx τ ē P hN
       exact lem_contextSub F D hWFF hWFD Θ Γ ctx τ' τ ē' ē hCtx P'
         (procRed_preservation F D hWFF hWFD Θ Γ P P' τ' ē' hP hRed)
+
+-- ─── Structural properties of pnVal / pnProc / pnHandler / pnBranches ────────
+--
+-- Unlike the Choreo-side `pnVal`, whose `.var i` case looks up `Γ[i]?` and
+-- collects that type's process names, the network-side `pnVal` maps `.var _` to
+-- `∅`: a network term never mentions a participant through a variable, only
+-- through `send`/`recv`/`select`/`offer`/`call`/`raise` and its type
+-- annotations. The context is therefore never consulted, and `pn*` is invariant
+-- under any change of context — and hence under de Bruijn shifting, which only
+-- renumbers variables.
+
+mutual
+
+theorem pnVal_ctx_irrel (Γ Δ : TyCtx) : ∀ v : Val, pnVal Γ v = pnVal Δ v
+  | .var _         => rfl
+  | .lam t body    => by simp only [pnVal, pnProc_ctx_irrel (t :: Γ) (t :: Δ) body]
+  | .fix tf t body => by simp only [pnVal, pnProc_ctx_irrel (t :: tf :: Γ) (t :: tf :: Δ) body]
+  | .send _  => rfl
+  | .recv _  => rfl
+  | .const _ => rfl
+  | .bot     => rfl
+  | .raise _ => rfl
+
+theorem pnProc_ctx_irrel (Γ Δ : TyCtx) : ∀ P : Proc, pnProc Γ P = pnProc Δ P
+  | .val v        => by simp only [pnProc, pnVal_ctx_irrel Γ Δ v]
+  | .app P1 P2    => by simp only [pnProc, pnProc_ctx_irrel Γ Δ P1, pnProc_ctx_irrel Γ Δ P2]
+  | .ite P P1 P2  => by
+      simp only [pnProc, pnProc_ctx_irrel Γ Δ P, pnProc_ctx_irrel Γ Δ P1,
+        pnProc_ctx_irrel Γ Δ P2]
+  | .select _ _ P => by simp only [pnProc, pnProc_ctx_irrel Γ Δ P]
+  | .offer _ brs  => by simp only [pnProc, pnBranches_ctx_irrel Γ Δ brs]
+  | .handle P h   => by simp only [pnProc, pnProc_ctx_irrel Γ Δ P, pnHandler_ctx_irrel Γ Δ h]
+  | .call _ _     => rfl
+
+theorem pnHandler_ctx_irrel (Γ Δ : TyCtx) : ∀ h : Handler, pnHandler Γ h = pnHandler Δ h
+  | .mk _ tx tk Peff tr Pret => by
+      simp only [pnHandler, pnProc_ctx_irrel (tk :: tx :: Γ) (tk :: tx :: Δ) Peff,
+        pnProc_ctx_irrel (tr :: Γ) (tr :: Δ) Pret]
+
+theorem pnBranches_ctx_irrel (Γ Δ : TyCtx) :
+    ∀ brs : List (BrLabel × Proc), pnBranches Γ brs = pnBranches Δ brs
+  | []             => rfl
+  | (_, P) :: rest => by
+      simp only [pnBranches, pnProc_ctx_irrel Γ Δ P, pnBranches_ctx_irrel Γ Δ rest]
+
+end
+
+mutual
+
+theorem pnVal_shift : ∀ (Γ : TyCtx) (c d : Nat) (v : Val), pnVal Γ (shiftVal c d v) = pnVal Γ v
+  | _, _, _, .var _          => rfl
+  | Γ, c, d, .lam t body     => by
+      simp only [shiftVal, pnVal, pnProc_shift (t :: Γ) (c + 1) d body]
+  | Γ, c, d, .fix tf t body  => by
+      simp only [shiftVal, pnVal, pnProc_shift (t :: tf :: Γ) (c + 2) d body]
+  | _, _, _, .send _  => rfl
+  | _, _, _, .recv _  => rfl
+  | _, _, _, .const _ => rfl
+  | _, _, _, .bot     => rfl
+  | _, _, _, .raise _ => rfl
+
+theorem pnProc_shift : ∀ (Γ : TyCtx) (c d : Nat) (P : Proc), pnProc Γ (shiftProc c d P) = pnProc Γ P
+  | Γ, c, d, .val v        => by simp only [shiftProc, pnProc, pnVal_shift Γ c d v]
+  | Γ, c, d, .app P1 P2    => by
+      simp only [shiftProc, pnProc, pnProc_shift Γ c d P1, pnProc_shift Γ c d P2]
+  | Γ, c, d, .ite P P1 P2  => by
+      simp only [shiftProc, pnProc, pnProc_shift Γ c d P, pnProc_shift Γ c d P1,
+        pnProc_shift Γ c d P2]
+  | Γ, c, d, .select _ _ P => by simp only [shiftProc, pnProc, pnProc_shift Γ c d P]
+  | Γ, c, d, .offer _ brs  => by simp only [shiftProc, pnProc, pnBranches_shift Γ c d brs]
+  | Γ, c, d, .handle P h   => by
+      simp only [shiftProc, pnProc, pnProc_shift Γ c d P, pnHandler_shift Γ c d h]
+  | _, _, _, .call _ _     => rfl
+
+theorem pnHandler_shift :
+    ∀ (Γ : TyCtx) (c d : Nat) (h : Handler), pnHandler Γ (shiftHandler c d h) = pnHandler Γ h
+  | Γ, c, d, .mk _ tx tk Peff tr Pret => by
+      simp only [shiftHandler, pnHandler, pnProc_shift (tk :: tx :: Γ) (c + 2) d Peff,
+        pnProc_shift (tr :: Γ) (c + 1) d Pret]
+
+theorem pnBranches_shift : ∀ (Γ : TyCtx) (c d : Nat) (brs : List (BrLabel × Proc)),
+    pnBranches Γ (shiftBrs c d brs) = pnBranches Γ brs
+  | _, _, _, []             => rfl
+  | Γ, c, d, (_, P) :: rest => by
+      simp only [shiftBrs, pnBranches, pnProc_shift Γ c d P, pnBranches_shift Γ c d rest]
+
+end
+
+theorem pnBranches_append (Γ : TyCtx) : ∀ bs1 bs2 : List (BrLabel × Proc),
+    pnBranches Γ (bs1 ++ bs2) = pnBranches Γ bs1 ∪ pnBranches Γ bs2
+  | [], bs2             => by simp only [List.nil_append, pnBranches, Finset.empty_union]
+  | (_, P) :: rest, bs2 => by
+      simp only [List.cons_append, pnBranches, pnBranches_append Γ rest bs2,
+        Finset.union_assoc]
 
 end Choreff.Network

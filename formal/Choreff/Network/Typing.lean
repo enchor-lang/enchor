@@ -34,6 +34,43 @@ def pnTy : Ty → Finset PName
   | .base _        => ∅
   | .bot           => ∅
 
+mutual
+
+def pnVal (Γ : TyCtx) : Val → Finset PName
+  | .var _       => ∅
+  | .lam t body  => pnTy t ∪ pnProc (t :: Γ) body
+  | .const _     => ∅
+  | .send p      => {p}
+  | .recv p      => {p}
+  | .bot         => ∅
+  | .raise eff   => pnEff eff
+  | .fix t1 t2 body  => pnTy t1 ∪ pnTy t2 ∪ pnProc (t2 :: t1 :: Γ) body
+
+def pnProc (Γ : TyCtx) : Proc → Finset PName
+  | .val v           => pnVal Γ v
+  | .app P1 P2       => pnProc Γ P1 ∪ pnProc Γ P2
+  | .ite P P1 P2     => pnProc Γ P ∪ pnProc Γ P1 ∪ pnProc Γ P2
+  | .select p _ P    => {p} ∪ pnProc Γ P
+  | .offer p branches =>
+      {p} ∪ pnBranches Γ branches
+  | .handle P hdl    =>
+      pnProc Γ P ∪ pnHandler Γ hdl
+  | .call _ ps       => ps.toFinset
+
+-- Union of `pnProc` over the bodies of an `offer`'s branches.
+-- Kept as a separate function (rather than an inlined `foldl`) so that the
+-- recursive call `pnProc Γ P` is a structural subterm of the branch list.
+def pnBranches (Γ : TyCtx) : List (BrLabel × Proc) → Finset PName
+  | []             => ∅
+  | (_, P) :: rest => pnProc Γ P ∪ pnBranches Γ rest
+
+def pnHandler (Γ : TyCtx) : Handler → Finset PName
+  | .mk eff tx tk P_eff tr P_ret =>
+      pnEff eff ∪ pnTy tx ∪ pnTy tk ∪ pnProc (tk :: tx :: Γ) P_eff
+        ∪ pnTy tr ∪ pnProc (tr :: Γ) P_ret
+
+end
+
 -- ─── Effect subtyping ─────────────────────────────────────────────────────────
 --
 -- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect rows are sets)
@@ -159,7 +196,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   | fix (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : List Effect) (body : Proc) :
       TypedN F D Θ (τ :: .arrow τ ē τ' :: Γ) body τ' ē →
       pnTy (.arrow τ ē τ') ⊆ Θ →
-      TypedN F D Θ Γ (.val (.fix τ body)) (.arrow τ ē τ') []
+      TypedN F D Θ Γ (.val (.fix (.arrow τ ē τ') τ body)) (.arrow τ ē τ') []
 
   -- [NTDef]   (f(q̄):τ|ē=P) ∈ D,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
   | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)

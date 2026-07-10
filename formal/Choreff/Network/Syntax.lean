@@ -34,7 +34,7 @@ mutual
   inductive Val : Type where
     | var   : Nat    → Val              -- de Bruijn index #i
     | lam   : Ty     → Proc → Val      -- λ x:τ. P  (binds index 0)
-    | fix   : Ty     → Proc → Val      -- μ f. λ x:τ. P; in P: idx 0 = x, idx 1 = f
+    | fix   : Ty     → Ty     → Proc → Val      -- μ fτ. λ x:τ. P; in P: idx 0 = x, idx 1 = f
     | send  : PName  → Val             -- send_p
     | recv  : PName  → Val             -- recv_p
     | const : Const  → Val             -- c

@@ -449,7 +449,7 @@ inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProc
                               merged) :
        ProjHandlerOutOfScope F D hWFF hWFD p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
-         (.fix (projTy retVarTy p)
+         (.fix (projTy contVarTy p) (projTy retVarTy p)
                  (.app (.val (.lam (projTy contVarTy p) merged))
                        (.val (.lam (projTy effVarTy p) (.app (.val (.var 2)) (.val .bot))))))
 

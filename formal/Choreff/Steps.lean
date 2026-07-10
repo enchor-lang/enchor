@@ -1,12 +1,10 @@
 import Choreff.Choreo.Properties
 import Choreff.Projection.Properties
-import Choreff.Prophecy
 
 namespace Choreff
 
 open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC PCtx CEffSig CProcDef TyCtx Ty Val Choreo CHandler ChoreoRed ChoreoNormRed ChoreoCommuteRed IsChoreoCommuteStep ChoreoStep Steppable SteppableAll CLabel shiftFrame shiftAnsCtx shiftEvalCtx shiftCHandler shiftChoreo shiftVal)
 open Network  (Proc Handler ProcRed ProcStep PLabel substProc substVal substBrs substPNamesProc substHandler NetStep NetStepSilent_Star)
-open Projection (ProphecyRed ProphecyProcRed ProphecyProcRed_Refl ProphecyStep DegenerateCtx DegenerateHdlCtx DegenerateFrame)
 
 -- ─── Definitions ─────────────────────────────────────────────────────────────
 
@@ -1678,7 +1676,7 @@ theorem lem_proj_redex_to_redex
               exact (List.mem_toFinset.mp (hPnM.1 h))
             have hMBot := (lem_proj_bot hM).mpr hrM
             subst hMBot
-            exact ⟨_, _, Network.ProcRed.pFix _ _ _⟩
+            exact ⟨_, _, Network.ProcRed.pFix _ _ _ _⟩
         | app_raise _ h _ _ hSteppable hSig hSigName hNotBound hr =>
           simp at hr
           rw [Choreo.lem_EvalCtx_fill_pnChoreo] at hpn
