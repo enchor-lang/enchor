@@ -2203,4 +2203,49 @@ theorem pnBranches_append (Γ : TyCtx) : ∀ bs1 bs2 : List (BrLabel × Proc),
       simp only [List.cons_append, pnBranches, pnBranches_append Γ rest bs2,
         Finset.union_assoc]
 
+-- ─── Canonical forms at type ⊥ ───────────────────────────────────────────────
+
+-- Nothing but `.bot` subtypes *into* `.bot`. The dual (`lem_TySub_bot_shape`)
+-- says `.bot` subtypes into `.bot` or an arrow — the extra freedom comes from
+-- `bot_unfold`, which has no `bot_fold` counterpart, so `.bot` is minimal only
+-- on the right.
+theorem lem_TySub_bot_right {Θ : PCtx} {Z Y : Ty} (h : TySub Θ Z Y) (hY : Y = .bot) :
+    Z = .bot := by
+  induction h with
+  | base α    => cases hY
+  | bot       => rfl
+  | arrow     => cases hY
+  | bot_unfold => cases hY
+  | trans u1 u2 u3 h12 h23 ih12 ih23 => exact ih12 (ih23 hY)
+
+-- Canonical forms at ⊥: a well-typed *value* of type ⊥ is either a variable or
+-- `⊥` itself. Every other value form (`const`/`send`/`recv`/`lam`/`fix`/`raise`)
+-- is introduced at a `base` or `arrow` type, and `TypedN.sub` cannot lower any
+-- of those to `⊥` because only `⊥` subtypes into `⊥` (`lem_TySub_bot_right`).
+-- A variable survives because `Γ` may bind it at type `⊥`.
+theorem lem_val_bot_shape {F : List EffSig} {D : List ProcDef}
+    {Θ : PCtx} {Γ : TyCtx} {v : Val} {τ : Ty} {ē : List Effect}
+    (hV : TypedN F D Θ Γ (.val v) τ ē) (hτ : τ = .bot) :
+    (∃ i, v = .var i) ∨ v = .bot := by
+  generalize hP : (Proc.val v) = P at hV
+  induction hV generalizing v with
+  | bot Γ => exact Or.inr (by simpa using hP)
+  | var Γ x τ' hLook hPn => exact Or.inl ⟨x, by simpa using hP⟩
+  | const => exact absurd hτ (by simp)
+  | send  => exact absurd hτ (by simp)
+  | recv  => exact absurd hτ (by simp)
+  | abs   => exact absurd hτ (by simp)
+  | fix   => exact absurd hτ (by simp)
+  | raise => exact absurd hτ (by simp)
+  | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ih =>
+      exact ih (lem_TySub_bot_right hTySub hτ) hP
+  | _ => exact absurd hP (by simp)
+
+-- Convenience form with the type fixed to ⊥.
+theorem lem_val_bot {F : List EffSig} {D : List ProcDef}
+    {Θ : PCtx} {Γ : TyCtx} {v : Val} {ē : List Effect}
+    (hV : TypedN F D Θ Γ (.val v) .bot ē) :
+    (∃ i, v = .var i) ∨ v = .bot :=
+  lem_val_bot_shape hV rfl
+
 end Choreff.Network

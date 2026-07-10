@@ -127,12 +127,6 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   | bot (Θ : PCtx) (Γ : TyCtx) :
       TypedN F D Θ Γ (.val .bot) .bot []
 
---   -- [NTAppBot]
---   | appBot (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (ē : List Effect) :
---     TypedN F D Θ Γ P1 .bot ē →
---     TypedN F D Θ Γ P2 .bot ē →
---     TypedN F D Θ Γ (.app P1 P2) .bot ē
-
   -- [NTVar]
   | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (τ : Ty) :
       Γ[x]? = some τ →
