@@ -1,0 +1,69 @@
+# .dockerignore — files excluded from the Docker build context.
+#
+# The artifact image needs only: the PPX compiler (src/, runtime/, dune-project),
+# the Lean formalization (formal/*.lean, lakefile.toml, lean-toolchain,
+# lake-manifest.json), and the case studies (case-studies/).
+# Everything else is development scaffolding or regenerable output.
+
+# ---------------------------------------------------------------------------
+# Version control
+# ---------------------------------------------------------------------------
+.git
+.gitignore
+.gitattributes
+
+# ---------------------------------------------------------------------------
+# Build output (regenerated inside the image)
+#
+# formal/.lake holds the mathlib checkout and its compiled .olean files and is
+# ~7.5 GB — by far the largest thing here. The image must repopulate it with
+# `lake exe cache get` rather than copying it in.
+# ---------------------------------------------------------------------------
+**/_build/
+**/.lake/
+**/out/
+
+# OCaml / opam leftovers
+_opam/
+*.install
+*.cm[iox]
+*.cmxa
+*.cmxs
+*.annot
+*.o
+*.a
+
+# ---------------------------------------------------------------------------
+# Nix / direnv (the image installs its own toolchain)
+# ---------------------------------------------------------------------------
+.direnv/
+.envrc
+
+# ---------------------------------------------------------------------------
+# Agent and editor tooling
+# ---------------------------------------------------------------------------
+**/CLAUDE.md
+.claude/
+.mcp.json
+.vscode/
+.idea/
+*.swp
+*~
+
+# ---------------------------------------------------------------------------
+# Paper sources and drafts — not part of the code artifact
+# ---------------------------------------------------------------------------
+lyx/
+implementation.md
+
+# ---------------------------------------------------------------------------
+# Docker's own files (excluded so editing them does not bust the build cache)
+# ---------------------------------------------------------------------------
+Dockerfile
+.dockerignore
+
+# ---------------------------------------------------------------------------
+# OS cruft
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
