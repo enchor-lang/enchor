@@ -4127,4 +4127,33 @@ lemma lem_EvalCtx_fill_pnChoreo:
     | selA p q l =>
       simp [EvalCtx.fill, EvalCtx.pn, EvalCtx.boundVariables, AnsCtx.fill, AnsCtx.binders, pnChoreo, AnsCtx.pn, ih, EvalCtx.pn]
 
+-- A value typed at a base type `α@p` is either a constant located at `p`,
+-- or a variable (whose type in Γ is `α@p`).  Generalises `lem_val_baseat_inv`
+-- to an arbitrary term context and an arbitrary effect row.
+theorem lem_val_baseat
+    -- (F : List CEffSig) (D : List CProcDef)
+    -- (Θ : PCtx) (Γ : TyCtx) (v : Val) (α : BaseTy) (p : PName) (ē : List Effect)
+    (h : TypedC F D Θ Γ (.val v) (.baseat α p) ē) :
+    (∃ c, v = .const c p) ∨ (∃ i, v = .var i) := by
+  generalize hmv : (.val v : Choreo) = mv at h
+  generalize hτ  : (Ty.baseat α p)   = τ  at h
+  induction h generalizing v α p with
+  | const _ _ c p' _ =>
+    simp only [Choreo.val.injEq] at hmv
+    simp only [Ty.baseat.injEq] at hτ
+    exact Or.inl ⟨c, hmv ▸ hτ.2 ▸ rfl⟩
+  | var _ _ x _ _ _ =>
+    simp only [Choreo.val.injEq] at hmv
+    exact Or.inr ⟨x, hmv⟩
+  | com _ _ _ _ _ _ _ | abs _ _ _ _ _ _ _ _ _ | raise _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    simp at hτ
+  | sub _ _ _ _ _ _ _ hInner hTySub hEffSub ih =>
+    subst hτ
+    cases hTySub with
+    | baseat => exact ih hmv rfl
+  | sel _ _ _ _ _ _ _ _ _ _ _ _ | app _ _ _ _ _ _ _ _ _ _ _ _
+  | ite _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | letIn _ _ _ _ _ _ _ _ _ _ _ _
+  | call _ _ _ _ _ _ _ _ _ _ _ _ | handle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    cases hmv
+
 end Choreff.Choreo
