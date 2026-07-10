@@ -24,7 +24,7 @@
 open Ppxlib
 open Ast_builder.Default
 open Ast_of_ocaml
-open Choreo_proj
+open Ppx_helpers
 open Choreo_types
 
 
@@ -53,9 +53,13 @@ type tc_env = {
       When [false], all effect annotations and [raised_effects] are ignored. *)
   annots : tc_annots;
   (** Annotation table written by the TC pass and consumed by the EPP pass. *)
+  errors : (Location.t * string) list ref;
+  (** Accumulated type errors found during this definition's TC pass.
+      Shared (by [ref]) across all environments derived via [add_var] etc.,
+      so the list is the same object throughout an entire [tc_def] run. *)
 }
 
-let empty_env = { procs = []; vars = []; topdefs = []; effectdefs = []; adtdefs = []; effects_check = false; annots = Hashtbl.create 0 }
+let empty_env = { procs = []; vars = []; topdefs = []; effectdefs = []; adtdefs = []; effects_check = false; annots = Hashtbl.create 0; errors = ref [] }
 
 let add_var env x ty = { env with vars = (x, ty) :: env.vars }
 
@@ -115,6 +119,7 @@ let union_mentioned res_list =
     that would escape to the enclosing [[%%choreff]] boundary. *)
 let make_error_res ~loc (env : tc_env) msg : tc_res =
   Hashtbl.replace env.annots loc (TCError msg);
+  env.errors := (loc, msg) :: !(env.errors);
   { expr_ty = TyAt "_error"; mentioned_procs = StringSet.of_list env.procs; raised_effects = [] }
 
 let rec is_error_type (ty : choreo_ty) =
@@ -970,7 +975,8 @@ let bindings_of_def ~loc (def : choreff_def) (body_projs : (string * expression)
     node as the body.  Used when [typecheck_expr] raises structurally (e.g.
     bad parameter annotations) so the error appears on the function header
     rather than on the entire [[%%choreff]] block. *)
-let error_bindings_of_def ~loc (def : choreff_def) (msg : string) : value_binding list =
+let error_bindings_of_def ?(error_loc = None) ~loc (def : choreff_def) (msg : string) : value_binding list =
+  let eloc = Option.value ~default:loc error_loc in
   List.mapi (fun i proc ->
     let other_procs = List.filteri (fun j _ -> j <> i) def.def_procs in
     let fname = projected_name def.def_name i in
@@ -985,7 +991,7 @@ let error_bindings_of_def ~loc (def : choreff_def) (msg : string) : value_bindin
         (project_type proc param_type)
     ) def.def_params in
     let error_body =
-      Ast_helper.Exp.extension ~loc (Location.error_extensionf ~loc "%s" msg)
+      Ast_helper.Exp.extension ~loc:eloc (Location.error_extensionf ~loc:eloc "%s" msg)
     in
     let fn_expr =
       List.fold_right (fun pat acc -> pexp_fun ~loc Nolabel None pat acc)
@@ -1042,12 +1048,20 @@ let tc_def
         def.def_params
     in
     let res = typecheck_expr env def.def_body in
+    (* Skip EPP if TC found any errors. The errors accumulator captures all
+       type errors precisely, even when HandlerScrut/MatchScrut overwrites a
+       TCError annotation at the same location. *)
+    let tc_errors = !(env.errors) in
+    if tc_errors <> [] then begin
+      let (error_loc, error_msg) = List.hd tc_errors in
+      error_bindings_of_def ~error_loc:(Some error_loc) ~loc def error_msg
+    end else
     let expected_ty = choreo_ty_of_core_type def.def_ret_type in
-    if not (is_subtype ~effects_check:env.effects_check res.expr_ty expected_ty) && not (is_error_res res) then
+    if not (is_subtype ~effects_check:env.effects_check res.expr_ty expected_ty) then
       type_error
         "Choreff: Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
           def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty)
-    else if effects_check && not (is_error_res res) then begin
+    else if effects_check then begin
       (* Verify that every raised effect was declared. *)
       let undeclared =
         List.filter (fun ec ->

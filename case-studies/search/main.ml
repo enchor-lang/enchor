@@ -36,3 +36,13 @@ let find_record(P, C) (target: string [@at C]): unit [@at C] =
         select (P, C) "not_found"; 
         [%at C (not_found ())]
 ]
+
+let () =
+  Runtime.setup [ "P"; "C" ];
+  Runtime.run "P" (fun () -> ignore (find_record_0 "C" bottom));
+  Runtime.run "C" (fun () -> ignore (find_record_1 "P" "Record 5"));
+  Runtime.wait_all ();
+
+  Runtime.run "P" (fun () -> ignore (find_record_0 "C" bottom));
+  Runtime.run "C" (fun () -> ignore (find_record_1 "P" "Record 10"));
+  Runtime.wait_all ()

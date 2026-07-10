@@ -2,4 +2,4 @@
  (name choreff_ppx)
  (kind ppx_rewriter)
  (libraries ppxlib)
- (modules choreff_ppx ast_of_ocaml choreo_types choreo_tc choreo_proj choreo_epp))
+ (modules choreff_ppx ast_of_ocaml choreo_types choreo_tc ppx_helpers choreo_epp))

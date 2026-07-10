@@ -8,7 +8,7 @@
 open Ppxlib
 open Ast_builder.Default
 open Choreo_types
-open Choreo_proj
+open Ppx_helpers
 open Ast_of_ocaml
 
 (* ================================================================== *)
