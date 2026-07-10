@@ -1,0 +1,247 @@
+import Choreff.Choreo.Syntax
+import Choreff.Choreo.Subst
+import Mathlib.Data.Finset.Basic
+
+-- Choreography language typing rules.
+--
+-- Term judgment:     Θ ; Γ ⊢ M : T | ē
+-- Handler judgment:  Θ ; Γ ⊢ H : F(p̄) | T' → T | ē
+--
+-- Γ : List Ty        — term context (de Bruijn; index 0 = head)
+-- Θ : Finset PName   — process context (set of participant names)
+
+namespace Choreff.Choreo
+
+abbrev TyCtx := List Ty
+abbrev PCtx  := Finset PName
+
+-- ─── Process names mentioned in terms ────────────────────────────────────────
+
+def pnEff : Effect → Finset PName
+  | e => e.params.toFinset
+
+def pnEffRow (ē : List Effect) : Finset PName :=
+  ē.foldl (fun acc e => acc ∪ pnEff e) ∅
+
+def pnTy : Ty → Finset PName
+  | .arrow t1 ps ē t2 => ps.toFinset ∪ pnTy t1 ∪ pnTy t2 ∪ pnEffRow ē
+  | .baseat _ p        => {p}
+
+-- Process names of the innermost return type (strips arrow layers).
+def pnTy_inner : Ty → Finset PName
+  | .baseat _ p    => {p}
+  | .arrow _ _ _ t => pnTy_inner t
+
+-- Process names of every domain along the currying spine (contravariant positions).
+def pnTy_dom : Ty → Finset PName
+  | .baseat _ _      => ∅
+  | .arrow t1 _ _ t2 => pnTy t1 ∪ pnTy_dom t2
+
+mutual
+  def pnVal (Γ : TyCtx) : Val → Finset PName
+    | .var i       => match Γ[i]? with
+                      | some t => pnTy t
+                      | none   => ∅
+    | .lam t body  => pnTy t ∪ pnChoreo (t :: Γ) body
+    | .com p q     => {p, q}
+    | .const _ p   => {p}
+    | .raise eff   => pnEff eff
+
+  def pnCHandler (Γ : TyCtx) : CHandler → Finset PName
+    | .mk eff tx tk body_eff tr body_ret =>
+        pnEff eff ∪ pnTy tx ∪ pnTy tk ∪ pnChoreo (tk :: tx :: Γ) body_eff
+          ∪ pnTy tr ∪ pnChoreo (tr :: Γ) body_ret
+
+  def pnChoreo (Γ : TyCtx) : Choreo → Finset PName
+    | .val v           => pnVal Γ v
+    | .app m1 m2       => pnChoreo Γ m1 ∪ pnChoreo Γ m2
+    | .letIn t m1 m2   => pnTy t ∪ pnChoreo Γ m1 ∪ pnChoreo (t :: Γ) m2
+    | .ite p m1 m2 m3  => {p} ∪ pnChoreo Γ m1 ∪ pnChoreo Γ m2 ∪ pnChoreo Γ m3
+    | .select p q _ m  => {p, q} ∪ pnChoreo Γ m
+    | .handle m h      => pnChoreo Γ m ∪ pnCHandler Γ h
+    | .call _ ps       => ps.toFinset
+end
+
+-- ─── Effect subtyping  (ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂) ─────────────────────────────
+
+def EffRowNodup (ē : List Effect) : Prop := ∀ e ∈ ē, e.params.Nodup
+
+def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := pnEffRow e2 ⊆ Θ ∧ e1 ⊆ e2 ∧ EffRowNodup e2
+
+-- ─── Type subtyping ───────────────────────────────────────────────────────────
+
+def TyEffNodup : Choreo.Ty → Prop
+  | .baseat _ _      => True
+  | .arrow t1 _ ē t2 => EffRowNodup ē ∧ TyEffNodup t1 ∧ TyEffNodup t2
+
+inductive TySub (Θ: PCtx): Ty → Ty → Prop where
+  | baseat    (α : BaseTy) (p : PName) : p ∈ Θ → TySub Θ (.baseat α p) (.baseat α p)
+  | arrow (t1 t1' t2 t2' : Ty) (ps ps' : List PName) (e1 e2 : List Effect) :
+      TySub Θ t2 t1 → TySub Θ t1' t2' →
+      pnTy (.arrow t1 ps e1 t1') ⊆ pnTy (.arrow t2 ps' e2 t2') →
+      pnTy (.arrow t2 ps' e2 t2') ⊆ Θ →
+      EffRow.sub Θ e1 e2 →
+      TySub Θ (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
+
+mutual
+
+def TyEffNodup.trans (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t1 → TyEffNodup t2
+  | _, _, .baseat _ _ hP, _ => by simp [TyEffNodup]
+  | _, _, .arrow _ _ _ _ _ _ _ _ hSub1 hSub2 _ _ hEffSub, ⟨hEff, hDom', hCodom'⟩ => by
+      -- have hEff' := hEffSub.2.2
+      exact ⟨hEffSub.2.2, TyEffNodup.conv Θ hSub1 hDom', TyEffNodup.trans Θ hSub2 hCodom'⟩
+
+def TyEffNodup.conv (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t2 → TyEffNodup t1
+  | _, _, .baseat _ _ hP, _ => by simp [TyEffNodup]
+  | _, _, .arrow _ _ _ _ _ _ e1 e2 hSub1 hSub2 _ _ hEffSub, ⟨hEff, hDom', hCodom'⟩ => by
+      have hEff' : EffRowNodup e1 := by
+        simp [EffRow.sub] at hEffSub
+        simp [EffRowNodup] at *
+        intro e he
+        exact hEff e (hEffSub.2.1 he)
+      exact ⟨hEff', TyEffNodup.trans Θ hSub1 hDom', TyEffNodup.conv Θ hSub2 hCodom'⟩
+
+end
+
+-- ─── Mutually recursive typing judgments ─────────────────────────────────────
+
+-- TypedC F D Θ Γ M T ē  :=  Θ ; Γ ⊢_{F,D}  M : T | ē
+--
+-- TypedH has been inlined into the handle constructor; TypedC is no longer mutually recursive,
+-- so the `induction` tactic works on it directly.
+inductive TypedC (F : List CEffSig) (D : List CProcDef)
+    : PCtx → TyCtx → Choreo → Ty → List Effect → Prop where
+
+  -- [TCom]   p, q ∈ Θ
+  | com (Θ : PCtx) (Γ : TyCtx) (p q : PName) (α : BaseTy) :
+      p ∈ Θ → q ∈ Θ →
+      TypedC F D Θ Γ (.val (.com p q)) (.arrow (.baseat α p) [] [] (.baseat α q)) []
+
+  -- [TSel]   p, q ∈ Θ
+  | sel (Θ : PCtx) (Γ : TyCtx) (p q : PName) (l : BrLabel) (m : Choreo) (t : Ty) (ē : List Effect) :
+      p ∈ Θ → q ∈ Θ →
+      TypedC F D Θ Γ m t ē →
+      TypedC F D Θ Γ (.select p q l m) t ē
+
+  -- [TVar]   Γ[x] = T,  pn(T) ⊆ Θ
+  | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (t : Ty) :
+      Γ[x]? = some t →
+      pnTy t ⊆ Θ →
+      TypedC F D Θ Γ (.val (.var x)) t []
+
+  -- [TConst]   p ∈ Θ
+  | const (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) :
+      p ∈ Θ →
+      TypedC F D Θ Γ (.val (.const c p)) (.baseat (constTy c) p) []
+
+  -- [TAbs]
+  | abs (Θ : PCtx) (Γ : TyCtx) (t t' : Ty) (ps : List PName) (ē : List Effect) (body : Choreo) :
+      TypedC F D (pnTy (.arrow t ps ē t')) (t :: Γ) body t' ē →
+      TyEffNodup t →
+      pnTy (.arrow t ps ē t') ⊆ Θ →
+      TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') []
+
+  -- [TApp]
+  | app (Θ : PCtx) (Γ : TyCtx) (m1 m2 : Choreo) (t t' : Ty) (ps : List PName) (ē : List Effect) :
+      TypedC F D Θ Γ m1 (.arrow t ps ē t') ē →
+      TypedC F D Θ Γ m2 t ē →
+      TypedC F D Θ Γ (.app m1 m2) t' ē
+
+  -- [TIf]
+  | ite (Θ : PCtx) (Γ : TyCtx) (m m1 m2 : Choreo) (p : PName) (t : Ty) (ē : List Effect) :
+      p ∈ Θ →
+      TypedC F D Θ Γ m (.baseat "Bool" p) ē →
+      TypedC F D Θ Γ m1 t ē →
+      TypedC F D Θ Γ m2 t ē →
+      TypedC F D Θ Γ (.ite p m m1 m2) t ē
+
+  -- [TLet]
+  | letIn (Θ : PCtx) (Γ : TyCtx) (t1 t2 : Ty) (m1 m2 : Choreo) (ē : List Effect) :
+      pnTy t1 ⊆ Θ →
+      TypedC F D Θ Γ m1 t1 ē →
+      TypedC F D Θ (t1 :: Γ) m2 t2 ē →
+      TypedC F D Θ Γ (.letIn t1 m1 m2) t2 ē
+
+  -- [TDef]   (f(q̄):T|ē=M) ∈ D,  |p̄|=|q̄|,  distinct(p̄)
+  | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)
+         (ps qs : List PName) (t : Ty) (ē : List Effect) (body : Choreo) :
+      ⟨f, qs, t, ē, body⟩ ∈ D →
+      ps.length = qs.length →
+      ps.Nodup →
+      ps.toFinset ⊆ Θ →
+      TypedC F D Θ Γ (.call f ps)
+        (substPNamesTy qs ps t)
+        (substPNamesEffRow qs ps ē)
+
+  -- [THandle]  (THandler inlined)
+  --   (F(q̄):T₁'→T₂') ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
+  --   t₁ = T₁'[q̄:=p̄],  t₂ = T₂'[q̄:=p̄],  tk = t₂ →_r̄^ē t,  pn(tk) = p̄
+  --   In h.effBody: index 0 = k (type tk), index 1 = x (type t₁)
+  --   In h.retBody: index 0 = x (type t₂)
+  | handle (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler)
+           (t : Ty) (ē : List Effect) (qs rs : List PName) (sig : CEffSig) :
+      sig ∈ F →
+      sig.name = h.eff.name →
+      sig.params = qs →
+      h.eff.params.length = qs.length →
+      h.eff.params.Nodup →
+      h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
+      h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t →
+      h.eff.params.toFinset ⊆ pnTy h.contVarTy →
+      pnTy h.contVarTy ⊆ Θ →
+      TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
+      TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē →
+      TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē) →
+      TypedC F D Θ Γ (.handle m h) t ē
+
+  -- [TRaise]
+  | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName)
+          (t1 t2 : Ty) (sig : CEffSig) (eff : Effect) :
+      sig ∈ F →
+      ps.toFinset ⊆ Θ →
+      sig.name = eff.name →
+      sig.params = qs →
+      eff.params = ps →
+      ps.length = qs.length →
+      ps.Nodup →
+      t1 = substPNamesTy qs ps sig.argType →
+      t2 = substPNamesTy qs ps sig.retType →
+      TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 [] [eff] t2) []
+
+  -- [TSub]  t ≤ t',  ē₁ ≤ ē₂
+  | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : List Effect) :
+      TypedC F D Θ Γ m t ē1 →
+      TySub Θ t t' →
+      EffRow.sub Θ ē1 ē2 →
+      TypedC F D Θ Γ m t' ē2
+
+-- ─── Well-Formedness of Definitions ──────────────────────────────────────────
+
+-- Well-formedness of a single effect signature:
+-- Declared parameters are distinct, and both argument and return types
+-- mention only the declared parameter names.
+def WFEffSig (sig : CEffSig) : Prop :=
+  sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params.toFinset ∧ pnTy sig.retType ⊆ sig.params.toFinset
+  ∧ TyEffNodup sig.argType ∧ TyEffNodup sig.retType
+
+-- Well-formedness of all effect signatures.
+-- Requires distinct effect names so that lookup by name is unambiguous.
+def WFEffSigs (F : List CEffSig) : Prop :=
+  (F.map (·.name)).Nodup ∧ ∀ sig ∈ F, WFEffSig sig
+
+-- Well-formedness of a single procedure definition:
+-- Declared parameters are distinct, the body is closed and well-typed
+-- under the declared parameter list, and all process names in the result
+-- type and effect row are among the declared parameters.
+def WFProcDef (F : List CEffSig) (D : List CProcDef) (d : CProcDef) : Prop :=
+  ¬d.params.isEmpty ∧
+  d.params.Nodup ∧ TypedC F D d.params.toFinset [] d.body d.ty d.effs ∧
+  pnTy d.ty ⊆ d.params.toFinset ∧ pnEffRow d.effs ⊆ d.params.toFinset
+  ∧ TyEffNodup d.ty ∧ EffRowNodup d.effs
+
+-- Well-formedness of all procedure definitions.
+-- Requires distinct procedure names so that lookup by name is unambiguous.
+def WFProcDefs (F : List CEffSig) (D : List CProcDef) : Prop :=
+  (D.map (·.name)).Nodup ∧ ∀ d ∈ D, WFProcDef F D d
+
+end Choreff.Choreo

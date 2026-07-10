@@ -1,0 +1,332 @@
+import Choreff.Choreo.Typing
+
+-- Choreography language operational semantics.
+--
+-- Frames           ℱ ::= • M | V • | if • then M else M
+--                         | let T = • in M | handle • with H
+-- Answering ctxs    𝒜   ::= let T = M in • | select_{p,q} l •
+-- Eval contexts      ℰ  ::= • | ℱ[ℰ] | 𝒜[ℰ]
+-- Steppable:  step_p(ℰ)  — process p can step inside ℰ
+
+namespace Choreff.Choreo
+
+-- ─── Evaluation context components ───────────────────────────────────────────
+
+-- Frames ℱ: each frame carries the set of participant processes.
+inductive Frame : Type where
+  | appL   : Choreo          → Frame          -- (•) M
+  | appR   : Val             → Frame          -- V (•)
+  | ite    : PName → Choreo → Choreo → Frame  -- if p.(•) then M else M
+  | letL   : Ty → Choreo     → Frame          -- let T = (•) in M
+  | handle : CHandler        → Frame          -- handle (•) with H
+
+@[reducible] def Frame.fill : Frame → Choreo → Choreo
+  | .appL m2,     hole => .app hole m2
+  | .appR v,      hole => .app (.val v) hole
+  | .ite p mt me, hole => .ite p hole mt me
+  | .letL ty m2,  hole => .letIn ty hole m2
+  | .handle h,    hole => .handle hole h
+
+def Frame.pn (Γ : TyCtx) : Frame → Finset PName
+  | .appL m2     => pnChoreo Γ m2
+  | .appR v      => pnVal Γ v
+  | .ite p mt me => {p} ∪ pnChoreo Γ mt ∪ pnChoreo Γ me
+  | .letL ty m2  => pnTy ty ∪ pnChoreo (ty :: Γ) m2
+  | .handle h    => pnCHandler Γ h
+
+-- Answering contexts 𝒜: the hole is at the "tail" / continuation position.
+inductive AnsCtx : Type where
+  | letA : Ty → Choreo → AnsCtx              -- let T = M in (•)
+  | selA : PName → PName → BrLabel → AnsCtx  -- select_{p,q} l (•)
+
+@[reducible] def AnsCtx.fill : AnsCtx → Choreo → Choreo
+  | .letA t m, hole => .letIn t m hole
+  | .selA p q l, hole => .select p q l hole
+
+def AnsCtx.pn (Γ : TyCtx): AnsCtx → Finset PName
+  | .letA t m   => pnTy t ∪ pnChoreo Γ m
+  | .selA p q _ => {p, q}
+
+-- Number of term binders introduced between the frame and the hole.
+-- AnsCtx.letA puts the hole in the body of a let (1 binder); selA does not bind.
+def AnsCtx.binderCount : AnsCtx → Nat
+  | .letA _ _   => 1
+  | .selA _ _ _ => 0
+
+def AnsCtx.binders : AnsCtx → TyCtx
+  | .letA t _   => [t]
+  | .selA _ _ _ => []
+
+-- ─── Evaluation contexts ─────────────────────────────────────────────────────
+
+-- inductive EvalStep : Type where
+--   | frame : Frame  → EvalStep
+--   | ans   : AnsCtx → EvalStep
+
+inductive EvalCtx : Type where
+  | nil : EvalCtx
+  | frame : Frame → EvalCtx → EvalCtx
+  | ans   : AnsCtx → EvalCtx → EvalCtx
+
+def EvalCtx.fill (ctx : EvalCtx) (m : Choreo) : Choreo :=
+  match ctx with
+  | nil => m
+  | .frame f rest => f.fill (EvalCtx.fill rest m)
+  | .ans a rest   => a.fill (EvalCtx.fill rest m)
+
+def EvalCtx.pn (Γ : TyCtx) : EvalCtx → Finset PName
+  | nil => ∅
+  | .frame f rest => Frame.pn Γ f ∪ EvalCtx.pn Γ rest
+  | .ans a rest => AnsCtx.pn Γ a ∪ EvalCtx.pn (a.binders ++ Γ) rest
+
+def EvalCtx.boundVariables : EvalCtx →  TyCtx
+  | nil => []
+  | .frame _ rest =>          EvalCtx.boundVariables rest
+  | .ans (.letA ty _) rest => EvalCtx.boundVariables rest ++ [ty]
+  | .ans _ rest => EvalCtx.boundVariables rest
+
+def EvalCtx.boundHandlers : EvalCtx → List Effect
+  | nil                     => []
+  | .frame (.handle h) rest => EvalCtx.boundHandlers rest ++ [h.eff]
+  | .frame _ rest           => EvalCtx.boundHandlers rest
+  | .ans _ rest             => EvalCtx.boundHandlers rest
+
+-- Number of let-binders between the hole and the outside of ctx.
+-- Only AnsCtx.letA puts the hole under a binder.
+def EvalCtx.depth : EvalCtx → Nat
+  | nil                        => 0
+  | .frame _ rest          => EvalCtx.depth rest
+  | .ans (.letA _ _) rest  => EvalCtx.depth rest + 1
+  | .ans (.selA _ _ _) rest => EvalCtx.depth rest
+
+def EvalCtx.depth_eq_boundVariables_length : ∀ (ctx : EvalCtx), EvalCtx.depth ctx = (EvalCtx.boundVariables ctx).length
+  | nil => rfl
+  | .frame _ rest => EvalCtx.depth_eq_boundVariables_length rest
+  | .ans (.letA _ _) rest =>
+    by simp [EvalCtx.depth, EvalCtx.boundVariables]; rw [EvalCtx.depth_eq_boundVariables_length rest]
+  | .ans (.selA _ _ _) rest =>
+    by simp [EvalCtx.depth, EvalCtx.boundVariables]; rw [EvalCtx.depth_eq_boundVariables_length rest]
+
+-- ─── Shifting for evaluation contexts ────────────────────────────────────────
+-- Used when building the delimited continuation in (handle):
+-- the frame/AnsCtx contents must be lifted by 1 to account for the cont λ.
+
+def shiftFrame (c d : Nat) : Frame → Frame
+  | .appL m2     => .appL (shiftChoreo c d m2)
+  | .appR v      => .appR (shiftVal c d v)
+  | .ite p mt me   => .ite p (shiftChoreo c d mt) (shiftChoreo c d me)
+  -- letL: m2 is the body (under the let binder), so use cutoff c+1
+  | .letL ty m2  => .letL ty (shiftChoreo (c + 1) d m2)
+  | .handle h    => .handle (shiftCHandler c d h)
+
+-- letA: m is the expression (NOT under the binder), so use cutoff c
+def shiftAnsCtx (c d : Nat) : AnsCtx → AnsCtx
+  | .letA ty m  => .letA ty (shiftChoreo c d m)
+  | .selA p q l => .selA p q l
+
+def shiftEvalCtx (c d : Nat) : EvalCtx → EvalCtx
+  | .nil          => .nil
+  | .frame f rest => .frame (shiftFrame c d f) (shiftEvalCtx c d rest)
+  | .ans   a rest => .ans   (shiftAnsCtx c d a) (shiftEvalCtx (c + a.binderCount) d rest)
+
+-- ─── Steppable predicate: step_p(ℰ) ─────────────────────────────────────────
+
+inductive Steppable : PName → TyCtx → EvalCtx → Prop where
+  | hole  : ∀ p Γ, Steppable p Γ .nil
+  | frame : ∀ p Γ f rest,
+      Steppable p Γ rest →
+      Steppable p Γ (.frame f rest)
+  | ans   : ∀ p Γ a rest,
+      p ∉ a.pn Γ →
+      Steppable p (a.binders ++ Γ) rest →
+      Steppable p Γ (.ans a rest)
+
+def SteppableAll (ps : List PName) (Γ : TyCtx) (ctx : EvalCtx) : Prop :=
+  ∀ p, p ∈ ps → Steppable p Γ ctx
+
+-- ─── Labels ──────────────────────────────────────────────────────────────────
+
+inductive CLabel : Type where
+  | norm  : CLabel
+  | parts : Finset PName → CLabel
+  | com   : PName → PName → CLabel
+  | sel   : PName → PName → BrLabel → CLabel
+
+inductive EvalLabel : Type where
+  | tau   : EvalLabel
+  | com   : PName → PName → EvalLabel
+  | sel   : PName → PName → BrLabel → EvalLabel
+
+-- ─── Notions of reduction ─────────────────────────────────────────────────────
+
+inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo → CLabel → Choreo → Prop where
+
+  -- (com)   com_{p,q} (c@p)  ↦^{com_{p,q}}  c@q
+  | com (p q : PName) (c : Const) :
+      ChoreoRed F D Γ
+        (.app (.val (.com p q)) (.val (.const c p)))
+        (.com p q)
+        (.val (.const c q))
+
+  -- (select)   select_{p,q} l M  ↦^{select_{p,q} l}  M
+  | select (p q : PName) (l : BrLabel) (m : Choreo) :
+      ChoreoRed F D Γ
+        (.select p q l m)
+        (.sel p q l)
+        m
+
+  -- (app)   (λ T. M) M'  ↦  let T = M' in M
+  | app (ty : Ty) (body m' : Choreo) :
+      ChoreoRed F D Γ
+        (.app (.val (.lam ty body)) m')
+        .norm
+        (.letIn ty m' body)
+
+  -- (let)   let T = V in M  ↦^{pn(V)}  M[0 := V]
+  | letVal (ty : Ty) (v : Val) (m : Choreo) :
+      ChoreoRed F D Γ
+        (.letIn ty (.val v) m)
+        (.parts (pnTy ty ∪ pnVal Γ v))
+        (substChoreo 0 v m)
+
+  -- (if)
+  | ifTrue (p : PName) (mt me : Choreo) :
+      ChoreoRed F D Γ
+        (.ite p (.val (.const (.bool true) p)) mt me)
+        (.parts {p}) mt
+
+  | ifFalse (p : PName) (mt me : Choreo) :
+      ChoreoRed F D Γ
+        (.ite p (.val (.const (.bool false) p)) mt me)
+        (.parts {p}) me
+
+  -- (def)   f(p̄)  ↦^{p̄}  M[q̄ := p̄]   where (f(q̄):T|ē=M) ∈ D
+  | def_ (f : ProcName) (ps qs : List PName) (t : Ty) (ē : List Effect) (body : Choreo) :
+      ⟨f, qs, t, ē, body⟩ ∈ D →
+      ps.length = qs.length →
+      ps.Nodup →
+      ChoreoRed F D Γ (.call f ps) (.parts ps.toFinset) (substPNamesChoreo qs ps body)
+
+  -- (commute)   ℱ[𝒜[M]]  ↦  𝒜[shift(ℱ)[M]]   if pn(M) ⊄ pn(𝒜)
+  --
+  -- When 𝒜 = letA ty m1, the hole moves under a let binder, so free indices
+  -- in the frame's contents must be lifted by a.binderCount to remain valid.
+  -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
+  | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
+      ¬(∃ H, f = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) →
+      ChoreoRed F D Γ
+        (f.fill (a.fill m))
+        .norm
+        (a.fill ((shiftFrame 0 a.binderCount f).fill m))
+
+  -- (handle)
+  --   handle_p̄ ℰ_p̄[raise_{F(p̄)} V] with H
+  --     ↦^{p̄}  H.effBody[0 := cont][1 := V]
+  --   where cont = λ H.T₂[q̄ := p̄]. handle_p̄ (shiftEvalCtx(ℰ))[#d] with H
+  --   and d = ℰ.depth  (accounts for let-binders in ℰ around the hole)
+  --   In H.effBody: index 0 = k, index 1 = x.
+  --   After subst 0 cont: index 0 = x.  Then subst 0 v.
+  | handle (sig : CEffSig) (ctx : EvalCtx) (h : CHandler) (v : Val) :
+      SteppableAll h.eff.params Γ ctx →
+      sig ∈ F →
+      sig.name = h.eff.name →
+      h.eff ∉ ctx.boundHandlers →
+      ChoreoRed F D Γ
+        (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
+        (.parts h.eff.params.toFinset)
+        (substChoreo 0
+          (Val.lam (substPNamesTy sig.params h.eff.params sig.retType)
+              (.handle ((shiftEvalCtx 0 1 ctx).fill (.val (.var (ctx.boundVariables.length)))) (shiftCHandler 0 1 h)))
+          (substChoreo 1 v h.effBody))
+
+  -- (return)   handle_p̄ V with H  ↦^{p̄}  H.retBody[0 := V]
+  | return_ (h : CHandler) (v : Val) :
+      ChoreoRed F D Γ (.handle (.val v) h) (.parts h.eff.params.toFinset) (substChoreo 0 v h.retBody)
+
+inductive ChoreoNormRed (F : List CEffSig) (D : List CProcDef) : TyCtx → Choreo → Choreo → Prop where
+  | base (Γ : TyCtx) (m : Choreo) :
+      ChoreoNormRed F D Γ m m
+  | normRed (Γ : TyCtx) (m m'' m' : Choreo) :
+      ChoreoRed F D Γ m .norm m'' →
+      ChoreoNormRed F D Γ m'' m' →
+      ChoreoNormRed F D Γ m m'
+  -- Congruence: reduce a subterm inside an evaluation context.
+  | lift (Γ : TyCtx) (ctx : EvalCtx) (m m' : Choreo) :
+      ChoreoNormRed F D (ctx.boundVariables ++ Γ) m m' →
+      ChoreoNormRed F D Γ (ctx.fill m) (ctx.fill m')
+  | trans (Γ : TyCtx) (m m'' m' : Choreo) :
+      ChoreoNormRed F D Γ m m'' →
+      ChoreoNormRed F D Γ m'' m' →
+      ChoreoNormRed F D Γ m m'
+
+-- ─── Evaluation strategy ─────────────────────────────────────────────────────
+
+inductive ChoreoStep (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo → EvalLabel → Choreo → Prop where
+
+  -- [c-tau]
+  | tau (p : PName) (ps : Finset PName) (ctx : EvalCtx) (m m' : Choreo) :
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m (.parts ps) m' →
+      p ∈ ps →
+      Steppable p Γ ctx →
+      ChoreoStep F D Γ (ctx.fill m) .tau (ctx.fill m')
+
+  -- [c-norm]
+  | tau_norm (p : PName) (ctx : EvalCtx) (m m' : Choreo) :
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m .norm m' →
+      -- Steppable p Γ ctx →
+      -- p ∈ pnChoreo (ctx.boundVariables ++ Γ) m →
+      ChoreoStep F D Γ (ctx.fill m) .tau (ctx.fill m')
+
+  -- [c-com]
+  | com (p q : PName) (ctx : EvalCtx) (m m' : Choreo) :
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m (.com p q) m' →
+      Steppable p Γ ctx →
+      Steppable q Γ ctx →
+      ChoreoStep F D Γ (ctx.fill m) (.com p q) (ctx.fill m')
+
+  -- [c-select]
+  | sel (p q : PName) (l : BrLabel) (ctx : EvalCtx) (m m' : Choreo) :
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m (.sel p q l) m' →
+      Steppable p Γ ctx →
+      Steppable q Γ ctx →
+      ChoreoStep F D Γ (ctx.fill m) (.sel p q l) (ctx.fill m')
+
+-- ─── Lemmas ─────────────────────────────────────────────────────-────────────
+
+theorem evalCtx_fill_pn (Γ : TyCtx) (ctx : EvalCtx) (m : Choreo) :
+  pnChoreo Γ (ctx.fill m) ⊆ EvalCtx.pn Γ ctx ∪ pnChoreo (ctx.boundVariables ++ Γ) m
+  ∧ EvalCtx.pn Γ ctx ⊆ pnChoreo Γ (ctx.fill m)
+  ∧ pnChoreo (ctx.boundVariables ++ Γ) m ⊆ pnChoreo Γ (ctx.fill m) := by
+  induction ctx generalizing Γ with
+  | nil => simp [EvalCtx.boundVariables, EvalCtx.fill, EvalCtx.pn]
+  | frame f rest ih =>
+    obtain ⟨ih1, ih2, ih3⟩ := ih Γ
+    simp only [Finset.subset_iff, Finset.mem_union] at ih1 ih2 ih3
+    cases f <;>
+    simp only [EvalCtx.fill, Frame.fill, EvalCtx.pn, Frame.pn, EvalCtx.boundVariables, pnChoreo,
+               Finset.subset_iff, Finset.mem_union] <;>
+    exact ⟨fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto,
+           fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto,
+           fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto⟩
+  | ans a rest ih =>
+    cases a with
+    | letA ty m1 =>
+      obtain ⟨ih1, ih2, ih3⟩ := ih (ty :: Γ)
+      simp only [Finset.subset_iff, Finset.mem_union] at ih1 ih2 ih3
+      simp only [EvalCtx.fill, AnsCtx.fill, EvalCtx.pn, AnsCtx.pn, AnsCtx.binders,
+                 EvalCtx.boundVariables, pnChoreo, Finset.subset_iff, Finset.mem_union,
+                 List.singleton_append, List.append_assoc]
+      exact ⟨fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto,
+             fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto,
+             fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto⟩
+    | selA p q l =>
+      obtain ⟨ih1, ih2, ih3⟩ := ih Γ
+      simp only [Finset.subset_iff, Finset.mem_union] at ih1 ih2 ih3
+      simp only [EvalCtx.fill, AnsCtx.fill, EvalCtx.pn, AnsCtx.pn, AnsCtx.binders,
+                 EvalCtx.boundVariables, pnChoreo, Finset.subset_iff, Finset.mem_union,
+                 Finset.mem_insert, Finset.mem_singleton, List.nil_append]
+      exact ⟨fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto,
+             fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto,
+             fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto⟩
+
+end Choreff.Choreo
