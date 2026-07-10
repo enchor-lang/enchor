@@ -2703,7 +2703,7 @@ private lemma findIdx?_congr_of_mem {α : Type*} {l : List α} {p q : α → Boo
 -- positions, it never changes which *name* an unrelated lookup resolves to. Left
 -- as a sorry: a mechanical but fiddly index-shifting argument, not a semantic gap.
 private lemma substPName_eraseIdx_eq {qs ps : List PName} {i : Nat} {q0 : PName}
-    (hNDqs : qs.Nodup) (hLen : ps.length = qs.length) (hq0 : qs[i]? = some q0)
+    (hNDqs : qs.Nodup) (hq0 : qs[i]? = some q0)
     {x : PName} (hx : x ∈ qs) (hxne : x ≠ q0) :
     Choreo.substPName qs ps x = Choreo.substPName (qs.eraseIdx i) (ps.eraseIdx i) x := by
   have hilt : i < qs.length := (List.getElem?_eq_some_iff.mp hq0).1
@@ -2766,7 +2766,7 @@ private lemma lem_projEffect_substPNames {qs ps : List PName} {i : Nat} {q0 r : 
     have hxne : x ≠ q0 := fun hxeq => hq0notin (hxeq ▸ hx)
     have hxqs : x ∈ qs :=
       List.mem_toFinset.mp (hContain (List.mem_toFinset.mpr (List.eraseIdx_subset hx)))
-    exact substPName_eraseIdx_eq hNDqs hLen hq0 hxqs hxne
+    exact substPName_eraseIdx_eq hNDqs hq0 hxqs hxne
 
 -- Lifting `lem_projEffect_substPNames` from a single effect to a whole row.
 private lemma lem_projEffRow_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {ē : List Effect}

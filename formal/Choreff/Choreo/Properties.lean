@@ -459,7 +459,7 @@ theorem lem_pnEffRow_substPNames (qs ps : List PName) (ē : List Effect) :
            lem_pnEff_substPName qs ps e ▸ Finset.mem_image_of_mem _ hq⟩
 
 theorem lem_EffRowNodup_substPNames (qs ps : List PName) (ē : List Effect)
-    (hqsNodup : qs.Nodup) (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : pnEffRow ē ⊆ qs.toFinset) :
+    (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : pnEffRow ē ⊆ qs.toFinset) :
     EffRowNodup ē → EffRowNodup (substPNamesEffRow qs ps ē) := by
   intro hNodup
   simp only [EffRowNodup, substPNamesEffRow]
@@ -487,7 +487,7 @@ theorem lem_EffRowNodup_substPNames (qs ps : List PName) (ē : List Effect)
     · exact ih hesSub hesNodup e_1 hmem
 
 theorem lem_TyEffNodup_substPNames (qs ps : List PName) (t : Ty)
-    (hqsNodup : qs.Nodup) (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : pnTy t ⊆ qs.toFinset) :
+    (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : pnTy t ⊆ qs.toFinset) :
     TyEffNodup t → TyEffNodup (substPNamesTy qs ps t) := by
   intro hNodup
   induction t with
@@ -496,13 +496,13 @@ theorem lem_TyEffNodup_substPNames (qs ps : List PName) (t : Ty)
     simp only [TyEffNodup, substPNamesTy]
     simp [TyEffNodup] at hNodup
     simp [pnTy] at hSub
-    exact ⟨lem_EffRowNodup_substPNames qs ps ē hqsNodup hpsNodup hLen
+    exact ⟨lem_EffRowNodup_substPNames qs ps ē hpsNodup hLen
       (Finset.Subset.trans (Finset.subset_union_right) (Finset.Subset.trans (Finset.subset_union_right) (Finset.Subset.trans (Finset.subset_union_right) hSub)))
       hNodup.1,
       iht1 (Finset.Subset.trans (Finset.subset_union_left) (Finset.Subset.trans (Finset.subset_union_right) hSub)) hNodup.2.1,
       iht2 (Finset.Subset.trans (Finset.subset_union_left) (Finset.Subset.trans (Finset.subset_union_right) (Finset.Subset.trans (Finset.subset_union_right) hSub))) hNodup.2.2⟩
 theorem lem_EffRowSub_substPNames (qs ps : List PName) {Θ : PCtx} {ē1 ē2 : List Effect}
-    (h : EffRow.sub Θ ē1 ē2) (hqsNodup : qs.Nodup) (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : Θ ⊆ qs.toFinset):
+    (h : EffRow.sub Θ ē1 ē2) (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : Θ ⊆ qs.toFinset):
     EffRow.sub (Θ.image (substPName qs ps)) (substPNamesEffRow qs ps ē1)
       (substPNamesEffRow qs ps ē2) := by
   refine ⟨?_, ?_, ?_⟩
@@ -512,7 +512,7 @@ theorem lem_EffRowSub_substPNames (qs ps : List PName) {Θ : PCtx} {ē1 ē2 : Li
     simp only [substPNamesEffRow, List.mem_map] at he ⊢
     obtain ⟨e', he'mem, rfl⟩ := he
     exact ⟨e', h.2.1 he'mem, rfl⟩
-  · exact lem_EffRowNodup_substPNames qs ps ē2 hqsNodup hpsNodup hLen (Finset.Subset.trans h.1 hSub) h.2.2
+  · exact lem_EffRowNodup_substPNames qs ps ē2 hpsNodup hLen (Finset.Subset.trans h.1 hSub) h.2.2
 
 theorem lem_pnTy_substPNames (qs ps : List PName) (t : Ty)
     -- (hqsNodup : qs.Nodup) (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length)
@@ -529,7 +529,7 @@ theorem lem_pnTy_substPNames (qs ps : List PName) (t : Ty)
 
 -- Process-name substitution preserves TySub.
 theorem lem_TySub_substPNames (qs ps : List PName) {Θ : PCtx} {t1 t2 : Ty} (h : TySub Θ t1 t2)
-    (hqsNodup : qs.Nodup) (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : Θ ⊆ qs.toFinset) :
+    (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : Θ ⊆ qs.toFinset) :
     TySub (Θ.image (substPName qs ps)) (substPNamesTy qs ps t1) (substPNamesTy qs ps t2) := by
   induction h with
   | baseat α p hp =>
@@ -551,7 +551,7 @@ theorem lem_TySub_substPNames (qs ps : List PName) {Θ : PCtx} {t1 t2 : Ty} (h :
         simp only [substPNamesEffRow, List.mem_map] at he ⊢
         obtain ⟨e', he'mem, rfl⟩ := he
         exact ⟨e', heff.2.1 he'mem, rfl⟩
-      · exact lem_EffRowNodup_substPNames qs ps eb hqsNodup hpsNodup hLen (Finset.Subset.trans heff.1 hSub) heff.2.2
+      · exact lem_EffRowNodup_substPNames qs ps eb hpsNodup hLen (Finset.Subset.trans heff.1 hSub) heff.2.2
 
 -- substPName qs ps commutes with a further substitution when the argument is in qs'.
 private theorem lem_substPName_comm (qs ps qs' ps' : List PName)
@@ -670,7 +670,7 @@ theorem lem_procsub_in_choreo
     exact TypedC.abs (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       (substPNamesTy qs ps t) (substPNamesTy qs ps t') (ps'.map (substPName qs ps))
       (ē.map (substPNamesEffect qs ps)) (substPNamesChoreo qs ps body)
-      hBody' (lem_TyEffNodup_substPNames qs ps t hQsNodup hPsNodup hLen
+      hBody' (lem_TyEffNodup_substPNames qs ps t hPsNodup hLen
         (Finset.Subset.trans hPnt hΘ) htNodup) hPn'
   | app Θ Γ m1 m2 t t' ps' ē hm1 hm2 ihm1 ihm2 =>
     exact .app (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
@@ -800,7 +800,7 @@ theorem lem_procsub_in_choreo
       (by simp [List.length_map, hLen']) hNodup' hSubstT1 hSubstT2
   | sub Θ Γ m t1 t2 ē1 ē2 hInner hTySub hEffSub ihInner =>
     have hTySub' : TySub (Θ.image (substPName qs ps)) (substPNamesTy qs ps t1) (substPNamesTy qs ps t2) :=
-      lem_TySub_substPNames qs ps hTySub hQsNodup hPsNodup hLen hΘ
+      lem_TySub_substPNames qs ps hTySub hPsNodup hLen hΘ
     have hEffSub' : EffRow.sub (Θ.image (substPName qs ps))
         (ē1.map (substPNamesEffect qs ps)) (ē2.map (substPNamesEffect qs ps)) := by
       refine ⟨?_, ?_, ?_⟩
@@ -810,7 +810,7 @@ theorem lem_procsub_in_choreo
         simp [List.mem_map] at he
         rcases he with ⟨e', he'mem, rfl⟩
         exact List.mem_map_of_mem (hEffSub.2.1 he'mem)
-      · exact lem_EffRowNodup_substPNames qs ps ē2 hQsNodup hPsNodup hLen (Finset.Subset.trans hEffSub.1 hΘ) hEffSub.2.2
+      · exact lem_EffRowNodup_substPNames qs ps ē2 hPsNodup hLen (Finset.Subset.trans hEffSub.1 hΘ) hEffSub.2.2
     exact .sub (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       (substPNamesChoreo qs ps m) (substPNamesTy qs ps t1) (substPNamesTy qs ps t2)
       (ē1.map (substPNamesEffect qs ps)) (ē2.map (substPNamesEffect qs ps))
@@ -840,8 +840,8 @@ lemma lem_well_typed_TyEffNodup_EffRowNodup
   | call Θ Γ f ps qs t ē body hDef hLen hNodup hPn =>
     have hwf := hWFD.2 _ hDef
     simp [WFProcDef] at hwf
-    exact ⟨lem_TyEffNodup_substPNames qs ps _ hwf.2.1 hNodup hLen hwf.2.2.2.1 hwf.2.2.2.2.2.1,
-      lem_EffRowNodup_substPNames qs ps _ hwf.2.1 hNodup hLen hwf.2.2.2.2.1 hwf.2.2.2.2.2.2⟩
+    exact ⟨lem_TyEffNodup_substPNames qs ps _ hNodup hLen hwf.2.2.2.1 hwf.2.2.2.2.2.1,
+      lem_EffRowNodup_substPNames qs ps _ hNodup hLen hwf.2.2.2.2.1 hwf.2.2.2.2.2.2⟩
   | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEffBody hRetBody hRest ihEffBody ihRetBody ihm =>
     have ihm := ihm hΓ
     exact ihRetBody (by simp; exact ⟨ihm.1, hΓ⟩)
@@ -850,8 +850,8 @@ lemma lem_well_typed_TyEffNodup_EffRowNodup
     rw [hEffPs, ht1, ht2]
     have hwf := hWFF.2 sig hSig
     simp [WFEffSig, hSigPs] at hwf
-    exact ⟨hNodup, lem_TyEffNodup_substPNames qs ps _ hwf.1 hNodup hLen hwf.2.1 hwf.2.2.2.1,
-      lem_TyEffNodup_substPNames qs ps _ hwf.1 hNodup hLen hwf.2.2.1 hwf.2.2.2.2⟩
+    exact ⟨hNodup, lem_TyEffNodup_substPNames qs ps _ hNodup hLen hwf.2.1 hwf.2.2.2.1,
+      lem_TyEffNodup_substPNames qs ps _ hNodup hLen hwf.2.2.1 hwf.2.2.2.2⟩
   | sub Θ Γ m t1 t2 ē1 ē2 hInner hTySub hEffSub ihInner =>
     have ihInner := ihInner hΓ
     exact ⟨TyEffNodup.trans _ hTySub ihInner.1, hEffSub.2.2⟩
@@ -1157,7 +1157,7 @@ theorem lem_typed_shiftfree
   | abs Θ Γ t t' ps ē body _ _ _ ihBody =>
       simp only [List.length_cons] at ihBody
       simp [shiftChoreo, shiftVal, ihBody]
-  | app Θ Γ v1 m2 t t' ps ē _ _ ih1 ih2 => simp [shiftChoreo] at ih1; simp [shiftChoreo, ih1, ih2]
+  | app Θ Γ v1 m2 t t' ps ē _ _ ih1 ih2 => simp at ih1; simp [shiftChoreo, ih1, ih2]
   | ite Θ Γ m m1 m2 p t ē _ _ _ _ ihM ih1 ih2 => simp [shiftChoreo, ihM, ih1, ih2]
   | letIn Θ Γ t1 t2 m1 m2 ē _ _ _ ih1 ih2 =>
       simp only [List.length_cons] at ih2
@@ -1521,11 +1521,11 @@ theorem lem_inv_handle
     have hWFtx : TyEffNodup (substPNamesTy qs h.eff.params sig.argType) := by
       have hWFarg := hWFSig.2.1
       rw [WFEffSig, hSigPs] at hWFSig
-      exact lem_TyEffNodup_substPNames _ _ _ hWFSig.1 hNodup hLen hWFSig.2.1 hWFSig.2.2.2.1
+      exact lem_TyEffNodup_substPNames _ _ _ hNodup hLen hWFSig.2.1 hWFSig.2.2.2.1
     have hWFtk : TyEffNodup ((substPNamesTy qs h.eff.params sig.retType).arrow rs ē t) := by
       simp [TyEffNodup]
       rw [WFEffSig, hSigPs] at hWFSig
-      exact ⟨hWFret.2, lem_TyEffNodup_substPNames _ _ _ hWFSig.1 hNodup hLen hWFSig.2.2.1 hWFSig.2.2.2.2, hWFret.1⟩
+      exact ⟨hWFret.2, lem_TyEffNodup_substPNames _ _ _ hNodup hLen hWFSig.2.2.1 hWFSig.2.2.2.2, hWFret.1⟩
     exact ⟨t, _, qs, rs, sig,
       TySub.refl t hTPn hWFret.1, ⟨hEffPn, List.Subset.refl _, hWFret.2⟩,
       (by rw [hT1]; exact hWFtx), hWFm.1, (by rw [hTk]; exact hWFtk),
@@ -1557,9 +1557,9 @@ lemma lem_inv_call
     -- have hpn := lem_pn_in_pctx F D Θ Γ (.call f ps) τ ē hM
     exact ⟨_, _, _, _, hDef, hLen, hNodup, TySub.refl _
       (Finset.Subset.trans (lem_procsub_in_ty _ _ _ hLen hWFDef.2.2.2.1) hPs)
-      (lem_TyEffNodup_substPNames _ _ _ hWFDef.2.1 hNodup hLen hWFDef.2.2.2.1 hWFDef.2.2.2.2.2.1),
+      (lem_TyEffNodup_substPNames _ _ _ hNodup hLen hWFDef.2.2.2.1 hWFDef.2.2.2.2.2.1),
       ⟨Finset.Subset.trans (lem_procsub_in_effrow _ _ _ hLen hWFDef.2.2.2.2.1) hPs, by simp,
-      lem_EffRowNodup_substPNames _ _ _ hWFDef.2.1 hNodup hLen hWFDef.2.2.2.2.1 hWFDef.2.2.2.2.2.2⟩⟩
+      lem_EffRowNodup_substPNames _ _ _ hNodup hLen hWFDef.2.2.2.2.1 hWFDef.2.2.2.2.2.2⟩⟩
   | sub _ _ _ t₁ t₂ ē₁ ē₂ _ hTySub hEffSub ihInner =>
     obtain ⟨qs, M, τ', ē', hDef, hLen, hNodup, hTySub', hEffSub'⟩ := ihInner heq
     exact ⟨qs, M, τ', ē', hDef, hLen, hNodup, TySub.trans _ _ _ hTySub' hTySub, ⟨hEffSub.1, List.Subset.trans hEffSub'.2.1 hEffSub.2.1, hEffSub.2.2⟩⟩
@@ -1701,8 +1701,8 @@ theorem lem_inv_raise
       Finset.Subset.trans (lem_procsub_in_ty qs ps sig.retType hLen (hSigPs ▸ hWFsig.2.2.1)) hIn
     rw [WFEffSig, hSigPs] at hWFsig
     refine ⟨ps, qs, sig, [], [eff], t1, t2, hSig, hIn, hName, hSigPs, hEffPs, hLen, by simp, ?_, ?_, rfl⟩
-    · rw [hT1]; exact TySub.refl _ hArgPn (lem_TyEffNodup_substPNames _ _ _ hWFsig.1 hNodup hLen hWFsig.2.1 hWFsig.2.2.2.1)
-    · rw [hT2]; exact TySub.refl _ hRetPn (lem_TyEffNodup_substPNames _ _ _ hWFsig.1 hNodup hLen hWFsig.2.2.1 hWFsig.2.2.2.2)
+    · rw [hT1]; exact TySub.refl _ hArgPn (lem_TyEffNodup_substPNames _ _ _ hNodup hLen hWFsig.2.1 hWFsig.2.2.2.1)
+    · rw [hT2]; exact TySub.refl _ hRetPn (lem_TyEffNodup_substPNames _ _ _ hNodup hLen hWFsig.2.2.1 hWFsig.2.2.2.2)
   | sub _ _ _ _ _ _ _ _ hTySub _ ihInner =>
     obtain ⟨ps, qs, sig, ps', ē', t1, t2, hSig, hIn, hName, hSigPs, hEffPs, hLen,
             hEffMem, hT1Sub, hT2Sub, hτ⟩ := ihInner h; subst hτ
@@ -3023,7 +3023,7 @@ theorem lem_preservationSmall
       have hy :=
         TypedC.sub _ _ _ (substPNamesTy qs h.eff.params sig.retType) (substPNamesTy qs h.eff.params sig.retType) _ ē'
         (TypedC.var (D := D) (F := F) Θ' (ctx.boundVariables ++ (substPNamesTy qs h.eff.params sig.retType) :: Γ) ctx.boundVariables.length _ (by simp) hPnT2)
-        (TySub.refl _ hPnT2 (lem_TyEffNodup_substPNames qs h.eff.params _ hWFF'.1 hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2)) ⟨hPnē', List.nil_subset _, hWFretBody.2⟩
+        (TySub.refl _ hPnT2 (lem_TyEffNodup_substPNames qs h.eff.params _ hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2)) ⟨hPnē', List.nil_subset _, hWFretBody.2⟩
 
       have hCtxPn := lem_pn_in_pctx_context F D hWFF hWFD _ _ _ _ _ _ _ _ hCtx
       have hCtx' : TypedEC F D h.eff.params.toFinset ((substPNamesTy qs h.eff.params sig.retType) :: Γ) (shiftEvalCtx 0 1 ctx) Θ' (substPNamesTy qs h.eff.params sig.retType) h.retVarTy ē' (h.eff :: ē) := by
@@ -3059,7 +3059,7 @@ theorem lem_preservationSmall
         simp [hCtxbv] at ht
         match ht with
         | .inl hIn => exact hBv t hIn
-        | .inr (.inl hIn) => subst hIn; exact lem_TyEffNodup_substPNames qs h.eff.params _ hWFF'.1 hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2
+        | .inr (.inl hIn) => subst hIn; exact lem_TyEffNodup_substPNames qs h.eff.params _ hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2
         | .inr (.inr hIn) => exact hΓ t hIn
       have hSub := lem_contextSub hWFF hWFD hWFTys hCtx'
         (by rw [hCtxbv]; exact hy)
@@ -3081,7 +3081,7 @@ theorem lem_preservationSmall
         h.contVarTy [] := by
         rw [hTk] at hHandle hTkPn
         rw [hTk]
-        exact TypedC.abs Θ _ _ _ _ _ _ hHandle (lem_TyEffNodup_substPNames qs h.eff.params _ hWFF'.1 hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2) hTkPn
+        exact TypedC.abs Θ _ _ _ _ _ _ hHandle (lem_TyEffNodup_substPNames qs h.eff.params _ hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2) hTkPn
 
       -- Θ ; Γ ⊢ v : T₁[qs/h.eff.params] | ē
       have hv' : TypedC F D Θ Γ (Choreo.val v) (substPNamesTy qs h.eff.params sig.argType) [] := by
