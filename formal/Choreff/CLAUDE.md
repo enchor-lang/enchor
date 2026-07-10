@@ -1,0 +1,219 @@
+# Choreff Module Reference
+
+Quick-lookup guide for definitions and theorems. For the project overview see `../CLAUDE.md`.
+
+## Import / Dependency Order
+
+```
+Common
+  └─ Choreo/Syntax ──── Choreo/Subst ──── Choreo/Typing ──── Choreo/Semantics ──── Choreo/Properties
+  └─ Network/Syntax ─── Network/Subst ─── Network/Typing ─── Network/Semantics
+                                          Projection/Defs  (needs Choreo/Semantics + Network/Subst)
+                                          Prophecy         (needs Projection/Defs + Network/Semantics)
+                                          Projection/Properties (needs all of the above + Choreo/Properties)
+                                          Steps            (needs Choreo/Properties + Projection/Properties + Prophecy)
+```
+
+---
+
+## Common.lean
+
+Primitive sorts shared by both languages:
+
+| Name | Type | Meaning |
+|---|---|---|
+| `PName` | `String` | process name |
+| `BrLabel` | `String` | branch label |
+| `ProcName` | `String` | procedure name |
+| `EffName` | `String` | effect name |
+| `BaseTy` | `String` | base type name |
+| `Const` | inductive | `bool b` or `unit` |
+| `Effect` | structure | `{ name : EffName; params : List PName }` |
+
+---
+
+## Choreo/
+
+### Syntax.lean
+
+Core AST in namespace `Choreff.Choreo`.
+
+**Types** (`Ty`): `arrow T ps ē T'` (function type annotated with participant set `ps` and effect row `ē`), `baseat α p` (base type located at process `p`).
+
+**Terms** (mutually inductive `Val` / `Choreo` / `CHandler`):
+- `Val`: `var` (de Bruijn), `lam`, `com p q` (communication primitive), `const c p`, `raise eff`
+- `Choreo`: `val`, `app`, `letIn`, `ite p cond thenB elseB` (owner `p` decides branch), `select p q l body`, `handle body h`, `call f ps`
+- `CHandler.mk eff tx tk effBody tr retBody` — in `effBody`: idx 0 = `k` (continuation), idx 1 = `x`; in `retBody`: idx 0 = `x`
+
+**Global environments**: `CProcDef` (procedure definition), `CEffSig` (effect signature).
+
+### Subst.lean
+
+- `substChoreo i v M`, `substVal i v V` — substitute `Val` for de Bruijn index `i`
+- `substPNamesChoreo qs ps M` — simultaneously replace process names `qs` with `ps`
+- Shift helpers: `shiftChoreo c d M`, `shiftVal c d V`
+
+### Typing.lean
+
+**Key judgments** (namespace `Choreff.Choreo`):
+
+- `TypedC F D Θ Γ M T ē` — main typing judgment (`Θ ; Γ ⊢_{F,D} M : T | ē`)
+- `TySub Θ t1 t2` — subtyping (contravariant in domain, covariant in codomain, effect row subset)
+- `EffRow.sub Θ ē1 ē2` — `ē1 ⊆ ē2` with `pn(ē2) ⊆ Θ`
+
+**Well-formedness**: `WFEffSigs F`, `WFProcDefs F D` — require distinct names and well-typed bodies.
+
+**Process-name helpers**: `pnTy`, `pnVal Γ`, `pnChoreo Γ`, `pnCHandler Γ`, `pnEffRow`, `pnTy_inner` (strips arrows to reach inner `baseat`).
+
+### Semantics.lean
+
+Evaluation is left-to-right with commute rules to reorder independent subexpressions.
+
+**Structural types**:
+- `Frame` — one-hole contexts wrapping one subterm: `appL`, `appR`, `ite`, `letL`, `handle`
+- `AnsCtx` — answering contexts (hole at continuation position): `letA t m`, `selA p q l`
+- `EvalCtx` — sequence of `Frame` and `AnsCtx` layers (outermost first)
+
+**Key predicates**:
+- `Steppable p Γ ctx` — process `p` can step inside context `ctx` (blocked by `AnsCtx` whose `pn` contains `p`)
+- `SteppableAll ps Γ ctx` — all processes in `ps` are steppable in `ctx`
+
+**Reduction**:
+- `ChoreoRed F D Γ M lbl M'` — notions of reduction with label `CLabel` (`.norm`, `.parts ps`, `.com p q`, `.sel p q l`)
+- `ChoreoStep F D Γ M evlbl M'` — applies `ChoreoRed` under a steppable `EvalCtx`; labels are `EvalLabel` (`.tau`, `.com p q`, `.sel p q l`)
+- `ChoreoNormRed` — reflexive-transitive closure of `.norm` steps only
+
+**`EvalCtx` helpers**: `fill`, `pn`, `boundVariables`, `boundHandlers`, `depth`.
+
+**Theorem** `evalCtx_fill_pn` — sandwich property: `pn(ctx) ⊆ pn(ctx[M]) ⊆ pn(ctx) ∪ pn(M)`.
+
+### Properties.lean
+
+Structural lemmas used throughout the rest of the formalization.
+
+**Type infrastructure**:
+- `TySub.refl`, `TySub.trans` — subtyping is a preorder
+- `eraseEffTy eff T` — remove one effect from all rows in `T`
+- `IsChoreoCommuteStep`, `ChoreoCommuteRed` — commute-only reduction (used in normal-form existence arguments)
+
+**Evaluation context typing** (`TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē`) — types a context as a "function" from a hole of type `τ₁` in inner context `Θ'` to a whole expression of type `τ₂` in outer context `Θ`.
+
+**Weakening**: `lem_weakening_choreo`, `lem_weakening_val`, `lem_weakening_general`, `lem_pctx_extend`, `lem_pctx_narrow_val`
+
+**Inversion lemmas** (chase through `TypedC.sub` wrappers): `lem_inv_app`, `lem_inv_ite`, `lem_inv_letIn`, `lem_inv_sel`, `lem_inv_handle`, `lem_inv_lam`, `lem_inv_com`, `lem_inv_raise`
+
+**Process-name helpers**: `lem_pnTy_nonempty`, `lem_pnChoreo_nonempty`, `lem_pn_in_pctx`, `lem_pnTy_inner_sub_pnChoreo`, `lem_pnTy_inner_unique`
+
+**Substitution lemmas**: `lem_varSub_choreo`, `lem_varSub_pn_choreo`, `lem_procsub_in_choreo`, `lem_pnTy_substPNames`, `lem_TySub_substPNames`
+
+---
+
+## Network/
+
+### Syntax.lean
+
+Namespace `Choreff.Network`.
+
+**Types** (`Ty`): `arrow τ ē τ'`, `base α`, `bot` (diverging/⊥ process; treated equirecursively as `⊥ ≅ ⊥ → ⊥`).
+
+**Terms** (mutually inductive `Val` / `Proc` / `Handler`):
+- `Val`: `var`, `lam`, `fix τ body` (fixpoint; idx 0 = arg, idx 1 = self in body), `send p`, `recv p`, `const c`, `bot`, `raise eff`
+- `Proc`: `val`, `app`, `ite`, `select p l body`, `offer p branches`, `handle`, `call f ps`
+- `Handler` — same structure as `CHandler`
+
+**Network**: `abbrev Network := Finmap (fun _ : PName => Proc)` — unordered parallel composition.
+
+### Subst.lean
+
+Same pattern as `Choreo/Subst.lean`: `substProc`, `substVal`, `shiftProc`, `shiftVal`, `substPNamesProc`.
+
+### Typing.lean
+
+- `TypedN F D Θ Γ P τ ē` — per-process typing judgment
+- `TySub` — includes `bot_unfold : ⊥ ≤ (⊥ → ⊥)` and `trans` (explicit transitivity rule) in addition to standard arrow/base rules
+- `TySub.refl` — proved by structural induction in this file
+
+### Semantics.lean
+
+- `EvalCtx := List Frame` (simpler than Choreo: no `AnsCtx` layer)
+- `ProcRed D P lbl P'` — single-process reduction with `PLabel` (`.sendL p c`, `.recvL p c`, `.selectL p l`, `.offerL p l`, `.silent`)
+- `ProcStep D` — `ProcRed` under an `EvalCtx`
+- `NetStep D N lbl N'` — network reduction: `.tau` (silent), `.com p q` (send/recv sync), `.sel p q l` (select/offer sync)
+- `NetStepSilent_Star` — reflexive-transitive closure of silent `NetStep`
+
+---
+
+## Projection/Defs.lean
+
+Namespace `Choreff`. EPP definitions.
+
+**`MergeProc P1 P2 P`** — merge two projected processes for observer processes in `ite`/`offer`. Only two cases: both `⊥` merges to `⊥`; disjoint `offer` branches merge to their concatenation.
+
+**Type/effect projection**:
+- `projTy : Choreo.Ty → PName → Network.Ty` — project a choreography type to a network type for participant `p`; returns `⊥` if `p` is not involved
+- `projEffect : Effect → PName → Option Effect` — project one effect to a local effect for `p` (renames it to `F_i` where `i` is `p`'s position in `eff.params`); returns `none` if `p` ∉ `eff.params`
+- `projEffRow : List Effect → PName → List Effect`
+
+**Main projection** (mutually inductive, namespace `Choreff`):
+- `ProjVal F D hWFF hWFD p Γ V v` — project choreography value `V` to network value `v` for participant `p`
+- `ProjChoreo F D hWFF hWFD p Γ M P` — project choreography `M` to network process `P` for `p`
+- `ProjHandlerInScope` / `ProjHandlerOutOfScope` — handler projection when `p` is/isn't a handler participant
+
+Each constructor has two variants: `*_in` (p is a participant, produces real code) and `*_bot` (p is not a participant, produces `⊥`). The `WFEffSigs`/`WFProcDefs` witnesses are carried in the relation so that recursion on a `Proj*` derivation always has well-formedness available.
+
+---
+
+## Projection/Properties.lean
+
+References: §5.2 of `choreo-par.lyx`.
+
+**Uniqueness** (complete, with two noted remaining edge cases):
+- `ProjChoreo.inj_eq` — projection determines a unique result
+- `ProjVal.inj_eq`, `ProjHandlerInScope.inj_eq`, `ProjHandlerOutOfScope.inj_eq`
+
+**§5.2 Lemma 2** (complete): `lem_proj_bot` — `P = ⊥ ↔ p ∉ pnChoreo Γ M`; likewise `lem_proj_bot_val`
+
+**§5.2 Lemma 3** (**sorry**): `lem_proj_subst` — projection commutes with substitution
+
+**§5.2 Lemma 4** (complete): `lem_proj_modularity` — if `p ∉ pn(M1)` and `p ∉ pn(M2)`, then `C[M1]` and `C[M2]` project identically for `p`.
+Requires auxiliary types `Context` / `HdlContext` (full choreography contexts with a hole), and helper theorems `context_fill_pn`, `lem_ctx_pnTy_inner`.
+
+---
+
+## Prophecy.lean
+
+Namespace `Choreff.Projection`. An auxiliary reduction relation on Network processes used to prove that the projected network can be rearranged into the shape needed by the simulation argument.
+
+**Structural helpers** (for degenerate/"prophecy-eligible" contexts):
+- `DegenerateFrame` — `select p l`, `offer p l`, `lamapp τ P`
+- `DegenerateCtx` / `DegenerateHdlCtx` — contexts built from both normal `Frame`s and `DegenerateFrame`s
+
+**Relations**:
+- `ProphecyRed D P P'` — one prophecy step: `compute` (silent `ProcRed`), `prune` (drop `offer` branches), `commute` (swap a `Frame` past a `DegenerateFrame`), `bottom` (unfold `⊥`)
+- `ProphecyProcRed D` — `ProphecyRed` under a `DegenerateCtx`
+- `ProphecyStep D N N'` — prophecy step on a network (single process)
+
+---
+
+## Steps.lean
+
+Namespace `Choreff`. Top-level results connecting all three components.
+
+**Auxiliary definitions**:
+- `pnLbl : CLabel → Finset PName`
+- `normalForm`, `commuteNormalForm`, `maximalCtx` — normal-form predicates
+- `redexAt F D Γ p M` — `M` contains a redex that process `p` must participate in
+
+**§5.1 structural lemmas** (all **sorry**):
+- `lem_existenceCommuteNormalForm` — every choreography can be rewritten to commute-normal form for an additional process using only commute steps
+- `lem_existenceNormalForm` — every choreography reduces to normal form via commute and `app` steps
+
+**Progress-like lemmas** (partial):
+- `lem_chorNextStepEff` — for a typed choreography `M` with `p ∈ pn(M)`, one of three cases holds: a redex exists, `M` is a value stack, or `M` wraps an unhandled `raise`
+- `lem_chorNextStep` — simpler variant without effect cases
+
+**Prophecy theorems**: `lem_prophecy_sub`, `lem_prophecy_completeness`, `lem_prophecy_soundness_silent`, `lem_prophecy_soundness_nonsilent`
+
+**Main theorems** (**sorry**):
+- `projection_completeness` — Choreo step ↝ matching Network step
+- `projection_soundness` — Network step ↝ matching Choreo step
