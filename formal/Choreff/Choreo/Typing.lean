@@ -54,7 +54,7 @@ mutual
 
   def pnChoreo (Γ : TyCtx) : Choreo → Finset PName
     | .val v           => pnVal Γ v
-    | .app m1 m2       => pnChoreo Γ m1 ∪ pnChoreo Γ m2
+    | .app v m         => pnVal Γ v ∪ pnChoreo Γ m
     | .letIn t m1 m2   => pnTy t ∪ pnChoreo Γ m1 ∪ pnChoreo (t :: Γ) m2
     | .ite p m1 m2 m3  => {p} ∪ pnChoreo Γ m1 ∪ pnChoreo Γ m2 ∪ pnChoreo Γ m3
     | .select p q _ m  => {p, q} ∪ pnChoreo Γ m
@@ -142,10 +142,10 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') []
 
   -- [TApp]
-  | app (Θ : PCtx) (Γ : TyCtx) (m1 m2 : Choreo) (t t' : Ty) (ps : List PName) (ē : List Effect) :
-      TypedC F D Θ Γ m1 (.arrow t ps ē t') ē →
-      TypedC F D Θ Γ m2 t ē →
-      TypedC F D Θ Γ (.app m1 m2) t' ē
+  | app (Θ : PCtx) (Γ : TyCtx) (v : Val) (m : Choreo) (t t' : Ty) (ps : List PName) (ē : List Effect) :
+      TypedC F D Θ Γ (.val v) (.arrow t ps ē t') ē →
+      TypedC F D Θ Γ m t ē →
+      TypedC F D Θ Γ (.app v m) t' ē
 
   -- [TIf]
   | ite (Θ : PCtx) (Γ : TyCtx) (m m1 m2 : Choreo) (p : PName) (t : Ty) (ē : List Effect) :

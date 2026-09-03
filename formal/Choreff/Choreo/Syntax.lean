@@ -32,7 +32,7 @@ mutual
 
   inductive Choreo : Type where
     | val    : Val → Choreo
-    | app    : Choreo → Choreo → Choreo
+    | app    : Val → Choreo → Choreo
     | letIn  : Ty → Choreo → Choreo → Choreo   -- let T = M in M  (binds index 0 in second M)
     | ite    : PName → Choreo → Choreo → Choreo → Choreo -- if p.M then M else M
     | select : PName → PName → BrLabel → Choreo → Choreo
