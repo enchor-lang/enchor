@@ -2683,6 +2683,8 @@ private lemma lem_val_const_basety
 -- If Θ ; Γ ⊢ M : τ | ē  and  F D ⊢ M ↦^lbl M',
 -- then Θ ; Γ ⊢ M' : τ | ē.
 -- Proof: By induction on the typing derivation hM, so that the sub case gets a usable IH.
+/-- Preservation for a single unlabeled `ChoreoRed` step (no evaluation
+context involved yet): typing is preserved across the step. -/
 theorem lem_preservationSmall
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
@@ -3205,6 +3207,9 @@ theorem lem_preservationSmall
 -- thm_preservation (Preservation)
 -- If Θ ; Γ ⊢ M : τ | ē  and  F D ⊢ M --lbl--> M',
 -- then Θ ; Γ ⊢ M' : τ | ē.
+/-- Main Choreo-level subject reduction theorem: a `ChoreoStep` (a
+`ChoreoRed` step taken under any steppable evaluation context, any label)
+preserves the type and effect row. -/
 theorem thm_preservation
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
     (M M' : Choreo) (lbl : EvalLabel)
@@ -3436,6 +3441,9 @@ private lemma lem_val_var_empty
 --   (1) M is a value,
 --   (2) ∃ M' lbl, ChoreoStep D [] M lbl M',
 --   (3) M = ℰ[raise eff V] where eff ∈ ē, eff ∉ bh(ℰ), and the parameters of eff are steppable in ℰ.
+/-- Progress with ambient effects: a well-typed closed choreography is
+either a value, can take a `ChoreoStep`, or is stuck decomposed as
+`ℰ[raise eff V]` for an effect `eff` declared in `ē` but not handled by `ℰ`. -/
 theorem lem_progressEff
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
@@ -3693,6 +3701,10 @@ theorem lem_progressEff
 
 -- thm_progress (Progress)
 -- If θ ; [] ⊢ M : τ | [], then either M is a value or M steps.
+/-- Main Choreo-level progress theorem, no ambient effects (`ē = []`):
+a well-typed closed choreography is either a value or can take a
+`ChoreoStep`. Specializes `lem_progressEff` by ruling out the stuck-raise
+case, which is impossible when `ē = []`. -/
 theorem thm_progress
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)

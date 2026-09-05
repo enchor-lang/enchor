@@ -1924,6 +1924,8 @@ theorem lem_procsub_in_proc
 -- only exists once paired with a matching send at the NetStep level), and
 -- sendL/selectL/offerL are properly about matching two processes across a
 -- network, not a single-process fact. See project discussion.
+/-- Subject reduction for `.silent` `ProcRed`: a well-typed single process
+that takes a pure (silent) reduction step keeps the same type and effect row. -/
 theorem procRed_preservation
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
@@ -2095,6 +2097,9 @@ theorem procRed_preservation
       exact TypedN.sub Θ Γ (substProc 0 v h.retBody) τ0 τ ē0 ē hSubst hSub hESub
 
 -- ─── Single-process preservation (silent steps only) ──────────────────────────
+/-- Subject reduction for `.silent` `ProcStep` (a `procRed_preservation` step
+taken inside an evaluation context): follows by typing the context separately
+via `lem_effectsToContexts`/`lem_contextSub` and reassembling. -/
 theorem procStep_preservation
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)

@@ -441,6 +441,10 @@ private lemma commuteNF_not_normalForm_has_app (F : List CEffSig) (D : List CPro
 -- - Each app beta step strictly decreases lambdaCount by 1.
 -- Strategy each iteration: reduce to commuteNF (no lambda count change), then
 -- fire one app beta step (decrement), repeat until normalForm is reached.
+/-- Every choreography reduces, via `ChoreoNormRed` (commute steps plus
+`.norm`/app-beta steps), to a `normalForm` — one with no `.norm`-reducible
+redex left. Proved by strong induction on a decreasing `lambdaCount`
+measure, alternating with `lem_existenceCommuteNF`. -/
 theorem lem_existenceNormalForm:
     ∃ (M_r : Choreo), normalForm F D [] M_r ∧ ChoreoNormRed F D [] M M_r := by
   suffices aux : ∀ n (N : Choreo), lambdaCount N ≤ n →
@@ -683,11 +687,13 @@ private def AnsCtxsOK (p : PName) (Γ : TyCtx) : List AnsCtx → Prop
   | a :: rest  => p ∉ a.pn Γ ∧ AnsCtxsOK p (a.binders ++ Γ) rest
 
 -- -- lem_chorNextStepEff (Next Step with Effects)
--- -- Let M be a closed choreography with Θ ; [] ⊢ M : τ | ē and p ∈ pnChoreo [] M.
--- -- Then one of the following holds:
--- --   (1) M = ℰ[Δ] for some ℰ, Δ where Δ is a redex at p and ℰ is steppable at p, or
--- --   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value and p ∉ pn(𝒜⋆), or
--- --   (3) M = ℰ[raise_{F(p̄)} V] for some ℰ where p̄ are steppable in ℰ, F(p̄) ∈ ē, and F(p̄) ∉ ℰ.boundHandlers.
+/-- For a typed choreography `M` in which participant `p` occurs, exactly
+one of four shapes holds: `M` decomposes as a `p`-steppable context around a
+`p`-redex; `M` is a stack of answering contexts around a value with `p` not
+in any of them; `M` is stuck as a context around `raise eff M'` for an
+unhandled `eff ∈ ē`; or `M` is stuck at a free variable `p`-relevant
+position. The effect-aware progress lemma feeding `lem_chorNextStep` and the
+projection simulation argument. -/
 theorem lem_chorNextStepEff
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ :∀ t ∈ Γ, Choreo.TyEffNodup t)
@@ -1202,6 +1208,9 @@ theorem lem_chorNextStepEff
 -- Then one of the following holds:
 --   (1) M = ℰ[Δ] for some ℰ, Δ where Δ is a redex at p and ℰ is steppable at p, or
 --   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value and p ∉ pn(𝒜⋆).
+/-- Effect-free specialization of `lem_chorNextStepEff` for a closed program
+(`Γ = []`, `ē = []`): the stuck-on-`raise` case is impossible, leaving just
+the redex-decomposition and value-stack cases. -/
 theorem lem_chorNextStep
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
@@ -1228,6 +1237,10 @@ theorem lem_chorNextStep
 -- ─── §5.2 Lemma 9: Redex maps to redex ──────────────────────────────────────
 
 -- TODO: Replace D_n with the projection of D_c
+/-- Simulation step for projection: if `Δ` is a redex at participant `r`
+(`redexAt`, not itself a `.norm`-reducible commute/app redex) and `Pδ` is
+its projection, then `Pδ` can itself take a `Network.ProcRed` step. The core
+lemma feeding the (not-yet-proved) EPP completeness theorem. -/
 theorem lem_proj_redex_to_redex
     -- (F   : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c) (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
@@ -2492,6 +2505,9 @@ private lemma raise_vs_ctx0_absurd
               (by simpa using hSteppableRest2) hRed2p' hRed2q' hNormSub'
         | selA _ _ _ => simp [EvalCtx.fill, AnsCtx.fill] at hEq
 
+/-- In a `normalForm` choreography `M`, the evaluation-context decomposition
+exposing a redex shared by two participants `p` and `q` is unique: any two
+such decompositions of `M` agree on both the context and the redex. -/
 lemma lem_normalForm_unique_decomp
     {ctx1 ctx2 : EvalCtx} {Δ1 Δ2 : Choreo}
     (hNorm : normalForm F D Γ M)

@@ -1181,6 +1181,10 @@ end
 
 mutual
 
+/-- Projection is modular: if `p ∉ pn(M1)` and `p ∉ pn(M2)`, then plugging
+`M1` or `M2` into the same choreography context `C` gives the same
+projection for `p`. So `p`'s projected code only depends on the parts of
+the choreography that mention `p`. -/
 theorem lem_proj_modularity
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
@@ -2835,6 +2839,9 @@ def Network.Ty.depth : Network.Ty → Nat
 --   (2)  (Θ \ {p}) ; projCtx Γ p ⊢_N PM : projTy T p | projEffRow ē p
 --          (signed projCEffSigs F / D_n)
 
+/-- `MergeProc` preserves typing: merging two projected branches (e.g. from
+projecting `ite`/`offer` for a non-participant) that both have type `τ | ē`
+yields a merged process of the same type. -/
 theorem lem_MergeProc_typed
     (hMerge : MergeProc PM1 PM2 merged)
     (hTyped1 : Network.TypedN F D Γ Θ PM1 τ ē) (hTyped2 : Network.TypedN F D Γ Θ PM2 τ ē) :
@@ -2857,6 +2864,12 @@ theorem lem_MergeProc_typed
       (fun h => hNe1 (by cases bs1 with | nil => rfl | cons a as => exact absurd h (by simp)))
       hBrs
 
+/-- **EPP preserves typing.** If a choreography `M` is well-typed with
+`T | ē`, then for every participant `p` its projection `PM` (via
+`ProjChoreo`) is a well-typed Network process at the projected type and
+effect row (`projTy T p | projEffRow ē p`), against the projected global
+environment `D_n`. This is the central correctness result for endpoint
+projection at the type level. -/
 theorem proj_type_preservation
     (F : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c) (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
@@ -3638,6 +3651,10 @@ private lemma mem_eraseIdx_of_mem_of_ne {l : List PName} {i : Nat} {p x : PName}
   rw [heq, hIdx] at h1
   exact hxne (Option.some.inj h1).symm
 
+/-- **EPP preserves procedure-definition well-formedness.** Projecting a
+well-formed Choreo procedure environment `D` (`Choreo.WFProcDefs`) yields a
+well-formed Network procedure environment `D_n` (`Network.WFProcDefs`), for
+any valid projection witness `IsProjProcDefs`. -/
 theorem proj_WFDef_preservation
     (hWFCDef: Choreo.WFProcDefs F D)
     (hProj: IsProjProcDefs F D hWFF hWFD D_n):

@@ -89,7 +89,14 @@ Evaluation is left-to-right with commute rules to reorder independent subexpress
 
 ### Properties.lean
 
-Structural lemmas used throughout the rest of the formalization.
+Structural lemmas used throughout the rest of the formalization, plus the two main
+theorems of the Choreo language.
+
+**Main theorems**:
+- `thm_preservation` — a `ChoreoStep` preserves typing (any label, under a steppable evaluation context)
+- `thm_progress` — a closed, well-typed, effect-free choreography is a value or can step
+- `lem_progressEff` — progress with ambient effects: value, steps, or stuck on an unhandled `raise`
+- `lem_preservationSmall` — preservation for a single unlabeled `ChoreoRed` step (no evaluation context)
 
 **Type infrastructure**:
 - `TySub.refl`, `TySub.trans` — subtyping is a preorder
@@ -141,6 +148,24 @@ Same pattern as `Choreo/Subst.lean`: `substProc`, `substVal`, `shiftProc`, `shif
 - `NetStep D N lbl N'` — network reduction: `.tau` (silent), `.com p q` (send/recv sync), `.sel p q l` (select/offer sync)
 - `NetStepSilent_Star` — reflexive-transitive closure of silent `NetStep`
 
+### Properties.lean
+
+Structural lemmas, mirroring `Choreo/Properties.lean`'s shape, culminating in preservation.
+
+**Main theorems**:
+- `procRed_preservation` — subject reduction for `.silent` `ProcRed` (a single process's pure reduction)
+- `procStep_preservation` — subject reduction for `.silent` `ProcStep` (built from `procRed_preservation` plus context typing)
+
+Scoped to `.silent` labels only: `send`/`recv`/`select`/`offer` preservation is a
+network-level (`NetStep`) question, not a single-process fact — see
+`lem_effectsToContexts`/`lem_contextSub` (evaluation-context typing) below.
+
+**Shared infrastructure** (same role as the Choreo analogues): `lem_weakening_general`/
+`lem_weakening_val`/`lem_weakening_TypedEC`, `lem_inv_*` inversion lemmas
+(app/ite/bot/lam/fix/call/raise/handle/offer), `lem_varSub_proc`, `lem_procsub_in_proc`
+(process-name substitution preserves typing), `EffRow_sub_mono`/`TySub_mono`/
+`lem_pctx_extend` (Θ-monotonicity).
+
 ---
 
 ## Projection/Defs.lean
@@ -165,18 +190,21 @@ Each constructor has two variants: `*_in` (p is a participant, produces real cod
 
 ## Projection/Properties.lean
 
-References: §5.2 of `choreo-par.lyx`.
+References: §5.2/§5.3 of `choreo-par.lyx`. Fully proved, no `sorry`s.
 
-**Uniqueness** (complete, with two noted remaining edge cases):
+**Uniqueness**:
 - `ProjChoreo.inj_eq` — projection determines a unique result
-- `ProjVal.inj_eq`, `ProjHandlerInScope.inj_eq`, `ProjHandlerOutOfScope.inj_eq`
+- `ProjVal.inj_eq`, `ProjHandlerInScope.inj_eq`, `ProjHandlerOutOfScope.inj_eq`, `MergeProc.inj_eq`
 
-**§5.2 Lemma 2** (complete): `lem_proj_bot` — `P = ⊥ ↔ p ∉ pnChoreo Γ M`; likewise `lem_proj_bot_val`
+**§5.2 Lemma 2**: `lem_proj_bot` — `P = ⊥ ↔ p ∉ pnChoreo Γ M`; likewise `lem_proj_bot_val`
 
-**§5.2 Lemma 3** (**sorry**): `lem_proj_subst` — projection commutes with substitution
-
-**§5.2 Lemma 4** (complete): `lem_proj_modularity` — if `p ∉ pn(M1)` and `p ∉ pn(M2)`, then `C[M1]` and `C[M2]` project identically for `p`.
+**§5.2 Lemma 4**: `lem_proj_modularity` — if `p ∉ pn(M1)` and `p ∉ pn(M2)`, then `C[M1]` and `C[M2]` project identically for `p`.
 Requires auxiliary types `Context` / `HdlContext` (full choreography contexts with a hole), and helper theorems `context_fill_pn`, `lem_ctx_pnTy_inner`.
+
+**§5.3 Theorem — projection preserves typing** (the headline result of this file):
+- `proj_type_preservation` — if `M` is typed `T | ē`, then for every participant `p`, `M`'s projection is a well-typed Network process at `projTy T p | projEffRow ē p`
+- `proj_WFDef_preservation` — EPP preserves procedure-definition well-formedness (`Choreo.WFProcDefs → Network.WFProcDefs` under `IsProjProcDefs`)
+- `lem_MergeProc_typed` — `MergeProc` preserves typing (needed for the `ite`/`offer` cases of `proj_type_preservation`)
 
 ---
 
@@ -197,23 +225,31 @@ Namespace `Choreff.Projection`. An auxiliary reduction relation on Network proce
 
 ## Steps.lean
 
-Namespace `Choreff`. Top-level results connecting all three components.
+Namespace `Choreff`. Top-level results connecting all three components. Fully proved,
+no `sorry`s — but this is *infrastructure* toward projection completeness/soundness, not
+those theorems themselves (see `../CLAUDE.md`'s Proof Status table; those two are not yet
+started).
 
 **Auxiliary definitions**:
 - `pnLbl : CLabel → Finset PName`
-- `normalForm`, `commuteNormalForm`, `maximalCtx` — normal-form predicates
+- `normalForm`, `commuteNormalForm`, `maximalCtx`, `commuteNF` — normal-form predicates
 - `redexAt F D Γ p M` — `M` contains a redex that process `p` must participate in
 
-**§5.1 structural lemmas** (all **sorry**):
-- `lem_existenceCommuteNormalForm` — every choreography can be rewritten to commute-normal form for an additional process using only commute steps
-- `lem_existenceNormalForm` — every choreography reduces to normal form via commute and `app` steps
+**§5.1 structural lemmas — normal-form existence**:
+- `lem_existenceCommuteNF` — every choreography can be rewritten to `commuteNF` (no commute-redex left anywhere) using only commute steps
+- `lem_existenceNormalForm` — every choreography reduces to `normalForm` via commute and `.norm` (app-beta) steps
 
-**Progress-like lemmas** (partial):
-- `lem_chorNextStepEff` — for a typed choreography `M` with `p ∈ pn(M)`, one of three cases holds: a redex exists, `M` is a value stack, or `M` wraps an unhandled `raise`
-- `lem_chorNextStep` — simpler variant without effect cases
+**Progress-like lemmas** (case-complete "what can `M` do next" analysis, feeding the
+future simulation argument):
+- `lem_chorNextStepEff` — for a typed choreography `M` with `p ∈ pn(M)`, exactly one of four cases holds: a `p`-redex exists under a steppable context, `M` is a value stack (answering contexts around a value), `M` is stuck on an unhandled `raise`, or `M` is stuck at a free variable
+- `lem_chorNextStep` — closed/effect-free specialization (just the first two cases)
 
-**Prophecy theorems**: `lem_prophecy_sub`, `lem_prophecy_completeness`, `lem_prophecy_soundness_silent`, `lem_prophecy_soundness_nonsilent`
+**§5.2 Lemma 9 — redex maps to redex**:
+- `lem_proj_redex_to_redex` — if `Δ` is a redex at participant `r`, its projection `Pδ` can itself take a `Network.ProcRed` step (the core simulation-step lemma)
 
-**Main theorems** (**sorry**):
-- `projection_completeness` — Choreo step ↝ matching Network step
-- `projection_soundness` — Network step ↝ matching Choreo step
+**Uniqueness of normal-form decomposition**:
+- `lem_normalForm_unique_decomp` — in a `normalForm` choreography, the context/redex decomposition exposing a redex shared by two participants is unique
+
+**Not yet present**: the actual `projection_completeness`/`projection_soundness` theorems,
+and anything consuming `Prophecy.lean`'s `ProphecyRed`/`ProphecyProcRed`/`ProphecyStep`
+relations (defined but currently unused) — this is the natural next work.
