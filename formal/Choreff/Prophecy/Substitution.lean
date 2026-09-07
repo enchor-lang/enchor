@@ -7,6 +7,7 @@ import Choreff.Network.Properties
 import Choreff.Projection.Properties
 import Choreff.Prophecy.Defs
 import Choreff.Prophecy.Ctx
+import Choreff.Prophecy.Preservation
 
 -- Substitution lemmas for the prophecy relation.
 --
@@ -428,32 +429,346 @@ theorem typedDegCtx_weaken
     (hCtx : TypedDegenerateCtx FSig D Θ (Γ₁ ++ Γ) O τ₁ ē₁ τ ē) :
     TypedDegenerateCtx FSig D Θ (Γ₁ ++ Δ ++ Γ)
       (O.shift Γ₁.length Δ.length) τ₁ ē₁ τ ē := by
-  sorry
+  generalize hΓ : Γ₁ ++ Γ = Γ' at hCtx
+  induction hCtx generalizing Γ₁ with
+  | hole Γ' t r => exact .hole _ t r
+  | frame Γ' Fr C _ _ _ _ _ _ _ hFr ih =>
+      subst hΓ
+      refine .frame _ (Network.shiftFrame Γ₁.length Δ.length Fr) _ _ _ _ _ _ _
+        (ih rfl) ?_
+      have := Network.lem_weakening_TypedEC_general Γ₁ Δ Γ hFr
+      simpa [Network.shiftEvalCtx] using this
+  | dfSelect Γ' p l C _ _ _ _ hp _ ih =>
+      subst hΓ; exact .dfSelect _ p l _ _ _ _ _ hp (ih rfl)
+  | dfOffer Γ' p l C _ _ _ _ hp _ ih =>
+      subst hΓ; exact .dfOffer _ p l _ _ _ _ _ hp (ih rfl)
+  | dfLamapp Γ' t Q C _ _ _ e _ hQ hPn ih =>
+      subst hΓ
+      exact .dfLamapp _ t _ _ _ _ _ _ (ih (Γ₁ := t :: Γ₁) rfl)
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ Q t e hQ) hPn
+  | offer Γ' p bs as l C _ t' _ e' hp hBrs _ ih =>
+      subst hΓ
+      refine .offer _ p _ _ l _ _ _ _ _ hp ?_ (ih rfl)
+      intro l' P' hmem
+      rw [Network.shiftBrs_eq_map, Network.shiftBrs_eq_map, ← List.map_append,
+        List.mem_map] at hmem
+      obtain ⟨b, hb, hEq⟩ := hmem
+      obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. ▸ hEq
+      exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ b.2 t' e' (hBrs b.1 b.2 hb)
+  | lam Γ' t τ' ē' C _ _ _ hPn ih =>
+      subst hΓ; exact .lam _ t τ' ē' _ _ _ (ih (Γ₁ := t :: Γ₁) rfl) hPn
+  | appR Γ' P' C _ _ _ _ e hP' _ ih =>
+      subst hΓ
+      exact .appR _ _ _ _ _ _ _ _
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e hP') (ih rfl)
+  | ifThen Γ' P' P2 C _ t' _ e' hP' hP2 _ ih =>
+      subst hΓ
+      exact .ifThen _ _ _ _ _ _ _ _
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e' hP')
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P2 t' e' hP2) (ih rfl)
+  | ifElse Γ' P' P1 C _ t' _ e' hP' hP1 _ ih =>
+      subst hΓ
+      exact .ifElse _ _ _ _ _ _ _ _
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e' hP')
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P1 t' e' hP1) (ih rfl)
+  | handleEff Γ' P' eff tx tk tr C P_ret _ t' _ e' qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
+      subst hΓ
+      refine .handleEff _ _ eff tx tk tr _ _ _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ (ih (Γ₁ := tk :: tx :: Γ₁) rfl) ?_ ?_
+      · exact Network.lem_weakening_general FSig D Θ Γ Δ (tr :: Γ₁) P_ret t' e' hRet
+      · exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' tr (eff :: e') hP'T
+  | handleRet Γ' P' eff tx tk tr P_eff C _ t' _ e' qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
+      subst hΓ
+      refine .handleRet _ _ eff tx tk tr _ _ _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ ?_ (ih (Γ₁ := tr :: Γ₁) rfl) ?_
+      · exact Network.lem_weakening_general FSig D Θ Γ Δ (tk :: tx :: Γ₁) P_eff t' e' hEff
+      · exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' tr (eff :: e') hP'T
+  | fix Γ' t τ' ē' C _ _ _ hPn ih =>
+      subst hΓ
+      exact .fix _ t τ' ē' _ _ _ (ih (Γ₁ := t :: .arrow t ē' τ' :: Γ₁) rfl) hPn
+  | sub Γ' C _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
+      exact .sub _ _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih hΓ)
 
 theorem prophecyRed_shift
     (hWFD : WFProcDefs FSig D) {Γ₁ Δ Γ : TyCtx} {ē : List Effect} {R R' : Proc}
     (hStep : ProphecyRed FSig D Θ (Γ₁ ++ Γ) ē R R') :
     ProphecyRed FSig D Θ (Γ₁ ++ Δ ++ Γ) ē
-      (Network.shiftProc Γ₁.length Δ.length R) (Network.shiftProc Γ₁.length Δ.length R') := by
-  sorry
+      (Network.shiftProc Γ₁.length Δ.length R)
+      (Network.shiftProc Γ₁.length Δ.length R') := by
+  cases hStep with
+  | compute R R' hRed =>
+      exact .compute _ _ (Network.ProcRed_shift hWFD Γ₁.length Δ.length hRed)
+  | prune q brs brs' hSub hNe =>
+      simp only [Network.shiftProc]
+      refine .prune q _ _ ?_ ?_
+      · rw [Network.shiftBrs_eq_map, Network.shiftBrs_eq_map]
+        exact List.map_subset _ hSub
+      · cases brs' with
+        | nil => exact absurd rfl hNe
+        | cons b rest => simp [Network.shiftBrs]
+  | commute Fr B P hSide =>
+      rw [Network.shiftProc_frame_fill, DegenerateFrame.shift_fill,
+          DegenerateFrame.shift_fill, Network.shiftProc_frame_fill]
+      have hFrame :
+          Network.shiftFrame (Γ₁.length + B.binderCount) Δ.length
+              (Network.shiftFrame 0 B.binderCount Fr)
+            = Network.shiftFrame 0 (B.shift Γ₁.length Δ.length).binderCount
+                (Network.shiftFrame Γ₁.length Δ.length Fr) := by
+        rw [DegenerateFrame.binderCount_shift]
+        have := Network.shift_comm_frame Γ₁.length Δ.length B.binderCount 0 Fr
+        simpa using this.symm
+      rw [hFrame]
+      refine .commute (Network.shiftFrame Γ₁.length Δ.length Fr)
+        (B.shift Γ₁.length Δ.length) _ ?_
+      -- Shifting keeps a handler's effect, and weakening keeps the witness row.
+      rintro h hFr t Q hB
+      cases B with
+      | select p l => exact absurd hB (by simp [DegenerateFrame.shift])
+      | offer p l => exact absurd hB (by simp [DegenerateFrame.shift])
+      | lamapp t0 Q0 =>
+          simp only [DegenerateFrame.shift, DegenerateFrame.lamapp.injEq] at hB
+          obtain ⟨rfl, rfl⟩ := hB
+          cases Fr with
+          | handle h₀ =>
+              simp only [Network.shiftFrame, Network.Frame.handle.injEq] at hFr
+              subst hFr
+              obtain ⟨ē', hSubset, hNotIn, hQ⟩ := hSide h₀ rfl t0 Q0 rfl
+              refine ⟨ē', hSubset, ?_, ?_⟩
+              · cases h₀ with
+                | mk e tx tk be tr br =>
+                    simpa [Network.shiftHandler, Network.Handler.eff] using hNotIn
+              · exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ Q0 t0 ē' hQ
+          | appL _ => simp [Network.shiftFrame] at hFr
+          | appR _ => simp [Network.shiftFrame] at hFr
+          | ite _ _ => simp [Network.shiftFrame] at hFr
+  | bottom R =>
+      simp only [Network.shiftProc, Network.shiftVal]
+      exact .bottom _
 
 theorem prophecyProcRed_shift
     (hWFD : WFProcDefs FSig D) {Γ₁ Δ Γ : TyCtx} {τ : Ty} {ē : List Effect}
     {P P' : Proc}
     (hRed : ProphecyProcRed FSig D Θ (Γ₁ ++ Γ) τ ē P P') :
     ProphecyProcRed FSig D Θ (Γ₁ ++ Δ ++ Γ) τ ē
-      (Network.shiftProc Γ₁.length Δ.length P) (Network.shiftProc Γ₁.length Δ.length P') := by
-  sorry
+      (Network.shiftProc Γ₁.length Δ.length P)
+      (Network.shiftProc Γ₁.length Δ.length P') := by
+  cases hRed with
+  | step R R' O τ₁ ē₁ hCtx hR hStep =>
+      have hIdx : Γ₁.length + O.depth = (O.tyCtx ++ Γ₁).length := by
+        rw [O.depth_eq_tyCtx_length, List.length_append]; omega
+      rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill, hIdx]
+      refine .step _ _ (O.shift Γ₁.length Δ.length) τ₁ ē₁ (typedDegCtx_weaken hCtx) ?_ ?_
+      · rw [DegenerateCtx.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
+        exact Network.lem_weakening_general FSig D Θ Γ Δ (O.tyCtx ++ Γ₁) R τ₁ ē₁
+          (by rw [← List.append_assoc] at hR; exact hR)
+      · rw [DegenerateCtx.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
+        exact prophecyRed_shift hWFD (by rw [← List.append_assoc] at hStep; exact hStep)
+
+-- Walks an `offer`'s branch list left to right: branches before the hole are
+-- already rewritten to `v'`, those after are still at `v` — the appendix's
+-- `{l_j : P_j[x:=Q']}_{j<i} ∪ {l_j : P_j[x:=Q]}_{j>i}`.
+theorem sub_prophecy_brs
+    (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ₁ Γ : TyCtx} {v v' : Network.Val} {τ₂ : Ty}
+    (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ [])
+    (hv' : Network.TypedN FSig D Θ Γ (.val v') τ₂ [])
+    {p : PName} {τ : Ty} {ē : List Effect} (hp : p ∈ Θ) :
+    ∀ (brs before : List (BrLabel × Proc)),
+      (∀ l P, (l, P) ∈ brs → Network.TypedN FSig D Θ (Γ₁ ++ τ₂ :: Γ) P τ ē) →
+      (∀ l P, (l, P) ∈ before → Network.TypedN FSig D Θ (Γ₁ ++ Γ) P τ ē) →
+      (∀ l P, (l, P) ∈ brs →
+        ProphecyProcRedStar FSig D Θ (Γ₁ ++ Γ) τ ē
+          (substProc Γ₁.length v P) (substProc Γ₁.length v' P)) →
+      ProphecyProcRedStar FSig D Θ (Γ₁ ++ Γ) τ ē
+        (.offer p (before ++ Network.substBrs Γ₁.length v brs))
+        (.offer p (before ++ Network.substBrs Γ₁.length v' brs))
+  | [], before, _, _, _ => by simp only [Network.substBrs]; exact .refl _
+  | (l, b) :: rest, before, hBrs, hBefore, hIH => by
+      -- the still-unrewritten tail, and the newly rewritten head, are well typed
+      have hTail : ∀ (w : Network.Val), Network.TypedN FSig D Θ Γ (.val w) τ₂ [] →
+          ∀ l' P', (l', P') ∈ Network.substBrs Γ₁.length w rest →
+            Network.TypedN FSig D Θ (Γ₁ ++ Γ) P' τ ē := by
+        intro w hw l' P' hmem
+        rw [Network.substBrs_eq_map, List.mem_map] at hmem
+        obtain ⟨c, hc, hEq⟩ := hmem
+        obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. ▸ hEq
+        exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ c.2 w τ τ₂ ē []
+          (hBrs c.1 c.2 (List.mem_cons_of_mem _ hc)) hw
+      have hHead' : Network.TypedN FSig D Θ (Γ₁ ++ Γ) (substProc Γ₁.length v' b) τ ē :=
+        Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ b v' τ τ₂ ē []
+          (hBrs l b (by simp)) hv'
+      have head := ProphecyProcRedStar.under hWFF hWFD
+        (O := .offer p before l .hole (Network.substBrs Γ₁.length v rest))
+        (.offer (Γ₁ ++ Γ) p before _ l .hole τ τ ē ē hp
+          (by
+            intro l' P' hmem
+            rcases List.mem_append.mp hmem with h1 | h2
+            · exact hBefore l' P' h1
+            · exact hTail v hv l' P' h2)
+          (.hole _ τ ē))
+        (hIH l b (by simp))
+      have tail := sub_prophecy_brs hWFF hWFD hv hv' hp rest
+        (before ++ [(l, substProc Γ₁.length v' b)])
+        (fun l' P' hmem => hBrs l' P' (List.mem_cons_of_mem _ hmem))
+        (by
+          intro l' P' hmem
+          rcases List.mem_append.mp hmem with h1 | h2
+          · exact hBefore l' P' h1
+          · simp only [List.mem_singleton, Prod.mk.injEq] at h2
+            obtain ⟨-, rfl⟩ := h2
+            exact hHead')
+        (fun l' P' hmem => hIH l' P' (List.mem_cons_of_mem _ hmem))
+      simp only [DegenerateCtx.fill, List.append_assoc, List.singleton_append] at head tail
+      simp only [Network.substBrs]
+      exact ProphecyProcRedStar.append head tail
 
 lemma sub_prophecy
     (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ₁ Γ : TyCtx} {v v' : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}
-    (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ē₂)
-    (hRed : ProphecyProcRed FSig D Θ Γ τ₂ ē₂ (.val v) (.val v'))
+    {Γ₁ Γ : TyCtx} {v v' : Network.Val} {τ₂ : Ty}
+    (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ [])
+    (hRed : ProphecyProcRed FSig D Θ Γ τ₂ [] (.val v) (.val v'))
     {P : Proc} {τ : Ty} {ē : List Effect}
     (hP : Network.TypedN FSig D Θ (Γ₁ ++ τ₂ :: Γ) P τ ē) :
     ProphecyProcRedStar FSig D Θ (Γ₁ ++ Γ) τ ē
       (substProc Γ₁.length v P) (substProc Γ₁.length v' P) := by
-  sorry
+  -- `v'` is well typed too — this is where `sub_prophecy` needs preservation.
+  have hv' : Network.TypedN FSig D Θ Γ (.val v') τ₂ [] :=
+    preservation_prophecy _ _ hWFF hWFD hRed
+  generalize hΓ : Γ₁ ++ τ₂ :: Γ = Γ' at hP
+  induction hP generalizing Γ₁ with
+  | bot Γ' => simp only [substProc, substVal]; exact .refl _
+  | const Γ' c => simp only [substProc, substVal]; exact .refl _
+  | send Γ' q t hq hPn => simp only [substProc, substVal]; exact .refl _
+  | recv Γ' q t hq hPn => simp only [substProc, substVal]; exact .refl _
+  | raise Γ' ps qs t1 t2 sig eff _ _ _ _ _ _ _ _ _ =>
+      simp only [substProc, substVal]; exact .refl _
+  | call Γ' f ps qs t ē' body _ _ _ _ => simp only [substProc]; exact .refl _
+  | var Γ' x t hLookup hPn =>
+      subst hΓ
+      simp only [substProc, substVal]
+      by_cases hx : x = Γ₁.length
+      · -- the substituted slot: this is the only place `hRed` is used, and it
+        -- must hold at every shift because the hole sits under `Γ₁` binders.
+        subst hx
+        have hτ : t = τ₂ := by
+          rw [List.getElem?_append_right (le_refl _)] at hLookup
+          exact (by simpa using hLookup : τ₂ = t).symm
+        subst hτ
+        simp only [beq_self_eq_true, if_true]
+        have := prophecyProcRed_shift (Γ₁ := []) (Δ := Γ₁) (Γ := Γ) hWFD hRed
+        simpa [Network.shiftProc] using ProphecyProcRedStar.single this
+      · have hne : (x == Γ₁.length) = false := by simpa using hx
+        simp only [hne, Bool.false_eq_true, if_false]
+        exact .refl _
+  | abs Γ' ta ta' ēa body hBody hPn ih =>
+      subst hΓ
+      simp only [substProc, substVal]
+      exact ProphecyProcRedStar.under hWFF hWFD (O := .lam ta .hole)
+        (.lam (Γ₁ ++ Γ) ta ta' ēa .hole ta' ēa (.hole _ ta' ēa) hPn)
+        (ih (Γ₁ := ta :: Γ₁) rfl)
+  | app Γ' P1 P2 ta ta' ēa h1 h2 ih1 ih2 =>
+      subst hΓ
+      simp only [substProc]
+      have hP2v := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P2 v ta τ₂ ēa [] h2 hv
+      have hP1v' := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v'
+        (.arrow ta ēa ta') τ₂ ēa [] h1 hv'
+      refine ProphecyProcRedStar.append
+        (ProphecyProcRedStar.under hWFF hWFD
+          (O := .frame (.appL (substProc Γ₁.length v P2)) .hole)
+          (.frame (Γ₁ ++ Γ) _ .hole _ _ _ _ _ _ (.hole _ _ ēa)
+            (.appL [] _ ta ta' ta' ēa ēa hP2v (.empty ta' ēa)))
+          (ih1 rfl))
+        (ProphecyProcRedStar.under hWFF hWFD
+          (O := .appR (substProc Γ₁.length v' P1) .hole)
+          (.appR (Γ₁ ++ Γ) _ .hole ta ta ta' ēa ēa hP1v' (.hole _ ta ēa))
+          (ih2 rfl))
+  | ite Γ' P0 P1 P2 ta ēa h0 h1 h2 ih0 ih1 ih2 =>
+      subst hΓ
+      simp only [substProc]
+      have hP0v' := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P0 v'
+        (.base "Bool") τ₂ ēa [] h0 hv'
+      have hP1v := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v ta τ₂ ēa [] h1 hv
+      have hP1v' := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v' ta τ₂ ēa [] h1 hv'
+      have hP2v := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P2 v ta τ₂ ēa [] h2 hv
+      refine ProphecyProcRedStar.append
+        (ProphecyProcRedStar.under hWFF hWFD
+          (O := .frame (.ite (substProc Γ₁.length v P1) (substProc Γ₁.length v P2)) .hole)
+          (.frame (Γ₁ ++ Γ) _ .hole _ _ _ _ _ _ (.hole _ _ ēa)
+            (.ite [] _ _ ta ta ēa ēa hP1v hP2v (.empty ta ēa)))
+          (ih0 rfl))
+        (ProphecyProcRedStar.append
+          (ProphecyProcRedStar.under hWFF hWFD
+            (O := .ifThen (substProc Γ₁.length v' P0) .hole (substProc Γ₁.length v P2))
+            (.ifThen (Γ₁ ++ Γ) _ _ .hole ta ta ēa ēa hP0v' hP2v (.hole _ ta ēa))
+            (ih1 rfl))
+          (ProphecyProcRedStar.under hWFF hWFD
+            (O := .ifElse (substProc Γ₁.length v' P0) (substProc Γ₁.length v' P1) .hole)
+            (.ifElse (Γ₁ ++ Γ) _ _ .hole ta ta ēa ēa hP0v' hP1v' (.hole _ ta ēa))
+            (ih2 rfl)))
+  | choose Γ' q l P0 ta ēa hq h0 ih =>
+      subst hΓ
+      simp only [substProc]
+      exact ProphecyProcRedStar.under hWFF hWFD (O := .degFrame (.select q l) .hole)
+        (.dfSelect (Γ₁ ++ Γ) q l .hole ta ta ēa ēa hq (.hole _ ta ēa))
+        (ih rfl)
+  | offer Γ' q brs ta ēa hq hNe hBrs ih =>
+      subst hΓ
+      simp only [substProc]
+      have := sub_prophecy_brs hWFF hWFD hv hv' hq brs [] hBrs (by simp)
+        (fun l P hmem => ih l P hmem rfl)
+      simpa using this
+  | fix Γ' ta ta' ēa body hBody hPn ih =>
+      subst hΓ
+      simp only [substProc, substVal]
+      exact ProphecyProcRedStar.under hWFF hWFD (O := .fix (.arrow ta ēa ta') ta .hole)
+        (.fix (Γ₁ ++ Γ) ta ta' ēa .hole ta' ēa (.hole _ ta' ēa) hPn)
+        (ih (Γ₁ := ta :: .arrow ta ēa ta' :: Γ₁) rfl)
+  | handle Γ' qs P0 hd ta ēa sig hSig hName hSigPs hLen hNodup hTx hTk hΘ
+      hEffBody hRetBody hP0 ihEff ihRet ih0 =>
+      subst hΓ
+      cases hd with
+      | mk eff tx tk be tr br =>
+        simp only [Network.Handler.eff, Network.Handler.effVarTy, Network.Handler.contVarTy,
+          Network.Handler.retVarTy, Network.Handler.effBody, Network.Handler.retBody] at *
+        simp only [substProc, Network.substHandler]
+        have hP0v' := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P0 v' tr τ₂
+          (eff :: ēa) [] hP0 hv'
+        have hEffv := Network.lem_varSub_proc_generalized FSig D Θ (tk :: tx :: Γ₁) Γ be v
+          ta τ₂ ēa [] (by simpa using hEffBody) hv
+        have hEffv' := Network.lem_varSub_proc_generalized FSig D Θ (tk :: tx :: Γ₁) Γ be v'
+          ta τ₂ ēa [] (by simpa using hEffBody) hv'
+        have hRetv := Network.lem_varSub_proc_generalized FSig D Θ (tr :: Γ₁) Γ br v
+          ta τ₂ ēa [] (by simpa using hRetBody) hv
+        simp only [List.length_cons] at hEffv hEffv' hRetv
+        refine ProphecyProcRedStar.append
+          (ProphecyProcRedStar.under hWFF hWFD
+            (O := .frame (.handle (Network.Handler.mk eff tx tk
+              (substProc (Γ₁.length + 2) v be) tr (substProc (Γ₁.length + 1) v br))) .hole)
+            (.frame (Γ₁ ++ Γ) _ .hole _ _ _ _ _ _ (.hole _ tr (eff :: ēa))
+              (.handle [] _ ta ta ēa ēa qs sig hSig (by simpa) hSigPs (by simpa) (by simpa)
+                (by simpa using hTx) (by simpa using hTk) (by simpa) (by simpa using hEffv)
+                (by simpa using hRetv) (.empty ta ēa)))
+            (ih0 rfl))
+          (ProphecyProcRedStar.append
+            (ProphecyProcRedStar.under hWFF hWFD
+              (O := .handle (substProc Γ₁.length v' P0)
+                (.handler eff tx tk .hole tr (substProc (Γ₁.length + 1) v br)))
+              (.handleEff (Γ₁ ++ Γ) _ eff tx tk tr .hole _ ta ta ēa ēa qs sig
+                hSig (by simpa) hSigPs (by simpa) (by simpa) (by simpa using hTx)
+                (by simpa using hTk) (by simpa) (.hole _ ta ēa) (by simpa using hRetv)
+                (by simpa using hP0v'))
+              (ihEff (Γ₁ := tk :: tx :: Γ₁) rfl))
+            (ProphecyProcRedStar.under hWFF hWFD
+              (O := .handle (substProc Γ₁.length v' P0)
+                (.return_ eff tx tk (substProc (Γ₁.length + 2) v' be) tr .hole))
+              (.handleRet (Γ₁ ++ Γ) _ eff tx tk tr _ .hole ta ta ēa ēa qs sig
+                hSig (by simpa) hSigPs (by simpa) (by simpa) (by simpa using hTx)
+                (by simpa using hTk) (by simpa) (by simpa using hEffv') (.hole _ ta ēa)
+                (by simpa using hP0v'))
+              (ihRet (Γ₁ := tr :: Γ₁) rfl)))
+  | sub Γ' P0 t1 t2 e1 e2 hInner hTySub hEffSub ih =>
+      exact ProphecyProcRedStar.sub hWFF hWFD hTySub hEffSub (ih hΓ)
 
 end Choreff

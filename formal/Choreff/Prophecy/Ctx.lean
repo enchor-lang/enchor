@@ -283,6 +283,53 @@ theorem lem_TypedEC_effRow {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ 
       · exact Or.inl (hE2.1 h1)
       · exact Or.inr h2
 
+-- Weakening for `TypedEC` in the general position `Γ₁ ++ Δ ++ Γ`
+-- (`lem_weakening_TypedEC` only covers the outermost prefix, but a
+-- `DegenerateCtx` grows the context under its binders).
+theorem lem_weakening_TypedEC_general {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
+    (Γ₁ Δ Γ : TyCtx) {ctx : EvalCtx} {τ1 τ2 : Ty} {ē1 ē2 : List Effect}
+    (h : TypedEC F D Θ (Γ₁ ++ Γ) ctx τ1 τ2 ē1 ē2) :
+    TypedEC F D Θ (Γ₁ ++ Δ ++ Γ) (shiftEvalCtx Γ₁.length Δ.length ctx) τ1 τ2 ē1 ē2 := by
+  generalize hΓ : Γ₁ ++ Γ = Γ' at h
+  induction h generalizing Γ₁ with
+  | empty τ ē => exact .empty τ ē
+  | appL rest P2 τ2' τ3 τr ē ēr hP2 hRest ih =>
+      subst hΓ
+      exact .appL _ _ τ2' τ3 τr ē ēr
+        (lem_weakening_general F D Θ Γ Δ Γ₁ P2 τ2' ē hP2) (ih Γ₁ rfl)
+  | appR rest w τ2' τ3 τr ē ēr hV hRest ih =>
+      subst hΓ
+      refine .appR _ _ τ2' τ3 τr ē ēr ?_ (ih Γ₁ rfl)
+      have := lem_weakening_general F D Θ Γ Δ Γ₁ (.val w) (.arrow τ2' ē τ3) [] hV
+      simpa [shiftProc] using this
+  | ite rest Pt Pe τ2' τr ē ēr hPt hPe hRest ih =>
+      subst hΓ
+      exact .ite _ _ _ τ2' τr ē ēr
+        (lem_weakening_general F D Θ Γ Δ Γ₁ Pt τ2' ē hPt)
+        (lem_weakening_general F D Θ Γ Δ Γ₁ Pe τ2' ē hPe) (ih Γ₁ rfl)
+  | handle rest hd τ2' τr ē ēr qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
+      hSubΘ hEffBody hRetBody hRest ih =>
+      subst hΓ
+      cases hd with
+      | mk eff tx tk be tr br =>
+        simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
+          Handler.effBody, Handler.retBody] at *
+        refine .handle _ (Handler.mk eff tx tk (shiftProc (Γ₁.length + 2) Δ.length be) tr
+            (shiftProc (Γ₁.length + 1) Δ.length br)) τ2' τr ē ēr qs sig
+          hSig hName hSigPs hLen hNodup ?_ ?_ hSubΘ ?_ ?_ (ih Γ₁ rfl)
+        · simpa [Handler.effVarTy] using hEffTy
+        · simpa [Handler.contVarTy] using hContTy
+        · simp only [Handler.contVarTy, Handler.effVarTy, Handler.effBody]
+          have := lem_weakening_general F D Θ Γ Δ (tk :: tx :: Γ₁) be τ2' ē
+            (by simpa using hEffBody)
+          simpa using this
+        · simp only [Handler.retVarTy, Handler.retBody]
+          have := lem_weakening_general F D Θ Γ Δ (tr :: Γ₁) br τ2' ē
+            (by simpa using hRetBody)
+          simpa using this
+  | sub ctx' τ1' τ2' τ1'' τ2'' ē1' ē2' ē1'' ē2'' hT1 hT2 hE1 hE2 hInner ih =>
+      exact .sub _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih Γ₁ hΓ)
+
 -- Domain analogue of `lem_TySub_bot_codomain`: if `⊥ ≤ t → t'` then `t ≤ ⊥`.
 -- Same shape trick — keep the domain fact inside the existential so the `trans`
 -- case gets a usable induction hypothesis.
@@ -548,6 +595,30 @@ theorem ProphecyProcRed.under
         (by rw [hAssoc]; exact hR)
         (by rw [hAssoc]; exact hStep)
       rwa [DegenerateCtx.fill_comp, DegenerateCtx.fill_comp] at hstep
+
+-- Widening the type/effect index of a step, via `TypedDegenerateCtx.sub`.
+theorem ProphecyProcRed.sub
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    (hT : Network.TySub Θ τ τ') (hE : Network.EffRow.sub Θ ē ē')
+    (h : ProphecyProcRed FSig D Θ Γ τ ē P P') :
+    ProphecyProcRed FSig D Θ Γ τ' ē' P P' := by
+  cases h with
+  | step R R' O τ₁ ē₁ hCtx hR hStep =>
+      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ R τ₁ ē₁ hR
+      refine .step R R' O τ₁ ē₁ ?_ hR hStep
+      exact .sub _ O τ₁ τ τ₁ τ' ē₁ ē ē₁ ē'
+        (Network.TySub.refl Θ τ₁ hPn.1) hT ⟨List.Subset.refl _, hPn.2⟩ hE hCtx
+
+theorem ProphecyProcRedStar.sub
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    (hT : Network.TySub Θ τ τ') (hE : Network.EffRow.sub Θ ē ē')
+    (h : ProphecyProcRedStar FSig D Θ Γ τ ē P P') :
+    ProphecyProcRedStar FSig D Θ Γ τ' ē' P P' := by
+  induction h with
+  | refl A => exact .refl _
+  | trans A B C hStep _ ih => exact .trans _ _ _ (hStep.sub hWFF hWFD hT hE) ih
 
 theorem ProphecyProcRedStar.single {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
     (h : ProphecyProcRed FSig D Θ Γ τ ē P P') :
