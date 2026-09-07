@@ -355,6 +355,150 @@ lemma prophecy_sub (hWFD : WFProcDefs FSig D)
       · rw [DegenerateCtx.tyCtx_subst, ← List.append_assoc]
         exact prophecyRed_subst hWFD hv (by rw [← List.append_assoc] at hStep; exact hStep)
 
+-- Weakening for context typing — the `shift` counterpart of
+-- `TypedDegenerateCtx.subst`, mirroring `Network.lem_weakening_TypedEC`.
+theorem typedDegCtx_weaken
+    {Γ₁ Δ Γ : TyCtx} {O : DegenerateCtx} {τ₁ τ : Ty} {ē₁ ē : List Effect}
+    (hCtx : TypedDegenerateCtx FSig D Θ (Γ₁ ++ Γ) O τ₁ ē₁ τ ē) :
+    TypedDegenerateCtx FSig D Θ (Γ₁ ++ Δ ++ Γ)
+      (O.shift Γ₁.length Δ.length) τ₁ ē₁ τ ē := by
+  generalize hΓ : Γ₁ ++ Γ = Γ' at hCtx
+  induction hCtx generalizing Γ₁ with
+  | hole Γ' t r => exact .hole _ t r
+  | frame Γ' Fr C _ _ _ _ _ _ _ hFr ih =>
+      subst hΓ
+      refine .frame _ (Network.shiftFrame Γ₁.length Δ.length Fr) _ _ _ _ _ _ _
+        (ih rfl) ?_
+      have := Network.lem_weakening_TypedEC_general Γ₁ Δ Γ hFr
+      simpa [Network.shiftEvalCtx] using this
+  | dfSelect Γ' p l C _ _ _ _ hp _ ih =>
+      subst hΓ; exact .dfSelect _ p l _ _ _ _ _ hp (ih rfl)
+  | dfOffer Γ' p l C _ _ _ _ hp _ ih =>
+      subst hΓ; exact .dfOffer _ p l _ _ _ _ _ hp (ih rfl)
+  | dfLamapp Γ' t Q C _ _ _ e _ hQ hPn ih =>
+      subst hΓ
+      exact .dfLamapp _ t _ _ _ _ _ _ (ih (Γ₁ := t :: Γ₁) rfl)
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ Q t e hQ) hPn
+  | offer Γ' p bs as l C _ t' _ e' hp hBrs _ ih =>
+      subst hΓ
+      refine .offer _ p _ _ l _ _ _ _ _ hp ?_ (ih rfl)
+      intro l' P' hmem
+      rw [Network.shiftBrs_eq_map, Network.shiftBrs_eq_map, ← List.map_append,
+        List.mem_map] at hmem
+      obtain ⟨b, hb, hEq⟩ := hmem
+      obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. ▸ hEq
+      exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ b.2 t' e' (hBrs b.1 b.2 hb)
+  | lam Γ' t τ' ē' C _ _ _ hPn ih =>
+      subst hΓ; exact .lam _ t τ' ē' _ _ _ (ih (Γ₁ := t :: Γ₁) rfl) hPn
+  | appR Γ' P' C _ _ _ _ e hP' _ ih =>
+      subst hΓ
+      exact .appR _ _ _ _ _ _ _ _
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e hP') (ih rfl)
+  | ifThen Γ' P' P2 C _ t' _ e' hP' hP2 _ ih =>
+      subst hΓ
+      exact .ifThen _ _ _ _ _ _ _ _
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e' hP')
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P2 t' e' hP2) (ih rfl)
+  | ifElse Γ' P' P1 C _ t' _ e' hP' hP1 _ ih =>
+      subst hΓ
+      exact .ifElse _ _ _ _ _ _ _ _
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e' hP')
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P1 t' e' hP1) (ih rfl)
+  | handleEff Γ' P' eff tx tk tr C P_ret _ t' _ e' qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
+      subst hΓ
+      refine .handleEff _ _ eff tx tk tr _ _ _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ (ih (Γ₁ := tk :: tx :: Γ₁) rfl) ?_ ?_
+      · exact Network.lem_weakening_general FSig D Θ Γ Δ (tr :: Γ₁) P_ret t' e' hRet
+      · exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' tr (eff :: e') hP'T
+  | handleRet Γ' P' eff tx tk tr P_eff C _ t' _ e' qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
+      subst hΓ
+      refine .handleRet _ _ eff tx tk tr _ _ _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ ?_ (ih (Γ₁ := tr :: Γ₁) rfl) ?_
+      · exact Network.lem_weakening_general FSig D Θ Γ Δ (tk :: tx :: Γ₁) P_eff t' e' hEff
+      · exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' tr (eff :: e') hP'T
+  | fix Γ' t τ' ē' C _ _ _ hPn ih =>
+      subst hΓ
+      exact .fix _ t τ' ē' _ _ _ (ih (Γ₁ := t :: .arrow t ē' τ' :: Γ₁) rfl) hPn
+  | sub Γ' C _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
+      exact .sub _ _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih hΓ)
+
+theorem prophecyRed_shift
+    (hWFD : WFProcDefs FSig D) {Γ₁ Δ Γ : TyCtx} {ē : List Effect} {R R' : Proc}
+    (hStep : ProphecyRed FSig D Θ (Γ₁ ++ Γ) ē R R') :
+    ProphecyRed FSig D Θ (Γ₁ ++ Δ ++ Γ) ē
+      (Network.shiftProc Γ₁.length Δ.length R)
+      (Network.shiftProc Γ₁.length Δ.length R') := by
+  cases hStep with
+  | compute R R' hRed =>
+      exact .compute _ _ (Network.ProcRed_shift hWFD Γ₁.length Δ.length hRed)
+  | prune q brs brs' hSub hNe =>
+      simp only [Network.shiftProc]
+      refine .prune q _ _ ?_ ?_
+      · rw [Network.shiftBrs_eq_map, Network.shiftBrs_eq_map]
+        exact List.map_subset _ hSub
+      · cases brs' with
+        | nil => exact absurd rfl hNe
+        | cons b rest => simp [Network.shiftBrs]
+  | commute Fr B P hSide =>
+      rw [Network.shiftProc_frame_fill, DegenerateFrame.shift_fill,
+          DegenerateFrame.shift_fill, Network.shiftProc_frame_fill]
+      have hFrame :
+          Network.shiftFrame (Γ₁.length + B.binderCount) Δ.length
+              (Network.shiftFrame 0 B.binderCount Fr)
+            = Network.shiftFrame 0 (B.shift Γ₁.length Δ.length).binderCount
+                (Network.shiftFrame Γ₁.length Δ.length Fr) := by
+        rw [DegenerateFrame.binderCount_shift]
+        have := Network.shift_comm_frame Γ₁.length Δ.length B.binderCount 0 Fr
+        simpa using this.symm
+      rw [hFrame]
+      refine .commute (Network.shiftFrame Γ₁.length Δ.length Fr)
+        (B.shift Γ₁.length Δ.length) _ ?_
+      -- Shifting keeps a handler's effect, and weakening keeps the witness row.
+      rintro h hFr t Q hB
+      cases B with
+      | select p l => exact absurd hB (by simp [DegenerateFrame.shift])
+      | offer p l => exact absurd hB (by simp [DegenerateFrame.shift])
+      | lamapp t0 Q0 =>
+          simp only [DegenerateFrame.shift, DegenerateFrame.lamapp.injEq] at hB
+          obtain ⟨rfl, rfl⟩ := hB
+          cases Fr with
+          | handle h₀ =>
+              simp only [Network.shiftFrame, Network.Frame.handle.injEq] at hFr
+              subst hFr
+              obtain ⟨ē', hSubset, hNotIn, hQ⟩ := hSide h₀ rfl t0 Q0 rfl
+              refine ⟨ē', hSubset, ?_, ?_⟩
+              · cases h₀ with
+                | mk e tx tk be tr br =>
+                    simpa [Network.shiftHandler, Network.Handler.eff] using hNotIn
+              · exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ Q0 t0 ē' hQ
+          | appL _ => simp [Network.shiftFrame] at hFr
+          | appR _ => simp [Network.shiftFrame] at hFr
+          | ite _ _ => simp [Network.shiftFrame] at hFr
+  | bottom R =>
+      simp only [Network.shiftProc, Network.shiftVal]
+      exact .bottom _
+
+theorem prophecyProcRed_shift
+    (hWFD : WFProcDefs FSig D) {Γ₁ Δ Γ : TyCtx} {τ : Ty} {ē : List Effect}
+    {P P' : Proc}
+    (hRed : ProphecyProcRed FSig D Θ (Γ₁ ++ Γ) τ ē P P') :
+    ProphecyProcRed FSig D Θ (Γ₁ ++ Δ ++ Γ) τ ē
+      (Network.shiftProc Γ₁.length Δ.length P)
+      (Network.shiftProc Γ₁.length Δ.length P') := by
+  cases hRed with
+  | step R R' O τ₁ ē₁ hCtx hR hStep =>
+      have hIdx : Γ₁.length + O.depth = (O.tyCtx ++ Γ₁).length := by
+        rw [O.depth_eq_tyCtx_length, List.length_append]; omega
+      rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill, hIdx]
+      refine .step _ _ (O.shift Γ₁.length Δ.length) τ₁ ē₁ (typedDegCtx_weaken hCtx) ?_ ?_
+      · rw [DegenerateCtx.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
+        exact Network.lem_weakening_general FSig D Θ Γ Δ (O.tyCtx ++ Γ₁) R τ₁ ē₁
+          (by rw [← List.append_assoc] at hR; exact hR)
+      · rw [DegenerateCtx.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
+        exact prophecyRed_shift hWFD (by rw [← List.append_assoc] at hStep; exact hStep)
+
 -- ─── lem:raise-prophecy ──────────────────────────────────────────────────────
 
 -- Fixed relative to the earlier statement in two ways: the last clause filled
@@ -623,7 +767,48 @@ theorem raise_prophecy_aux
   -- λ's *argument*, and the step happens under the λ).
   | .degFrame df C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
-      sorry
+      simp only [DegenerateCtx.fill, DegenerateCtx.tyCtx] at hEq hR hStep ⊢
+      cases df with
+      | select p l =>
+          exact absurd hEq (by simpa [DegenerateFrame.fill] using
+            Network.EvalCtx.fill_raise_ne_select)
+      | offer p l =>
+          exact absurd hEq (by simpa [DegenerateFrame.fill] using
+            Network.EvalCtx.fill_raise_ne_offer)
+      | lamapp t Q =>
+          simp only [DegenerateFrame.fill, DegenerateFrame.tyCtx] at hEq hR hStep ⊢
+          rcases Network.EvalCtx.fill_raise_appR_shape hEq with ⟨rfl, hw, -⟩ | ⟨ctx₀, rfl, hQ⟩
+          · exact absurd hw (by simp)
+          · obtain ⟨hC, hQty, hPn⟩ :=
+              Prophecy.TypedDegenerateCtx.inv_dfLamapp hWFF hWFD hCtx
+            refine ⟨ctx₀ ++ [.appR (.lam t (C.fill R'))], v, τ, ?_, ?_, .refl _, ?_⟩
+            · intro hMem
+              exact hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr
+                (Or.inl (((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem).elim id
+                  (by simp [Network.EvalCtx.boundHandlers]))))
+            · rw [Network.EvalCtx.fill_snoc, ← hQ]; rfl
+            · intro τret hFill
+              have hXty := raise_fill_typed hWFF hWFD (by rw [hQ] at hQty; exact hQty) hFill
+              have hCW := typedDegCtx_weaken (Γ₁ := [t]) (Δ := [τret]) hC
+              simp only [List.length_cons, List.length_nil, List.cons_append,
+                List.nil_append] at hCW
+              rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+                Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+              simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill]
+              rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill]
+              refine ProphecyProcRedStar.single
+                (.step _ _ (.degFrame (.lamapp t _) (C.shift 1 1)) τ₁ ē₁
+                  (.dfLamapp (τret :: Γ) t _ _ τ₁ τ ē₁ ē hCW hXty hPn) ?_ ?_)
+              · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
+                  DegenerateFrame.tyCtx, DegenerateCtx.depth_eq_tyCtx_length]
+                have := Network.lem_weakening_general FSig D Θ Γ [τret] (C.tyCtx ++ [t])
+                  R τ₁ ē₁ (by simpa using hR)
+                simpa [Nat.add_comm] using this
+              · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
+                  DegenerateFrame.tyCtx, DegenerateCtx.depth_eq_tyCtx_length]
+                have := prophecyRed_shift (Γ₁ := C.tyCtx ++ [t]) (Δ := [τret]) hWFD
+                  (by simpa using hStep)
+                simpa [Nat.add_comm] using this
   -- `&_p {…}` is never an evaluation-context fill of an applied raise.
   | .offer p bs l C as => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
@@ -649,11 +834,90 @@ theorem raise_prophecy_aux
   -- so the raise is in `P'` and the step is in the then-branch.
   | .ifThen P' C P2 => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
-      sorry
+      simp only [DegenerateCtx.fill, DegenerateCtx.tyCtx] at hEq hR hStep ⊢
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hEq; simp at hEq
+      · rw [Network.EvalCtx.fill_snoc] at hEq
+        cases g with
+        | appL _ => simp [Network.Frame.fill] at hEq
+        | appR _ => simp [Network.Frame.fill] at hEq
+        | handle _ => simp [Network.Frame.fill] at hEq
+        | ite pt pe =>
+            simp only [Network.Frame.fill, Proc.ite.injEq] at hEq
+            obtain ⟨hP', rfl, rfl⟩ := hEq
+            subst hP'
+            obtain ⟨hCond, hElse, hC⟩ :=
+              Prophecy.TypedDegenerateCtx.inv_ifThen hWFF hWFD hCtx
+            refine ⟨ctx₀ ++ [.ite (C.fill R') pe], v, τ, ?_, ?_, .refl _, ?_⟩
+            · intro hMem
+              exact hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr
+                (Or.inl (((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem).elim id
+                  (by simp [Network.EvalCtx.boundHandlers]))))
+            · rw [Network.EvalCtx.fill_snoc]; rfl
+            · intro τret hFill
+              -- the condition, with `#0` in place of the raise
+              have hCondFill := raise_fill_typed hWFF hWFD hCond hFill
+              have hElseW := Network.lem_weakening_general FSig D Θ Γ [τret] [] pe τ ē
+                (by simpa using hElse)
+              have hCW := typedDegCtx_weaken (Γ₁ := []) (Δ := [τret]) hC
+              simp only [List.nil_append, List.length_nil, List.singleton_append] at hElseW hCW
+              rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+                Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+              simp only [Network.shiftFrame, Network.Frame.fill]
+              rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill]
+              refine ProphecyProcRedStar.single
+                (.step _ _ (.ifThen _ (C.shift 0 1) (Network.shiftProc 0 1 pe)) τ₁ ē₁
+                  (.ifThen (τret :: Γ) _ _ _ τ₁ τ ē₁ ē hCondFill hElseW hCW) ?_ ?_)
+              · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
+                  DegenerateCtx.depth_eq_tyCtx_length, Nat.zero_add]
+                simpa using
+                  Network.lem_weakening_general FSig D Θ Γ [τret] C.tyCtx R τ₁ ē₁ hR
+              · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
+                  DegenerateCtx.depth_eq_tyCtx_length, Nat.zero_add]
+                simpa using prophecyRed_shift (Γ₁ := C.tyCtx) (Δ := [τret]) hWFD hStep
   -- Side branch, symmetric to `ifThen`.
   | .ifElse P' P1 C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
-      sorry
+      simp only [DegenerateCtx.fill, DegenerateCtx.tyCtx] at hEq hR hStep ⊢
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hEq; simp at hEq
+      · rw [Network.EvalCtx.fill_snoc] at hEq
+        cases g with
+        | appL _ => simp [Network.Frame.fill] at hEq
+        | appR _ => simp [Network.Frame.fill] at hEq
+        | handle _ => simp [Network.Frame.fill] at hEq
+        | ite pt pe =>
+            simp only [Network.Frame.fill, Proc.ite.injEq] at hEq
+            obtain ⟨hP', rfl, rfl⟩ := hEq
+            subst hP'
+            obtain ⟨hCond, hThen, hC⟩ :=
+              Prophecy.TypedDegenerateCtx.inv_ifElse hWFF hWFD hCtx
+            refine ⟨ctx₀ ++ [.ite pt (C.fill R')], v, τ, ?_, ?_, .refl _, ?_⟩
+            · intro hMem
+              exact hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr
+                (Or.inl (((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem).elim id
+                  (by simp [Network.EvalCtx.boundHandlers]))))
+            · rw [Network.EvalCtx.fill_snoc]; rfl
+            · intro τret hFill
+              have hCondFill := raise_fill_typed hWFF hWFD hCond hFill
+              have hThenW := Network.lem_weakening_general FSig D Θ Γ [τret] [] pt τ ē
+                (by simpa using hThen)
+              have hCW := typedDegCtx_weaken (Γ₁ := []) (Δ := [τret]) hC
+              simp only [List.nil_append, List.length_nil, List.singleton_append] at hThenW hCW
+              rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+                Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+              simp only [Network.shiftFrame, Network.Frame.fill]
+              rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill]
+              refine ProphecyProcRedStar.single
+                (.step _ _ (.ifElse _ (Network.shiftProc 0 1 pt) (C.shift 0 1)) τ₁ ē₁
+                  (.ifElse (τret :: Γ) _ _ _ τ₁ τ ē₁ ē hCondFill hThenW hCW) ?_ ?_)
+              · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
+                  DegenerateCtx.depth_eq_tyCtx_length, Nat.zero_add]
+                simpa using
+                  Network.lem_weakening_general FSig D Θ Γ [τret] C.tyCtx R τ₁ ē₁ hR
+              · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
+                  DegenerateCtx.depth_eq_tyCtx_length, Nat.zero_add]
+                simpa using prophecyRed_shift (Γ₁ := C.tyCtx) (Δ := [τret]) hWFD hStep
   -- Side branch: `ctx` must end in a `handle` frame, so the raise is in the
   -- scrutinee `P'` and the step is inside one of the handler's clauses.  The
   -- handler's effect is unchanged by filling, so `eff ∉ ctx'.boundHandlers`
@@ -735,149 +999,6 @@ lemma prophecy_closed
 
 -- ─── lem:sub-prophecy ────────────────────────────────────────────────────────
 
--- Weakening for context typing — the `shift` counterpart of
--- `TypedDegenerateCtx.subst`, mirroring `Network.lem_weakening_TypedEC`.
-theorem typedDegCtx_weaken
-    {Γ₁ Δ Γ : TyCtx} {O : DegenerateCtx} {τ₁ τ : Ty} {ē₁ ē : List Effect}
-    (hCtx : TypedDegenerateCtx FSig D Θ (Γ₁ ++ Γ) O τ₁ ē₁ τ ē) :
-    TypedDegenerateCtx FSig D Θ (Γ₁ ++ Δ ++ Γ)
-      (O.shift Γ₁.length Δ.length) τ₁ ē₁ τ ē := by
-  generalize hΓ : Γ₁ ++ Γ = Γ' at hCtx
-  induction hCtx generalizing Γ₁ with
-  | hole Γ' t r => exact .hole _ t r
-  | frame Γ' Fr C _ _ _ _ _ _ _ hFr ih =>
-      subst hΓ
-      refine .frame _ (Network.shiftFrame Γ₁.length Δ.length Fr) _ _ _ _ _ _ _
-        (ih rfl) ?_
-      have := Network.lem_weakening_TypedEC_general Γ₁ Δ Γ hFr
-      simpa [Network.shiftEvalCtx] using this
-  | dfSelect Γ' p l C _ _ _ _ hp _ ih =>
-      subst hΓ; exact .dfSelect _ p l _ _ _ _ _ hp (ih rfl)
-  | dfOffer Γ' p l C _ _ _ _ hp _ ih =>
-      subst hΓ; exact .dfOffer _ p l _ _ _ _ _ hp (ih rfl)
-  | dfLamapp Γ' t Q C _ _ _ e _ hQ hPn ih =>
-      subst hΓ
-      exact .dfLamapp _ t _ _ _ _ _ _ (ih (Γ₁ := t :: Γ₁) rfl)
-        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ Q t e hQ) hPn
-  | offer Γ' p bs as l C _ t' _ e' hp hBrs _ ih =>
-      subst hΓ
-      refine .offer _ p _ _ l _ _ _ _ _ hp ?_ (ih rfl)
-      intro l' P' hmem
-      rw [Network.shiftBrs_eq_map, Network.shiftBrs_eq_map, ← List.map_append,
-        List.mem_map] at hmem
-      obtain ⟨b, hb, hEq⟩ := hmem
-      obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. ▸ hEq
-      exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ b.2 t' e' (hBrs b.1 b.2 hb)
-  | lam Γ' t τ' ē' C _ _ _ hPn ih =>
-      subst hΓ; exact .lam _ t τ' ē' _ _ _ (ih (Γ₁ := t :: Γ₁) rfl) hPn
-  | appR Γ' P' C _ _ _ _ e hP' _ ih =>
-      subst hΓ
-      exact .appR _ _ _ _ _ _ _ _
-        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e hP') (ih rfl)
-  | ifThen Γ' P' P2 C _ t' _ e' hP' hP2 _ ih =>
-      subst hΓ
-      exact .ifThen _ _ _ _ _ _ _ _
-        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e' hP')
-        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P2 t' e' hP2) (ih rfl)
-  | ifElse Γ' P' P1 C _ t' _ e' hP' hP1 _ ih =>
-      subst hΓ
-      exact .ifElse _ _ _ _ _ _ _ _
-        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e' hP')
-        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P1 t' e' hP1) (ih rfl)
-  | handleEff Γ' P' eff tx tk tr C P_ret _ t' _ e' qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
-      subst hΓ
-      refine .handleEff _ _ eff tx tk tr _ _ _ _ _ _ qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ (ih (Γ₁ := tk :: tx :: Γ₁) rfl) ?_ ?_
-      · exact Network.lem_weakening_general FSig D Θ Γ Δ (tr :: Γ₁) P_ret t' e' hRet
-      · exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' tr (eff :: e') hP'T
-  | handleRet Γ' P' eff tx tk tr P_eff C _ t' _ e' qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
-      subst hΓ
-      refine .handleRet _ _ eff tx tk tr _ _ _ _ _ _ qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ ?_ (ih (Γ₁ := tr :: Γ₁) rfl) ?_
-      · exact Network.lem_weakening_general FSig D Θ Γ Δ (tk :: tx :: Γ₁) P_eff t' e' hEff
-      · exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' tr (eff :: e') hP'T
-  | fix Γ' t τ' ē' C _ _ _ hPn ih =>
-      subst hΓ
-      exact .fix _ t τ' ē' _ _ _ (ih (Γ₁ := t :: .arrow t ē' τ' :: Γ₁) rfl) hPn
-  | sub Γ' C _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
-      exact .sub _ _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih hΓ)
-
-theorem prophecyRed_shift
-    (hWFD : WFProcDefs FSig D) {Γ₁ Δ Γ : TyCtx} {ē : List Effect} {R R' : Proc}
-    (hStep : ProphecyRed FSig D Θ (Γ₁ ++ Γ) ē R R') :
-    ProphecyRed FSig D Θ (Γ₁ ++ Δ ++ Γ) ē
-      (Network.shiftProc Γ₁.length Δ.length R)
-      (Network.shiftProc Γ₁.length Δ.length R') := by
-  cases hStep with
-  | compute R R' hRed =>
-      exact .compute _ _ (Network.ProcRed_shift hWFD Γ₁.length Δ.length hRed)
-  | prune q brs brs' hSub hNe =>
-      simp only [Network.shiftProc]
-      refine .prune q _ _ ?_ ?_
-      · rw [Network.shiftBrs_eq_map, Network.shiftBrs_eq_map]
-        exact List.map_subset _ hSub
-      · cases brs' with
-        | nil => exact absurd rfl hNe
-        | cons b rest => simp [Network.shiftBrs]
-  | commute Fr B P hSide =>
-      rw [Network.shiftProc_frame_fill, DegenerateFrame.shift_fill,
-          DegenerateFrame.shift_fill, Network.shiftProc_frame_fill]
-      have hFrame :
-          Network.shiftFrame (Γ₁.length + B.binderCount) Δ.length
-              (Network.shiftFrame 0 B.binderCount Fr)
-            = Network.shiftFrame 0 (B.shift Γ₁.length Δ.length).binderCount
-                (Network.shiftFrame Γ₁.length Δ.length Fr) := by
-        rw [DegenerateFrame.binderCount_shift]
-        have := Network.shift_comm_frame Γ₁.length Δ.length B.binderCount 0 Fr
-        simpa using this.symm
-      rw [hFrame]
-      refine .commute (Network.shiftFrame Γ₁.length Δ.length Fr)
-        (B.shift Γ₁.length Δ.length) _ ?_
-      -- Shifting keeps a handler's effect, and weakening keeps the witness row.
-      rintro h hFr t Q hB
-      cases B with
-      | select p l => exact absurd hB (by simp [DegenerateFrame.shift])
-      | offer p l => exact absurd hB (by simp [DegenerateFrame.shift])
-      | lamapp t0 Q0 =>
-          simp only [DegenerateFrame.shift, DegenerateFrame.lamapp.injEq] at hB
-          obtain ⟨rfl, rfl⟩ := hB
-          cases Fr with
-          | handle h₀ =>
-              simp only [Network.shiftFrame, Network.Frame.handle.injEq] at hFr
-              subst hFr
-              obtain ⟨ē', hSubset, hNotIn, hQ⟩ := hSide h₀ rfl t0 Q0 rfl
-              refine ⟨ē', hSubset, ?_, ?_⟩
-              · cases h₀ with
-                | mk e tx tk be tr br =>
-                    simpa [Network.shiftHandler, Network.Handler.eff] using hNotIn
-              · exact Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ Q0 t0 ē' hQ
-          | appL _ => simp [Network.shiftFrame] at hFr
-          | appR _ => simp [Network.shiftFrame] at hFr
-          | ite _ _ => simp [Network.shiftFrame] at hFr
-  | bottom R =>
-      simp only [Network.shiftProc, Network.shiftVal]
-      exact .bottom _
-
-theorem prophecyProcRed_shift
-    (hWFD : WFProcDefs FSig D) {Γ₁ Δ Γ : TyCtx} {τ : Ty} {ē : List Effect}
-    {P P' : Proc}
-    (hRed : ProphecyProcRed FSig D Θ (Γ₁ ++ Γ) τ ē P P') :
-    ProphecyProcRed FSig D Θ (Γ₁ ++ Δ ++ Γ) τ ē
-      (Network.shiftProc Γ₁.length Δ.length P)
-      (Network.shiftProc Γ₁.length Δ.length P') := by
-  cases hRed with
-  | step R R' O τ₁ ē₁ hCtx hR hStep =>
-      have hIdx : Γ₁.length + O.depth = (O.tyCtx ++ Γ₁).length := by
-        rw [O.depth_eq_tyCtx_length, List.length_append]; omega
-      rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill, hIdx]
-      refine .step _ _ (O.shift Γ₁.length Δ.length) τ₁ ē₁ (typedDegCtx_weaken hCtx) ?_ ?_
-      · rw [DegenerateCtx.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
-        exact Network.lem_weakening_general FSig D Θ Γ Δ (O.tyCtx ++ Γ₁) R τ₁ ē₁
-          (by rw [← List.append_assoc] at hR; exact hR)
-      · rw [DegenerateCtx.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
-        exact prophecyRed_shift hWFD (by rw [← List.append_assoc] at hStep; exact hStep)
 
 -- Walks an `offer`'s branch list left to right: branches before the hole are
 -- already rewritten to `v'`, those after are still at `v` — the appendix's
