@@ -363,17 +363,28 @@ lemma prophecy_sub (hWFD : WFProcDefs FSig D)
 -- `commute` with `P'` in the argument, so `P'`'s own effects matter.  The
 -- appendix's `y` is a fresh variable, i.e. effect-free, which is exactly what
 -- `ProcRed.pHandle` plugs in (`.val (.var 0)`).
+-- Fixed relative to the earlier statement in three ways:
+--   * the last clause filled `ctx` with an unrelated auto-bound `P`;
+--   * it quantified over an arbitrary filler `P'`, but the clause has to
+--     *re-fire* `commute`, so `P'`'s own effects matter — the appendix's `y` is
+--     a fresh variable, i.e. effect-free, which is what `ProcRed.pHandle` plugs
+--     in (`.val (.var 0)`);
+--   * the three reductions were all indexed at the whole term's `τ | ē`.  The
+--     value reduction happens at the raised effect's *argument* type and the
+--     empty row, and the filler must have its *return* type, so both are bound
+--     existentially here.
 lemma raise_prophecy
+    (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (ctx : Network.EvalCtx) (eff : Effect) (v : Network.Val)
     {Γ : TyCtx} {τ : Ty} {ē : List Effect} {P₁ : Proc}
     (hNotBound : eff ∉ ctx.boundHandlers)
     (hRed : ProphecyProcRed FSig D Θ Γ τ ē
       (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v))) P₁) :
-    ∃ (ctx' : Network.EvalCtx) (v' : Network.Val),
+    ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg τret : Ty),
       eff ∉ ctx'.boundHandlers ∧
       P₁ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
-      ProphecyProcRedStar FSig D Θ Γ τ ē (Proc.val v) (Proc.val v') ∧
-      ∀ (P' : Proc) (τ' : Ty), Network.TypedN FSig D Θ Γ P' τ' [] →
+      ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v) (Proc.val v') ∧
+      ∀ (P' : Proc), Network.TypedN FSig D Θ Γ P' τret [] →
         ProphecyProcRedStar FSig D Θ Γ τ ē (ctx.fill P') (ctx'.fill P')
     := by sorry
 
@@ -383,6 +394,7 @@ lemma raise_prophecy
 -- a disjunction — either the source already takes an ordinary silent step, or it
 -- too is a `raise` configuration.  `lem:completeness-step` branches on that.
 lemma raise_prophecy_converse
+    (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (ctx : Network.EvalCtx) (eff : Effect) (v : Network.Val)
     {Γ : TyCtx} {τ : Ty} {ē : List Effect} {P₀ : Proc}
     (hNotBound : eff ∉ ctx.boundHandlers)
@@ -390,11 +402,11 @@ lemma raise_prophecy_converse
       (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v)))) :
     Network.ProcStep FSig D P₀ .silent
         (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v)))
-    ∨ ∃ (ctx' : Network.EvalCtx) (v' : Network.Val),
+    ∨ ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg τret : Ty),
         eff ∉ ctx'.boundHandlers ∧
         P₀ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
-        ProphecyProcRedStar FSig D Θ Γ τ ē (Proc.val v') (Proc.val v) ∧
-        ∀ (P' : Proc) (τ' : Ty), Network.TypedN FSig D Θ Γ P' τ' [] →
+        ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v') (Proc.val v) ∧
+        ∀ (P' : Proc), Network.TypedN FSig D Θ Γ P' τret [] →
           ProphecyProcRedStar FSig D Θ Γ τ ē (ctx'.fill P') (ctx.fill P')
     := by sorry
 
@@ -410,15 +422,28 @@ lemma raise_in_effRow
     (hTyped : Network.TypedN FSig D Θ Γ
       (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v))) τ ē) :
     eff ∈ ē := by
-  sorry
+  obtain ⟨τ', ē', hEC, hInner⟩ :=
+    Network.lem_effectsToContexts FSig D hWFF hWFD Θ Γ ctx τ ē _ hTyped
+  obtain ⟨ta, hRaise, -⟩ :=
+    Network.lem_inv_app FSig D hWFF hWFD Θ Γ (.val (.raise eff)) (.val v) τ' ē' hInner
+  obtain ⟨qs, sig, ē0, t1, t2, -, -, -, -, -, -, hMem, -, -, hEq⟩ :=
+    Network.lem_inv_raise FSig D hWFF Θ Γ eff (.arrow ta ē' τ') ē' hRaise
+  simp only [Ty.arrow.injEq] at hEq
+  obtain ⟨-, rfl, -⟩ := hEq
+  rcases Network.lem_TypedEC_effRow hEC eff hMem with h1 | h2
+  · exact h1
+  · exact absurd h2 hNotBound
 
 -- ─── lem:prophecy-closed ─────────────────────────────────────────────────────
 
+-- With the typed relation this is a corollary of preservation rather than a
+-- separate induction: a step at the empty term context lands at the empty term
+-- context, and `lem_typed_shiftfree_proc` turns that into shift-invariance.
 lemma prophecy_closed
-    (hWFD : WFProcDefs FSig D) {Γ : TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
-    (hClosed : ClosedProc P)
-    (hRed : ProphecyProcRed FSig D Θ Γ τ ē P P') : ClosedProc P' := by
-  sorry
+    (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (hRed : ProphecyProcRed FSig D Θ [] τ ē P P') : ClosedProc P' :=
+  Network.ClosedProc.of_typed_nil (preservation_prophecy P P' hWFF hWFD hRed)
 
 -- ─── lem:sub-prophecy ────────────────────────────────────────────────────────
 
