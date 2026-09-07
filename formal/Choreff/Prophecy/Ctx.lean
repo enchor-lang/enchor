@@ -905,6 +905,197 @@ theorem TypedDegenerateCtx.hole_effRow_sub {Γ : Network.TyCtx} {τ₁ τ₂ : T
       exact fun x hx => hE2.1 (ih hO (hE1.1 hx))
   | _ => exact absurd hO (by simp)
 
+-- ─── Inverting a context typing one layer ────────────────────────────────────
+--
+-- Each of these chases the `sub` wrappers (as `Network.lem_inv_*` do for
+-- `TypedN`) and returns the constructor's own premises at the *same* outer
+-- indices.  Holding the ends fixed while the middle floats is what needs
+-- `TySub.refl` on the middle, hence `lem_TypedEC_pn` / `lem_pn_in_pctx`.
+
+theorem TypedDegenerateCtx.inv_frame
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {Fr : Frame} {C : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (h : TypedDegenerateCtx FSig D Θ Γ (.frame Fr C) τ₁ ē₁ τ₂ ē₂) :
+    ∃ (τm : Ty) (ēm : List Effect),
+      TypedDegenerateCtx FSig D Θ Γ C τ₁ ē₁ τm ēm ∧
+      Network.TypedEC FSig D Θ Γ [Fr] τm τ₂ ēm ē₂ := by
+  generalize hO : (DegenerateCtx.frame Fr C) = O at h
+  induction h generalizing Fr C with
+  | frame Γ' Fr' C' τa τm τb ēa ēm ēb hC hFr _ =>
+      simp only [DegenerateCtx.frame.injEq] at hO
+      obtain ⟨rfl, rfl⟩ := hO
+      exact ⟨τm, ēm, hC, hFr⟩
+  | sub Γ' C' τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
+      obtain ⟨τm, ēm, hC, hFr⟩ := ih hO
+      have hPn := Network.lem_TypedEC_pn hWFF hWFD hFr
+      refine ⟨τm, ēm, ?_, ?_⟩
+      · exact .sub Γ' C τa τm τa' τm ēa ēm ēa' ēm hT1
+          (Network.TySub.refl Θ τm hPn.1) hE1 ⟨List.Subset.refl _, hPn.2.1⟩ hC
+      · exact .sub [Fr] τm τb τm τb' ēm ēb ēm ēb'
+          (Network.TySub.refl Θ τm hPn.1) hT2 ⟨List.Subset.refl _, hPn.2.1⟩ hE2 hFr
+  | _ => simp at hO
+
+theorem TypedDegenerateCtx.inv_appR
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {P' : Proc} {C : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (h : TypedDegenerateCtx FSig D Θ Γ (.appR P' C) τ₁ ē₁ τ₂ ē₂) :
+    ∃ (τm : Ty),
+      Network.TypedN FSig D Θ Γ P' (.arrow τm ē₂ τ₂) ē₂ ∧
+      TypedDegenerateCtx FSig D Θ Γ C τ₁ ē₁ τm ē₂ := by
+  generalize hO : (DegenerateCtx.appR P' C) = O at h
+  induction h generalizing P' C with
+  | appR Γ' Q C' τa τm τb ēa ē hQ hC _ =>
+      simp only [DegenerateCtx.appR.injEq] at hO
+      obtain ⟨rfl, rfl⟩ := hO
+      exact ⟨τm, hQ, hC⟩
+  | sub Γ' C' τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
+      obtain ⟨τm, hQ, hC⟩ := ih hO
+      have hPnQ := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ' P' _ _ hQ
+      have hPnArr := hPnQ.1
+      simp only [Network.pnTy, Finset.union_subset_iff] at hPnArr
+      refine ⟨τm, ?_, ?_⟩
+      · -- widen the function's type/row alongside the whole application
+        exact .sub Θ Γ' P' _ (.arrow τm ēb' τb') ēb ēb' hQ
+          (.arrow τm τm τb τb' ēb ēb'
+            (Network.TySub.refl Θ τm hPnArr.1.1) hT2 hE2) hE2
+      · exact .sub Γ' C τa τm τa' τm ēa ēb ēa' ēb' hT1
+          (Network.TySub.refl Θ τm hPnArr.1.1) hE1 hE2 hC
+  | _ => simp at hO
+
+theorem TypedDegenerateCtx.inv_ifThen
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {P' P2 : Proc} {C : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (h : TypedDegenerateCtx FSig D Θ Γ (.ifThen P' C P2) τ₁ ē₁ τ₂ ē₂) :
+      Network.TypedN FSig D Θ Γ P' (.base "Bool") ē₂ ∧
+      Network.TypedN FSig D Θ Γ P2 τ₂ ē₂ ∧
+      TypedDegenerateCtx FSig D Θ Γ C τ₁ ē₁ τ₂ ē₂ := by
+  generalize hO : (DegenerateCtx.ifThen P' C P2) = O at h
+  induction h generalizing P' C P2 with
+  | ifThen Γ' Q Q2 C' τa τb ēa ēb hQ hQ2 hC _ =>
+      simp only [DegenerateCtx.ifThen.injEq] at hO
+      obtain ⟨rfl, rfl, rfl⟩ := hO
+      exact ⟨hQ, hQ2, hC⟩
+  | sub Γ' C' τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
+      obtain ⟨hQ, hQ2, hC⟩ := ih hO
+      have hPnB := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ' P' _ _ hQ
+      refine ⟨.sub Θ Γ' P' _ _ ēb ēb' hQ (Network.TySub.refl Θ _ hPnB.1) hE2,
+        .sub Θ Γ' P2 τb τb' ēb ēb' hQ2 hT2 hE2,
+        .sub Γ' C τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 hC⟩
+  | _ => simp at hO
+
+theorem TypedDegenerateCtx.inv_ifElse
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {P' P1 : Proc} {C : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (h : TypedDegenerateCtx FSig D Θ Γ (.ifElse P' P1 C) τ₁ ē₁ τ₂ ē₂) :
+      Network.TypedN FSig D Θ Γ P' (.base "Bool") ē₂ ∧
+      Network.TypedN FSig D Θ Γ P1 τ₂ ē₂ ∧
+      TypedDegenerateCtx FSig D Θ Γ C τ₁ ē₁ τ₂ ē₂ := by
+  generalize hO : (DegenerateCtx.ifElse P' P1 C) = O at h
+  induction h generalizing P' C P1 with
+  | ifElse Γ' Q Q1 C' τa τb ēa ēb hQ hQ1 hC _ =>
+      simp only [DegenerateCtx.ifElse.injEq] at hO
+      obtain ⟨rfl, rfl, rfl⟩ := hO
+      exact ⟨hQ, hQ1, hC⟩
+  | sub Γ' C' τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
+      obtain ⟨hQ, hQ1, hC⟩ := ih hO
+      have hPnB := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ' P' _ _ hQ
+      refine ⟨.sub Θ Γ' P' _ _ ēb ēb' hQ (Network.TySub.refl Θ _ hPnB.1) hE2,
+        .sub Θ Γ' P1 τb τb' ēb ēb' hQ1 hT2 hE2,
+        .sub Γ' C τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 hC⟩
+  | _ => simp at hO
+
+theorem TypedDegenerateCtx.inv_dfLamapp
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {t : Ty} {Q : Proc} {C : DegenerateCtx} {τ₁ τ₂ : Ty}
+    {ē₁ ē₂ : List Effect}
+    (h : TypedDegenerateCtx FSig D Θ Γ (.degFrame (.lamapp t Q) C) τ₁ ē₁ τ₂ ē₂) :
+      TypedDegenerateCtx FSig D Θ (t :: Γ) C τ₁ ē₁ τ₂ ē₂ ∧
+      Network.TypedN FSig D Θ Γ Q t ē₂ ∧
+      Network.pnTy (.arrow t ē₂ τ₂) ⊆ Θ := by
+  generalize hO : (DegenerateCtx.degFrame (.lamapp t Q) C) = O at h
+  induction h generalizing t Q C with
+  | dfLamapp Γ' t' Q' C' τa τb ēa ē hC hQ hPn _ =>
+      simp only [DegenerateCtx.degFrame.injEq, DegenerateFrame.lamapp.injEq] at hO
+      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hO
+      exact ⟨hC, hQ, hPn⟩
+  | sub Γ' C' τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
+      obtain ⟨hC, hQ, hPn⟩ := ih hO
+      have hPnQ := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ' Q t ēb hQ
+      have hPnτb' := (Network.lem_TySub_pn_both Θ hT2).2
+      refine ⟨.sub (t :: Γ') C τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 hC,
+        .sub Θ Γ' Q t t ēb ēb' hQ (Network.TySub.refl Θ t hPnQ.1) hE2, ?_⟩
+      simp only [Network.pnTy]
+      exact Finset.union_subset (Finset.union_subset hPnQ.1 hPnτb') hE2.2
+  | _ => simp at hO
+
+-- The `handle` case splits on which clause holds the hole, so its inversion
+-- returns a disjunction.  Unlike the others it cannot hold the *outer* indices
+-- fixed: the handler's `contVarTy` is pinned to them by `hTk`, and a `sub`
+-- wrapper changes the indices without touching the handler.  So the inner
+-- (τb, ēb) are exposed with their subtyping, and the caller widens afterwards
+-- with `ProphecyProcRedStar.sub`.
+theorem TypedDegenerateCtx.inv_handle
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {P' : Proc} {hc : DegenerateHdlCtx} {τ₁ τ₂ : Ty}
+    {ē₁ ē₂ : List Effect}
+    (h : TypedDegenerateCtx FSig D Θ Γ (.handle P' hc) τ₁ ē₁ τ₂ ē₂) :
+    ∃ (τb : Ty) (ēb : List Effect) (eff : Effect) (tx tk tr : Ty)
+      (qs : List PName) (sig : Network.EffSig),
+      Network.TySub Θ τb τ₂ ∧ Network.EffRow.sub Θ ēb ē₂ ∧
+      sig ∈ FSig ∧ sig.name = eff.name ∧ sig.params = qs ∧
+      eff.params.length = qs.length ∧ eff.params.Nodup ∧
+      tx = Network.substPNamesTy qs eff.params sig.argType ∧
+      tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ēb τb ∧
+      eff.params.toFinset ⊆ Θ ∧
+      Network.TypedN FSig D Θ Γ P' tr (eff :: ēb) ∧
+      ((∃ (C : DegenerateCtx) (P_ret : Proc),
+          hc = .handler eff tx tk C tr P_ret ∧
+          TypedDegenerateCtx FSig D Θ (tk :: tx :: Γ) C τ₁ ē₁ τb ēb ∧
+          Network.TypedN FSig D Θ (tr :: Γ) P_ret τb ēb) ∨
+       (∃ (P_eff : Proc) (C : DegenerateCtx),
+          hc = .return_ eff tx tk P_eff tr C ∧
+          Network.TypedN FSig D Θ (tk :: tx :: Γ) P_eff τb ēb ∧
+          TypedDegenerateCtx FSig D Θ (tr :: Γ) C τ₁ ē₁ τb ēb)) := by
+  generalize hO : (DegenerateCtx.handle P' hc) = O at h
+  induction h generalizing P' hc with
+  | handleEff Γ' Q eff tx tk tr C P_ret τa τb ēa ēb qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ hC hRet hQT _ =>
+      simp only [DegenerateCtx.handle.injEq] at hO
+      obtain ⟨rfl, rfl⟩ := hO
+      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ hRet
+      exact ⟨τb, ēb, eff, tx, tk, tr, qs, sig, Network.TySub.refl Θ τb hPn.1,
+        ⟨List.Subset.refl _, hPn.2⟩, hSig, hName, hSigPs, hLen, hNodup, hTx, hTk, hΘ, hQT,
+        Or.inl ⟨C, P_ret, rfl, hC, hRet⟩⟩
+  | handleRet Γ' Q eff tx tk tr P_eff C τa τb ēa ēb qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff hC hQT _ =>
+      simp only [DegenerateCtx.handle.injEq] at hO
+      obtain ⟨rfl, rfl⟩ := hO
+      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ hEff
+      exact ⟨τb, ēb, eff, tx, tk, tr, qs, sig, Network.TySub.refl Θ τb hPn.1,
+        ⟨List.Subset.refl _, hPn.2⟩, hSig, hName, hSigPs, hLen, hNodup, hTx, hTk, hΘ, hQT,
+        Or.inr ⟨P_eff, C, rfl, hEff, hC⟩⟩
+  | sub Γ' C' σ₁ σ₂ σ₁' σ₂' ρ₁ ρ₂ ρ₁' ρ₂' hT1 hT2 hE1 hE2 _ ih =>
+      obtain ⟨τb, ēb, eff, tx, tk, tr, qs, sig, hSubτ, hSubē, hSig, hName, hSigPs, hLen,
+        hNodup, hTx, hTk, hΘ, hQT, hAlt⟩ := ih hO
+      -- pn of the inner indices, from whichever clause is not the hole
+      have hPn : Network.pnTy τb ⊆ Θ ∧ Network.pnEffRow ēb ⊆ Θ := by
+        rcases hAlt with ⟨_, P_ret, -, -, hRet⟩ | ⟨P_eff, _, -, hEff, -⟩
+        · exact Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ hRet
+        · exact Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ hEff
+      refine ⟨τb, ēb, eff, tx, tk, tr, qs, sig,
+        Network.TySub.trans _ _ _ hSubτ hT2,
+        ⟨fun x hx => hE2.1 (hSubē.1 hx), hE2.2⟩,
+        hSig, hName, hSigPs, hLen, hNodup, hTx, hTk, hΘ, hQT, ?_⟩
+      -- the inner context moves from (σ₁, ρ₁) to (σ₁', ρ₁'); the middle is fixed
+      rcases hAlt with ⟨C, P_ret, rfl, hC, hRet⟩ | ⟨P_eff, C, rfl, hEff, hC⟩
+      · exact Or.inl ⟨C, P_ret, rfl,
+          .sub _ C σ₁ τb σ₁' τb ρ₁ ēb ρ₁' ēb hT1 (Network.TySub.refl Θ τb hPn.1)
+            hE1 ⟨List.Subset.refl _, hPn.2⟩ hC, hRet⟩
+      · exact Or.inr ⟨P_eff, C, rfl, hEff,
+          .sub _ C σ₁ τb σ₁' τb ρ₁ ēb ρ₁' ēb hT1 (Network.TySub.refl Θ τb hPn.1)
+            hE1 ⟨List.Subset.refl _, hPn.2⟩ hC⟩
+  | _ => simp at hO
+
 theorem ProphecyProcRedStar.single {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
     (h : ProphecyProcRed FSig D Θ Γ τ ē P P') :
     ProphecyProcRedStar FSig D Θ Γ τ ē P P' :=
