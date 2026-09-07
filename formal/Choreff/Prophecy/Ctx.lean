@@ -380,6 +380,28 @@ theorem lem_TypedEC_pn {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : Ty
         subset_trans (lem_pnEffRow_mono hE1.1) hE1.2,
         (lem_TySub_pn_both Θ hT2).2, hE2.2⟩
 
+-- Replacing the argument of a singleton `appL` context.  Stated as a swap
+-- rather than an inversion because a `sub` wrapper can make the hole type
+-- something other than a syntactic arrow (`.bot`, say), so there is no usable
+-- equation to invert to — but the *argument's* typing can still be transported.
+theorem lem_TypedEC_appL_swap {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
+    {Γ Δ : TyCtx} {P2 Q2 : Proc} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (h : TypedEC F D Θ Γ [.appL P2] τ₁ τ₂ ē₁ ē₂)
+    (hSwap : ∀ (t : Ty) (e : List Effect),
+      TypedN F D Θ Γ P2 t e → TypedN F D Θ (Δ ++ Γ) Q2 t e) :
+    TypedEC F D Θ (Δ ++ Γ) [.appL Q2] τ₁ τ₂ ē₁ ē₂ := by
+  generalize hC : ([Frame.appL P2] : EvalCtx) = c at h
+  induction h generalizing P2 with
+  | appL rest P2' τ2 τ3 τr ē ēr hP2 hRest _ =>
+      simp only [List.cons.injEq, Frame.appL.injEq] at hC
+      obtain ⟨rfl, rfl⟩ := hC
+      refine .appL [] Q2 τ2 τ3 τr ē ēr (hSwap _ _ hP2) ?_
+      have := lem_weakening_TypedEC F D Θ Γ Δ [] τ3 τr ē ēr hRest
+      simpa using this
+  | sub ctx' σ₁ σ₂ σ₁' σ₂' ρ₁ ρ₂ ρ₁' ρ₂' hT1 hT2 hE1 hE2 _ ih =>
+      exact .sub _ σ₁ σ₂ σ₁' σ₂' ρ₁ ρ₂ ρ₁' ρ₂' hT1 hT2 hE1 hE2 (ih hSwap hC)
+  | _ => simp at hC
+
 -- ─── Looking at an `EvalCtx` from the outside ────────────────────────────────
 --
 -- `EvalCtx.fill` folds from the left, so the *last* frame is the outermost one.
@@ -1083,6 +1105,24 @@ theorem ProphecyRed.not_from_val {Γ : Network.TyCtx} {ē : List Effect}
   | prune q brs brs' _ _ => simp at hS
   | commute Fr B P _ => cases Fr <;> simp [Network.Frame.fill] at hS
   | bottom _ => simp at hS
+
+-- If a context's fill is a value then the context is `lam`/`fix` (a `hole`
+-- would make the redex itself a value, which cannot step), so filling it with
+-- the contractum is a value too.
+theorem DegenerateCtx.fill_val_of_fill_val {Γ : Network.TyCtx} {ē : List Effect}
+    {C : DegenerateCtx} {R R' : Proc} {w : Network.Val}
+    (hStep : ProphecyRed FSig D Θ Γ ē R R') (hw : C.fill R = .val w) :
+    ∃ w' : Network.Val, C.fill R' = .val w' := by
+  cases C with
+  | hole =>
+      simp only [DegenerateCtx.fill] at hw
+      subst hw
+      exact absurd hStep ProphecyRed.not_from_val
+  | lam t C' => exact ⟨.lam t (C'.fill R'), rfl⟩
+  | fix tf t C' => exact ⟨.fix tf t (C'.fill R'), rfl⟩
+  | frame Fr' C'' => cases Fr' <;> simp [DegenerateCtx.fill, Network.Frame.fill] at hw
+  | degFrame df' C'' => cases df' <;> simp [DegenerateCtx.fill, DegenerateFrame.fill] at hw
+  | _ => simp [DegenerateCtx.fill] at hw
 
 -- The `handle` case splits on which clause holds the hole, so its inversion
 -- returns a disjunction.  Unlike the others it cannot hold the *outer* indices
