@@ -384,13 +384,15 @@ lemma raise_prophecy
     (hNotBound : eff ∉ ctx.boundHandlers)
     (hRed : ProphecyProcRed FSig D Θ Γ τ ē
       (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v))) P₁) :
-    ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg τret : Ty),
+    ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg : Ty),
       eff ∉ ctx'.boundHandlers ∧
       P₁ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
       ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v) (Proc.val v') ∧
-      ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
-        ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
-        ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
+      ∀ (τret : Ty), Network.TypedN FSig D Θ (τret :: Γ)
+          ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0))) τ ē →
+        ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
+          ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
+          ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
     := by sorry
 
 -- The shape of `raise_prophecy`'s induction, isolated so that `O` can be the
@@ -425,17 +427,29 @@ theorem raise_prophecy_aux
       Network.TypedN FSig D Θ (O.tyCtx ++ Γ) R τ₁ ē₁ →
       ProphecyRed FSig D Θ (O.tyCtx ++ Γ) ē₁ R R' →
       ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v)) = O.fill R →
-      ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg τret : Ty),
+      ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg : Ty),
         eff ∉ ctx'.boundHandlers ∧
         O.fill R' = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
         ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v) (Proc.val v') ∧
-        ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
-          ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
-          ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
+        ∀ (τret : Ty), Network.TypedN FSig D Θ (τret :: Γ)
+            ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0))) τ ē →
+          ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
+            ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
+            ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
   -- `R` is the whole term; case on which prophecy rule fired.
   | .hole => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
-      sorry
+      simp only [DegenerateCtx.fill] at hEq ⊢
+      cases hStep with
+      | compute R0 R0' hProcRed =>
+          -- `ℰ[raise_eff v]` is stuck (this is where `eff ∉ bh(ℰ)` is used)
+          subst hEq
+          exact absurd hProcRed (Network.raise_not_redex hNB)
+      | prune q brs brs' hSub hNe =>
+          -- an `&_q {…}` is never an evaluation-context fill of an applied raise
+          exact absurd hEq Network.EvalCtx.fill_raise_ne_offer
+      | bottom P0 => sorry
+      | commute Fr B P hSide => sorry
   | .frame Fr C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
       sorry
@@ -496,13 +510,15 @@ lemma raise_prophecy_converse
       (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v)))) :
     Network.ProcStep FSig D P₀ .silent
         (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v)))
-    ∨ ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg τret : Ty),
+    ∨ ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg : Ty),
         eff ∉ ctx'.boundHandlers ∧
         P₀ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
         ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v') (Proc.val v) ∧
-        ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
-          ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
-          ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
+        ∀ (τret : Ty), Network.TypedN FSig D Θ (τret :: Γ)
+            ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0))) τ ē →
+          ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
+            ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
+            ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
     := by sorry
 
 -- An unhandled `raise` forces its effect into the row.  This is what discharges
