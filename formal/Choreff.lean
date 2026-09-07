@@ -19,6 +19,9 @@ import Choreff.Projection.Defs
 import Choreff.Projection.Properties
 
 import Choreff.Prophecy.Defs
-import Choreff.Prophecy.Properties
+import Choreff.Prophecy.Ctx
+import Choreff.Prophecy.Substitution
+import Choreff.Prophecy.Preservation
+import Choreff.Prophecy.Projection
 
 import Choreff.Steps

@@ -17,6 +17,13 @@ def DegenerateFrame.fill (df : DegenerateFrame) (P : Proc) : Proc :=
   | .offer p l => .offer p [(l, P)]
   | .lamapp t P' => .app (.val (.lam t P)) P'
 
+-- Number of binders a `DegenerateFrame` puts between its root and its hole.
+-- Only `lamapp` binds (the hole is the λ-body); `select`/`offer` do not.
+def DegenerateFrame.binderCount : DegenerateFrame → Nat
+  | .select _ _ => 0
+  | .offer _ _  => 0
+  | .lamapp _ _ => 1
+
 def DegenerateFrame.pn (Γ : Network.TyCtx) : DegenerateFrame → Finset PName
   | .select p _ => {p}
   | .offer p _ => {p}
@@ -28,7 +35,10 @@ inductive DegenerateCtx : Type where
   | hole : DegenerateCtx
   | frame : Frame → DegenerateCtx → DegenerateCtx
   | degFrame : DegenerateFrame → DegenerateCtx → DegenerateCtx
-  | offer  : PName → BrLabel → DegenerateCtx → List (BrLabel × Proc) → DegenerateCtx
+  -- &_p {…before…} ∪ {l : •} ∪ {…after…} — the appendix writes this as a set
+  -- union, so the hole may sit at any branch position, not only the first.
+  | offer  : PName → List (BrLabel × Proc) → BrLabel → DegenerateCtx →
+               List (BrLabel × Proc) → DegenerateCtx
   | lam : Ty → DegenerateCtx → DegenerateCtx
   | appR : Proc → DegenerateCtx → DegenerateCtx
   | ifThen : Proc → DegenerateCtx → Proc → DegenerateCtx
@@ -48,7 +58,7 @@ def DegenerateCtx.fill: DegenerateCtx → Proc → Proc
   | .hole, P => P
   | .frame F C, P => F.fill (C.fill P)
   | .degFrame df C, P => df.fill (C.fill P)
-  | .offer p l C branches, P => Proc.offer p ([(l, C.fill P)] ++ branches)
+  | .offer p before l C after, P => Proc.offer p (before ++ [(l, C.fill P)] ++ after)
   | .lam t C, P => Proc.val (.lam t (C.fill P))
   | .appR P' C, P => Proc.app P' (C.fill P)
   | .ifThen P' C P2, P => Proc.ite P' (C.fill P) P2
@@ -68,9 +78,25 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef): P
   | prune (q : PName) (branches : List (BrLabel × Proc)) (branches' : List (BrLabel × Proc))
       (hSub : branches' ⊆ branches) :
       ProphecyRed FSig D (Proc.offer q branches) (Proc.offer q branches')
+  -- (Commute2)   ℱ[ℬ[P]]  ⇝  ℬ[ℱ[P]]
+  --
+  -- The side condition mirrors Choreo's `ChoreoRed.commute` exactly (see
+  -- Choreo/Semantics.lean): the swap is blocked precisely when ℱ is a handler
+  -- for F(p̄) and every name in p̄ already occurs in ℬ, since that is the
+  -- configuration in which commuting could expose a `raise` that was
+  -- previously sitting inside the handler.
+  --
+  -- `pnProc` ignores its type context (`Network.pnProc_ctx_irrel`), so the
+  -- empty context is used here rather than threading a Γ through the relation.
+  -- When ℬ = (λ x:τ. •) Q the hole moves under ℬ's binder, so free indices in
+  -- the frame's contents must be lifted by `B.binderCount` to stay valid —
+  -- exactly the `shiftFrame 0 a.binderCount f` of `ChoreoRed.commute`.  For
+  -- `select`/`offer` frames `binderCount = 0` and `shiftFrame` is a no-op.
   | commute (F : Frame) (B : DegenerateFrame) (P : Proc)
-      (hNotRaise : ¬∃ (τ : Ty) (ctx : Network.EvalCtx) (eff : Effect) (v : Network.Val), B = DegenerateFrame.lamapp τ (ctx.fill (.app (.val (.raise eff)) (.val v)))) :
-      ProphecyRed FSig D (F.fill (B.fill P)) (B.fill (F.fill P))
+      (hNotHandle : ¬∃ (h : Handler), F = Frame.handle h ∧ h.eff.params.toFinset ⊆ B.pn []) :
+      ProphecyRed FSig D
+        (F.fill (B.fill P))
+        (B.fill ((Network.shiftFrame 0 B.binderCount F).fill P))
   | bottom (P : Proc) :
       ProphecyRed FSig D (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
 
