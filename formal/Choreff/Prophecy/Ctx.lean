@@ -229,6 +229,86 @@ theorem substBrs_comp (j n : Nat) (v w : Val) : ∀ brs : List (BrLabel × Proc)
 
 end
 
+-- Inversion for `⊕_p l P` (the `lem_inv_offer` of `select`).
+theorem lem_inv_choose {F : List EffSig} {D : List ProcDef}
+    (Θ : PCtx) (Γ : TyCtx) (p : PName) (l : BrLabel) (P : Proc) (τ : Ty) (ē : List Effect)
+    (hM : TypedN F D Θ Γ (.select p l P) τ ē) :
+    p ∈ Θ ∧ TypedN F D Θ Γ P τ ē := by
+  generalize h : (Proc.select p l P) = M at hM
+  induction hM generalizing P with
+  | choose Γ p' l' P' τ' ē' hp hP =>
+      simp only [Proc.select.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact ⟨hp, hP⟩
+  | sub Γ Q τ1 τ2 ē1 ē2 hInner hTySub hEffSub ih =>
+      obtain ⟨hp, hP⟩ := ih P h
+      exact ⟨hp, .sub Θ Γ P τ1 τ2 ē1 ē2 hP hTySub hEffSub⟩
+  | _ => simp at h
+
+-- An evaluation context can only add effects at its `handle` frames, so the
+-- hole's row is contained in the result's row together with the bound handlers.
+-- Used both by `prophecyRed_preservation`'s `commute` case and (for the
+-- unhandled-raise argument) by `raise_prophecy_converse`.
+theorem lem_TypedEC_effRow {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCtx}
+    {ctx : EvalCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (h : TypedEC F D Θ Γ ctx τ₁ τ₂ ē₁ ē₂) :
+    ∀ e ∈ ē₁, e ∈ ē₂ ∨ e ∈ ctx.boundHandlers := by
+  induction h with
+  | empty τ ē => intro e he; exact Or.inl he
+  | appL rest P2 _ _ _ _ _ _ _ ih =>
+      intro e he
+      rcases ih e he with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
+  | appR rest w _ _ _ _ _ _ _ ih =>
+      intro e he
+      rcases ih e he with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
+  | ite rest Pt Pe _ _ _ _ _ _ _ ih =>
+      intro e he
+      rcases ih e he with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
+  | handle rest hd _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
+      intro e he
+      rcases List.mem_cons.mp he with rfl | he'
+      · exact Or.inr (by simp [EvalCtx.boundHandlers])
+      · rcases ih e he' with h1 | h2
+        · exact Or.inl h1
+        · exact Or.inr (by simp [EvalCtx.boundHandlers]; exact Or.inr h2)
+  | sub ctx' _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
+      intro e he
+      rcases ih e (hE1.1 he) with h1 | h2
+      · exact Or.inl (hE2.1 h1)
+      · exact Or.inr h2
+
+-- Domain analogue of `lem_TySub_bot_codomain`: if `⊥ ≤ t → t'` then `t ≤ ⊥`.
+-- Same shape trick — keep the domain fact inside the existential so the `trans`
+-- case gets a usable induction hypothesis.
+private theorem lem_TySub_bot_domain_shape {Θ : PCtx} {Z Y : Ty} (h : TySub Θ Z Y)
+    (hZ : Z = .bot) :
+    Y = .bot ∨ ∃ t e t', Y = .arrow t e t' ∧ TySub Θ t .bot := by
+  induction h with
+  | base α => cases hZ
+  | bot => exact Or.inl rfl
+  | bot_unfold => exact Or.inr ⟨.bot, [], .bot, rfl, TySub.bot⟩
+  | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo => cases hZ
+  | trans u1 u2 u3 h12 h23 ih12 ih23 =>
+      rcases ih12 hZ with hu2 | ⟨t2, e2, t2', hu2, hDom2⟩
+      · exact ih23 hu2
+      · subst hu2
+        obtain ⟨t3, e3, t3', hEq3, hDom3, -, -⟩ := lem_TySub_inv_arrow_left h23
+        exact Or.inr ⟨t3, e3, t3', hEq3, TySub.trans _ _ _ hDom3 hDom2⟩
+
+theorem lem_TySub_bot_domain {Θ : PCtx} {Z : Ty} (t t' : Ty) (e : List Effect)
+    (h : TySub Θ Z (.arrow t e t')) (hZ : Z = .bot) : TySub Θ t .bot := by
+  rcases lem_TySub_bot_domain_shape h hZ with hEq | ⟨t2, e2, t2', hEq, hDom⟩
+  · cases hEq
+  · simp only [Ty.arrow.injEq] at hEq
+    obtain ⟨rfl, -, -⟩ := hEq
+    exact hDom
+
 -- Substitution for `TypedEC` — the `lem_varSub_proc_generalized` of evaluation
 -- contexts.  (Lives here rather than in Network/Properties.lean only to keep
 -- rebuilds cheap; it belongs next to `lem_weakening_TypedEC`.)
@@ -492,6 +572,108 @@ theorem ProphecyProcRedStar.under
   induction h with
   | refl A => exact .refl _
   | trans A B C hStep _ ih => exact .trans _ _ _ (hStep.under hWFF hWFD O hCtx) ih
+
+-- Plugging a well-typed term into a well-typed context gives a well-typed
+-- whole: the `DegenerateCtx` analogue of `Network.lem_contextSub`.
+theorem TypedDegenerateCtx.fill_typed
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {O : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ₁ ē₁ τ₂ ē₂) :
+    ∀ X : Proc, Network.TypedN FSig D Θ (O.tyCtx ++ Γ) X τ₁ ē₁ →
+      Network.TypedN FSig D Θ Γ (O.fill X) τ₂ ē₂ := by
+  induction hCtx with
+  | hole Γ τ ē => intro X hX; simpa [DegenerateCtx.fill, DegenerateCtx.tyCtx] using hX
+  | frame Γ Fr C _ _ _ _ _ _ _ hFr ih =>
+      intro X hX
+      simp only [DegenerateCtx.fill]
+      have := Network.lem_contextSub FSig D hWFF hWFD Θ Γ [Fr] _ _ _ _ hFr
+        (C.fill X) (ih X (by simpa [DegenerateCtx.tyCtx] using hX))
+      simpa [Network.EvalCtx.fill] using this
+  | dfSelect Γ p l C _ _ _ _ hp _ ih =>
+      intro X hX
+      exact .choose Θ Γ p l _ _ _ hp (ih X (by simpa [DegenerateCtx.tyCtx] using hX))
+  | dfOffer Γ p l C _ _ _ _ hp _ ih =>
+      intro X hX
+      refine .offer Θ Γ p _ _ _ hp (by simp) ?_
+      intro l' P' hmem
+      simp only [List.mem_singleton, Prod.mk.injEq] at hmem
+      obtain ⟨_, rfl⟩ := hmem
+      exact ih X (by simpa [DegenerateCtx.tyCtx] using hX)
+  | dfLamapp Γ t Q C _ τ₂' _ e _ hQ hPn ih =>
+      intro X hX
+      refine .app Θ Γ _ Q t τ₂' e ?_ hQ
+      -- `NTAbs` gives the λ at row `[]`; `NTApp` wants it at the ambient row.
+      have hAbs := Network.TypedN.abs (F := FSig) (D := D) Θ Γ t τ₂' e (C.fill X)
+        (ih X (by simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx] using hX)) hPn
+      have hPnE : Network.pnEffRow e ⊆ Θ := by
+        refine subset_trans ?_ hPn
+        simp only [Network.pnTy]
+        exact Finset.subset_union_right
+      exact .sub Θ Γ _ _ _ [] e hAbs (Network.TySub.refl Θ _ hPn)
+        ⟨List.nil_subset _, hPnE⟩
+  | offer Γ p bs as l C _ _ _ _ hp hBrs _ ih =>
+      intro X hX
+      refine .offer Θ Γ p _ _ _ hp (by simp) ?_
+      intro l' P' hmem
+      rw [List.append_assoc, List.mem_append] at hmem
+      rcases hmem with hb | hrest
+      · exact hBrs l' P' (List.mem_append_left _ hb)
+      · rw [List.singleton_append, List.mem_cons] at hrest
+        rcases hrest with hh | ha
+        · simp only [Prod.mk.injEq] at hh
+          obtain ⟨_, rfl⟩ := hh
+          exact ih X (by simpa [DegenerateCtx.tyCtx] using hX)
+        · exact hBrs l' P' (List.mem_append_right _ ha)
+  | lam Γ t τ' ē' C _ _ _ hPn ih =>
+      intro X hX
+      exact .abs Θ Γ t τ' ē' _ (ih X (by simpa [DegenerateCtx.tyCtx] using hX)) hPn
+  | appR Γ P' C _ τm _ _ e hP' _ ih =>
+      intro X hX
+      exact .app Θ Γ P' _ τm _ e hP' (ih X (by simpa [DegenerateCtx.tyCtx] using hX))
+  | ifThen Γ P' P2 C _ _ _ _ hP' hP2 _ ih =>
+      intro X hX
+      exact .ite Θ Γ P' _ P2 _ _ hP' (ih X (by simpa [DegenerateCtx.tyCtx] using hX)) hP2
+  | ifElse Γ P' P1 C _ _ _ _ hP' hP1 _ ih =>
+      intro X hX
+      exact .ite Θ Γ P' P1 _ _ _ hP' hP1 (ih X (by simpa [DegenerateCtx.tyCtx] using hX))
+  | handleEff Γ P' eff tx tk tr C P_ret _ _ _ _ qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
+      intro X hX
+      refine .handle Θ Γ qs P' (Network.Handler.mk eff tx tk (C.fill X) tr P_ret) _ _ sig
+        hSig ?_ hSigPs ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+        simp only [Network.Handler.eff, Network.Handler.effVarTy, Network.Handler.contVarTy,
+          Network.Handler.retVarTy, Network.Handler.effBody, Network.Handler.retBody]
+      · exact hName
+      · exact hLen
+      · exact hNodup
+      · exact hTx
+      · exact hTk
+      · exact hΘ
+      · exact ih X (by simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx] using hX)
+      · exact hRet
+      · exact hP'T
+  | handleRet Γ P' eff tx tk tr P_eff C _ _ _ _ qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
+      intro X hX
+      refine .handle Θ Γ qs P' (Network.Handler.mk eff tx tk P_eff tr (C.fill X)) _ _ sig
+        hSig ?_ hSigPs ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+        simp only [Network.Handler.eff, Network.Handler.effVarTy, Network.Handler.contVarTy,
+          Network.Handler.retVarTy, Network.Handler.effBody, Network.Handler.retBody]
+      · exact hName
+      · exact hLen
+      · exact hNodup
+      · exact hTx
+      · exact hTk
+      · exact hΘ
+      · exact hEff
+      · exact ih X (by simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx] using hX)
+      · exact hP'T
+  | fix Γ t τ' ē' C _ _ _ hPn ih =>
+      intro X hX
+      exact .fix Θ Γ t τ' ē' _ (ih X (by simpa [DegenerateCtx.tyCtx] using hX)) hPn
+  | sub Γ C _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
+      intro X hX
+      exact .sub Θ Γ _ _ _ _ _ (ih X (.sub Θ _ X _ _ _ _ hX hT1 hE1)) hT2 hE2
 
 -- ─── Binder depth ────────────────────────────────────────────────────────────
 --

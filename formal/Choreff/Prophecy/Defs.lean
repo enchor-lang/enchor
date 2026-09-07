@@ -263,8 +263,13 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
   | compute (P P' : Proc) (hStep : Network.ProcRed FSig D P .silent P') :
       ProphecyRed FSig D Θ Γ ē P P'
 
+  -- Pruning must leave at least one branch: `NTOffer` requires a non-empty
+  -- branch list (with `branches = []` its ∀-premise is vacuous and would leave
+  -- τ, ē unconstrained), so `&_q {}` is untypeable and pruning to it would break
+  -- preservation.  The appendix's "dropping branches preserves typing" tacitly
+  -- assumes this.
   | prune (q : PName) (branches : List (BrLabel × Proc)) (branches' : List (BrLabel × Proc))
-      (hSub : branches' ⊆ branches) :
+      (hSub : branches' ⊆ branches) (hNonempty : branches' ≠ []) :
       ProphecyRed FSig D Θ Γ ē (Proc.offer q branches) (Proc.offer q branches')
 
   -- (Commute2)   ℱ[ℬ[P]]  ⇝  ℬ[(shift ℱ)[P]]

@@ -179,11 +179,14 @@ theorem prophecyRed_subst
   cases hStep with
   | compute R R' hRed =>
       exact .compute _ _ (Network.ProcRed_subst hWFD Γ₁.length v hRed)
-  | prune q brs brs' hSub =>
+  | prune q brs brs' hSub hNe =>
       simp only [substProc]
-      refine .prune q _ _ ?_
-      rw [Network.substBrs_eq_map, Network.substBrs_eq_map]
-      exact List.map_subset _ hSub
+      refine .prune q _ _ ?_ ?_
+      · rw [Network.substBrs_eq_map, Network.substBrs_eq_map]
+        exact List.map_subset _ hSub
+      · cases brs' with
+        | nil => exact absurd rfl hNe
+        | cons b rest => simp [Network.substBrs]
   | commute Fr B P hSide =>
       cases B with
       | select p l =>
