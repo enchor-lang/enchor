@@ -249,6 +249,14 @@ theorem lem_subst_shift_comm (n d : Nat) (hnd : n ≤ d) (v' : Val) (P : Proc) :
     substProc (d + 1) v' (shiftProc n 1 P) = shiftProc n 1 (substProc d v' P) :=
   subst_shift_comm_proc n d hnd v' P
 
+theorem lem_subst_shift_comm_val (n d : Nat) (hnd : n ≤ d) (v' : Val) (u : Val) :
+    substVal (d + 1) v' (shiftVal n 1 u) = shiftVal n 1 (substVal d v' u) :=
+  subst_shift_comm_val n d hnd v' u
+
+theorem lem_subst_shift_comm_handler (n d : Nat) (hnd : n ≤ d) (v' : Val) (h : Handler) :
+    substHandler (d + 1) v' (shiftHandler n 1 h) = shiftHandler n 1 (substHandler d v' h) :=
+  subst_shift_comm_handler n d hnd v' h
+
 -- ─── Shift-shift swap (independent cutoffs, no side condition) ───────────────
 -- shiftVal a e (shiftVal (p + a) q v) = shiftVal (p + a + e) q (shiftVal a e v)
 -- Two shifts at "independent" cutoffs (one at a, one offset by p above it)

@@ -23,9 +23,10 @@ import Choreff.Prophecy.Ctx
 
 namespace Choreff
 
-open Choreo (Choreo ChoreoRed ChoreoNormRed pnChoreo pnVal pnTy)
-open Network (Proc TypedN pnTy pnProc pnVal pnBranches pnHandler EffSig ProcDef WFProcDefs WFEffSigs)
-open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx ProphecyRed ProphecyProcRed ProphecyProcRedStar)
+open Choreo (Choreo ChoreoRed ChoreoNormRed pnChoreo)
+open Network (Proc Ty TyCtx PCtx TypedN pnProc pnBranches pnHandler EffSig ProcDef WFProcDefs WFEffSigs)
+open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx TypedDegenerateCtx
+  ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
 namespace Network
 
@@ -75,274 +76,218 @@ open Network (substProc substVal ClosedVal ClosedProc)
 
 -- ─── lem:prophecy-sub ────────────────────────────────────────────────────────
 
+variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : PCtx}
+
 -- One prophecy notion of reduction, under a substitution.
 --
--- NOTE (`commute` case): the `Commute2` side condition is *not* stable under
--- substitution, so this is currently unprovable as stated.  The condition is
---   ¬(∃ h, ℱ = handle h ∧ h.eff.params ⊆ pn(ℬ))
--- and `pn` can only grow under substitution (a variable has `pn = ∅`, the value
--- put in its place need not).  Concretely, with `h.eff.params = ["a"]` and
--- `ℬ = (λ _:α. •) #0` we have `pn(ℬ) = ∅`, so the step fires; substituting
--- `#0 := send_a` makes `pn(ℬ) = {a} ⊇ ["a"]`, and the substituted step is
--- blocked.  Parked pending a revision of `ProphecyRed.commute`.
-theorem prophecyRed_subst {F : List Network.EffSig} {D : List Network.ProcDef}
-    (hWFD : WFProcDefs F D) (i : ℕ) (v : Network.Val) {R R' : Proc}
-    (hStep : ProphecyRed F D R R') :
-    ProphecyRed F D (substProc i v R) (substProc i v R') := by
+-- The `commute` case is the one the effect-based side condition buys us:
+-- `Network.lem_varSub_proc_generalized` preserves the effect row *exactly*, so
+-- the witness row `ē'` (and `h.eff ∉ ē'`) carries over untouched.  The old
+-- `pn`-based condition could not do this, since `pn` grows when a value
+-- replaces a variable.
+theorem prophecyRed_subst
+    (hWFD : WFProcDefs FSig D)
+    {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ ē : List Effect}
+    (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ē₂)
+    {R R' : Proc}
+    (hStep : ProphecyRed FSig D Θ (Γ₁ ++ τ₂ :: Γ) ē R R') :
+    ProphecyRed FSig D Θ (Γ₁ ++ Γ) ē
+      (substProc Γ₁.length v R) (substProc Γ₁.length v R') := by
   cases hStep with
   | compute R R' hRed =>
-      exact .compute _ _ (Network.ProcRed_subst hWFD i v hRed)
+      exact .compute _ _ (Network.ProcRed_subst hWFD Γ₁.length v hRed)
   | prune q brs brs' hSub =>
       simp only [substProc]
       refine .prune q _ _ ?_
       rw [Network.substBrs_eq_map, Network.substBrs_eq_map]
       exact List.map_subset _ hSub
-  | commute Fr B R hNotHandle =>
-      sorry
+  | commute Fr B P hSide =>
+      cases B with
+      | select p l =>
+          -- binderCount = 0, so the frame is unshifted and the side condition
+          -- is vacuous (a `select` frame is never a `lamapp`).
+          simp only [DegenerateFrame.binderCount, Network.shiftFrame_zero] at *
+          rw [Network.substProc_frame_fill, DegenerateFrame.subst_fill,
+              DegenerateFrame.subst_fill, Network.substProc_frame_fill]
+          have hc := ProphecyRed.commute (FSig := FSig) (D := D) (Θ := Θ)
+            (Γ := Γ₁ ++ Γ) (ē := ē)
+            (Network.Frame.subst Γ₁.length v Fr) (DegenerateFrame.select p l)
+            (substProc Γ₁.length v P)
+            (by intro h _ t Q hEq; exact absurd hEq (by simp))
+          simpa [DegenerateFrame.binderCount, DegenerateFrame.subst,
+            Network.shiftFrame_zero] using hc
+      | offer p l =>
+          simp only [DegenerateFrame.binderCount, Network.shiftFrame_zero] at *
+          rw [Network.substProc_frame_fill, DegenerateFrame.subst_fill,
+              DegenerateFrame.subst_fill, Network.substProc_frame_fill]
+          have hc := ProphecyRed.commute (FSig := FSig) (D := D) (Θ := Θ)
+            (Γ := Γ₁ ++ Γ) (ē := ē)
+            (Network.Frame.subst Γ₁.length v Fr) (DegenerateFrame.offer p l)
+            (substProc Γ₁.length v P)
+            (by intro h _ t Q hEq; exact absurd hEq (by simp))
+          simpa [DegenerateFrame.binderCount, DegenerateFrame.subst,
+            Network.shiftFrame_zero] using hc
+      | lamapp t Q =>
+          simp only [DegenerateFrame.binderCount] at *
+          rw [Network.substProc_frame_fill, DegenerateFrame.subst_fill,
+              DegenerateFrame.subst_fill, Network.substProc_frame_fill]
+          simp only [DegenerateFrame.binderCount, DegenerateFrame.subst]
+          rw [Network.Frame.subst_shift_comm]
+          refine .commute (Network.Frame.subst Γ₁.length v Fr)
+            (DegenerateFrame.lamapp t (substProc Γ₁.length v Q)) _ ?_
+          rintro h hFr t' Q' hB
+          -- `hB` pins down t' = t and Q' = Q[Γ₁.length := v]
+          simp only [DegenerateFrame.lamapp.injEq] at hB
+          obtain ⟨rfl, rfl⟩ := hB
+          cases Fr with
+          | handle h₀ =>
+              simp only [Network.Frame.subst, Network.Frame.handle.injEq] at hFr
+              subst hFr
+              obtain ⟨ē', hSubset, hNotIn, hQ⟩ := hSide h₀ rfl t Q rfl
+              refine ⟨ē', hSubset, ?_, ?_⟩
+              · cases h₀ with
+                | mk e tx tk be tr br =>
+                    simpa [Network.substHandler, Network.Handler.eff] using hNotIn
+              · exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ Q v t τ₂ ē' ē₂ hQ hv
+          | appL _ => simp [Network.Frame.subst] at hFr
+          | appR _ => simp [Network.Frame.subst] at hFr
+          | ite _ _ => simp [Network.Frame.subst] at hFr
   | bottom R =>
       simp only [substProc, substVal]
       exact .bottom _
 
-lemma prophecy_sub {F : List Network.EffSig} {D : List Network.ProcDef}
-    (hWFD : WFProcDefs F D)
-    (hRed : ProphecyProcRed F D P P') (v : Network.Val) (i : ℕ) :
-    ProphecyProcRed F D (substProc i v P) (substProc i v P') := by
+-- Substitution preserves context typing.  Mirrors `lem_varSub_proc_generalized`
+-- one level up; the `frame` case needs the same fact for `Network.TypedEC`.
+theorem typedDegCtx_subst
+    {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}
+    (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ē₂)
+    {O : DegenerateCtx} {τ₁ τ : Ty} {ē₁ ē : List Effect}
+    (hCtx : TypedDegenerateCtx FSig D Θ (Γ₁ ++ τ₂ :: Γ) O τ₁ ē₁ τ ē) :
+    TypedDegenerateCtx FSig D Θ (Γ₁ ++ Γ) (O.subst Γ₁.length v) τ₁ ē₁ τ ē := by
+  sorry
+
+lemma prophecy_sub (hWFD : WFProcDefs FSig D)
+    {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}
+    (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ē₂)
+    {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (hRed : ProphecyProcRed FSig D Θ (Γ₁ ++ τ₂ :: Γ) τ ē P P') :
+    ProphecyProcRed FSig D Θ (Γ₁ ++ Γ) τ ē
+      (substProc Γ₁.length v P) (substProc Γ₁.length v P') := by
   cases hRed with
-  | step R R' O hStep =>
-      rw [DegenerateCtx.subst_fill, DegenerateCtx.subst_fill]
-      exact .step _ _ (O.subst i v) (prophecyRed_subst hWFD _ v hStep)
+  | step R R' O τ₁ ē₁ hCtx hR hStep =>
+      -- The hole sits at `(O.tyCtx ++ Γ₁) ++ τ₂ :: Γ`, so its substitution index
+      -- is `O.tyCtx.length + Γ₁.length` — which is `Γ₁.length + O.depth`, the
+      -- index `DegenerateCtx.subst_fill` produces.
+      have hIdx : Γ₁.length + O.depth = (O.tyCtx ++ Γ₁).length := by
+        rw [O.depth_eq_tyCtx_length, List.length_append]; omega
+      rw [DegenerateCtx.subst_fill, DegenerateCtx.subst_fill, hIdx]
+      refine .step _ _ (O.subst Γ₁.length v) τ₁ ē₁ (typedDegCtx_subst hv hCtx) ?_ ?_
+      · rw [DegenerateCtx.tyCtx_subst, ← List.append_assoc]
+        exact Network.lem_varSub_proc_generalized FSig D Θ (O.tyCtx ++ Γ₁) Γ R v τ₁ τ₂ ē₁ ē₂
+          (by rw [← List.append_assoc] at hR; exact hR) hv
+      · rw [DegenerateCtx.tyCtx_subst, ← List.append_assoc]
+        exact prophecyRed_subst hWFD hv (by rw [← List.append_assoc] at hStep; exact hStep)
 
 -- ─── lem:raise-prophecy ──────────────────────────────────────────────────────
 
--- Fixed relative to the previous statement: the final clause quantified over a
--- fresh `P'` but filled `ctx` with the unrelated auto-bound `P`.  This is the
--- appendix's `ℰ[y] ⇝* ℰ'[y] for any y ∉ bv(ℰ)`; the `bv` side condition has no
--- de Bruijn counterpart here because every case leaves the hole at the same
--- binder depth in `ℰ` and `ℰ'`.
-lemma raise_prophecy {F : List Network.EffSig} {D : List Network.ProcDef}
+-- Fixed relative to the earlier statement in two ways: the last clause filled
+-- `ctx` with an unrelated auto-bound `P`, and it quantified over an arbitrary
+-- `P'`.  The latter cannot be unrestricted — the clause has to *re-fire*
+-- `commute` with `P'` in the argument, so `P'`'s own effects matter.  The
+-- appendix's `y` is a fresh variable, i.e. effect-free, which is exactly what
+-- `ProcRed.pHandle` plugs in (`.val (.var 0)`).
+lemma raise_prophecy
     (ctx : Network.EvalCtx) (eff : Effect) (v : Network.Val)
+    {Γ : TyCtx} {τ : Ty} {ē : List Effect} {P₁ : Proc}
     (hNotBound : eff ∉ ctx.boundHandlers)
-    (hRed : ProphecyProcRed F D (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v))) P₁) :
+    (hRed : ProphecyProcRed FSig D Θ Γ τ ē
+      (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v))) P₁) :
     ∃ (ctx' : Network.EvalCtx) (v' : Network.Val),
       eff ∉ ctx'.boundHandlers ∧
       P₁ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
-      ProphecyProcRedStar F D (Proc.val v) (Proc.val v') ∧
-      ∀ (P' : Network.Proc), ProphecyProcRedStar F D (ctx.fill P') (ctx'.fill P')
+      ProphecyProcRedStar FSig D Θ Γ τ ē (Proc.val v) (Proc.val v') ∧
+      ∀ (P' : Proc) (τ' : Ty), Network.TypedN FSig D Θ Γ P' τ' [] →
+        ProphecyProcRedStar FSig D Θ Γ τ ē (ctx.fill P') (ctx'.fill P')
     := by sorry
 
 -- ─── lem:raise-prophecy-converse ─────────────────────────────────────────────
 
--- Fixed relative to the previous statement, which was a verbatim copy of
--- `raise_prophecy`.  Per the appendix (`lem:raise-prophecy-converse`):
---   * the `raise` shape is on the *target* of the prophecy step, not the source;
---   * the conclusion is a *disjunction* — either the source already takes an
---     ordinary silent step to the target, or it too is a `raise` configuration.
---     The disjunction is what `lem:completeness-step` branches on.
-lemma raise_prophecy_converse {F : List Network.EffSig} {D : List Network.ProcDef}
+-- Per the appendix: the `raise` shape is on the *target*, and the conclusion is
+-- a disjunction — either the source already takes an ordinary silent step, or it
+-- too is a `raise` configuration.  `lem:completeness-step` branches on that.
+lemma raise_prophecy_converse
     (ctx : Network.EvalCtx) (eff : Effect) (v : Network.Val)
+    {Γ : TyCtx} {τ : Ty} {ē : List Effect} {P₀ : Proc}
     (hNotBound : eff ∉ ctx.boundHandlers)
-    (hRed : ProphecyProcRed F D P₀
-              (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v)))) :
-    Network.ProcStep F D P₀ .silent
+    (hRed : ProphecyProcRed FSig D Θ Γ τ ē P₀
+      (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v)))) :
+    Network.ProcStep FSig D P₀ .silent
         (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v)))
     ∨ ∃ (ctx' : Network.EvalCtx) (v' : Network.Val),
         eff ∉ ctx'.boundHandlers ∧
         P₀ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
-        ProphecyProcRedStar F D (Proc.val v') (Proc.val v) ∧
-        ∀ (P' : Network.Proc), ProphecyProcRedStar F D (ctx'.fill P') (ctx.fill P')
+        ProphecyProcRedStar FSig D Θ Γ τ ē (Proc.val v') (Proc.val v) ∧
+        ∀ (P' : Proc) (τ' : Ty), Network.TypedN FSig D Θ Γ P' τ' [] →
+          ProphecyProcRedStar FSig D Θ Γ τ ē (ctx'.fill P') (ctx.fill P')
     := by sorry
+
+-- An unhandled `raise` forces its effect into the row.  This is what discharges
+-- the "impossible" `commute` case of `raise_prophecy_converse`: with the
+-- effect-based side condition, `ℬ`'s argument types without `h.eff`, so it
+-- cannot be an unhandled raise of `h.eff`.
+lemma raise_in_effRow
+    (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : TyCtx} (ctx : Network.EvalCtx) (eff : Effect) (v : Network.Val)
+    {τ : Ty} {ē : List Effect}
+    (hNotBound : eff ∉ ctx.boundHandlers)
+    (hTyped : Network.TypedN FSig D Θ Γ
+      (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v))) τ ē) :
+    eff ∈ ē := by
+  sorry
 
 -- ─── lem:prophecy-closed ─────────────────────────────────────────────────────
 
-lemma prophecy_closed {F : List Network.EffSig} {D : List Network.ProcDef}
-    (hWFD : WFProcDefs F D) (hClosed : ClosedProc P)
-    (hRed : ProphecyProcRed F D P P') : ClosedProc P' := by
+lemma prophecy_closed
+    (hWFD : WFProcDefs FSig D) {Γ : TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (hClosed : ClosedProc P)
+    (hRed : ProphecyProcRed FSig D Θ Γ τ ē P P') : ClosedProc P' := by
   sorry
 
 -- ─── lem:sub-prophecy ────────────────────────────────────────────────────────
 
--- A prophecy step survives shifting.  This is what removes the appendix's
--- closedness side condition from `sub_prophecy`: `substProc i v P` inserts
--- `shiftVal 0 i v` under the `i` binders it crosses, so the step on `v` has to
--- hold at every shift, not just at the top.
-theorem prophecyRed_shift {F : List Network.EffSig} {D : List Network.ProcDef}
-    (hWFD : WFProcDefs F D) (c d : ℕ) {R R' : Proc}
-    (hStep : ProphecyRed F D R R') :
-    ProphecyRed F D (Network.shiftProc c d R) (Network.shiftProc c d R') := by
-  cases hStep with
-  | compute R R' hRed =>
-      exact .compute _ _ (Network.ProcRed_shift hWFD c d hRed)
-  | prune q brs brs' hSub =>
-      simp only [Network.shiftProc]
-      refine .prune q _ _ ?_
-      rw [Network.shiftBrs_eq_map, Network.shiftBrs_eq_map]
-      exact List.map_subset _ hSub
-  | commute Fr B R hNotHandle =>
-      -- Shifting distributes over both fills; the frame's own cutoff picks up
-      -- ℬ's binders on the way in, which is exactly `shift_comm_frame`.
-      set bc := B.binderCount with hbc
-      rw [Network.shiftProc_frame_fill, DegenerateFrame.shift_fill,
-          DegenerateFrame.shift_fill, Network.shiftProc_frame_fill]
-      have hFrame :
-          Network.shiftFrame (c + bc) d (Network.shiftFrame 0 bc Fr)
-            = Network.shiftFrame 0 (B.shift c d).binderCount (Network.shiftFrame c d Fr) := by
-        rw [DegenerateFrame.binderCount_shift]
-        have := Network.shift_comm_frame c d bc 0 Fr
-        simpa using this.symm
-      rw [hFrame]
-      refine .commute (Network.shiftFrame c d Fr) (B.shift c d) _ ?_
-      -- The side condition is `pn`-based, and neither `pn` nor a handler's
-      -- effect is touched by shifting.
-      rintro ⟨h, hEq, hSub⟩
-      refine hNotHandle ?_
-      cases Fr with
-      | handle h₀ =>
-          refine ⟨h₀, rfl, ?_⟩
-          rw [DegenerateFrame.pn_shift] at hSub
-          have : h = Network.shiftHandler c d h₀ := by
-            simpa [Network.shiftFrame] using hEq.symm
-          subst this
-          cases h₀ with
-          | mk eff tx tk be tr br =>
-              simpa [Network.shiftHandler, Network.Handler.eff] using hSub
-      | appL _ => simp [Network.shiftFrame] at hEq
-      | appR _ => simp [Network.shiftFrame] at hEq
-      | ite _ _ => simp [Network.shiftFrame] at hEq
-  | bottom R =>
-      simp only [Network.shiftProc, Network.shiftVal]
-      exact .bottom _
+-- Weakening for context typing — the `shift` counterpart of
+-- `TypedDegenerateCtx.subst`, mirroring `Network.lem_weakening_TypedEC`.
+theorem typedDegCtx_weaken
+    {Γ₁ Δ Γ : TyCtx} {O : DegenerateCtx} {τ₁ τ : Ty} {ē₁ ē : List Effect}
+    (hCtx : TypedDegenerateCtx FSig D Θ (Γ₁ ++ Γ) O τ₁ ē₁ τ ē) :
+    TypedDegenerateCtx FSig D Θ (Γ₁ ++ Δ ++ Γ)
+      (O.shift Γ₁.length Δ.length) τ₁ ē₁ τ ē := by
+  sorry
 
-theorem prophecyProcRed_shift {F : List Network.EffSig} {D : List Network.ProcDef}
-    (hWFD : WFProcDefs F D) (c d : ℕ) {P P' : Proc}
-    (hRed : ProphecyProcRed F D P P') :
-    ProphecyProcRed F D (Network.shiftProc c d P) (Network.shiftProc c d P') := by
-  cases hRed with
-  | step R R' O hStep =>
-      rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill]
-      exact .step _ _ (O.shift c d) (prophecyRed_shift hWFD _ d hStep)
+theorem prophecyRed_shift
+    (hWFD : WFProcDefs FSig D) {Γ₁ Δ Γ : TyCtx} {ē : List Effect} {R R' : Proc}
+    (hStep : ProphecyRed FSig D Θ (Γ₁ ++ Γ) ē R R') :
+    ProphecyRed FSig D Θ (Γ₁ ++ Δ ++ Γ) ē
+      (Network.shiftProc Γ₁.length Δ.length R) (Network.shiftProc Γ₁.length Δ.length R') := by
+  sorry
 
--- The appendix's induction on `P`.  Each case is "rewrite one subterm, then the
--- next", so it is a chain of `ProphecyProcRedStar.under` at the appropriate
--- degenerate context, glued with `.append`.
-mutual
+theorem prophecyProcRed_shift
+    (hWFD : WFProcDefs FSig D) {Γ₁ Δ Γ : TyCtx} {τ : Ty} {ē : List Effect}
+    {P P' : Proc}
+    (hRed : ProphecyProcRed FSig D Θ (Γ₁ ++ Γ) τ ē P P') :
+    ProphecyProcRed FSig D Θ (Γ₁ ++ Δ ++ Γ) τ ē
+      (Network.shiftProc Γ₁.length Δ.length P) (Network.shiftProc Γ₁.length Δ.length P') := by
+  sorry
 
-theorem sub_prophecy_proc {F : List Network.EffSig} {D : List Network.ProcDef}
-    {v v' : Network.Val} (hWFD : WFProcDefs F D)
-    (hRed : ProphecyProcRed F D (.val v) (.val v')) :
-    ∀ (P : Network.Proc) (i : ℕ),
-      ProphecyProcRedStar F D (substProc i v P) (substProc i v' P)
-  | .val u, i => sub_prophecy_val hWFD hRed u i
-  | .app P1 P2, i => by
-      simp only [substProc]
-      refine ProphecyProcRedStar.append
-        (ProphecyProcRedStar.under (.frame (.appL (substProc i v P2)) .hole)
-          (sub_prophecy_proc hWFD hRed P1 i))
-        (ProphecyProcRedStar.under (.appR (substProc i v' P1) .hole)
-          (sub_prophecy_proc hWFD hRed P2 i))
-  | .ite P1 P2 P3, i => by
-      simp only [substProc]
-      refine ProphecyProcRedStar.append
-        (ProphecyProcRedStar.under
-          (.frame (.ite (substProc i v P2) (substProc i v P3)) .hole)
-          (sub_prophecy_proc hWFD hRed P1 i))
-        (ProphecyProcRedStar.append
-          (ProphecyProcRedStar.under
-            (.ifThen (substProc i v' P1) .hole (substProc i v P3))
-            (sub_prophecy_proc hWFD hRed P2 i))
-          (ProphecyProcRedStar.under
-            (.ifElse (substProc i v' P1) (substProc i v' P2) .hole)
-            (sub_prophecy_proc hWFD hRed P3 i)))
-  | .select p l body, i => by
-      simp only [substProc]
-      exact ProphecyProcRedStar.under (.degFrame (.select p l) .hole)
-        (sub_prophecy_proc hWFD hRed body i)
-  | .offer p brs, i => by
-      have h := sub_prophecy_brs hWFD hRed brs p [] i
-      simpa [substProc] using h
-  | .handle body h, i => by
-      simp only [substProc]
-      refine ProphecyProcRedStar.append
-        (ProphecyProcRedStar.under (.frame (.handle (Network.substHandler i v h)) .hole)
-          (sub_prophecy_proc hWFD hRed body i))
-        (sub_prophecy_handler hWFD hRed h (substProc i v' body) i)
-  | .call f ps, i => by simp only [substProc]; exact .refl _
-
-theorem sub_prophecy_val {F : List Network.EffSig} {D : List Network.ProcDef}
-    {v v' : Network.Val} (hWFD : WFProcDefs F D)
-    (hRed : ProphecyProcRed F D (.val v) (.val v')) :
-    ∀ (u : Network.Val) (i : ℕ),
-      ProphecyProcRedStar F D (.val (substVal i v u)) (.val (substVal i v' u))
-  | .var j, i => by
-      -- The only case that consumes `hRed`: at index `i` the substituted value
-      -- lands under `i` binders, so the step is needed at every shift.
-      simp only [substVal]
-      by_cases hj : j = i
-      · subst hj
-        simp only [beq_self_eq_true, if_true]
-        have := prophecyProcRed_shift hWFD 0 j hRed
-        simpa [Network.shiftProc] using ProphecyProcRedStar.single this
-      · have hne : ¬((j == i) = true) := by simpa using hj
-        rw [if_neg hne, if_neg hne]
-        exact .refl _
-  | .lam ty body, i => by
-      simp only [substVal]
-      exact ProphecyProcRedStar.under (.lam ty .hole)
-        (sub_prophecy_proc hWFD hRed body (i + 1))
-  | .fix t1 t2 body, i => by
-      simp only [substVal]
-      exact ProphecyProcRedStar.under (.fix t1 t2 .hole)
-        (sub_prophecy_proc hWFD hRed body (i + 2))
-  | .send _, _ => .refl _
-  | .recv _, _ => .refl _
-  | .const _, _ => .refl _
-  | .bot, _ => .refl _
-  | .raise _, _ => .refl _
-
-theorem sub_prophecy_handler {F : List Network.EffSig} {D : List Network.ProcDef}
-    {v v' : Network.Val} (hWFD : WFProcDefs F D)
-    (hRed : ProphecyProcRed F D (.val v) (.val v')) :
-    ∀ (h : Network.Handler) (Q : Network.Proc) (i : ℕ),
-      ProphecyProcRedStar F D
-        (.handle Q (Network.substHandler i v h)) (.handle Q (Network.substHandler i v' h))
-  | .mk eff tx tk be tr br, Q, i => by
-      simp only [Network.substHandler]
-      refine ProphecyProcRedStar.append
-        (ProphecyProcRedStar.under
-          (.handle Q (.handler eff tx tk .hole tr (substProc (i + 1) v br)))
-          (sub_prophecy_proc hWFD hRed be (i + 2)))
-        (ProphecyProcRedStar.under
-          (.handle Q (.return_ eff tx tk (substProc (i + 2) v' be) tr .hole))
-          (sub_prophecy_proc hWFD hRed br (i + 1)))
-
--- Walks the branch list left to right: branches before the hole are already
--- rewritten, those after are not — the appendix's `{l_j : P_j[x:=Q']}_{j<i} ∪
--- {l_j : P_j[x:=Q]}_{j>i}`.
-theorem sub_prophecy_brs {F : List Network.EffSig} {D : List Network.ProcDef}
-    {v v' : Network.Val} (hWFD : WFProcDefs F D)
-    (hRed : ProphecyProcRed F D (.val v) (.val v')) :
-    ∀ (brs : List (BrLabel × Network.Proc)) (p : PName)
-      (before : List (BrLabel × Network.Proc)) (i : ℕ),
-      ProphecyProcRedStar F D
-        (.offer p (before ++ Network.substBrs i v brs))
-        (.offer p (before ++ Network.substBrs i v' brs))
-  | [], p, before, i => by simp only [Network.substBrs]; exact .refl _
-  | (l, b) :: rest, p, before, i => by
-      have head :=
-        ProphecyProcRedStar.under
-          (.offer p before l .hole (Network.substBrs i v rest))
-          (sub_prophecy_proc hWFD hRed b i)
-      have tail := sub_prophecy_brs hWFD hRed rest p (before ++ [(l, substProc i v' b)]) i
-      simp only [DegenerateCtx.fill, List.append_assoc, List.singleton_append] at head
-      simp only [List.append_assoc, List.singleton_append] at tail
-      simp only [Network.substBrs]
-      exact ProphecyProcRedStar.append head tail
-
-end
-
-lemma sub_prophecy {F : List Network.EffSig} {D : List Network.ProcDef}
-    (hWFD : WFProcDefs F D)
-    (hRed : ProphecyProcRed F D (.val v) (.val v')) (P : Network.Proc) (i : ℕ) :
-    ProphecyProcRedStar F D (substProc i v P) (substProc i v' P) :=
-  sub_prophecy_proc hWFD hRed P i
+lemma sub_prophecy
+    (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ₁ Γ : TyCtx} {v v' : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}
+    (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ē₂)
+    (hRed : ProphecyProcRed FSig D Θ Γ τ₂ ē₂ (.val v) (.val v'))
+    {P : Proc} {τ : Ty} {ē : List Effect}
+    (hP : Network.TypedN FSig D Θ (Γ₁ ++ τ₂ :: Γ) P τ ē) :
+    ProphecyProcRedStar FSig D Θ (Γ₁ ++ Γ) τ ē
+      (substProc Γ₁.length v P) (substProc Γ₁.length v' P) := by
+  sorry
 
 end Choreff

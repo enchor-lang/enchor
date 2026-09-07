@@ -10,7 +10,7 @@ import Choreff.Prophecy.Defs
 namespace Choreff
 
 open Choreo (Choreo ChoreoRed ChoreoNormRed pnChoreo pnVal pnTy)
-open Network (Proc TypedN pnTy pnProc pnVal pnBranches pnHandler EffSig ProcDef WFProcDefs WFEffSigs)
+open Network (Proc Ty TypedN pnProc pnBranches pnHandler EffSig ProcDef WFProcDefs WFEffSigs)
 open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
 theorem projection_normal_step
@@ -18,8 +18,9 @@ theorem projection_normal_step
     (hRed: ChoreoRed F D Γ M .norm M')
     (hMProj: ProjChoreo F D hWFF hWFD p Γ M P)
     (hM'Proj: ProjChoreo F D hWFF hWFD p Γ M' P')
-    (hDn : IsProjProcDefs F D hWFF hWFD D_n):
-    ProphecyProcRedStar (projCEffSigs F) D_n P P' := by
+    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    {Θ : Network.PCtx} {Γ_n : Network.TyCtx} {τ_n : Ty} {ē_n : List Effect}:
+    ProphecyProcRedStar (projCEffSigs F) D_n Θ Γ_n τ_n ē_n P P' := by
   cases hRed with
   | app t body m =>
     by_cases hpm : p ∈ pnChoreo Γ m
@@ -58,8 +59,9 @@ theorem projection_normal
     (hRed: ChoreoNormRed F D Γ M M')
     (hMProj: ProjChoreo F D hWFF hWFD p Γ M P)
     (hM'Proj: ProjChoreo F D hWFF hWFD p Γ M' P')
-    (hDn : IsProjProcDefs F D hWFF hWFD D_n):
-    ProphecyProcRedStar (projCEffSigs F) D_n P P'
+    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    {Θ : Network.PCtx} {Γ_n : Network.TyCtx} {τ_n : Ty} {ē_n : List Effect}:
+    ProphecyProcRedStar (projCEffSigs F) D_n Θ Γ_n τ_n ē_n P P'
      := by
   -- use induction on the normal reduction
   sorry

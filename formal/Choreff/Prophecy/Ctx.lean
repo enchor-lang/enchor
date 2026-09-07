@@ -33,6 +33,20 @@ def Frame.subst (i : Nat) (v : Val) : Frame → Frame
 def substEvalCtx (i : Nat) (v : Val) (ctx : EvalCtx) : EvalCtx :=
   ctx.map (Frame.subst i v)
 
+-- `Frame.subst` past `shiftFrame 0 1` — the frame-level `lem_subst_shift_comm`.
+-- This is what makes `ProphecyRed.commute` survive substitution: the rule shifts
+-- the frame by `B.binderCount`, and substitution has to slide past that shift.
+theorem Frame.subst_shift_comm (i : Nat) (v : Val) (f : Frame) :
+    Frame.subst (i + 1) v (shiftFrame 0 1 f) = shiftFrame 0 1 (Frame.subst i v f) := by
+  cases f <;>
+    simp [shiftFrame, Frame.subst,
+      lem_subst_shift_comm 0 i (Nat.zero_le i),
+      lem_subst_shift_comm_val 0 i (Nat.zero_le i),
+      lem_subst_shift_comm_handler 0 i (Nat.zero_le i)]
+
+theorem shiftFrame_zero (c : Nat) (f : Frame) : shiftFrame c 0 f = f := by
+  cases f <;> simp [shiftFrame, shiftProc_zero, shiftVal_zero, shiftHandler_zero]
+
 theorem substProc_frame_fill (i : Nat) (v : Val) (f : Frame) (P : Proc) :
     substProc i v (f.fill P) = (f.subst i v).fill (substProc i v P) := by
   cases f <;> simp [Frame.fill, Frame.subst, substProc]
@@ -131,37 +145,158 @@ theorem DegenerateHdlCtx.fill_comp : ∀ (H1 : DegenerateHdlCtx) (C2 : Degenerat
 
 end
 
+-- ─── Composition and `tyCtx` ─────────────────────────────────────────────────
+
+mutual
+
+theorem DegenerateCtx.tyCtx_comp : ∀ (C1 C2 : DegenerateCtx),
+    (C1.comp C2).tyCtx = C2.tyCtx ++ C1.tyCtx
+  | .hole,            C2 => by simp [DegenerateCtx.comp, DegenerateCtx.tyCtx]
+  | .frame F C,       C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+  | .degFrame df C,   C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+  | .offer p bs l C as, C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+  | .lam t C,         C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+  | .appR P' C,       C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+  | .ifThen P' C P2,  C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+  | .ifElse P' P1 C,  C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+  | .handle P' hc,    C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx_comp hc C2]
+  | .fix tf t C,      C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+
+theorem DegenerateHdlCtx.tyCtx_comp : ∀ (H1 : DegenerateHdlCtx) (C2 : DegenerateCtx),
+    (H1.comp C2).tyCtx = C2.tyCtx ++ H1.tyCtx
+  | .handler e tx tk C tr Pr, C2 => by
+      simp [DegenerateHdlCtx.comp, DegenerateHdlCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+  | .return_ e tx tk Pe tr C, C2 => by
+      simp [DegenerateHdlCtx.comp, DegenerateHdlCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+
+end
+
 -- ─── Congruence and closure properties ───────────────────────────────────────
 
-variable {FSig : List Network.EffSig} {D : List Network.ProcDef}
+variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
 
--- A prophecy step stays a prophecy step under any surrounding degenerate
--- context: the appendix's ubiquitous "by taking 𝒞 = …" move.
-theorem ProphecyProcRed.under (O : DegenerateCtx) {P P' : Proc}
-    (h : ProphecyProcRed FSig D P P') :
-    ProphecyProcRed FSig D (O.fill P) (O.fill P') := by
+-- Composing typed contexts.  The `pn` hypotheses are what the `sub` case needs
+-- to reflexively re-type the inner hole; at every call site they come from
+-- `Network.lem_pn_in_pctx` applied to the redex's own typing.
+theorem TypedDegenerateCtx.comp
+    {C2 : DegenerateCtx} {τ₁ : Ty} {ē₁ : List Effect}
+    (hPnτ : Network.pnTy τ₁ ⊆ Θ) (hPnē : Network.pnEffRow ē₁ ⊆ Θ)
+    {Γ : Network.TyCtx} {C1 : DegenerateCtx} {τm τ₂ : Ty} {ēm ē₂ : List Effect}
+    (h1 : TypedDegenerateCtx FSig D Θ Γ C1 τm ēm τ₂ ē₂) :
+    TypedDegenerateCtx FSig D Θ (C1.tyCtx ++ Γ) C2 τ₁ ē₁ τm ēm →
+    TypedDegenerateCtx FSig D Θ Γ (C1.comp C2) τ₁ ē₁ τ₂ ē₂ := by
+  induction h1 with
+  | hole Γ τ ē => intro h2; simpa [DegenerateCtx.comp, DegenerateCtx.tyCtx] using h2
+  | frame Γ Fr C _ _ _ _ _ _ _ hFr ih =>
+      intro h2
+      exact .frame Γ Fr _ _ _ _ _ _ _ (ih (by simpa [DegenerateCtx.tyCtx] using h2)) hFr
+  | dfSelect Γ p l C _ _ _ _ hp _ ih =>
+      intro h2
+      exact .dfSelect Γ p l _ _ _ _ _ hp
+        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx] using h2))
+  | dfOffer Γ p l C _ _ _ _ hp _ ih =>
+      intro h2
+      exact .dfOffer Γ p l _ _ _ _ _ hp
+        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx] using h2))
+  | dfLamapp Γ t Q C _ _ _ _ _ hQ hPn ih =>
+      intro h2
+      exact .dfLamapp Γ t Q _ _ _ _ _
+        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx] using h2)) hQ hPn
+  | offer Γ p bs as l C _ _ _ _ hp hBrs _ ih =>
+      intro h2
+      exact .offer Γ p bs as l _ _ _ _ _ hp hBrs
+        (ih (by simpa [DegenerateCtx.tyCtx] using h2))
+  | lam Γ t τ' ē' C _ _ _ hPn ih =>
+      intro h2
+      exact .lam Γ t τ' ē' _ _ _ (ih (by simpa [DegenerateCtx.tyCtx] using h2)) hPn
+  | appR Γ P' C _ _ _ _ _ hP' _ ih =>
+      intro h2
+      exact .appR Γ P' _ _ _ _ _ _ hP' (ih (by simpa [DegenerateCtx.tyCtx] using h2))
+  | ifThen Γ P' P2 C _ _ _ _ hP' hP2 _ ih =>
+      intro h2
+      exact .ifThen Γ P' P2 _ _ _ _ _ hP' hP2 (ih (by simpa [DegenerateCtx.tyCtx] using h2))
+  | ifElse Γ P' P1 C _ _ _ _ hP' hP1 _ ih =>
+      intro h2
+      exact .ifElse Γ P' P1 _ _ _ _ _ hP' hP1 (ih (by simpa [DegenerateCtx.tyCtx] using h2))
+  | handleEff Γ P' eff tx tk tr C P_ret _ _ _ _ qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
+      intro h2
+      exact .handleEff Γ P' eff tx tk tr _ P_ret _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ
+        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx] using h2)) hRet hP'T
+  | handleRet Γ P' eff tx tk tr P_eff C _ _ _ _ qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
+      intro h2
+      exact .handleRet Γ P' eff tx tk tr P_eff _ _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff
+        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx] using h2)) hP'T
+  | fix Γ t τ' ē' C _ _ _ hPn ih =>
+      intro h2
+      exact .fix Γ t τ' ē' _ _ _ (ih (by simpa [DegenerateCtx.tyCtx] using h2)) hPn
+  | sub Γ C τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
+      -- Re-type the inner context's *output* from (τa', ēa') back down to
+      -- (τa, ēa) so the induction hypothesis applies.
+      intro h2
+      -- The outer `sub` only moves the *result* (τb, ēb) ↦ (τb', ēb'); the hole
+      -- stays at (τ₁, ē₁), which is why reflexivity is needed there.
+      refine .sub Γ _ τ₁ _ τ₁ _ ē₁ _ ē₁ _
+        (Network.TySub.refl Θ τ₁ hPnτ) hT2 ⟨List.Subset.refl _, hPnē⟩ hE2 (ih ?_)
+      -- …and `h2` is re-typed from output (τa', ēa') back down to (τa, ēa).
+      exact .sub _ _ τ₁ _ τ₁ _ ē₁ _ ē₁ _
+        (Network.TySub.refl Θ τ₁ hPnτ) hT1 ⟨List.Subset.refl _, hPnē⟩ hE1 h2
+
+-- A prophecy step stays a prophecy step under any surrounding *well-typed*
+-- degenerate context: the appendix's ubiquitous "by taking 𝒞 = …" move.
+theorem ProphecyProcRed.under
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} (O : DegenerateCtx) {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ ē τ' ē')
+    (h : ProphecyProcRed FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
+    ProphecyProcRed FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
   cases h with
-  | step R R' O' hStep =>
-      have hstep := ProphecyProcRed.step (FSig := FSig) (D := D) R R' (O.comp O') hStep
+  | step R R' O₂ τ₁ ē₁ hCtx₂ hR hStep =>
+      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ R τ₁ ē₁ hR
+      have hAssoc : (O.comp O₂).tyCtx ++ Γ = O₂.tyCtx ++ (O.tyCtx ++ Γ) := by
+        rw [DegenerateCtx.tyCtx_comp, List.append_assoc]
+      have hstep := ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
+        (τ := τ') (ē := ē') R R' (O.comp O₂) τ₁ ē₁
+        (TypedDegenerateCtx.comp hPn.1 hPn.2 hCtx hCtx₂)
+        (by rw [hAssoc]; exact hR)
+        (by rw [hAssoc]; exact hStep)
       rwa [DegenerateCtx.fill_comp, DegenerateCtx.fill_comp] at hstep
 
-theorem ProphecyProcRedStar.single {P P' : Proc} (h : ProphecyProcRed FSig D P P') :
-    ProphecyProcRedStar FSig D P P' :=
+theorem ProphecyProcRedStar.single {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (h : ProphecyProcRed FSig D Θ Γ τ ē P P') :
+    ProphecyProcRedStar FSig D Θ Γ τ ē P P' :=
   .trans P P' P' h (.refl P')
 
-theorem ProphecyProcRedStar.append {P P' P'' : Proc}
-    (h1 : ProphecyProcRedStar FSig D P P') (h2 : ProphecyProcRedStar FSig D P' P'') :
-    ProphecyProcRedStar FSig D P P'' := by
+theorem ProphecyProcRedStar.append {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
+    {P P' P'' : Proc}
+    (h1 : ProphecyProcRedStar FSig D Θ Γ τ ē P P')
+    (h2 : ProphecyProcRedStar FSig D Θ Γ τ ē P' P'') :
+    ProphecyProcRedStar FSig D Θ Γ τ ē P P'' := by
   induction h1 with
   | refl _ => exact h2
   | trans A B C hStep _ ih => exact .trans A B P'' hStep (ih h2)
 
-theorem ProphecyProcRedStar.under (O : DegenerateCtx) {P P' : Proc}
-    (h : ProphecyProcRedStar FSig D P P') :
-    ProphecyProcRedStar FSig D (O.fill P) (O.fill P') := by
+theorem ProphecyProcRedStar.under
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} (O : DegenerateCtx) {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ ē τ' ē')
+    (h : ProphecyProcRedStar FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
+    ProphecyProcRedStar FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
   induction h with
   | refl A => exact .refl _
-  | trans A B C hStep _ ih => exact .trans _ _ _ (hStep.under O) ih
+  | trans A B C hStep _ ih => exact .trans _ _ _ (hStep.under hWFF hWFD O hCtx) ih
 
 -- ─── Binder depth ────────────────────────────────────────────────────────────
 --
@@ -187,6 +322,41 @@ def DegenerateCtx.depth : DegenerateCtx → Nat
 def DegenerateHdlCtx.depth : DegenerateHdlCtx → Nat
   | .handler _ _ _ C _ _ => 2 + C.depth               -- effect clause binds x, k
   | .return_ _ _ _ _ _ C => 1 + C.depth               -- return clause binds x
+
+end
+
+mutual
+
+theorem DegenerateCtx.depth_eq_tyCtx_length : ∀ C : DegenerateCtx, C.depth = C.tyCtx.length
+  | .hole            => rfl
+  | .frame _ C       => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.depth_eq_tyCtx_length C]
+  | .degFrame df C   => by
+      cases df <;>
+        simp [DegenerateCtx.depth, DegenerateCtx.tyCtx, DegenerateFrame.binderCount,
+              DegenerateFrame.tyCtx, DegenerateCtx.depth_eq_tyCtx_length C, Nat.add_comm]
+  | .offer _ _ _ C _ => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.depth_eq_tyCtx_length C]
+  | .lam _ C         => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.depth_eq_tyCtx_length C, Nat.add_comm]
+  | .appR _ C        => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.depth_eq_tyCtx_length C]
+  | .ifThen _ C _    => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.depth_eq_tyCtx_length C]
+  | .ifElse _ _ C    => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.depth_eq_tyCtx_length C]
+  | .handle _ hc     => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
+                                 DegenerateHdlCtx.depth_eq_tyCtx_length hc]
+  | .fix _ _ C       => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.depth_eq_tyCtx_length C, Nat.add_comm]
+
+theorem DegenerateHdlCtx.depth_eq_tyCtx_length : ∀ H : DegenerateHdlCtx, H.depth = H.tyCtx.length
+  | .handler _ _ _ C _ _ => by
+      simp [DegenerateHdlCtx.depth, DegenerateHdlCtx.tyCtx,
+            DegenerateCtx.depth_eq_tyCtx_length C, Nat.add_comm]
+  | .return_ _ _ _ _ _ C => by
+      simp [DegenerateHdlCtx.depth, DegenerateHdlCtx.tyCtx,
+            DegenerateCtx.depth_eq_tyCtx_length C, Nat.add_comm]
 
 end
 
@@ -357,6 +527,77 @@ theorem DegenerateHdlCtx.shift_fill : ∀ (c d : Nat) (H : DegenerateHdlCtx) (P 
       simp only [DegenerateHdlCtx.fill, DegenerateHdlCtx.shift, DegenerateHdlCtx.depth,
         shiftHandler, ← Nat.add_assoc]
       rw [DegenerateCtx.shift_fill (c + 1) d C P]
+
+end
+
+-- Neither substitution nor shifting touches the types a context binds.
+mutual
+
+theorem DegenerateCtx.tyCtx_subst (i : Nat) (v : Val) :
+    ∀ C : DegenerateCtx, (C.subst i v).tyCtx = C.tyCtx
+  | .hole            => rfl
+  | .frame _ C       => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_subst i v C]
+  | .degFrame df C   => by
+      cases df <;>
+        simp [DegenerateCtx.subst, DegenerateCtx.tyCtx, DegenerateFrame.subst,
+              DegenerateFrame.tyCtx, DegenerateCtx.tyCtx_subst]
+  | .offer _ _ _ C _ => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_subst i v C]
+  | .lam _ C         => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_subst (i + 1) v C]
+  | .appR _ C        => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_subst i v C]
+  | .ifThen _ C _    => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_subst i v C]
+  | .ifElse _ _ C    => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_subst i v C]
+  | .handle _ hc     => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
+                                 DegenerateHdlCtx.tyCtx_subst i v hc]
+  | .fix _ _ C       => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_subst (i + 2) v C]
+
+theorem DegenerateHdlCtx.tyCtx_subst (i : Nat) (v : Val) :
+    ∀ H : DegenerateHdlCtx, (H.subst i v).tyCtx = H.tyCtx
+  | .handler _ _ _ C _ _ => by
+      simp [DegenerateHdlCtx.subst, DegenerateHdlCtx.tyCtx, DegenerateCtx.tyCtx_subst (i + 2) v C]
+  | .return_ _ _ _ _ _ C => by
+      simp [DegenerateHdlCtx.subst, DegenerateHdlCtx.tyCtx, DegenerateCtx.tyCtx_subst (i + 1) v C]
+
+end
+
+mutual
+
+theorem DegenerateCtx.tyCtx_shift (c d : Nat) :
+    ∀ C : DegenerateCtx, (C.shift c d).tyCtx = C.tyCtx
+  | .hole            => rfl
+  | .frame _ C       => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_shift c d C]
+  | .degFrame df C   => by
+      cases df <;>
+        simp [DegenerateCtx.shift, DegenerateCtx.tyCtx, DegenerateFrame.shift,
+              DegenerateFrame.tyCtx, DegenerateCtx.tyCtx_shift]
+  | .offer _ _ _ C _ => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_shift c d C]
+  | .lam _ C         => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_shift (c + 1) d C]
+  | .appR _ C        => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_shift c d C]
+  | .ifThen _ C _    => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_shift c d C]
+  | .ifElse _ _ C    => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_shift c d C]
+  | .handle _ hc     => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
+                                 DegenerateHdlCtx.tyCtx_shift c d hc]
+  | .fix _ _ C       => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_shift (c + 2) d C]
+
+theorem DegenerateHdlCtx.tyCtx_shift (c d : Nat) :
+    ∀ H : DegenerateHdlCtx, (H.shift c d).tyCtx = H.tyCtx
+  | .handler _ _ _ C _ _ => by
+      simp [DegenerateHdlCtx.shift, DegenerateHdlCtx.tyCtx, DegenerateCtx.tyCtx_shift (c + 2) d C]
+  | .return_ _ _ _ _ _ C => by
+      simp [DegenerateHdlCtx.shift, DegenerateHdlCtx.tyCtx, DegenerateCtx.tyCtx_shift (c + 1) d C]
 
 end
 

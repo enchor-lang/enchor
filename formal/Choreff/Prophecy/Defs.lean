@@ -1,6 +1,7 @@
 import Choreff.Projection.Defs
 import Choreff.Network.Semantics
 import Choreff.Network.Typing
+import Choreff.Network.Properties
 
 namespace Choreff.Prophecy
 
@@ -72,48 +73,255 @@ def DegenerateHdlCtx.fill : DegenerateHdlCtx → Proc → Handler
 
 end
 
-inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef): Proc → Proc → Prop where
+-- ─── Binder types on the path to the hole ────────────────────────────────────
+--
+-- `tyCtx O` lists the types `O` binds around its hole, innermost first, so that
+-- a hole in `O` sits in term context `O.tyCtx ++ Γ` whenever `O.fill P` sits in
+-- `Γ`.  (`tyCtx.length = depth`; see Prophecy/Ctx.lean.)
+
+def DegenerateFrame.tyCtx : DegenerateFrame → Network.TyCtx
+  | .select _ _ => []
+  | .offer _ _  => []
+  | .lamapp t _ => [t]          -- the hole is the λ-body
+
+mutual
+
+def DegenerateCtx.tyCtx : DegenerateCtx → Network.TyCtx
+  | .hole            => []
+  | .frame _ C       => C.tyCtx                      -- no `Frame` binds at its hole
+  | .degFrame df C   => C.tyCtx ++ df.tyCtx
+  | .offer _ _ _ C _ => C.tyCtx
+  | .lam t C         => C.tyCtx ++ [t]
+  | .appR _ C        => C.tyCtx
+  | .ifThen _ C _    => C.tyCtx
+  | .ifElse _ _ C    => C.tyCtx
+  | .handle _ hc     => hc.tyCtx
+  -- μ f. λ x. •  — idx 0 = x : t, idx 1 = f : tf
+  | .fix tf t C      => C.tyCtx ++ [t, tf]
+
+def DegenerateHdlCtx.tyCtx : DegenerateHdlCtx → Network.TyCtx
+  -- effect clause binds k : tk (idx 0) and x : tx (idx 1)
+  | .handler _ tx tk C _ _ => C.tyCtx ++ [tk, tx]
+  -- return clause binds x : tr (idx 0)
+  | .return_ _ _ _ _ tr C  => C.tyCtx ++ [tr]
+
+end
+
+-- ─── Typing for degenerate contexts ──────────────────────────────────────────
+--
+--   TypedDegenerateCtx F D Θ Γ O τ₁ ē₁ τ₂ ē₂
+--
+-- reads "plugging a term of type τ₁ | ē₁ (in context `O.tyCtx ++ Γ`) into `O`
+-- yields a term of type τ₂ | ē₂ in context Γ" — the `DegenerateCtx` analogue of
+-- `Network.TypedEC`, which it reuses for the pure-`Frame` layer.
+--
+-- Unlike `Network.EvalCtx`, a `DegenerateCtx` binds around its hole, so the
+-- inner judgment is stated at an *extended* Γ.  The effect row at the hole is
+-- genuinely not determined by ē₂ (under `lam`/`fix`/`lamapp` it comes from the
+-- arrow type), which is why this has to be a judgment rather than a function.
+
+-- Kept a *single* (non-mutual) inductive even though the underlying contexts are
+-- mutual: the two `DegenerateHdlCtx` shapes appear as the `handleEff`/`handleRet`
+-- constructors below.  Lean's `induction` tactic does not support mutual
+-- inductives, and every proof over this judgment wants it.
+inductive TypedDegenerateCtx (F : List Network.EffSig) (D : List Network.ProcDef)
+    (Θ : Network.PCtx)
+    : Network.TyCtx → DegenerateCtx → Ty → List Effect → Ty → List Effect → Prop where
+
+  | hole (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect) :
+      TypedDegenerateCtx F D Θ Γ .hole τ ē τ ē
+
+  -- A pure `Frame` layer: reuse `TypedEC` at the singleton context [Fr].
+  | frame (Γ : Network.TyCtx) (Fr : Frame) (C : DegenerateCtx)
+          (τ₁ τm τ₂ : Ty) (ē₁ ēm ē₂ : List Effect) :
+      TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τm ēm →
+      Network.TypedEC F D Θ Γ [Fr] τm τ₂ ēm ē₂ →
+      TypedDegenerateCtx F D Θ Γ (.frame Fr C) τ₁ ē₁ τ₂ ē₂
+
+  -- ⊕_p l •
+  | dfSelect (Γ : Network.TyCtx) (p : PName) (l : BrLabel) (C : DegenerateCtx)
+             (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+      p ∈ Θ →
+      TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ Γ (.degFrame (.select p l) C) τ₁ ē₁ τ₂ ē₂
+
+  -- &_p {l : •}
+  | dfOffer (Γ : Network.TyCtx) (p : PName) (l : BrLabel) (C : DegenerateCtx)
+            (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+      p ∈ Θ →
+      TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ Γ (.degFrame (.offer p l) C) τ₁ ē₁ τ₂ ē₂
+
+  -- (λ x:t. •) Q — the hole is the λ-body, so Γ grows by t
+  | dfLamapp (Γ : Network.TyCtx) (t : Ty) (Q : Proc) (C : DegenerateCtx)
+             (τ₁ τ₂ : Ty) (ē₁ ē : List Effect) :
+      TypedDegenerateCtx F D Θ (t :: Γ) C τ₁ ē₁ τ₂ ē →
+      Network.TypedN F D Θ Γ Q t ē →
+      Network.pnTy (.arrow t ē τ₂) ⊆ Θ →
+      TypedDegenerateCtx F D Θ Γ (.degFrame (.lamapp t Q) C) τ₁ ē₁ τ₂ ē
+
+  -- &_p ({…before…} ∪ {l : •} ∪ {…after…})
+  | offer (Γ : Network.TyCtx) (p : PName) (before after : List (BrLabel × Proc))
+          (l : BrLabel) (C : DegenerateCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+      p ∈ Θ →
+      (∀ l' P', (l', P') ∈ before ++ after → Network.TypedN F D Θ Γ P' τ₂ ē₂) →
+      TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ Γ (.offer p before l C after) τ₁ ē₁ τ₂ ē₂
+
+  -- λ x:t. •  (a value, hence effect row [])
+  | lam (Γ : Network.TyCtx) (t τ' : Ty) (ē' : List Effect) (C : DegenerateCtx)
+        (τ₁ : Ty) (ē₁ : List Effect) :
+      TypedDegenerateCtx F D Θ (t :: Γ) C τ₁ ē₁ τ' ē' →
+      Network.pnTy (.arrow t ē' τ') ⊆ Θ →
+      TypedDegenerateCtx F D Θ Γ (.lam t C) τ₁ ē₁ (.arrow t ē' τ') []
+
+  -- P' •
+  | appR (Γ : Network.TyCtx) (P' : Proc) (C : DegenerateCtx)
+         (τ₁ τm τ₂ : Ty) (ē₁ ē : List Effect) :
+      Network.TypedN F D Θ Γ P' (.arrow τm ē τ₂) ē →
+      TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τm ē →
+      TypedDegenerateCtx F D Θ Γ (.appR P' C) τ₁ ē₁ τ₂ ē
+
+  -- if P' then • else P2
+  | ifThen (Γ : Network.TyCtx) (P' P2 : Proc) (C : DegenerateCtx)
+           (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+      Network.TypedN F D Θ Γ P' (.base "Bool") ē₂ →
+      Network.TypedN F D Θ Γ P2 τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ Γ (.ifThen P' C P2) τ₁ ē₁ τ₂ ē₂
+
+  -- if P' then P1 else •
+  | ifElse (Γ : Network.TyCtx) (P' P1 : Proc) (C : DegenerateCtx)
+           (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+      Network.TypedN F D Θ Γ P' (.base "Bool") ē₂ →
+      Network.TypedN F D Θ Γ P1 τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ Γ (.ifElse P' P1 C) τ₁ ē₁ τ₂ ē₂
+
+  -- handle P' with { eff ↦ λ(x,k). •, return ↦ λx. P_ret }
+  -- (premises mirror `Network.TypedN.handle` / `TypedEC.handle`)
+  | handleEff (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
+              (C : DegenerateCtx) (P_ret : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+              (qs : List PName) (sig : Network.EffSig) :
+      sig ∈ F →
+      sig.name = eff.name →
+      sig.params = qs →
+      eff.params.length = qs.length →
+      eff.params.Nodup →
+      tx = Network.substPNamesTy qs eff.params sig.argType →
+      tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē₂ τ₂ →
+      eff.params.toFinset ⊆ Θ →
+      TypedDegenerateCtx F D Θ (tk :: tx :: Γ) C τ₁ ē₁ τ₂ ē₂ →
+      Network.TypedN F D Θ (tr :: Γ) P_ret τ₂ ē₂ →
+      Network.TypedN F D Θ Γ P' tr (eff :: ē₂) →
+      TypedDegenerateCtx F D Θ Γ
+        (.handle P' (.handler eff tx tk C tr P_ret)) τ₁ ē₁ τ₂ ē₂
+
+  -- handle P' with { eff ↦ λ(x,k). P_eff, return ↦ λx. • }
+  | handleRet (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
+              (P_eff : Proc) (C : DegenerateCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+              (qs : List PName) (sig : Network.EffSig) :
+      sig ∈ F →
+      sig.name = eff.name →
+      sig.params = qs →
+      eff.params.length = qs.length →
+      eff.params.Nodup →
+      tx = Network.substPNamesTy qs eff.params sig.argType →
+      tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē₂ τ₂ →
+      eff.params.toFinset ⊆ Θ →
+      Network.TypedN F D Θ (tk :: tx :: Γ) P_eff τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ (tr :: Γ) C τ₁ ē₁ τ₂ ē₂ →
+      Network.TypedN F D Θ Γ P' tr (eff :: ē₂) →
+      TypedDegenerateCtx F D Θ Γ
+        (.handle P' (.return_ eff tx tk P_eff tr C)) τ₁ ē₁ τ₂ ē₂
+
+  -- μ f. λ x:t. •  (a value, hence effect row [])
+  | fix (Γ : Network.TyCtx) (t τ' : Ty) (ē' : List Effect) (C : DegenerateCtx)
+        (τ₁ : Ty) (ē₁ : List Effect) :
+      TypedDegenerateCtx F D Θ (t :: .arrow t ē' τ' :: Γ) C τ₁ ē₁ τ' ē' →
+      Network.pnTy (.arrow t ē' τ') ⊆ Θ →
+      TypedDegenerateCtx F D Θ Γ (.fix (.arrow t ē' τ') t C) τ₁ ē₁ (.arrow t ē' τ') []
+
+  | sub (Γ : Network.TyCtx) (C : DegenerateCtx) (τ₁ τ₂ τ₁' τ₂' : Ty)
+        (ē₁ ē₂ ē₁' ē₂' : List Effect) :
+      Network.TySub Θ τ₁' τ₁ →
+      Network.TySub Θ τ₂ τ₂' →
+      Network.EffRow.sub Θ ē₁' ē₁ →
+      Network.EffRow.sub Θ ē₂ ē₂' →
+      TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ Γ C τ₁' ē₁' τ₂' ē₂'
+
+-- ─── The prophecy relation ───────────────────────────────────────────────────
+--
+-- `ProphecyRed FSig D Θ Γ ē P P'` is one notion of reduction at ambient type
+-- context Γ and effect row ē.  Only `commute` reads Θ/Γ/ē; the other three
+-- rules are purely syntactic.
+
+inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
+    (Θ : Network.PCtx) (Γ : Network.TyCtx) (ē : List Effect) : Proc → Proc → Prop where
+
   | compute (P P' : Proc) (hStep : Network.ProcRed FSig D P .silent P') :
-      ProphecyRed FSig D P P'
+      ProphecyRed FSig D Θ Γ ē P P'
+
   | prune (q : PName) (branches : List (BrLabel × Proc)) (branches' : List (BrLabel × Proc))
       (hSub : branches' ⊆ branches) :
-      ProphecyRed FSig D (Proc.offer q branches) (Proc.offer q branches')
-  -- (Commute2)   ℱ[ℬ[P]]  ⇝  ℬ[ℱ[P]]
+      ProphecyRed FSig D Θ Γ ē (Proc.offer q branches) (Proc.offer q branches')
+
+  -- (Commute2)   ℱ[ℬ[P]]  ⇝  ℬ[(shift ℱ)[P]]
   --
-  -- The side condition mirrors Choreo's `ChoreoRed.commute` exactly (see
-  -- Choreo/Semantics.lean): the swap is blocked precisely when ℱ is a handler
-  -- for F(p̄) and every name in p̄ already occurs in ℬ, since that is the
-  -- configuration in which commuting could expose a `raise` that was
-  -- previously sitting inside the handler.
+  -- Side condition: commuting a handler for F(p̄) inwards past `(λ x:t. •) Q`
+  -- is blocked unless `Q` can be typed *without* F(p̄) — i.e. unless `Q` cannot
+  -- raise the effect the handler is there to catch.  This replaces the earlier
+  -- `pn`-based proxy, which is not stable under substitution at the network
+  -- level (`pn` grows when a value replaces a variable).
   --
-  -- `pnProc` ignores its type context (`Network.pnProc_ctx_irrel`), so the
-  -- empty context is used here rather than threading a Γ through the relation.
-  -- When ℬ = (λ x:τ. •) Q the hole moves under ℬ's binder, so free indices in
-  -- the frame's contents must be lifted by `B.binderCount` to stay valid —
-  -- exactly the `shiftFrame 0 a.binderCount f` of `ChoreoRed.commute`.  For
-  -- `select`/`offer` frames `binderCount = 0` and `shiftFrame` is a no-op.
+  -- The condition must be stated existentially and relative to the ambient row:
+  --   * universally ("every row of Q omits F(p̄)") it is false for every
+  --     typeable Q, since `TypedN.sub` can always widen a row;
+  --   * without `ē' ⊆ ē` the preservation proof cannot subsume `Q`'s derivation
+  --     back up to the ambient row.
+  --
+  -- When ℬ = (λ x:t. •) Q the hole moves under ℬ's binder, so free indices in
+  -- the frame must be lifted by `B.binderCount` — the `shiftFrame 0
+  -- a.binderCount f` of `ChoreoRed.commute`.  For `select`/`offer` frames
+  -- `binderCount = 0` and `shiftFrame` is a no-op.
   | commute (F : Frame) (B : DegenerateFrame) (P : Proc)
-      (hNotHandle : ¬∃ (h : Handler), F = Frame.handle h ∧ h.eff.params.toFinset ⊆ B.pn []) :
-      ProphecyRed FSig D
+      (hSide : ∀ (h : Handler), F = Frame.handle h →
+          ∀ (t : Ty) (Q : Proc), B = DegenerateFrame.lamapp t Q →
+            ∃ ē' : List Effect,
+              ē' ⊆ ē ∧ h.eff ∉ ē' ∧ Network.TypedN FSig D Θ Γ Q t ē') :
+      ProphecyRed FSig D Θ Γ ē
         (F.fill (B.fill P))
         (B.fill ((Network.shiftFrame 0 B.binderCount F).fill P))
+
   | bottom (P : Proc) :
-      ProphecyRed FSig D (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
+      ProphecyRed FSig D Θ Γ ē (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
 
-inductive ProphecyProcRed (FSig : List Network.EffSig) (D : List Network.ProcDef) : Proc → Proc → Prop where
-  | step (P P' : Proc) (O : DegenerateCtx) (hStep : ProphecyRed FSig D P P') :
-      ProphecyProcRed FSig D (O.fill P) (O.fill P')
+-- A prophecy step under a well-typed degenerate context.  The context typing
+-- fixes the type and effect row at the hole, which is what the `commute` side
+-- condition is stated against; `hP` records that the redex itself is well-typed
+-- there, so preservation is a local argument plus context re-assembly.
+inductive ProphecyProcRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
+    (Θ : Network.PCtx) (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect) : Proc → Proc → Prop where
+  | step (P P' : Proc) (O : DegenerateCtx) (τ₁ : Ty) (ē₁ : List Effect)
+      (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ₁ ē₁ τ ē)
+      (hP : Network.TypedN FSig D Θ (O.tyCtx ++ Γ) P τ₁ ē₁)
+      (hStep : ProphecyRed FSig D Θ (O.tyCtx ++ Γ) ē₁ P P') :
+      ProphecyProcRed FSig D Θ Γ τ ē (O.fill P) (O.fill P')
 
-inductive ProphecyProcRedStar (FSig : List Network.EffSig) (D : List Network.ProcDef) : Proc → Proc → Prop where
+inductive ProphecyProcRedStar (FSig : List Network.EffSig) (D : List Network.ProcDef)
+    (Θ : Network.PCtx) (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect) : Proc → Proc → Prop where
   | refl (P : Proc) :
-      ProphecyProcRedStar FSig D P P
-  | trans (P P' P'' : Proc) (hStep : ProphecyProcRed FSig D P P') (hStar : ProphecyProcRedStar FSig D P' P'') :
-      ProphecyProcRedStar FSig D P P''
+      ProphecyProcRedStar FSig D Θ Γ τ ē P P
+  | trans (P P' P'' : Proc) (hStep : ProphecyProcRed FSig D Θ Γ τ ē P P')
+      (hStar : ProphecyProcRedStar FSig D Θ Γ τ ē P' P'') :
+      ProphecyProcRedStar FSig D Θ Γ τ ē P P''
 
-inductive ProphecyStep (FSig : List Network.EffSig) (D : List Network.ProcDef) : Network.Network → Network.Network → Prop where
-  | step (p : PName) (P P' : Proc) (O : DegenerateCtx) (N : Network.Network)
-      (hLookup : Finmap.lookup p N = some (O.fill P))
-      (hStep : ProphecyRed FSig D P P') :
-      ProphecyStep FSig D N (Finmap.insert p (O.fill P') N)
+inductive ProphecyStep (FSig : List Network.EffSig) (D : List Network.ProcDef)
+    (Θ : Network.PCtx) : Network.Network → Network.Network → Prop where
+  | step (p : PName) (Q Q' : Proc) (N : Network.Network) (τ : Ty) (ē : List Effect)
+      (hLookup : Finmap.lookup p N = some Q)
+      (hStep : ProphecyProcRed FSig D Θ [] τ ē Q Q') :
+      ProphecyStep FSig D Θ N (Finmap.insert p Q' N)
 
 end Choreff.Prophecy
