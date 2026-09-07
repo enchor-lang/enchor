@@ -330,6 +330,192 @@ theorem lem_weakening_TypedEC_general {F : List EffSig} {D : List ProcDef} {Θ :
   | sub ctx' τ1' τ2' τ1'' τ2'' ē1' ē2' ē1'' ē2'' hT1 hT2 hE1 hE2 hInner ih =>
       exact .sub _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih Γ₁ hΓ)
 
+-- ─── Looking at an `EvalCtx` from the outside ────────────────────────────────
+--
+-- `EvalCtx.fill` folds from the left, so the *last* frame is the outermost one.
+-- The `raise_prophecy` case analysis is outside-in (it has to match a
+-- `DegenerateCtx`, whose `frame` constructor puts its frame outermost), so it
+-- needs the snoc view.
+
+theorem EvalCtx.fill_snoc (ctx : EvalCtx) (f : Frame) (P : Proc) :
+    (ctx ++ [f]).fill P = f.fill (ctx.fill P) := by
+  simp [EvalCtx.fill, List.foldl_append]
+
+theorem EvalCtx.eq_nil_or_snoc (ctx : EvalCtx) :
+    ctx = [] ∨ ∃ (ctx₀ : EvalCtx) (f : Frame), ctx = ctx₀ ++ [f] := by
+  rcases ctx.eq_nil_or_concat with h | ⟨ctx₀, f, h⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨ctx₀, f, by simpa [List.concat_eq_append] using h⟩
+
+theorem EvalCtx.mem_boundHandlers_snoc (ctx : EvalCtx) (f : Frame) (e : Effect) :
+    e ∈ (ctx ++ [f]).boundHandlers ↔
+      e ∈ ctx.boundHandlers ∨ e ∈ EvalCtx.boundHandlers [f] := by
+  induction ctx with
+  | nil => simp [EvalCtx.boundHandlers]
+  | cons g rest ih =>
+      cases g <;> simp [EvalCtx.boundHandlers, ih, or_assoc]
+
+theorem shiftEvalCtx_snoc (c d : Nat) (ctx : EvalCtx) (f : Frame) :
+    shiftEvalCtx c d (ctx ++ [f]) = shiftEvalCtx c d ctx ++ [shiftFrame c d f] := by
+  simp [shiftEvalCtx]
+
+theorem EvalCtx.fill_nil (P : Proc) : EvalCtx.fill [] P = P := rfl
+
+-- An evaluation context around an *application* never yields a value.
+theorem EvalCtx.fill_app_ne_val (ctx : EvalCtx) (P1 P2 : Proc) (w : Val) :
+    ctx.fill (.app P1 P2) ≠ .val w := by
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · simp [EvalCtx.fill_nil]
+  · rw [EvalCtx.fill_snoc]; cases g <;> simp [Frame.fill]
+
+-- Frames are injective on non-value holes.  `appL`/`appR` is the only genuine
+-- ambiguity (`v P` can be read either way), and it needs the function position
+-- to be a value — which is exactly what the hypotheses exclude.
+theorem Frame.fill_inj_of_ne_val {g g' : Frame} {X Y : Proc}
+    (hX : ∀ w, X ≠ .val w) (hY : ∀ w, Y ≠ .val w)
+    (hEq : g.fill X = g'.fill Y) : g = g' ∧ X = Y := by
+  cases g <;> cases g' <;>
+    simp only [Frame.fill, Proc.app.injEq, Proc.ite.injEq, Proc.handle.injEq,
+      Proc.val.injEq, Frame.appL.injEq, Frame.appR.injEq, Frame.ite.injEq,
+      Frame.handle.injEq, reduceCtorEq] at hEq ⊢
+  · exact ⟨hEq.2, hEq.1⟩
+  · exact absurd hEq.1 (hX _)
+  · exact absurd hEq.1.symm (hY _)
+  · exact ⟨hEq.1, hEq.2⟩
+  · exact ⟨⟨hEq.2.1, hEq.2.2⟩, hEq.1⟩
+  · exact ⟨hEq.2, hEq.1⟩
+
+-- Decomposing a term as "evaluation context around an applied raise" is unique.
+-- This is what rules out a `p-handle` step catching a *different* effect than
+-- the one sitting in the evaluation position.
+theorem EvalCtx.raise_decomp_unique :
+    ∀ (ctx₁ ctx₂ : EvalCtx) (e₁ e₂ : Effect) (u₁ u₂ : Val),
+      ctx₁.fill (.app (.val (.raise e₁)) (.val u₁))
+        = ctx₂.fill (.app (.val (.raise e₂)) (.val u₂)) →
+      ctx₁ = ctx₂ ∧ e₁ = e₂ ∧ u₁ = u₂ := by
+  intro ctx₁
+  induction ctx₁ using List.reverseRecOn with
+  | nil =>
+      intro ctx₂ e₁ e₂ u₁ u₂ hEq
+      rw [EvalCtx.fill_nil] at hEq
+      rcases EvalCtx.eq_nil_or_snoc ctx₂ with rfl | ⟨ctx₀, g, rfl⟩
+      · rw [EvalCtx.fill_nil] at hEq
+        simp only [Proc.app.injEq, Proc.val.injEq, Val.raise.injEq] at hEq
+        exact ⟨rfl, hEq.1, hEq.2⟩
+      · exfalso
+        rw [EvalCtx.fill_snoc] at hEq
+        cases g <;> simp only [Frame.fill, Proc.app.injEq, Proc.val.injEq,
+          reduceCtorEq] at hEq
+        · exact absurd hEq.1.symm (EvalCtx.fill_app_ne_val ctx₀ _ _ _)
+        · exact absurd hEq.2.symm (EvalCtx.fill_app_ne_val ctx₀ _ _ _)
+  | append_singleton ctx₀ g ih =>
+      intro ctx₂ e₁ e₂ u₁ u₂ hEq
+      rw [EvalCtx.fill_snoc] at hEq
+      rcases EvalCtx.eq_nil_or_snoc ctx₂ with rfl | ⟨ctx₀', g', rfl⟩
+      · exfalso
+        rw [EvalCtx.fill_nil] at hEq
+        cases g <;> simp only [Frame.fill, Proc.app.injEq, Proc.val.injEq,
+          reduceCtorEq] at hEq
+        · exact absurd hEq.1 (EvalCtx.fill_app_ne_val ctx₀ _ _ _)
+        · exact absurd hEq.2 (EvalCtx.fill_app_ne_val ctx₀ _ _ _)
+      · rw [EvalCtx.fill_snoc] at hEq
+        obtain ⟨rfl, hInner⟩ := Frame.fill_inj_of_ne_val
+          (fun w => EvalCtx.fill_app_ne_val ctx₀ _ _ w)
+          (fun w => EvalCtx.fill_app_ne_val ctx₀' _ _ w) hEq
+        obtain ⟨rfl, rfl, rfl⟩ := ih ctx₀' e₁ e₂ u₁ u₂ hInner
+        exact ⟨rfl, rfl, rfl⟩
+
+-- Shape facts about `ctx.fill` of an applied raise, used to show it is stuck.
+theorem EvalCtx.fill_raise_app_shape {ctx : EvalCtx} {eff : Effect} {v w u : Val}
+    (hEq : ctx.fill (.app (.val (.raise eff)) (.val v)) = .app (.val w) (.val u)) :
+    w = .raise eff := by
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [EvalCtx.fill_nil] at hEq
+    simp only [Proc.app.injEq, Proc.val.injEq] at hEq
+    exact hEq.1.symm
+  · exfalso
+    rw [EvalCtx.fill_snoc] at hEq
+    cases g <;> simp only [Frame.fill, Proc.app.injEq, Proc.val.injEq, reduceCtorEq] at hEq
+    · exact absurd hEq.1 (EvalCtx.fill_app_ne_val ctx₀ _ _ _)
+    · exact absurd hEq.2 (EvalCtx.fill_app_ne_val ctx₀ _ _ _)
+
+theorem EvalCtx.fill_raise_ne_ite {ctx : EvalCtx} {eff : Effect} {v w : Val} {pt pe : Proc} :
+    ctx.fill (.app (.val (.raise eff)) (.val v)) ≠ .ite (.val w) pt pe := by
+  intro hEq
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [EvalCtx.fill_nil] at hEq; simp at hEq
+  · rw [EvalCtx.fill_snoc] at hEq
+    cases g <;> simp only [Frame.fill, Proc.ite.injEq, reduceCtorEq] at hEq
+    exact absurd hEq.1 (EvalCtx.fill_app_ne_val ctx₀ _ _ _)
+
+theorem EvalCtx.fill_raise_ne_call {ctx : EvalCtx} {eff : Effect} {v : Val}
+    {f : ProcName} {ps : List PName} :
+    ctx.fill (.app (.val (.raise eff)) (.val v)) ≠ .call f ps := by
+  intro hEq
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [EvalCtx.fill_nil] at hEq; simp at hEq
+  · rw [EvalCtx.fill_snoc] at hEq
+    cases g <;> simp [Frame.fill] at hEq
+
+theorem EvalCtx.fill_raise_ne_offer {ctx : EvalCtx} {eff : Effect} {v : Val}
+    {p : PName} {brs : List (BrLabel × Proc)} :
+    ctx.fill (.app (.val (.raise eff)) (.val v)) ≠ .offer p brs := by
+  intro hEq
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [EvalCtx.fill_nil] at hEq; simp at hEq
+  · rw [EvalCtx.fill_snoc] at hEq
+    cases g <;> simp [Frame.fill] at hEq
+
+theorem EvalCtx.fill_raise_ne_select {ctx : EvalCtx} {eff : Effect} {v : Val}
+    {p : PName} {l : BrLabel} {P : Proc} :
+    ctx.fill (.app (.val (.raise eff)) (.val v)) ≠ .select p l P := by
+  intro hEq
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [EvalCtx.fill_nil] at hEq; simp at hEq
+  · rw [EvalCtx.fill_snoc] at hEq
+    cases g <;> simp [Frame.fill] at hEq
+
+theorem EvalCtx.fill_raise_ne_val {ctx : EvalCtx} {eff : Effect} {v w : Val} :
+    ctx.fill (.app (.val (.raise eff)) (.val v)) ≠ .val w :=
+  EvalCtx.fill_app_ne_val ctx _ _ w
+
+-- A `handle` at the root can only come from a `handle` frame at the outside.
+theorem EvalCtx.fill_raise_handle_shape {ctx : EvalCtx} {eff : Effect} {v : Val}
+    {X : Proc} {h : Handler}
+    (hEq : ctx.fill (.app (.val (.raise eff)) (.val v)) = .handle X h) :
+    ∃ ctx₀ : EvalCtx, ctx = ctx₀ ++ [.handle h] ∧
+      X = ctx₀.fill (.app (.val (.raise eff)) (.val v)) := by
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [EvalCtx.fill_nil] at hEq; simp at hEq
+  · rw [EvalCtx.fill_snoc] at hEq
+    cases g <;> simp only [Frame.fill, Proc.handle.injEq, reduceCtorEq] at hEq
+    exact ⟨ctx₀, by rw [hEq.2], hEq.1.symm⟩
+
+-- `ℰ[raise_eff v]` is stuck, provided `eff` is not caught inside `ℰ`.  The only
+-- rule that could fire is `pHandle`, and `raise_decomp_unique` forces it to
+-- catch `eff` itself — which `hNB` forbids.
+theorem raise_not_redex {F : List EffSig} {D : List ProcDef}
+    {ctx : EvalCtx} {eff : Effect} {v : Val} {Q : Proc}
+    (hNB : eff ∉ ctx.boundHandlers) :
+    ¬ ProcRed F D (ctx.fill (.app (.val (.raise eff)) (.val v))) .silent Q := by
+  intro h
+  generalize hS : ctx.fill (.app (.val (.raise eff)) (.val v)) = S at h
+  cases h with
+  | pApp ty body v0 => exact absurd (EvalCtx.fill_raise_app_shape hS) (by simp)
+  | pBot => exact absurd (EvalCtx.fill_raise_app_shape hS) (by simp)
+  | pFix tf ty body v0 => exact absurd (EvalCtx.fill_raise_app_shape hS) (by simp)
+  | pIfTrue pt pe => exact EvalCtx.fill_raise_ne_ite hS
+  | pIfFalse pt pe => exact EvalCtx.fill_raise_ne_ite hS
+  | pDef f ps qs ty ē body _ _ => exact EvalCtx.fill_raise_ne_call hS
+  | pReturn hd v0 =>
+      obtain ⟨ctx₀, rfl, hX⟩ := EvalCtx.fill_raise_handle_shape hS
+      exact absurd hX.symm (EvalCtx.fill_app_ne_val ctx₀ _ _ _)
+  | pHandle ctx'' hd v0 sig hbh hsig hname =>
+      obtain ⟨ctx₀, rfl, hX⟩ := EvalCtx.fill_raise_handle_shape hS
+      obtain ⟨rfl, rfl, -⟩ := EvalCtx.raise_decomp_unique ctx₀ ctx'' eff hd.eff v v0 hX.symm
+      exact hNB ((EvalCtx.mem_boundHandlers_snoc _ _ _).mpr
+        (Or.inr (by simp [EvalCtx.boundHandlers])))
+
 -- Domain analogue of `lem_TySub_bot_codomain`: if `⊥ ≤ t → t'` then `t ≤ ⊥`.
 -- Same shape trick — keep the domain fact inside the existential so the `trans`
 -- case gets a usable induction hypothesis.

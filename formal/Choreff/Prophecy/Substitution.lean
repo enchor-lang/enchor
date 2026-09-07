@@ -393,6 +393,95 @@ lemma raise_prophecy
         ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
     := by sorry
 
+-- The shape of `raise_prophecy`'s induction, isolated so that `O` can be the
+-- induction target.  `hEq` is the only interesting hypothesis: it says the
+-- degenerate context `O` and the evaluation context `ctx` decompose the *same*
+-- term, and the whole proof is the case analysis of how they can overlap.
+--
+-- `EvalCtx.fill` folds from the left, so `ctx` is taken apart with
+-- `EvalCtx.eq_nil_or_snoc` / `EvalCtx.fill_snoc` (outermost frame last), which
+-- is the order `DegenerateCtx.frame` presents its own frame in.
+-- The shape of `raise_prophecy`'s induction, isolated so that `O` can be the
+-- recursion target.  `hEq` is the only interesting hypothesis: it says the
+-- degenerate context `O` and the evaluation context `ctx` decompose the *same*
+-- term, and the whole proof is the case analysis of how they can overlap.
+--
+-- `EvalCtx.fill` folds from the left, so `ctx` is taken apart with
+-- `EvalCtx.eq_nil_or_snoc` / `EvalCtx.fill_snoc` (outermost frame last), which
+-- is the order `DegenerateCtx.frame` presents its own frame in.
+--
+-- Written as structural recursion on `O` rather than with `induction`, since
+-- `DegenerateCtx` is mutually inductive with `DegenerateHdlCtx`.  No case
+-- recurses into a `DegenerateHdlCtx`: when `O = handle P' hc` the raise sits in
+-- the scrutinee `P'` and the step is inside the handler, so the two never
+-- interleave.
+theorem raise_prophecy_aux
+    (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    (eff : Effect) :
+    ∀ (O : DegenerateCtx) (ctx : Network.EvalCtx) (v : Network.Val) (R R' : Proc)
+      (Γ : TyCtx) (τ τ₁ : Ty) (ē ē₁ : List Effect),
+      eff ∉ ctx.boundHandlers →
+      TypedDegenerateCtx FSig D Θ Γ O τ₁ ē₁ τ ē →
+      Network.TypedN FSig D Θ (O.tyCtx ++ Γ) R τ₁ ē₁ →
+      ProphecyRed FSig D Θ (O.tyCtx ++ Γ) ē₁ R R' →
+      ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v)) = O.fill R →
+      ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg τret : Ty),
+        eff ∉ ctx'.boundHandlers ∧
+        O.fill R' = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
+        ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v) (Proc.val v') ∧
+        ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
+          ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
+          ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
+  -- `R` is the whole term; case on which prophecy rule fired.
+  | .hole => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      sorry
+  | .frame Fr C => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      sorry
+  -- `select`/`offer` degenerate frames cannot match an evaluation context;
+  -- `lamapp` can, but only against an `appR` frame (the raise is then in the
+  -- λ's *argument*, and the step happens under the λ).
+  | .degFrame df C => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      sorry
+  -- `&_p {…}` is never an evaluation-context fill of an applied raise.
+  | .offer p bs l C as => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      exfalso
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+      · simp [Network.EvalCtx.fill, DegenerateCtx.fill] at hEq
+      · rw [Network.EvalCtx.fill_snoc] at hEq
+        cases g <;> simp [Network.Frame.fill, DegenerateCtx.fill] at hEq
+  -- a `λ` value is never an evaluation-context fill of an applied raise.
+  | .lam t C => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      exfalso
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+      · simp [Network.EvalCtx.fill, DegenerateCtx.fill] at hEq
+      · rw [Network.EvalCtx.fill_snoc] at hEq
+        cases g <;> simp [Network.Frame.fill, DegenerateCtx.fill] at hEq
+  | .appR P' C => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      sorry
+  | .ifThen P' C P2 => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      sorry
+  | .ifElse P' P1 C => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      sorry
+  | .handle P' hc => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      sorry
+  -- a `μ` value is never an evaluation-context fill of an applied raise.
+  | .fix tf t C => by
+      intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
+      exfalso
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+      · simp [Network.EvalCtx.fill, DegenerateCtx.fill] at hEq
+      · rw [Network.EvalCtx.fill_snoc] at hEq
+        cases g <;> simp [Network.Frame.fill, DegenerateCtx.fill] at hEq
+
 -- ─── lem:raise-prophecy-converse ─────────────────────────────────────────────
 
 -- Per the appendix: the `raise` shape is on the *target*, and the conclusion is
