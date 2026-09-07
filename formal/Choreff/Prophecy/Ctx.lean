@@ -72,6 +72,16 @@ theorem shiftBrs_append (c d : Nat) :
   | [], _ => rfl
   | (l, b) :: rest, as => by simp [shiftBrs, shiftBrs_append c d rest as]
 
+-- List lift of `Frame.subst_shift_comm`, for the continuation built by (p-handle).
+theorem substEvalCtx_shift_comm (i : Nat) (v : Val) (ctx : EvalCtx) :
+    substEvalCtx (i + 1) v (shiftEvalCtx 0 1 ctx) = shiftEvalCtx 0 1 (substEvalCtx i v ctx) := by
+  induction ctx with
+  | nil => rfl
+  | cons f rest ih =>
+      simp only [substEvalCtx, shiftEvalCtx, List.map_cons, List.cons.injEq]
+      exact ⟨Frame.subst_shift_comm i v f, by
+        simpa [substEvalCtx, shiftEvalCtx] using ih⟩
+
 theorem EvalCtx.boundHandlers_substEvalCtx (i : Nat) (v : Val) (ctx : EvalCtx) :
     (substEvalCtx i v ctx).boundHandlers = ctx.boundHandlers := by
   induction ctx with
@@ -82,6 +92,142 @@ theorem EvalCtx.boundHandlers_substEvalCtx (i : Nat) (v : Val) (ctx : EvalCtx) :
         first
           | exact ih
           | (cases ‹Handler›; simp [substHandler]; exact ih)
+
+-- ─── The de Bruijn substitution lemma ────────────────────────────────────────
+--
+-- Composing two substitutions.  Needed by `ProcRed_subst` (the `substProc`
+-- counterpart of `ProcRed_shift`), whose β/fix/handle cases all contract to a
+-- substitution that then has to absorb the outer one.
+--
+-- Both auxiliaries below reduce to lemmas already in Network/Properties.lean.
+
+-- `lem_subst_shift_comm` at cutoff 0, generalised from shift-by-1 to shift-by-k.
+theorem lem_subst_shift_comm_zero (d : Nat) (v' : Val) (P : Proc) :
+    ∀ k : Nat, substProc (d + k) v' (shiftProc 0 k P) = shiftProc 0 k (substProc d v' P)
+  | 0 => by simp [shiftProc_zero]
+  | k + 1 => by
+      have hsplit : shiftProc 0 (k + 1) P = shiftProc 0 1 (shiftProc 0 k P) := by
+        rw [shiftProc_add, Nat.add_comm]
+      rw [hsplit, show d + (k + 1) = (d + k) + 1 from by omega,
+          lem_subst_shift_comm 0 (d + k) (Nat.zero_le _),
+          lem_subst_shift_comm_zero d v' P k, shiftProc_add]
+      congr 1
+      omega
+
+theorem lem_subst_shift_comm_zero_val (d : Nat) (v' : Val) (u : Val) :
+    ∀ k : Nat, substVal (d + k) v' (shiftVal 0 k u) = shiftVal 0 k (substVal d v' u)
+  | 0 => by simp [shiftVal_zero]
+  | k + 1 => by
+      have hsplit : shiftVal 0 (k + 1) u = shiftVal 0 1 (shiftVal 0 k u) := by
+        rw [shiftVal_add, Nat.add_comm]
+      rw [hsplit, show d + (k + 1) = (d + k) + 1 from by omega,
+          lem_subst_shift_comm_val 0 (d + k) (Nat.zero_le _),
+          lem_subst_shift_comm_zero_val d v' u k, shiftVal_add]
+      congr 1
+      omega
+
+-- Substituting *below* a shift just lowers the shift: index `j` was never
+-- produced by `shiftVal 0 (m+1)` when `j ≤ m`.
+theorem lem_subst_shift_drop {j m : Nat} (hjm : j ≤ m) (x : Val) (u : Val) :
+    substVal j x (shiftVal 0 (m + 1) u) = shiftVal 0 m u := by
+  have hsplit : shiftVal 0 (m + 1) u = shiftVal j 1 (shiftVal 0 m u) := by
+    have := shift_shift_val 0 j m hjm u
+    simpa using this.symm
+  rw [hsplit, lem_subst_shift_cancel_val]
+
+-- `substVal` on a variable, with the `==` turned into `=`.
+theorem substVal_var (i : Nat) (v : Val) (k : Nat) :
+    substVal i v (.var k)
+      = if k = i then shiftVal 0 i v else if k < i then .var k else .var (k - 1) := by
+  simp only [substVal, beq_iff_eq]
+
+mutual
+
+theorem substVal_comp (j n : Nat) (v w : Val) : ∀ u : Val,
+    substVal (j + n) v (substVal j w u)
+      = substVal j (substVal n v w) (substVal (j + n + 1) v u)
+  | .var k => by
+      rcases Nat.lt_trichotomy k j with hk | hk | hk
+      · -- k < j: untouched by every substitution
+        rw [substVal_var, if_neg (by omega), if_pos hk, substVal_var,
+            if_neg (by omega), if_pos (by omega), substVal_var,
+            if_neg (by omega), if_pos (by omega), substVal_var,
+            if_neg (by omega), if_pos hk]
+      · -- k = j: both sides land on `w`, shifted by j
+        subst hk
+        rw [substVal_var, if_pos rfl, substVal_var, if_neg (by omega),
+            if_pos (by omega), substVal_var, if_pos rfl]
+        rw [Nat.add_comm k n]
+        exact lem_subst_shift_comm_zero_val n v w k
+      · -- k > j
+        rcases Nat.lt_trichotomy k (j + n + 1) with hk2 | hk2 | hk2
+        · rw [substVal_var, if_neg (by omega), if_neg (by omega), substVal_var,
+              if_neg (by omega), if_pos (by omega), substVal_var,
+              if_neg (by omega), if_pos (by omega), substVal_var,
+              if_neg (by omega), if_neg (by omega)]
+        · -- k = j+n+1: both sides expose `v`, shifted by j+n
+          subst hk2
+          rw [substVal_var, if_neg (by omega), if_neg (by omega), substVal_var,
+              show j + n + 1 - 1 = j + n from by omega, if_pos rfl,
+              substVal_var, if_pos rfl]
+          exact (lem_subst_shift_drop (by omega) (substVal n v w) v).symm
+        · rw [substVal_var, if_neg (by omega), if_neg (by omega), substVal_var,
+              if_neg (by omega), if_neg (by omega), substVal_var,
+              if_neg (by omega), if_neg (by omega), substVal_var,
+              if_neg (by omega), if_neg (by omega)]
+  | .lam ty body => by
+      show Val.lam ty (substProc (j + n + 1) v (substProc (j + 1) w body))
+         = Val.lam ty (substProc (j + 1) (substVal n v w) (substProc (j + n + 1 + 1) v body))
+      have := substProc_comp (j + 1) n v w body
+      rw [show j + 1 + n = j + n + 1 from by omega] at this
+      exact congrArg (Val.lam ty) this
+  | .fix t1 t2 body => by
+      show Val.fix t1 t2 (substProc (j + n + 2) v (substProc (j + 2) w body))
+         = Val.fix t1 t2 (substProc (j + 2) (substVal n v w) (substProc (j + n + 1 + 2) v body))
+      have := substProc_comp (j + 2) n v w body
+      rw [show j + 2 + n = j + n + 2 from by omega,
+          show j + n + 2 + 1 = j + n + 1 + 2 from by omega] at this
+      exact congrArg (Val.fix t1 t2) this
+  | .send _  => rfl
+  | .recv _  => rfl
+  | .const _ => rfl
+  | .bot     => rfl
+  | .raise _ => rfl
+
+theorem substProc_comp (j n : Nat) (v w : Val) : ∀ P : Proc,
+    substProc (j + n) v (substProc j w P)
+      = substProc j (substVal n v w) (substProc (j + n + 1) v P)
+  | .val u => congrArg Proc.val (substVal_comp j n v w u)
+  | .app P1 P2 => by
+      simp [substProc, substProc_comp j n v w P1, substProc_comp j n v w P2]
+  | .ite P1 P2 P3 => by
+      simp [substProc, substProc_comp j n v w P1, substProc_comp j n v w P2,
+        substProc_comp j n v w P3]
+  | .select p l body => by simp [substProc, substProc_comp j n v w body]
+  | .offer p brs => by simp [substProc, substBrs_comp j n v w brs]
+  | .handle body h => by
+      simp [substProc, substProc_comp j n v w body, substHandler_comp j n v w h]
+  | .call _ _ => rfl
+
+theorem substHandler_comp (j n : Nat) (v w : Val) : ∀ h : Handler,
+    substHandler (j + n) v (substHandler j w h)
+      = substHandler j (substVal n v w) (substHandler (j + n + 1) v h)
+  | .mk eff tx tk be tr br => by
+      have he := substProc_comp (j + 2) n v w be
+      have hr := substProc_comp (j + 1) n v w br
+      rw [show j + 2 + n = j + n + 2 from by omega,
+          show j + n + 2 + 1 = j + n + 1 + 2 from by omega] at he
+      rw [show j + 1 + n = j + n + 1 from by omega] at hr
+      simp [substHandler, he, hr]
+
+theorem substBrs_comp (j n : Nat) (v w : Val) : ∀ brs : List (BrLabel × Proc),
+    substBrs (j + n) v (substBrs j w brs)
+      = substBrs j (substVal n v w) (substBrs (j + n + 1) v brs)
+  | [] => rfl
+  | (l, b) :: rest => by
+      simp [substBrs, substProc_comp j n v w b, substBrs_comp j n v w rest]
+
+end
 
 -- Substitution for `TypedEC` — the `lem_varSub_proc_generalized` of evaluation
 -- contexts.  (Lives here rather than in Network/Properties.lean only to keep

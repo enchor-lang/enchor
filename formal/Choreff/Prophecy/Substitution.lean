@@ -68,7 +68,90 @@ theorem ProcRed_subst {F : List EffSig} {D : List ProcDef} (hWFD : WFProcDefs F 
     (i : Nat) (v : Val) {P Q : Proc}
     (h : ProcRed F D P .silent Q) :
     ProcRed F D (substProc i v P) .silent (substProc i v Q) := by
-  sorry
+  cases h with
+  | pApp ty body v0 =>
+      simp only [substProc, substVal]
+      have hc := substProc_comp 0 i v v0 body
+      simp only [Nat.zero_add] at hc
+      rw [hc]
+      exact ProcRed.pApp ty (substProc (i + 1) v body) (substVal i v v0)
+  | pIfTrue pt pe => simp only [substProc, substVal]; exact ProcRed.pIfTrue _ _
+  | pIfFalse pt pe => simp only [substProc, substVal]; exact ProcRed.pIfFalse _ _
+  | pBot => simp only [substProc, substVal]; exact ProcRed.pBot
+  | pReturn h v0 =>
+      cases h with
+      | mk eff tx tk body_eff tr body_ret =>
+        simp only [substProc, substHandler, Handler.retBody] at *
+        have hc := substProc_comp 0 i v v0 body_ret
+        simp only [Nat.zero_add] at hc
+        rw [hc]
+        exact ProcRed.pReturn _ (substVal i v v0)
+  | pFix tf ty body v0 =>
+      simp only [substProc, substVal]
+      have hOuter := substProc_comp 0 i v v0 (substProc 1 (Val.fix tf ty body) body)
+      simp only [Nat.zero_add] at hOuter
+      have hInner := substProc_comp 1 i v (Val.fix tf ty body) body
+      rw [show 1 + i = i + 1 from by omega, show i + 1 + 1 = i + 2 from by omega] at hInner
+      rw [hOuter, hInner]
+      simp only [substVal]
+      exact ProcRed.pFix tf ty (substProc (i + 2) v body) (substVal i v v0)
+  | pDef f ps qs ty ē body hmem hlen =>
+      simp only [substProc]
+      -- The called body is closed, hence shift-invariant, hence substitution-invariant.
+      have hWF := hWFD.2 _ hmem
+      have hShift : shiftProc i 1 (substPNamesProc qs ps body) = substPNamesProc qs ps body := by
+        rw [lem_shift_substPNames_comm]
+        exact congrArg _ (lem_typed_shiftfree_proc hWF.2.1 i 1 (Nat.zero_le i))
+      rw [show substProc i v (substPNamesProc qs ps body) = substPNamesProc qs ps body from by
+        conv_lhs => rw [← hShift]
+        exact lem_subst_shift_cancel i v _]
+      exact ProcRed.pDef f ps qs ty ē body hmem hlen
+  | pHandle ctx h v0 sig hbh hsig hname =>
+      cases h with
+      | mk eff tx tk body_eff tr body_ret =>
+        simp only [Handler.eff, Handler.effBody] at hbh hname ⊢
+        set K := Val.lam (substPNamesTy sig.params eff.params sig.retType)
+              (Proc.handle ((shiftEvalCtx 0 1 ctx).fill (Proc.val (Val.var 0)))
+                           (shiftHandler 0 1 (Handler.mk eff tx tk body_eff tr body_ret)))
+          with hKdef
+        -- Push the outer substitution through both substitutions of the contractum.
+        have hOuter := substProc_comp 0 i v K (substProc 1 v0 body_eff)
+        simp only [Nat.zero_add] at hOuter
+        have hInner := substProc_comp 1 i v v0 body_eff
+        rw [show 1 + i = i + 1 from by omega, show i + 1 + 1 = i + 2 from by omega] at hInner
+        rw [hOuter, hInner]
+        -- The redex substitutes to a redex: `substEvalCtx` keeps the bound
+        -- handlers, and `substHandler` keeps the effect.
+        simp only [substProc, substHandler]
+        rw [substProc_evalCtx_fill]
+        have hbh' : eff ∉ (substEvalCtx i v ctx).boundHandlers := by
+          rw [EvalCtx.boundHandlers_substEvalCtx]; exact hbh
+        have hred := ProcRed.pHandle (F := F) (D := D) (substEvalCtx i v ctx)
+          (Handler.mk eff tx tk (substProc (i + 2) v body_eff) tr (substProc (i + 1) v body_ret))
+          (substVal i v v0) sig hbh' hsig hname
+        simp only [Handler.eff, Handler.effBody] at hred
+        -- …and the continuation value substitutes to the corresponding one.
+        have hK : substVal i v K
+            = Val.lam (substPNamesTy sig.params eff.params sig.retType)
+                (Proc.handle ((shiftEvalCtx 0 1 (substEvalCtx i v ctx)).fill
+                    (Proc.val (Val.var 0)))
+                  (shiftHandler 0 1
+                    (Handler.mk eff tx tk (substProc (i + 2) v body_eff) tr
+                      (substProc (i + 1) v body_ret)))) := by
+          rw [hKdef]
+          simp only [substVal, substProc]
+          rw [substProc_evalCtx_fill]
+          have hvar0 : substProc (i + 1) v (Proc.val (Val.var 0)) = Proc.val (Val.var 0) := by
+            simp only [substProc, substVal]
+            rw [if_neg (by simp), if_pos (by omega)]
+          have hEC := substEvalCtx_shift_comm i v ctx
+          have hH := lem_subst_shift_comm_handler 0 i (Nat.zero_le i) v
+            (Handler.mk eff tx tk body_eff tr body_ret)
+          simp only [shiftHandler, substHandler] at hH ⊢
+          rw [hvar0, hEC]
+          simpa using hH
+        rw [hK]
+        exact hred
 
 end Network
 
@@ -174,71 +257,77 @@ theorem typedDegCtx_subst
     TypedDegenerateCtx FSig D Θ (Γ₁ ++ Γ) (O.subst Γ₁.length v) τ₁ ē₁ τ ē := by
   generalize hΓ : Γ₁ ++ τ₂ :: Γ = Γ' at hCtx
   induction hCtx generalizing Γ₁ with
-  | hole _ τ ē => exact .hole _ τ ē
-  | frame _ Fr C τa τm τb ēa ēm ēb _ hFr ih =>
+  | hole Γ' t r => exact .hole _ t r
+  | frame Γ' Fr C _ _ _ _ _ _ _ hFr ih =>
       subst hΓ
-      refine .frame _ (Network.Frame.subst Γ₁.length v Fr) _ τa τm τb ēa ēm ēb (ih rfl) ?_
-      simpa [Network.substEvalCtx] using Network.lem_varSub_TypedEC hv hFr
-  | dfSelect _ p l C τa τb ēa ēb hp _ ih =>
+      refine .frame _ (Network.Frame.subst Γ₁.length v Fr) _ _ _ _ _ _ _ (ih rfl) ?_
+      have := Network.lem_varSub_TypedEC hv hFr
+      simpa [Network.substEvalCtx] using this
+  | dfSelect Γ' p l C _ _ _ _ hp _ ih =>
       subst hΓ
-      exact .dfSelect _ p l _ τa τb ēa ēb hp (ih rfl)
-  | dfOffer _ p l C τa τb ēa ēb hp _ ih =>
+      exact .dfSelect _ p l _ _ _ _ _ hp (ih rfl)
+  | dfOffer Γ' p l C _ _ _ _ hp _ ih =>
       subst hΓ
-      exact .dfOffer _ p l _ τa τb ēa ēb hp (ih rfl)
-  | dfLamapp _ t Q C τa τb ēa ē' _ hQ hPn ih =>
+      exact .dfOffer _ p l _ _ _ _ _ hp (ih rfl)
+  | dfLamapp Γ' t Q C _ _ _ e _ hQ hPn ih =>
       subst hΓ
-      exact .dfLamapp _ t _ _ τa τb ēa ē' (ih (Γ₁ := t :: Γ₁) rfl)
-        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ Q v t τ₂ ē' ē₂ hQ hv) hPn
-  | offer _ p bs as l C τa τb ēa ēb hp hBrs _ ih =>
+      refine .dfLamapp _ t (substProc Γ₁.length v Q) _ _ _ _ _ ?_ ?_ hPn
+      · exact ih (Γ₁ := t :: Γ₁) rfl
+      · exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ Q v t τ₂ e ē₂ hQ hv
+  | offer Γ' p bs as l C _ t' _ e' hp hBrs _ ih =>
       subst hΓ
-      refine .offer _ p _ _ l _ τa τb ēa ēb hp ?_ (ih rfl)
+      refine .offer _ p _ _ l _ _ _ _ _ hp ?_ (ih rfl)
       intro l' P' hmem
-      rcases List.mem_append.mp hmem with hm | hm <;>
-        obtain ⟨P0, hP0, rfl⟩ := mem_substBrs hm
-      · exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P0 v τb τ₂ ēb ē₂
-          (hBrs l' P0 (List.mem_append.mpr (Or.inl hP0))) hv
-      · exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P0 v τb τ₂ ēb ē₂
-          (hBrs l' P0 (List.mem_append.mpr (Or.inr hP0))) hv
-  | lam _ t τ' ē' C τa ēa _ hPn ih =>
+      rw [Network.substBrs_eq_map, Network.substBrs_eq_map, ← List.map_append,
+        List.mem_map] at hmem
+      obtain ⟨b, hb, hEq⟩ := hmem
+      obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. ▸ hEq
+      exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ b.2 v t' τ₂ e' ē₂
+        (hBrs b.1 b.2 hb) hv
+  | lam Γ' t τ' ē' C _ _ _ hPn ih =>
       subst hΓ
-      exact .lam _ t τ' ē' _ τa ēa (ih (Γ₁ := t :: Γ₁) rfl) hPn
-  | appR _ P' C τa τm τb ēa ē' hP' _ ih =>
+      exact .lam _ t τ' ē' _ _ _ (ih (Γ₁ := t :: Γ₁) rfl) hPn
+  | appR Γ' P' C _ _ _ _ e hP' _ ih =>
       subst hΓ
-      exact .appR _ _ _ τa τm τb ēa ē'
-        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v (.arrow τm ē' τb) τ₂ ē' ē₂ hP' hv)
+      refine .appR _ (substProc Γ₁.length v P') _ _ _ _ _ _ ?_ (ih rfl)
+      exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v _ τ₂ e ē₂ hP' hv
+  | ifThen Γ' P' P2 C _ t' _ e' hP' hP2 _ ih =>
+      subst hΓ
+      exact .ifThen _ _ _ _ _ _ _ _
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v _ τ₂ e' ē₂ hP' hv)
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P2 v t' τ₂ e' ē₂ hP2 hv)
         (ih rfl)
-  | ifThen _ P' P2 C τa τb ēa ēb hP' hP2 _ ih =>
+  | ifElse Γ' P' P1 C _ t' _ e' hP' hP1 _ ih =>
       subst hΓ
-      exact .ifThen _ _ _ _ τa τb ēa ēb
-        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v (.base "Bool") τ₂ ēb ē₂ hP' hv)
-        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P2 v τb τ₂ ēb ē₂ hP2 hv) (ih rfl)
-  | ifElse _ P' P1 C τa τb ēa ēb hP' hP1 _ ih =>
-      subst hΓ
-      exact .ifElse _ _ _ _ τa τb ēa ēb
-        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v (.base "Bool") τ₂ ēb ē₂ hP' hv)
-        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v τb τ₂ ēb ē₂ hP1 hv) (ih rfl)
-  | handleEff _ P' eff tx tk tr C P_ret τa τb ēa ēb qs sig
+      exact .ifElse _ _ _ _ _ _ _ _
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v _ τ₂ e' ē₂ hP' hv)
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v t' τ₂ e' ē₂ hP1 hv)
+        (ih rfl)
+  | handleEff Γ' P' eff tx tk tr C P_ret _ t' _ e' qs sig
       hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
       subst hΓ
-      exact .handleEff _ _ eff tx tk tr _ _ τa τb ēa ēb qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ
-        (ih (Γ₁ := tk :: tx :: Γ₁) rfl)
-        (Network.lem_varSub_proc_generalized FSig D Θ (tr :: Γ₁) Γ P_ret v τb τ₂ ēb ē₂ hRet hv)
-        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: ēb) ē₂ hP'T hv)
-  | handleRet _ P' eff tx tk tr P_eff C τa τb ēa ēb qs sig
+      refine .handleEff _ (substProc Γ₁.length v P') eff tx tk tr _
+        (substProc (Γ₁.length + 1) v P_ret) _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ (ih (Γ₁ := tk :: tx :: Γ₁) rfl) ?_ ?_
+      · exact Network.lem_varSub_proc_generalized FSig D Θ (tr :: Γ₁) Γ P_ret v t' τ₂ e' ē₂
+          hRet hv
+      · exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: e') ē₂
+          hP'T hv
+  | handleRet Γ' P' eff tx tk tr P_eff C _ t' _ e' qs sig
       hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
       subst hΓ
-      exact .handleRet _ _ eff tx tk tr _ _ τa τb ēa ēb qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ
-        (Network.lem_varSub_proc_generalized FSig D Θ (tk :: tx :: Γ₁) Γ P_eff v τb τ₂ ēb ē₂
-          hEff hv)
-        (ih (Γ₁ := tr :: Γ₁) rfl)
-        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: ēb) ē₂ hP'T hv)
-  | fix _ t τ' ē' C τa ēa _ hPn ih =>
+      refine .handleRet _ (substProc Γ₁.length v P') eff tx tk tr
+        (substProc (Γ₁.length + 2) v P_eff) _ _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ ?_ (ih (Γ₁ := tr :: Γ₁) rfl) ?_
+      · exact Network.lem_varSub_proc_generalized FSig D Θ (tk :: tx :: Γ₁) Γ P_eff v t' τ₂ e' ē₂
+          hEff hv
+      · exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: e') ē₂
+          hP'T hv
+  | fix Γ' t τ' ē' C _ _ _ hPn ih =>
       subst hΓ
-      exact .fix _ t τ' ē' _ τa ēa (ih (Γ₁ := t :: .arrow t ē' τ' :: Γ₁) rfl) hPn
-  | sub _ C τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
-      exact .sub _ _ τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 (ih hΓ)
+      exact .fix _ t τ' ē' _ _ _ (ih (Γ₁ := t :: .arrow t ē' τ' :: Γ₁) rfl) hPn
+  | sub Γ' C _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
+      exact .sub _ _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih hΓ)
 
 lemma prophecy_sub (hWFD : WFProcDefs FSig D)
     {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}

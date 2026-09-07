@@ -495,6 +495,13 @@ private theorem shift_substPNames_comm_brs (qs ps : List PName) (c d : Nat) :
 
 end
 
+-- Public wrapper: `shiftProc` and `substPNamesProc` touch disjoint parts of a
+-- term, so they commute.  Needed by `ProcRed_subst`'s `pDef` case, which shows
+-- a closed (hence shift-invariant) definition body is substitution-invariant.
+theorem lem_shift_substPNames_comm (qs ps : List PName) (c d : Nat) (P : Proc) :
+    shiftProc c d (substPNamesProc qs ps P) = substPNamesProc qs ps (shiftProc c d P) :=
+  shift_substPNames_comm_proc qs ps c d P
+
 theorem shiftProc_frame_fill (c d : Nat) (f : Frame) (P : Proc) :
     shiftProc c d (f.fill P) = (shiftFrame c d f).fill (shiftProc c d P) := by
   cases f <;> simp [Frame.fill, shiftProc, shiftFrame]
