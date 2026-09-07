@@ -479,6 +479,42 @@ theorem EvalCtx.fill_raise_ne_val {ctx : EvalCtx} {eff : Effect} {v w : Val} :
     ctx.fill (.app (.val (.raise eff)) (.val v)) ≠ .val w :=
   EvalCtx.fill_app_ne_val ctx _ _ w
 
+-- The general frame-shape fact: if the term is `Fr[X]` with `X` not a value,
+-- then `Fr` *is* the outermost frame of `ctx`.  Subsumes the individual shape
+-- lemmas above for the `raise_prophecy` case analysis.
+theorem EvalCtx.fill_raise_frame_shape {ctx : EvalCtx} {eff : Effect} {v : Val}
+    {Fr : Frame} {X : Proc} (hX : ∀ w, X ≠ .val w)
+    (hEq : ctx.fill (.app (.val (.raise eff)) (.val v)) = Fr.fill X) :
+    ∃ ctx₀ : EvalCtx, ctx = ctx₀ ++ [Fr] ∧
+      X = ctx₀.fill (.app (.val (.raise eff)) (.val v)) := by
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · exfalso
+    rw [EvalCtx.fill_nil] at hEq
+    cases Fr <;> simp only [Frame.fill, Proc.app.injEq, Proc.val.injEq, reduceCtorEq] at hEq
+    · exact absurd hEq.1.symm (hX _)
+    · exact absurd hEq.2.symm (hX _)
+  · rw [EvalCtx.fill_snoc] at hEq
+    obtain ⟨rfl, hInner⟩ := Frame.fill_inj_of_ne_val
+      (fun w => EvalCtx.fill_app_ne_val ctx₀ _ _ w) hX hEq
+    exact ⟨ctx₀, rfl, hInner.symm⟩
+
+-- `v X` at the root: either the whole term is the raise itself, or the raise
+-- sits in `X` under an `appR` frame.  (The `appL` reading is impossible: it
+-- would need `ctx₀.fill …` to be a value.)
+theorem EvalCtx.fill_raise_appR_shape {ctx : EvalCtx} {eff : Effect} {v w : Val} {X : Proc}
+    (hEq : ctx.fill (.app (.val (.raise eff)) (.val v)) = .app (.val w) X) :
+    (ctx = [] ∧ w = .raise eff ∧ X = .val v) ∨
+    (∃ ctx₀ : EvalCtx, ctx = ctx₀ ++ [.appR w] ∧
+      X = ctx₀.fill (.app (.val (.raise eff)) (.val v))) := by
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [EvalCtx.fill_nil] at hEq
+    simp only [Proc.app.injEq, Proc.val.injEq] at hEq
+    exact Or.inl ⟨rfl, hEq.1.symm, hEq.2.symm⟩
+  · rw [EvalCtx.fill_snoc] at hEq
+    cases g <;> simp only [Frame.fill, Proc.app.injEq, Proc.val.injEq, reduceCtorEq] at hEq
+    · exact absurd hEq.1 (EvalCtx.fill_app_ne_val ctx₀ _ _ _)
+    · exact Or.inr ⟨ctx₀, by rw [hEq.1], hEq.2.symm⟩
+
 -- A `handle` at the root can only come from a `handle` frame at the outside.
 theorem EvalCtx.fill_raise_handle_shape {ctx : EvalCtx} {eff : Effect} {v : Val}
     {X : Proc} {h : Handler}

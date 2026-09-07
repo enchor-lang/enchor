@@ -448,7 +448,24 @@ theorem raise_prophecy_aux
       | prune q brs brs' hSub hNe =>
           -- an `&_q {…}` is never an evaluation-context fill of an applied raise
           exact absurd hEq Network.EvalCtx.fill_raise_ne_offer
-      | bottom P0 => sorry
+      | bottom P0 =>
+          -- `⊥ P₀`: the raise must sit in `P₀`, and the step replaces `⊥` by
+          -- `λ x:⊥. ⊥` in the frame (the appendix's Bottom2 case).
+          rcases Network.EvalCtx.fill_raise_appR_shape hEq with ⟨rfl, hw, -⟩ | ⟨ctx₀, rfl, hP0⟩
+          · exact absurd hw (by simp)
+          · refine ⟨ctx₀ ++ [.appR (.lam .bot (.val .bot))], v, τ, ?_, ?_, .refl _, ?_⟩
+            · intro hMem
+              exact hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr
+                (Or.inl (((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem).elim id
+                  (by simp [Network.EvalCtx.boundHandlers]))))
+            · rw [Network.EvalCtx.fill_snoc, ← hP0]; rfl
+            · intro τret hT
+              rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+                Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc] at *
+              simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill] at hT ⊢
+              exact ProphecyProcRedStar.single
+                (.step _ _ .hole τ ē (.hole _ τ ē) (by simpa [DegenerateCtx.tyCtx] using hT)
+                  (.bottom _))
       | commute Fr B P hSide => sorry
   | .frame Fr C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
