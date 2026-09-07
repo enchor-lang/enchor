@@ -156,15 +156,89 @@ theorem prophecyRed_subst
       simp only [substProc, substVal]
       exact .bottom _
 
+private theorem mem_substBrs {i : ℕ} {v : Network.Val} {brs : List (BrLabel × Proc)}
+    {l : BrLabel} {P : Proc} (h : (l, P) ∈ Network.substBrs i v brs) :
+    ∃ P0, (l, P0) ∈ brs ∧ P = substProc i v P0 := by
+  rw [Network.substBrs_eq_map] at h
+  obtain ⟨⟨l0, P0⟩, hmem, heq⟩ := List.mem_map.mp h
+  simp only [Prod.mk.injEq] at heq
+  exact ⟨P0, heq.1 ▸ hmem, heq.2.symm⟩
+
 -- Substitution preserves context typing.  Mirrors `lem_varSub_proc_generalized`
--- one level up; the `frame` case needs the same fact for `Network.TypedEC`.
+-- one level up; the `frame` case is `Network.lem_varSub_TypedEC`.
 theorem typedDegCtx_subst
     {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}
     (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ē₂)
     {O : DegenerateCtx} {τ₁ τ : Ty} {ē₁ ē : List Effect}
     (hCtx : TypedDegenerateCtx FSig D Θ (Γ₁ ++ τ₂ :: Γ) O τ₁ ē₁ τ ē) :
     TypedDegenerateCtx FSig D Θ (Γ₁ ++ Γ) (O.subst Γ₁.length v) τ₁ ē₁ τ ē := by
-  sorry
+  generalize hΓ : Γ₁ ++ τ₂ :: Γ = Γ' at hCtx
+  induction hCtx generalizing Γ₁ with
+  | hole _ τ ē => exact .hole _ τ ē
+  | frame _ Fr C τa τm τb ēa ēm ēb _ hFr ih =>
+      subst hΓ
+      refine .frame _ (Network.Frame.subst Γ₁.length v Fr) _ τa τm τb ēa ēm ēb (ih rfl) ?_
+      simpa [Network.substEvalCtx] using Network.lem_varSub_TypedEC hv hFr
+  | dfSelect _ p l C τa τb ēa ēb hp _ ih =>
+      subst hΓ
+      exact .dfSelect _ p l _ τa τb ēa ēb hp (ih rfl)
+  | dfOffer _ p l C τa τb ēa ēb hp _ ih =>
+      subst hΓ
+      exact .dfOffer _ p l _ τa τb ēa ēb hp (ih rfl)
+  | dfLamapp _ t Q C τa τb ēa ē' _ hQ hPn ih =>
+      subst hΓ
+      exact .dfLamapp _ t _ _ τa τb ēa ē' (ih (Γ₁ := t :: Γ₁) rfl)
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ Q v t τ₂ ē' ē₂ hQ hv) hPn
+  | offer _ p bs as l C τa τb ēa ēb hp hBrs _ ih =>
+      subst hΓ
+      refine .offer _ p _ _ l _ τa τb ēa ēb hp ?_ (ih rfl)
+      intro l' P' hmem
+      rcases List.mem_append.mp hmem with hm | hm <;>
+        obtain ⟨P0, hP0, rfl⟩ := mem_substBrs hm
+      · exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P0 v τb τ₂ ēb ē₂
+          (hBrs l' P0 (List.mem_append.mpr (Or.inl hP0))) hv
+      · exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P0 v τb τ₂ ēb ē₂
+          (hBrs l' P0 (List.mem_append.mpr (Or.inr hP0))) hv
+  | lam _ t τ' ē' C τa ēa _ hPn ih =>
+      subst hΓ
+      exact .lam _ t τ' ē' _ τa ēa (ih (Γ₁ := t :: Γ₁) rfl) hPn
+  | appR _ P' C τa τm τb ēa ē' hP' _ ih =>
+      subst hΓ
+      exact .appR _ _ _ τa τm τb ēa ē'
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v (.arrow τm ē' τb) τ₂ ē' ē₂ hP' hv)
+        (ih rfl)
+  | ifThen _ P' P2 C τa τb ēa ēb hP' hP2 _ ih =>
+      subst hΓ
+      exact .ifThen _ _ _ _ τa τb ēa ēb
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v (.base "Bool") τ₂ ēb ē₂ hP' hv)
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P2 v τb τ₂ ēb ē₂ hP2 hv) (ih rfl)
+  | ifElse _ P' P1 C τa τb ēa ēb hP' hP1 _ ih =>
+      subst hΓ
+      exact .ifElse _ _ _ _ τa τb ēa ēb
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v (.base "Bool") τ₂ ēb ē₂ hP' hv)
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v τb τ₂ ēb ē₂ hP1 hv) (ih rfl)
+  | handleEff _ P' eff tx tk tr C P_ret τa τb ēa ēb qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
+      subst hΓ
+      exact .handleEff _ _ eff tx tk tr _ _ τa τb ēa ēb qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ
+        (ih (Γ₁ := tk :: tx :: Γ₁) rfl)
+        (Network.lem_varSub_proc_generalized FSig D Θ (tr :: Γ₁) Γ P_ret v τb τ₂ ēb ē₂ hRet hv)
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: ēb) ē₂ hP'T hv)
+  | handleRet _ P' eff tx tk tr P_eff C τa τb ēa ēb qs sig
+      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
+      subst hΓ
+      exact .handleRet _ _ eff tx tk tr _ _ τa τb ēa ēb qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hΘ
+        (Network.lem_varSub_proc_generalized FSig D Θ (tk :: tx :: Γ₁) Γ P_eff v τb τ₂ ēb ē₂
+          hEff hv)
+        (ih (Γ₁ := tr :: Γ₁) rfl)
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: ēb) ē₂ hP'T hv)
+  | fix _ t τ' ē' C τa ēa _ hPn ih =>
+      subst hΓ
+      exact .fix _ t τ' ē' _ τa ēa (ih (Γ₁ := t :: .arrow t ē' τ' :: Γ₁) rfl) hPn
+  | sub _ C τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
+      exact .sub _ _ τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 (ih hΓ)
 
 lemma prophecy_sub (hWFD : WFProcDefs FSig D)
     {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}

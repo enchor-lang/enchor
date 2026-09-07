@@ -83,6 +83,55 @@ theorem EvalCtx.boundHandlers_substEvalCtx (i : Nat) (v : Val) (ctx : EvalCtx) :
           | exact ih
           | (cases ‹Handler›; simp [substHandler]; exact ih)
 
+-- Substitution for `TypedEC` — the `lem_varSub_proc_generalized` of evaluation
+-- contexts.  (Lives here rather than in Network/Properties.lean only to keep
+-- rebuilds cheap; it belongs next to `lem_weakening_TypedEC`.)
+theorem lem_varSub_TypedEC {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
+    {Γ₁ Γ : TyCtx} {v : Val} {τ₂ : Ty} {ē₂ : List Effect}
+    (hv : TypedN F D Θ Γ (.val v) τ₂ ē₂)
+    {ctx : EvalCtx} {τ1 τ2 : Ty} {ē1 ē2 : List Effect}
+    (h : TypedEC F D Θ (Γ₁ ++ τ₂ :: Γ) ctx τ1 τ2 ē1 ē2) :
+    TypedEC F D Θ (Γ₁ ++ Γ) (substEvalCtx Γ₁.length v ctx) τ1 τ2 ē1 ē2 := by
+  generalize hΓ : Γ₁ ++ τ₂ :: Γ = Γ' at h
+  induction h generalizing Γ₁ with
+  | empty τ ē => exact .empty τ ē
+  | appL rest P2 τ2' τ3 τr ē ēr hP2 hRest ih =>
+      subst hΓ
+      exact .appL _ _ τ2' τ3 τr ē ēr
+        (lem_varSub_proc_generalized F D Θ Γ₁ Γ P2 v τ2' τ₂ ē ē₂ hP2 hv) (ih rfl)
+  | appR rest w τ2' τ3 τr ē ēr hV hRest ih =>
+      subst hΓ
+      refine .appR _ _ τ2' τ3 τr ē ēr ?_ (ih rfl)
+      have := lem_varSub_proc_generalized F D Θ Γ₁ Γ (.val w) v (.arrow τ2' ē τ3) τ₂ [] ē₂ hV hv
+      simpa [substProc] using this
+  | ite rest Pt Pe τ2' τr ē ēr hPt hPe hRest ih =>
+      subst hΓ
+      exact .ite _ _ _ τ2' τr ē ēr
+        (lem_varSub_proc_generalized F D Θ Γ₁ Γ Pt v τ2' τ₂ ē ē₂ hPt hv)
+        (lem_varSub_proc_generalized F D Θ Γ₁ Γ Pe v τ2' τ₂ ē ē₂ hPe hv) (ih rfl)
+  | handle rest hd τ2' τr ē ēr qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
+      hSubΘ hEffBody hRetBody hRest ih =>
+      subst hΓ
+      cases hd with
+      | mk eff tx tk be tr br =>
+        simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
+          Handler.effBody, Handler.retBody] at *
+        refine .handle _ (Handler.mk eff tx tk (substProc (Γ₁.length + 2) v be) tr
+            (substProc (Γ₁.length + 1) v br)) τ2' τr ē ēr qs sig
+          hSig hName hSigPs hLen hNodup ?_ ?_ hSubΘ ?_ ?_ (ih rfl)
+        · simpa [Handler.effVarTy] using hEffTy
+        · simpa [Handler.contVarTy] using hContTy
+        · simp only [Handler.contVarTy, Handler.effVarTy, Handler.effBody]
+          have := lem_varSub_proc_generalized F D Θ (tk :: tx :: Γ₁) Γ be v τ2' τ₂ ē ē₂
+            (by simpa using hEffBody) hv
+          simpa using this
+        · simp only [Handler.retVarTy, Handler.retBody]
+          have := lem_varSub_proc_generalized F D Θ (tr :: Γ₁) Γ br v τ2' τ₂ ē ē₂
+            (by simpa using hRetBody) hv
+          simpa using this
+  | sub ctx' τ1' τ2' τ1'' τ2'' ē1' ē2' ē1'' ē2'' hT1 hT2 hE1 hE2 hInner ih =>
+      exact .sub _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih hΓ)
+
 end Choreff.Network
 
 namespace Choreff.Prophecy
