@@ -365,14 +365,18 @@ lemma prophecy_sub (hWFD : WFProcDefs FSig D)
 -- `ProcRed.pHandle` plugs in (`.val (.var 0)`).
 -- Fixed relative to the earlier statement in three ways:
 --   * the last clause filled `ctx` with an unrelated auto-bound `P`;
---   * it quantified over an arbitrary filler `P'`, but the clause has to
---     *re-fire* `commute`, so `P'`'s own effects matter — the appendix's `y` is
---     a fresh variable, i.e. effect-free, which is what `ProcRed.pHandle` plugs
---     in (`.val (.var 0)`);
 --   * the three reductions were all indexed at the whole term's `τ | ē`.  The
 --     value reduction happens at the raised effect's *argument* type and the
---     empty row, and the filler must have its *return* type, so both are bound
---     existentially here.
+--     empty row, so `τarg` is bound existentially here;
+--   * the last clause quantified over an arbitrary filler.  Both call sites
+--     (appendix `lem:completeness-step`) use it in exactly one way — to close
+--     `ℰ[y] ⇝* ℰ'[y]` under the `λ y. C` congruence, where `y` is the
+--     continuation's own parameter — so it is stated at precisely that
+--     instance.  Note the contexts must be the *shifted* ones: an evaluation
+--     context binds nothing, but the continuation λ does, and `ProcRed.pHandle`
+--     shifts `ctx` by 1 to move it under that binder.  (Generalising back to an
+--     arbitrary filler under an arbitrary weakening is the same proof, with
+--     `shiftEvalCtx 0 Δ.length` in place of `shiftEvalCtx 0 1`.)
 lemma raise_prophecy
     (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (ctx : Network.EvalCtx) (eff : Effect) (v : Network.Val)
@@ -384,8 +388,9 @@ lemma raise_prophecy
       eff ∉ ctx'.boundHandlers ∧
       P₁ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
       ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v) (Proc.val v') ∧
-      ∀ (P' : Proc), Network.TypedN FSig D Θ Γ P' τret [] →
-        ProphecyProcRedStar FSig D Θ Γ τ ē (ctx.fill P') (ctx'.fill P')
+      ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
+        ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
+        ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
     := by sorry
 
 -- ─── lem:raise-prophecy-converse ─────────────────────────────────────────────
@@ -406,8 +411,9 @@ lemma raise_prophecy_converse
         eff ∉ ctx'.boundHandlers ∧
         P₀ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
         ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v') (Proc.val v) ∧
-        ∀ (P' : Proc), Network.TypedN FSig D Θ Γ P' τret [] →
-          ProphecyProcRedStar FSig D Θ Γ τ ē (ctx'.fill P') (ctx.fill P')
+        ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
+          ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
+          ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
     := by sorry
 
 -- An unhandled `raise` forces its effect into the row.  This is what discharges
