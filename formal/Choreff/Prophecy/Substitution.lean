@@ -363,6 +363,34 @@ lemma prophecy_sub (hWFD : WFProcDefs FSig D)
 -- `commute` with `P'` in the argument, so `P'`'s own effects matter.  The
 -- appendix's `y` is a fresh variable, i.e. effect-free, which is exactly what
 -- `ProcRed.pHandle` plugs in (`.val (.var 0)`).
+-- Typing for the continuation body: replace the applied raise inside `ctx` by
+-- the continuation's parameter.  `hFill` says `#0` can stand in for the raise
+-- application at *any* of its types — which is what the caller gets from
+-- `lem_inv_raise` (every typing of an applied raise has codomain above the
+-- canonical `substPNamesTy sig.params eff.params sig.retType`, and that is
+-- exactly the parameter type `ProcRed.pHandle` gives the continuation).
+theorem raise_fill_typed
+    (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : TyCtx} {ctx : Network.EvalCtx} {eff : Effect} {v : Network.Val}
+    {τ τret : Ty} {ē : List Effect}
+    (hWhole : Network.TypedN FSig D Θ Γ
+      (ctx.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v))) τ ē)
+    (hFill : ∀ (τh : Ty) (ēh : List Effect),
+      Network.TypedN FSig D Θ Γ (Proc.app (Proc.val (.raise eff)) (Proc.val v)) τh ēh →
+      Network.TypedN FSig D Θ (τret :: Γ) (Proc.val (Network.Val.var 0)) τh []) :
+    Network.TypedN FSig D Θ (τret :: Γ)
+      ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0))) τ ē := by
+  obtain ⟨τh, ēh, hEC, hA⟩ :=
+    Network.lem_effectsToContexts FSig D hWFF hWFD Θ Γ ctx τ ē _ hWhole
+  have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ τh ēh hA
+  have hVar := hFill τh ēh hA
+  have hEC' := Network.lem_weakening_TypedEC FSig D Θ Γ [τret] ctx τh τ ēh ē hEC
+  simp only [List.length_cons, List.length_nil, List.singleton_append] at hEC'
+  exact Network.lem_contextSub FSig D hWFF hWFD Θ (τret :: Γ)
+    (Network.shiftEvalCtx 0 1 ctx) τh τ ēh ē hEC' _
+    (.sub Θ _ _ τh τh [] ēh hVar (Network.TySub.refl Θ τh hPn.1)
+      ⟨List.nil_subset _, hPn.2⟩)
+
 -- Fixed relative to the earlier statement in three ways:
 --   * the last clause filled `ctx` with an unrelated auto-bound `P`;
 --   * the three reductions were all indexed at the whole term's `τ | ē`.  The
@@ -388,8 +416,11 @@ lemma raise_prophecy
       eff ∉ ctx'.boundHandlers ∧
       P₁ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
       ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v) (Proc.val v') ∧
-      ∀ (τret : Ty), Network.TypedN FSig D Θ (τret :: Γ)
-          ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0))) τ ē →
+      ∀ (τret : Ty),
+        (∀ (τh : Ty) (ēh : List Effect),
+          Network.TypedN FSig D Θ Γ
+            (Proc.app (Proc.val (.raise eff)) (Proc.val v)) τh ēh →
+          Network.TypedN FSig D Θ (τret :: Γ) (Proc.val (Network.Val.var 0)) τh []) →
         ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
           ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
           ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
@@ -431,8 +462,11 @@ theorem raise_prophecy_aux
         eff ∉ ctx'.boundHandlers ∧
         O.fill R' = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
         ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v) (Proc.val v') ∧
-        ∀ (τret : Ty), Network.TypedN FSig D Θ (τret :: Γ)
-            ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0))) τ ē →
+        ∀ (τret : Ty),
+          (∀ (τh : Ty) (ēh : List Effect),
+            Network.TypedN FSig D Θ Γ
+              (Proc.app (Proc.val (.raise eff)) (Proc.val v)) τh ēh →
+            Network.TypedN FSig D Θ (τret :: Γ) (Proc.val (Network.Val.var 0)) τh []) →
           ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
             ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
             ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
@@ -459,7 +493,14 @@ theorem raise_prophecy_aux
                 (Or.inl (((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem).elim id
                   (by simp [Network.EvalCtx.boundHandlers]))))
             · rw [Network.EvalCtx.fill_snoc, ← hP0]; rfl
-            · intro τret hT
+            · intro τret hFill
+              have hWhole : Network.TypedN FSig D Θ Γ
+                  ((ctx₀ ++ [Network.Frame.appR .bot]).fill
+                    (Proc.app (Proc.val (.raise eff)) (Proc.val v))) τ ē := by
+                rw [hEq]
+                exact Prophecy.TypedDegenerateCtx.fill_typed hWFF hWFD hCtx _
+                  (by simpa [DegenerateCtx.tyCtx] using hR)
+              have hT := raise_fill_typed hWFF hWFD hWhole hFill
               rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
                 Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc] at *
               simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill] at hT ⊢
@@ -531,8 +572,11 @@ lemma raise_prophecy_converse
         eff ∉ ctx'.boundHandlers ∧
         P₀ = ctx'.fill (Proc.app (Proc.val (.raise eff)) (Proc.val v')) ∧
         ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v') (Proc.val v) ∧
-        ∀ (τret : Ty), Network.TypedN FSig D Θ (τret :: Γ)
-            ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0))) τ ē →
+        ∀ (τret : Ty),
+          (∀ (τh : Ty) (ēh : List Effect),
+            Network.TypedN FSig D Θ Γ
+              (Proc.app (Proc.val (.raise eff)) (Proc.val v')) τh ēh →
+            Network.TypedN FSig D Θ (τret :: Γ) (Proc.val (Network.Val.var 0)) τh []) →
           ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
             ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
             ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
