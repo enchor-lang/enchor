@@ -294,10 +294,21 @@ the target needs the argument at `ē`, and that is exactly the side condition.
 `substBrs_eq_map`/`shiftBrs_eq_map`; **`ProcRed_subst`** (mirror of `ProcRed_shift`;
 `pDef` uses `WFProcDefs` for closedness, `pHandle` needs `substEvalCtx_shift_comm`).
 
-Then the appendix lemmas: `prophecyRed_subst`/`prophecy_sub` (`lem:prophecy-sub`),
-`typedDegCtx_subst`/`typedDegCtx_weaken`, `prophecyRed_shift`/`prophecyProcRed_shift`,
-`sub_prophecy_brs`/`sub_prophecy` (`lem:sub-prophecy`), `raise_in_effRow`,
-`prophecy_closed`, and the two outstanding `raise_prophecy`/`raise_prophecy_converse`.
+Then the appendix lemmas, **all four proved**: `prophecy_sub` (`lem:prophecy-sub`),
+`sub_prophecy` (`lem:sub-prophecy`), `raise_prophecy` and `raise_prophecy_converse`.
+Supporting: `prophecyRed_subst`, `typedDegCtx_subst`/`typedDegCtx_weaken`,
+`prophecyRed_shift`/`prophecyProcRed_shift`, `sub_prophecy_brs`, `raise_in_effRow`,
+`prophecy_closed`, `raise_fill_typed`.
+
+The two `raise_*` lemmas share one auxiliary shape, `raise_prophecy{,_converse}_aux`,
+which is structural recursion on the `DegenerateCtx` `O` deciding how `O` and the
+evaluation context `ctx` can decompose the same term.  Every case is one of three:
+RECURSE (they agree on the outermost layer), v-STEP (`ctx = []`, the step is inside the
+raise's argument — this is what produces `v ⇝ v'`), or SIDE BRANCH (the step is off the
+evaluation path).  The converse adds a fourth: where `O`'s hole sits directly under an
+evaluation frame, `O` *is* an evaluation context and `P₀` simply takes a silent step —
+the left disjunct.  Those same sub-cases are impossible in `raise_prophecy`, because
+there a value would have to step.
 
 `sub_prophecy` inducts on `P`'s **typing derivation**, not on `P`, because every
 congruence step needs a `TypedDegenerateCtx` witness; it therefore depends on

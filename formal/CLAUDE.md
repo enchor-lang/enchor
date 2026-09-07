@@ -71,6 +71,7 @@ end of this section.
 | `preservation_prophecy` | `Prophecy/Preservation.lean` | the prophecy relation preserves typing |
 | `prophecy_sub` | `Prophecy/Substitution.lean` | a prophecy step survives substitution |
 | `sub_prophecy` | `Prophecy/Substitution.lean` | substituting a reducing value gives a reduction sequence |
+| `raise_prophecy` / `raise_prophecy_converse` | `Prophecy/Substitution.lean` | a prophecy step maps an unhandled-raise configuration to another (and back) |
 | `prophecy_closed`, `raise_in_effRow` | `Prophecy/Substitution.lean` | auxiliary facts (see file) |
 | `lem_existenceCommuteNF` / `lem_existenceNormalForm` | `Steps.lean` | every choreography reduces to a normal form |
 | `lem_chorNextStepEff` / `lem_chorNextStep` | `Steps.lean` | case-complete "what can `M` do next at `p`" analysis |
@@ -80,10 +81,10 @@ end of this section.
 **Outstanding `sorry`s** (all pre-existing or in-progress work, none regressions):
 
 - `Projection/Properties.lean` — `lem_proj_distinct` and two dependents (deferred long ago).
-- `Prophecy/Substitution.lean` — `raise_prophecy`, `raise_prophecy_converse`
-  (appendix `lem:raise-prophecy` / `-converse`; currently being worked on).
 - `Prophecy/Projection.lean` — `projection_normal_step`, `projection_normal`; the bridge
-  from `ChoreoNormRed` to `ProphecyProcRedStar` on projections. Not started.
+  from `ChoreoNormRed` to `ProphecyProcRedStar` on projections. Not started.  This is the
+  only remaining `sorry` in `Prophecy/`; `Defs`, `Ctx`, `Preservation` and `Substitution`
+  are all clean.
 
 **Not yet started**: the actual completeness/soundness theorems for EPP.
 
