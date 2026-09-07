@@ -606,6 +606,15 @@ theorem raise_prophecy_aux
                     | appL _ => simp [Network.shiftFrame] at hFrEq
                     | appR _ => simp [Network.shiftFrame] at hFrEq
                     | ite _ _ => simp [Network.shiftFrame] at hFrEq
+  -- Three sub-shapes, on whether `C.fill R` is a value:
+  --   * not a value ⇒ `Fr` is `ctx`'s outermost frame and `C.fill R = ctx₀.fill A`,
+  --     so RECURSE on `C` with `ctx₀`; lift the result through `Fr`.
+  --   * a value, `Fr = appL P2` ⇒ the raise is in `P2` and the step is in the
+  --     function position (side branch).
+  --   * a value, `Fr = appR w` ⇒ `ctx = []`, `C.fill R = .val v`: this is THE
+  --     case that produces `v ⇝ v'`, and `ctx' = ctx`, so the continuation
+  --     clause is `refl`.
+  --   * `Fr = ite`/`handle` with a value inner: impossible.
   | .frame Fr C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
       sorry
@@ -631,15 +640,24 @@ theorem raise_prophecy_aux
       · simp [Network.EvalCtx.fill, DegenerateCtx.fill] at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq
         cases g <;> simp [Network.Frame.fill, DegenerateCtx.fill] at hEq
+  -- `ctx = []` ⇒ the `v ⇝ v'` case again; `ctx₀ ++ [appL P2]` ⇒ side branch
+  -- (raise in the function, step in the argument); `ctx₀ ++ [appR w]` ⇒ RECURSE.
   | .appR P' C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
       sorry
+  -- Side branch: `ctx` must end in an `ite` frame (whose hole is the *condition*),
+  -- so the raise is in `P'` and the step is in the then-branch.
   | .ifThen P' C P2 => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
       sorry
+  -- Side branch, symmetric to `ifThen`.
   | .ifElse P' P1 C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
       sorry
+  -- Side branch: `ctx` must end in a `handle` frame, so the raise is in the
+  -- scrutinee `P'` and the step is inside one of the handler's clauses.  The
+  -- handler's effect is unchanged by filling, so `eff ∉ ctx'.boundHandlers`
+  -- still holds.
   | .handle P' hc => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
       sorry
