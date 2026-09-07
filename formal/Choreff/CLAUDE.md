@@ -9,9 +9,9 @@ Common
   └─ Choreo/Syntax ──── Choreo/Subst ──── Choreo/Typing ──── Choreo/Semantics ──── Choreo/Properties
   └─ Network/Syntax ─── Network/Subst ─── Network/Typing ─── Network/Semantics
                                           Projection/Defs  (needs Choreo/Semantics + Network/Subst)
-                                          Prophecy         (needs Projection/Defs + Network/Semantics)
                                           Projection/Properties (needs all of the above + Choreo/Properties)
-                                          Steps            (needs Choreo/Properties + Projection/Properties + Prophecy)
+                                          Prophecy/Defs → Ctx → Preservation → Substitution → Projection
+                                          Steps            (needs Choreo/Properties + Projection/Properties)
 ```
 
 ---
@@ -208,20 +208,111 @@ Requires auxiliary types `Context` / `HdlContext` (full choreography contexts wi
 
 ---
 
-## Prophecy.lean
+## Prophecy/
 
-Namespace `Choreff.Projection`. An auxiliary reduction relation on Network processes used to prove that the projected network can be rearranged into the shape needed by the simulation argument.
+Namespace `Choreff.Prophecy` (definitions) and `Choreff` (theorems). The auxiliary
+reduction the completeness argument runs through, plus its substitution and preservation
+theory. Corresponds to the `lem:prophecy-*` / `lem:*-prophecy` lemmas of `appendices.tex`.
 
-**Structural helpers** (for degenerate/"prophecy-eligible" contexts):
-- `DegenerateFrame` — `select p l`, `offer p l`, `lamapp τ P`
-- `DegenerateCtx` / `DegenerateHdlCtx` — contexts built from both normal `Frame`s and `DegenerateFrame`s
+**The relation is *typed***: `ProphecyRed FSig D Θ Γ ē`, with `ProphecyProcRed`/`Star`
+also carrying the result type `τ`. This is not cosmetic — see "Why typed" below.
 
-**Relations**:
-- `ProphecyRed D P P'` — one prophecy step: `compute` (silent `ProcRed`), `prune` (drop `offer` branches), `commute` (swap a `Frame` past a `DegenerateFrame`), `bottom` (unfold `⊥`)
-- `ProphecyProcRed D` — `ProphecyRed` under a `DegenerateCtx`
-- `ProphecyStep D N N'` — prophecy step on a network (single process)
+### Defs.lean
 
----
+- `DegenerateFrame` — `select p l`, `offer p l`, `lamapp τ Q`; with `fill`, `pn`,
+  `binderCount`, `tyCtx`.
+- `DegenerateCtx` / `DegenerateHdlCtx` (mutual) — one-hole contexts over `Proc`; `fill`,
+  `tyCtx` (the types bound on the path to the hole, innermost first).
+  `offer` carries `before`/`after` branch lists, so the hole may sit at *any* branch.
+- `TypedDegenerateCtx F D Θ Γ O τ₁ ē₁ τ₂ ē₂` — "plugging `τ₁ | ē₁` (in `O.tyCtx ++ Γ`)
+  into `O` gives `τ₂ | ē₂` in `Γ`". Deliberately a **single, non-mutual** inductive (the
+  two `DegenerateHdlCtx` shapes appear as `handleEff`/`handleRet`) because Lean's
+  `induction` tactic does not support mutual inductives. Reuses `Network.TypedEC` for the
+  pure-`Frame` layer.
+- `ProphecyRed` — `compute` (silent `ProcRed`), `prune` (drop branches, must leave one),
+  `commute` (swap a `Frame` past a `DegenerateFrame`, shifting the frame past its
+  binders), `bottom` (unfold `⊥`).
+- `ProphecyProcRed` / `ProphecyProcRedStar` / `ProphecyStep`.
+
+### Why typed (do not "simplify" this away)
+
+`commute`'s side condition blocks swapping a handler for `F(p̄)` past `(λ x:t. •) Q`
+unless `Q` can be typed *without* `F(p̄)`:
+
+```
+∃ ē', ē' ⊆ ē ∧ h.eff ∉ ē' ∧ TypedN FSig D Θ Γ Q t ē'
+```
+
+- The earlier `pn`-based proxy is **not stable under substitution** at the network level:
+  `pn` grows when a value replaces a variable. Choreo escapes this because its types are
+  located (`baseat α p`) and satisfy `pn(V) ⊆ pn(τ)`; that lemma is *false* for the network
+  language (`send`/`recv`, `abs`/`fix` and `TySub` each fail it — `Network.Ty.base` carries
+  no location, and `projTy` erases both the location and the arrow's participant list).
+- The condition must be **existential**: a universal form ("every row of `Q` omits
+  `h.eff`") is false for every typeable `Q`, since `TypedN.sub` can always widen a row.
+- It must be **relative to the ambient row** (`ē' ⊆ ē`): preservation needs `Q : t | ē`, and
+  without the inclusion there is no way to subsume the witness up. The alternative is an
+  effect-intersection theorem the development does not have. This is why `ProphecyRed`
+  carries `ē`.
+- Equivalent to `TypedN … Q t (ē.filter (· ≠ h.eff))`. Stable under substitution because
+  `lem_varSub_proc_generalized` preserves the effect row *exactly*.
+
+### Ctx.lean
+
+Two namespaces. In `Choreff.Network` (helpers that belong in `Network/Properties.lean`
+but live here to keep rebuilds cheap):
+
+- `Frame.subst` / `substEvalCtx`, `substProc_frame_fill`, `substProc_evalCtx_fill`,
+  `EvalCtx.boundHandlers_substEvalCtx`, `Frame.subst_shift_comm`, `shiftFrame_zero`
+- **`substVal_comp` / `substProc_comp` / `substHandler_comp` / `substBrs_comp`** — the de
+  Bruijn substitution lemma, `P[j := u][j+k := w] = P[j+k+1 := w][j := u[k := w]]`.
+  Note `u` lives in the context *after* the slot it fills (matching
+  `lem_varSub_proc_generalized`), so on the right it is substituted at `k`, not `j+k`.
+  Auxiliaries: `lem_subst_shift_comm_zero{,_val}`, `lem_subst_shift_drop`, `substVal_var`.
+- `lem_varSub_TypedEC`, `lem_weakening_TypedEC_general` (the existing
+  `lem_weakening_TypedEC` only covers the outermost prefix)
+- `lem_inv_choose`, `lem_TySub_bot_domain`, `lem_TypedEC_effRow` (an evaluation context
+  only adds effects at its `handle` frames)
+
+In `Choreff.Prophecy`:
+
+- `comp` / `fill_comp` / `tyCtx_comp`, `depth` (= `tyCtx.length`), `subst`/`shift` for
+  contexts with their `fill` lemmas, `tyCtx_subst`/`tyCtx_shift`
+- `TypedDegenerateCtx.comp` (needs `pn` hypotheses for its `sub` case — get them from
+  `lem_pn_in_pctx` on the redex's own typing) and `TypedDegenerateCtx.fill_typed`
+- `ProphecyProcRed.under` / `.sub`, `ProphecyProcRedStar.single`/`.append`/`.under`/`.sub`
+
+### Preservation.lean
+
+`prophecyRed_preservation` (one notion of reduction) and `preservation_prophecy` (under a
+context). The `commute` case is direct: inversion puts the handled body at `h.eff :: ē`,
+the target needs the argument at `ē`, and that is exactly the side condition.
+
+### Substitution.lean
+
+`Network.ClosedVal`/`ClosedProc` (shift-invariance) and `ClosedProc.of_typed_nil`;
+`substBrs_eq_map`/`shiftBrs_eq_map`; **`ProcRed_subst`** (mirror of `ProcRed_shift`;
+`pDef` uses `WFProcDefs` for closedness, `pHandle` needs `substEvalCtx_shift_comm`).
+
+Then the appendix lemmas: `prophecyRed_subst`/`prophecy_sub` (`lem:prophecy-sub`),
+`typedDegCtx_subst`/`typedDegCtx_weaken`, `prophecyRed_shift`/`prophecyProcRed_shift`,
+`sub_prophecy_brs`/`sub_prophecy` (`lem:sub-prophecy`), `raise_in_effRow`,
+`prophecy_closed`, and the two outstanding `raise_prophecy`/`raise_prophecy_converse`.
+
+`sub_prophecy` inducts on `P`'s **typing derivation**, not on `P`, because every
+congruence step needs a `TypedDegenerateCtx` witness; it therefore depends on
+`preservation_prophecy` (the intermediates mix `v`- and `v'`-substituted subterms).
+
+The `raise_*` lemmas' continuation clause is stated at exactly the instance
+`ProcRed.pHandle` builds — the *shifted* contexts filled with `.var 0` at `τret :: Γ`.
+The shift is not optional: the evaluation context binds nothing, but the continuation λ
+does. Generalising to an arbitrary filler under an arbitrary weakening is the same proof
+with `shiftEvalCtx 0 Δ.length`.
+
+### Projection.lean
+
+`projection_normal_step` / `projection_normal` — the bridge from `ChoreoNormRed` to
+`ProphecyProcRedStar` on projections. All `sorry`; not started.
 
 ## Steps.lean
 

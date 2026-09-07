@@ -15,7 +15,7 @@ The central object is **EPP** (endpoint projection), a mapping from a choreograp
 - **projection completeness** — every Choreo step is matched by a Network step on the projected network.
 - **projection soundness** — every Network step on a projected network corresponds to a Choreo step.
 
-What's built so far in `Choreff/Steps.lean` is the machinery those proofs will need: normal-form existence (`lem_existenceCommuteNF`, `lem_existenceNormalForm`), a case-complete "what can M do next" analysis (`lem_chorNextStepEff`/`lem_chorNextStep`), and the key simulation step `lem_proj_redex_to_redex` (a redex projects to a process that can itself step). `Choreff/Prophecy.lean` defines an auxiliary reduction relation (`ProphecyRed`/`ProphecyStep`) intended for the soundness argument but not yet used by any theorem. See the Proof Status table below for what's actually proved.
+What's built so far in `Choreff/Steps.lean` is the machinery those proofs will need: normal-form existence (`lem_existenceCommuteNF`, `lem_existenceNormalForm`), a case-complete "what can M do next" analysis (`lem_chorNextStepEff`/`lem_chorNextStep`), and the key simulation step `lem_proj_redex_to_redex` (a redex projects to a process that can itself step). `Choreff/Prophecy/` defines the auxiliary reduction relation the completeness argument runs through, together with its substitution and preservation theory. See the Proof Status table below for what's actually proved.
 
 ## Directory Structure
 
@@ -38,17 +38,28 @@ Choreff/
   Projection/
     Defs.lean                 -- EPP relations: ProjChoreo, ProjVal, projTy, MergeProc, projEffect
     Properties.lean           -- inj_eq, lem_proj_bot, lem_proj_modularity, proj_type_preservation, proj_WFDef_preservation
-  Prophecy.lean               -- ProphecyRed/Step: auxiliary reduction, prepared for the future soundness proof
+  Prophecy/                   -- auxiliary reduction used by the completeness argument
+    Defs.lean                 -- DegenerateCtx, TypedDegenerateCtx, ProphecyRed/ProcRed/Star/Step
+    Ctx.lean                  -- context algebra (comp/depth/tyCtx/subst/shift) + Network-level helpers
+    Preservation.lean         -- prophecyRed_preservation, preservation_prophecy
+    Substitution.lean         -- prophecy_sub, sub_prophecy, prophecy_closed, raise_* lemmas
+    Projection.lean           -- projection_normal_step / projection_normal (all sorry)
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
 ```
 
+Import order inside `Prophecy/`: `Defs → Ctx → Preservation → Substitution → Projection`
+(`Substitution` needs `preservation_prophecy` for `sub_prophecy`).
+
 ## Proof Status
 
-As of 2026-09-05, **zero `sorry`s anywhere in the project** (`lake build` succeeds, 704/704). Every theorem below is fully proved. The headline results per file:
+`lake build` succeeds (708 jobs). Everything is proved except the `sorry`s listed at the
+end of this section.
 
 | Theorem | File | What it says |
 |---|---|---|
 | `procRed_preservation` / `procStep_preservation` | `Network/Properties.lean` | Network-level subject reduction (silent steps) |
+| `substProc_comp` (+ Val/Handler/Brs) | `Prophecy/Ctx.lean` | the de Bruijn substitution lemma |
+| `ProcRed_subst` | `Prophecy/Substitution.lean` | `substProc` mirror of `ProcRed_shift` |
 | `thm_preservation` | `Choreo/Properties.lean` | Choreo-level subject reduction (any `ChoreoStep`) |
 | `thm_progress` | `Choreo/Properties.lean` | Choreo-level progress (closed, no ambient effects) |
 | `lem_progressEff` | `Choreo/Properties.lean` | progress with ambient effects (value / steps / stuck-on-raise) |
@@ -57,12 +68,24 @@ As of 2026-09-05, **zero `sorry`s anywhere in the project** (`lake build` succee
 | `lem_proj_modularity` | `Projection/Properties.lean` | projection only depends on the parts of `M` mentioning `p` |
 | `proj_type_preservation` | `Projection/Properties.lean` | **EPP preserves typing** |
 | `proj_WFDef_preservation` | `Projection/Properties.lean` | EPP preserves procedure-definition well-formedness |
+| `preservation_prophecy` | `Prophecy/Preservation.lean` | the prophecy relation preserves typing |
+| `prophecy_sub` | `Prophecy/Substitution.lean` | a prophecy step survives substitution |
+| `sub_prophecy` | `Prophecy/Substitution.lean` | substituting a reducing value gives a reduction sequence |
+| `prophecy_closed`, `raise_in_effRow` | `Prophecy/Substitution.lean` | auxiliary facts (see file) |
 | `lem_existenceCommuteNF` / `lem_existenceNormalForm` | `Steps.lean` | every choreography reduces to a normal form |
 | `lem_chorNextStepEff` / `lem_chorNextStep` | `Steps.lean` | case-complete "what can `M` do next at `p`" analysis |
-| `lem_proj_redex_to_redex` | `Steps.lean` | a redex's projection can itself take a step (simulation building block) |
+| `lem_proj_redex_to_redex` | `Steps.lean` | a redex's projection can itself take a step |
 | `lem_normalForm_unique_decomp` | `Steps.lean` | in normal form, a two-participant redex decomposition is unique |
 
-**Not yet started**: the actual completeness/soundness theorems for EPP (see the two bullets above) — that's the next thing to build on top of this foundation. New work will introduce new `sorry`s as usual; this table should be kept in sync with the file as that happens.
+**Outstanding `sorry`s** (all pre-existing or in-progress work, none regressions):
+
+- `Projection/Properties.lean` — `lem_proj_distinct` and two dependents (deferred long ago).
+- `Prophecy/Substitution.lean` — `raise_prophecy`, `raise_prophecy_converse`
+  (appendix `lem:raise-prophecy` / `-converse`; currently being worked on).
+- `Prophecy/Projection.lean` — `projection_normal_step`, `projection_normal`; the bridge
+  from `ChoreoNormRed` to `ProphecyProcRedStar` on projections. Not started.
+
+**Not yet started**: the actual completeness/soundness theorems for EPP.
 
 ## Key Conventions
 
