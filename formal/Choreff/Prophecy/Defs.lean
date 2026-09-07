@@ -2,7 +2,7 @@ import Choreff.Projection.Defs
 import Choreff.Network.Semantics
 import Choreff.Network.Typing
 
-namespace Choreff.Projection
+namespace Choreff.Prophecy
 
 open Network (Proc Ty Frame Handler Network pnTy pnProc)
 
@@ -78,10 +78,16 @@ inductive ProphecyProcRed (FSig : List Network.EffSig) (D : List Network.ProcDef
   | step (P P' : Proc) (O : DegenerateCtx) (hStep : ProphecyRed FSig D P P') :
       ProphecyProcRed FSig D (O.fill P) (O.fill P')
 
+inductive ProphecyProcRedStar (FSig : List Network.EffSig) (D : List Network.ProcDef) : Proc → Proc → Prop where
+  | refl (P : Proc) :
+      ProphecyProcRedStar FSig D P P
+  | trans (P P' P'' : Proc) (hStep : ProphecyProcRed FSig D P P') (hStar : ProphecyProcRedStar FSig D P' P'') :
+      ProphecyProcRedStar FSig D P P''
+
 inductive ProphecyStep (FSig : List Network.EffSig) (D : List Network.ProcDef) : Network.Network → Network.Network → Prop where
   | step (p : PName) (P P' : Proc) (O : DegenerateCtx) (N : Network.Network)
       (hLookup : Finmap.lookup p N = some (O.fill P))
       (hStep : ProphecyRed FSig D P P') :
       ProphecyStep FSig D N (Finmap.insert p (O.fill P') N)
 
-end Choreff.Projection
+end Choreff.Prophecy

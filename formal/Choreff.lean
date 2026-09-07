@@ -18,5 +18,7 @@ import Choreff.Choreo.Properties
 import Choreff.Projection.Defs
 import Choreff.Projection.Properties
 
-import Choreff.Prophecy
+import Choreff.Prophecy.Defs
+import Choreff.Prophecy.Properties
+
 import Choreff.Steps

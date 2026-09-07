@@ -2603,13 +2603,6 @@ lemma lem_steppable_ctx_empty_binders
   generalize hΘ : ps.toFinset = Θ at hEC
   induction hEC generalizing ps with
   | empty Γ τ ē => simp [EvalCtx.boundVariables]
-  -- | appL Θ Γ rest Θ' m₂ ps' τ₁ τ₂ τ₃ ē ē' hRest hm₂ ih =>
-  --   simp [EvalCtx.boundVariables]
-  --   have hSteppable' : SteppableAll ps Γ rest := by
-  --     intro p hp
-  --     cases hSteppable p hp with
-  --     | frame _ _ _ hRest' => exact hRest'
-  --   exact ih ps hSteppable' hΘ
   | appR Θ Γ rest Θ' v ps' τ₁ τ₂ τ₃ ē ē' hRest hv ih =>
     simp [EvalCtx.boundVariables]
     have hSteppable' : SteppableAll ps Γ rest := by

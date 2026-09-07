@@ -3,7 +3,7 @@ import Choreff.Choreo.Properties
 import Choreff.Network.Semantics
 import Choreff.Network.Typing
 import Choreff.Network.Properties
-import Choreff.Prophecy
+import Choreff.Prophecy.Defs
 
 -- Properties of Projection (§5.2 of choreo-par.lyx).
 --
@@ -16,7 +16,7 @@ namespace Choreff
 
 open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedEC TypedC PCtx Steppable)
 open Network  (ProcRed PLabel Proc)
-open Projection (DegenerateCtx DegenerateFrame DegenerateHdlCtx)
+open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx)
 
 
 theorem MergeProc.inj_eq:
@@ -1988,55 +1988,6 @@ theorem lem_proj_frame {f : Choreo.Frame}
           ((r ∉ pnChoreo Γ N) → ProcSilentSteps F_n D_n (nf.fill nN) nfN))
         := by
   cases f with
-  -- | appL M' =>
-  --   simp [Frame.fill] at hProj
-  --   cases hProj with
-  --   | app_in _ _ _ P1 P2 hr h1 h2 =>
-  --     exists .appL P2
-  --     simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffRow]
-  --     intros N nfN Θ' t ē hTypedN hfNProj
-  --     simp [Choreo.Frame.fill] at hfNProj
-  --     cases hfNProj with
-  --     | app_in _ _ _ P1' P2' hr' h1' h2' =>
-  --       rw [ProjChoreo.inj_eq h2 h2']
-  --       refine ⟨P1', h1', ?_, ?_⟩
-  --       · intro hIn
-  --         simp [Network.Frame.fill]
-  --       · intro hNotIn
-  --         simp [Network.Frame.fill]
-  --         exact ProcSilentSteps.refl _
-  --     | app_bot _ _ _ P1' P2' hr' h1' h2' =>
-  --       rw [ProjChoreo.inj_eq h2 h2']
-  --       rw [not_or] at hr'
-  --       rw [(lem_proj_bot h2').mpr hr'.2]
-  --       obtain ⟨rfl⟩ := (lem_proj_bot h1').mpr hr'.1
-  --       refine ⟨_, h1', ?_, ?_⟩
-  --       · intro hIn
-  --         absurd hIn; exact hr'.1
-  --       · intro hNotIn
-  --         simp [Network.Frame.fill]
-  --         exact ProcSilentSteps.step (Network.ProcStep.ofRed Network.ProcRed.pBot) (ProcSilentSteps.refl _)
-  --   | app_bot _ _ _ P1 P2 hr h1 h2 =>
-  --     exists .appL (Network.Proc.val Network.Val.bot)
-  --     simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffRow]
-  --     intros N nfN Θ' t ē hTypedN hfNProj
-  --     rw [not_or] at hr
-  --     obtain ⟨rfl⟩ := (lem_proj_bot h1).mpr hr.1
-  --     obtain ⟨rfl⟩ := (lem_proj_bot h2).mpr hr.2
-  --     cases hfNProj with
-  --     | app_in _ _ _ P1' P2' hr' h1' h2' =>
-  --       simp [hr.2] at hr'
-  --       obtain ⟨rfl⟩ := (lem_proj_bot h2').mpr hr.2
-  --       refine ⟨_, h1', ?_, ?_⟩
-  --       · intro hIn; simp [Network.Frame.fill]
-  --       · intro hNotIn; contradiction
-  --     | app_bot _ _ _ P1' P2' hr' h1' h2' =>
-  --       rw [not_or] at hr'
-  --       obtain ⟨rfl⟩ := (lem_proj_bot h1').mpr hr'.1
-  --       obtain ⟨rfl⟩ := (lem_proj_bot h2').mpr hr'.2
-  --       refine ⟨_, h1', ?_, ?_⟩
-  --       · intro hIn; absurd hIn; exact hr'.1
-  --       · intro hNotIn; exact ProcSilentSteps.step (Network.ProcStep.ofRed Network.ProcRed.pBot) (ProcSilentSteps.refl _)
   | appR V =>
     simp [Frame.fill] at hProj
     cases hProj with
@@ -3699,5 +3650,207 @@ theorem proj_WFDef_preservation
         (lem_pnEffRow_projEffRow_sub hEffNodup).trans
           ((Finset.sdiff_subset_sdiff hpnEff (Finset.Subset.refl _)).trans hSubCtx)
       exact ⟨hND.eraseIdx i, hTN', hpnTyProj, hpnEffProj⟩
+
+/-- Projection commutes with substitution. -/
+
+private lemma MergeProc_substProc
+    (P1 P2 merged : Network.Proc) (Δ : Nat) (v : Network.Val)
+    (hMerge : MergeProc P1 P2 merged) :
+    MergeProc (Network.substProc Δ v P1) (Network.substProc Δ v P2) (Network.substProc Δ v merged) := by
+  cases hMerge with
+  | merge_bot => simp [Network.substProc, Network.substVal]; exact MergeProc.merge_bot
+  | merge_offer bs1 bs2 p hBs1 hBs2 hDisjoint =>
+    simp [Network.substProc]
+    have hCommute : (Network.substBrs Δ v bs1) ++ (Network.substBrs Δ v bs2) = Network.substBrs Δ v (bs1 ++ bs2) := by
+      sorry
+    rw [←hCommute]
+    exact MergeProc.merge_offer (Network.substBrs Δ v bs1) (Network.substBrs Δ v bs2) p
+      (by sorry)
+      (by sorry)
+      (by sorry)
+
+mutual
+
+private theorem proj_val_subst_gen
+    (F  : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
+    (v' : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v')
+    (Δ : List Choreo.Ty) (U : Choreo.Val) (u' : Network.Val)
+    (hU : ProjVal F D hWFF hWFD p (Δ ++ T :: Γ) U u') :
+    ProjVal F D hWFF hWFD p (Δ ++ Γ)
+      (Choreo.substVal Δ.length V U) (Network.substVal Δ.length v' u') :=
+  match hU with
+  | .var_in _ i hLookup hp =>
+    -- Three sub-cases on the position of i relative to |Δ|.
+    -- • i < |Δ|:  var unchanged; (Δ ++ Γ)[i]? = (Δ ++ T :: Γ)[i]? since prefix Δ unchanged.
+    -- • i = |Δ|:  var replaced by V (resp. v'); need a weakening/shift lemma for ProjVal:
+    --             ProjVal p Γ V v'  →  ProjVal p (Δ ++ Γ) (shiftVal 0 |Δ| V) (shiftVal 0 |Δ| v').
+    -- • i > |Δ|:  var decrements; (Δ ++ Γ)[i-1]? = (Δ ++ T :: Γ)[i]? by list-append indexing.
+    by
+      sorry -- requires list indexing lemmas + ProjVal shift-weakening
+  | .var_bot _ i hLookup hp =>
+    by sorry -- same structure as var_in
+  | .lam_in _ Tbind body bodyP hp hb =>
+      .lam_in _ Tbind _ _
+        (by sorry) -- hp: pnTy and pnChoreo conditions preserved after substChoreo
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV (Tbind :: Δ) body bodyP hb)
+  | .lam_bot _ Tbind body bodyP hp hb =>
+      .lam_bot _ Tbind _ _
+        (by sorry) -- hp: negation of pn condition preserved after substChoreo
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV (Tbind :: Δ) body bodyP hb)
+  | .com_send _ q hpq => .com_send _ q hpq
+  | .com_recv _ q hpq => .com_recv _ q hpq
+  | .com_bot  _ q r hq hr => .com_bot _ q r hq hr
+  | .const_in _ c => .const_in _ c
+  | .const_bot _ q c h => .const_bot _ q c h
+  | .raise_in  _ eff e h => .raise_in  _ eff e h
+  | .raise_bot _ eff h   => .raise_bot _ eff h
+
+private theorem proj_choreo_subst_gen
+    (F  : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
+    (v' : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v')
+    (Δ : List Choreo.Ty) (M : Choreo.Choreo) (PM : Network.Proc)
+    (hPM : ProjChoreo F D hWFF hWFD p (Δ ++ T :: Γ) M PM) :
+    ProjChoreo F D hWFF hWFD p (Δ ++ Γ)
+      (Choreo.substChoreo Δ.length V M) (Network.substProc Δ.length v' PM) :=
+  match hPM with
+  | .val _ v vP hv =>
+      .val _ _ _ (proj_val_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ v vP hv)
+  | .app_in _ V1 M v P hp h1 h2 =>
+      .app_in _ _ _ _ _
+        (by sorry) -- hp: pn condition preserved under substChoreo
+        (proj_val_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ V1 v h1)
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M P h2)
+  | .app_bot _ V1 M v P hp h1 h2 =>
+      .app_bot _ _ _ _ _
+        (by sorry) -- hp: negated pn condition preserved
+        (proj_val_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ V1 v h1)
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M P h2)
+  | .letIn_in _ Tbind M1 M2 P1 P2 hp h1 h2 =>
+      .letIn_in _ Tbind _ _ _ _
+        (by sorry) -- hp: pnTy Tbind and pnChoreo Γ M1 conditions preserved
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M1 P1 h1)
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV (Tbind :: Δ) M2 P2 h2)
+  | .letIn_obs _ Tbind M1 M2 P2 hp h2 => by
+      -- h2 : ProjChoreo p (Tbind :: Δ ++ T :: Γ) M2 (shiftProc 0 1 P2)
+      -- IH with Δ' = Tbind :: Δ  (|Δ'| = |Δ| + 1):
+      --   ProjChoreo p (Tbind :: Δ ++ Γ) (substChoreo (|Δ|+1) V M2) (substProc (|Δ|+1) v' (shiftProc 0 1 P2))
+      -- By lem_subst_shift_comm (n=0, d=|Δ|, 0 ≤ |Δ|):
+      --   substProc (|Δ|+1) v' (shiftProc 0 1 P2) = shiftProc 0 1 (substProc |Δ| v' P2)
+      -- So the IH gives exactly what letIn_obs needs for the body.
+      have ih := proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV (Tbind :: Δ) M2 _ h2
+      simp only [List.length_cons] at ih
+      rw [Network.lem_subst_shift_comm (n := 0) (d := Δ.length) (Nat.zero_le _) v' P2] at ih
+      exact .letIn_obs _ Tbind _ _ _
+        (by sorry) -- hp: negated pn condition preserved after substChoreo
+        ih
+  | .ite_owner _ M M1 M2 PM PM1 PM2 hM hM1 hM2 =>
+      .ite_owner _ _ _ _ _ _ _
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M PM hM)
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M1 PM1 hM1)
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M2 PM2 hM2)
+  | .ite_obs_in _ M M1 M2 PM PM1 PM2 merged hpM q hpq hM hM1 hM2 hMerge => by
+      -- requires: MergeProc_substProc (subst distributes over MergeProc)
+      -- + lem_subst_shift_comm for the shiftProc 0 1 merged inside the lam wrapper
+      simp [Choreo.substChoreo, Network.substProc, Network.substVal]
+      rw [Network.lem_subst_shift_comm 0 Δ.length (Nat.zero_le _) v' merged]
+      exact .ite_obs_in _ _ _ _ _ _ _ _
+        (by sorry) -- hpM: pn condition preserved after substChoreo
+        q hpq
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M PM hM)
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M1 PM1 hM1)
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M2 PM2 hM2)
+        (MergeProc_substProc PM1 PM2 merged Δ.length v' hMerge)
+  | .ite_obs_out _ M M1 M2 PM1 PM2 merged hpM q hpq hM1 hM2 hMerge => by
+      -- requires: MergeProc_substProc (subst distributes over MergeProc)
+      simp [Choreo.substChoreo]
+      exact .ite_obs_out _ _ _ _ _ _ _
+        (by sorry) -- hpM: negated pn condition preserved after substChoreo
+        q hpq
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M1 PM1 hM1)
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M2 PM2 hM2)
+        (MergeProc_substProc PM1 PM2 merged Δ.length v' hMerge)
+  | .select_sender _ q l M PM hpq hM =>
+      .select_sender _ q l _ _ hpq
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M PM hM)
+  | .select_receiver _ q l M PM hpq hM =>
+      .select_receiver _ q l _ _ hpq
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M PM hM)
+  | .select_obs _ q r l M PM hpq hpr hM =>
+      .select_obs _ q r l _ _ hpq hpr
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M PM hM)
+  | .handle_in _ M h PM nh hps hM hh => by
+      have hps' : p ∈ (Choreo.substCHandler Δ.length V h).eff.params := by cases h; exact hps
+      exact .handle_in _ _ _ _ _
+        hps'
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M PM hM)
+        (proj_handler_in_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ h nh hh)
+  | .handle_handler _ M h PM fixProc hps hpn hM hh => by
+      have hps' : p ∉ (Choreo.substCHandler Δ.length V h).eff.params := by cases h; exact hps
+      exact .handle_handler _ _ _ _ _
+        hps'
+        (by sorry) -- hpn: p ∈ pnCHandler (Δ ++ Γ) (substCHandler ...) preserved
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ M PM hM)
+        (proj_handler_out_subst_gen F D hWFF hWFD Γ T V p v' hPV Δ h fixProc hh)
+  | .handle_bot _ M h hps hpn => by
+      have hps' : p ∉ (Choreo.substCHandler Δ.length V h).eff.params := by cases h; exact hps
+      exact .handle_bot _ _ _
+        hps'
+        (by sorry) -- hpn: p ∉ pnCHandler (Δ ++ Γ) (substCHandler ...) preserved
+  | .call_in _ f ps i h =>
+      -- substChoreo does not change call terms
+      by simp only [Choreo.substChoreo, Network.substProc]; exact .call_in _ f ps i h
+  | .call_bot _ f ps h =>
+      by simp only [Choreo.substChoreo, Network.substProc]; exact .call_bot _ f ps h
+
+private theorem proj_handler_in_subst_gen
+    (F  : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
+    (v' : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v')
+    (Δ : List Choreo.Ty) (h : Choreo.CHandler) (nh : Network.Handler)
+    (hh : ProjHandlerInScope F D hWFF hWFD p (Δ ++ T :: Γ) h nh) :
+    ProjHandlerInScope F D hWFF hWFD p (Δ ++ Γ)
+      (Choreo.substCHandler Δ.length V h) (Network.substHandler Δ.length v' nh) :=
+  match hh with
+  -- Pattern: _ = Γ, eff, tx = effVarTy, tk = contVarTy, body_eff = retVarTy (Ty!),
+  --          tr = effBody (Choreo!), body_ret = retBody (Choreo!)
+  | .mk _ eff tx tk body_eff tr body_ret eff' bodyEff bodyRet hEff' hEffBody hRetBody => by
+      simp only [Choreo.substCHandler, Network.substHandler]
+      exact .mk _ eff tx tk _ _ _ eff' _ _
+        hEff'
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV (tk :: tx :: Δ) tr bodyEff hEffBody)
+        (proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV (body_eff :: Δ) body_ret bodyRet hRetBody)
+
+private theorem proj_handler_out_subst_gen
+    (F  : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
+    (v' : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v')
+    (Δ : List Choreo.Ty) (h : Choreo.CHandler) (fixProc : Network.Val)
+    (hh : ProjHandlerOutOfScope F D hWFF hWFD p (Δ ++ T :: Γ) h fixProc) :
+    ProjHandlerOutOfScope F D hWFF hWFD p (Δ ++ Γ)
+      (Choreo.substCHandler Δ.length V h)
+      -- The fix/app/lam wrapper is constant (no free vars); only the merged body changes.
+      -- After substitution, bodyEff and bodyRet are substituted at depth |Δ|+2 and |Δ|+1;
+      -- the shifts shiftProc 2 1 and shiftProc 0 1 (shiftProc 1 1 ·) commute with subst
+      -- by lem_subst_shift_comm (with appropriate n and d values).
+      (Network.substVal Δ.length v' fixProc) := by
+    sorry -- hard: requires shift-subst commutation for the two bodyEff/bodyRet shifts inside MergeProc
+
+end
+
+theorem lem_proj_subst
+    (F  : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (M : Choreo.Choreo)
+    (p : PName)
+    (v'  : Network.Val)  (hPV : ProjVal F D hWFF hWFD p Γ V v')
+    (PM  : Network.Proc) (hPM : ProjChoreo F D hWFF hWFD p (T :: Γ) M PM) :
+    ProjChoreo F D hWFF hWFD p Γ (Choreo.substChoreo 0 V M) (Network.substProc 0 v' PM) :=
+  proj_choreo_subst_gen F D hWFF hWFD Γ T V p v' hPV [] M PM hPM
 
 end Choreff
