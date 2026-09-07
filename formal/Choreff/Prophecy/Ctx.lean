@@ -842,6 +842,19 @@ theorem ProphecyProcRedStar.sub
   | refl A => exact .refl _
   | trans A B C hStep _ ih => exact .trans _ _ _ (hStep.sub hWFF hWFD hT hE) ih
 
+-- A `hole` context can only widen its effect row (the `sub` rule), so the row at
+-- the hole is contained in the outer one.  Needed to move a `commute` side
+-- condition stated at the hole's row up to the ambient row.
+theorem TypedDegenerateCtx.hole_effRow_sub {Γ : Network.TyCtx} {τ₁ τ₂ : Ty}
+    {ē₁ ē₂ : List Effect}
+    (h : TypedDegenerateCtx FSig D Θ Γ .hole τ₁ ē₁ τ₂ ē₂) : ē₁ ⊆ ē₂ := by
+  generalize hO : (DegenerateCtx.hole) = O at h
+  induction h with
+  | hole Γ τ ē => exact List.Subset.refl _
+  | sub Γ C _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
+      exact fun x hx => hE2.1 (ih hO (hE1.1 hx))
+  | _ => exact absurd hO (by simp)
+
 theorem ProphecyProcRedStar.single {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
     (h : ProphecyProcRed FSig D Θ Γ τ ē P P') :
     ProphecyProcRedStar FSig D Θ Γ τ ē P P' :=
