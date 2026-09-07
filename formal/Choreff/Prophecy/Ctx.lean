@@ -434,6 +434,17 @@ theorem shiftEvalCtx_snoc (c d : Nat) (ctx : EvalCtx) (f : Frame) :
 theorem EvalCtx.fill_nil (P : Proc) : EvalCtx.fill [] P = P := rfl
 
 -- An evaluation context around an *application* never yields a value.
+-- Ordinary silent steps compose with a frame.  Needed by
+-- `raise_prophecy_converse`, whose left disjunct has to be rebuilt as the
+-- recursion returns through each layer.
+theorem ProcStep.under_frame {F : List EffSig} {D : List ProcDef} (f : Frame)
+    {X Y : Proc} {l : PLabel} (h : ProcStep F D X l Y) :
+    ProcStep F D (f.fill X) l (f.fill Y) := by
+  cases h with
+  | step P P' ectx l hRed =>
+      have hs := ProcStep.step P P' (ectx ++ [f]) l hRed
+      rwa [EvalCtx.fill_snoc, EvalCtx.fill_snoc] at hs
+
 theorem EvalCtx.fill_app_ne_val (ctx : EvalCtx) (P1 P2 : Proc) (w : Val) :
     ctx.fill (.app P1 P2) ≠ .val w := by
   rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
