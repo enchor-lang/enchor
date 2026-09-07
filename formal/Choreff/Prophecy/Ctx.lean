@@ -254,7 +254,7 @@ theorem lem_TypedEC_effRow {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ 
     (h : TypedEC F D Θ Γ ctx τ₁ τ₂ ē₁ ē₂) :
     ∀ e ∈ ē₁, e ∈ ē₂ ∨ e ∈ ctx.boundHandlers := by
   induction h with
-  | empty τ ē => intro e he; exact Or.inl he
+  | empty τ ē _ _ => intro e he; exact Or.inl he
   | appL rest P2 _ _ _ _ _ _ _ ih =>
       intro e he
       rcases ih e he with h1 | h2
@@ -270,7 +270,7 @@ theorem lem_TypedEC_effRow {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ 
       rcases ih e he with h1 | h2
       · exact Or.inl h1
       · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
-  | handle rest hd _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
+  | handle rest hd _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
       intro e he
       rcases List.mem_cons.mp he with rfl | he'
       · exact Or.inr (by simp [EvalCtx.boundHandlers])
@@ -292,7 +292,7 @@ theorem lem_weakening_TypedEC_general {F : List EffSig} {D : List ProcDef} {Θ :
     TypedEC F D Θ (Γ₁ ++ Δ ++ Γ) (shiftEvalCtx Γ₁.length Δ.length ctx) τ1 τ2 ē1 ē2 := by
   generalize hΓ : Γ₁ ++ Γ = Γ' at h
   induction h generalizing Γ₁ with
-  | empty τ ē => exact .empty τ ē
+  | empty τ ē hPnτ hPnē => exact .empty τ ē hPnτ hPnē
   | appL rest P2 τ2' τ3 τr ē ēr hP2 hRest ih =>
       subst hΓ
       exact .appL _ _ τ2' τ3 τr ē ēr
@@ -308,7 +308,7 @@ theorem lem_weakening_TypedEC_general {F : List EffSig} {D : List ProcDef} {Θ :
         (lem_weakening_general F D Θ Γ Δ Γ₁ Pt τ2' ē hPt)
         (lem_weakening_general F D Θ Γ Δ Γ₁ Pe τ2' ē hPe) (ih Γ₁ rfl)
   | handle rest hd τ2' τr ē ēr qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
-      hSubΘ hEffBody hRetBody hRest ih =>
+      hSubΘ hPnRet hEffBody hRetBody hRest ih =>
       subst hΓ
       cases hd with
       | mk eff tx tk be tr br =>
@@ -316,7 +316,7 @@ theorem lem_weakening_TypedEC_general {F : List EffSig} {D : List ProcDef} {Θ :
           Handler.effBody, Handler.retBody] at *
         refine .handle _ (Handler.mk eff tx tk (shiftProc (Γ₁.length + 2) Δ.length be) tr
             (shiftProc (Γ₁.length + 1) Δ.length br)) τ2' τr ē ēr qs sig
-          hSig hName hSigPs hLen hNodup ?_ ?_ hSubΘ ?_ ?_ (ih Γ₁ rfl)
+          hSig hName hSigPs hLen hNodup ?_ ?_ hSubΘ (by simpa [Handler.retVarTy] using hPnRet) ?_ ?_ (ih Γ₁ rfl)
         · simpa [Handler.effVarTy] using hEffTy
         · simpa [Handler.contVarTy] using hContTy
         · simp only [Handler.contVarTy, Handler.effVarTy, Handler.effBody]
@@ -329,6 +329,56 @@ theorem lem_weakening_TypedEC_general {F : List EffSig} {D : List ProcDef} {Θ :
           simpa using this
   | sub ctx' τ1' τ2' τ1'' τ2'' ē1' ē2' ē1'' ē2'' hT1 hT2 hE1 hE2 hInner ih =>
       exact .sub _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih Γ₁ hΓ)
+
+private theorem pnEffRow_foldl (acc : Finset PName) :
+    ∀ ē : List Effect, ē.foldl (fun a e => a ∪ pnEff e) acc
+      = acc ∪ ē.foldl (fun a e => a ∪ pnEff e) ∅
+  | [] => by simp
+  | e :: rest => by
+      simp only [List.foldl_cons, Finset.empty_union]
+      rw [pnEffRow_foldl (acc ∪ pnEff e) rest, pnEffRow_foldl (pnEff e) rest,
+        Finset.union_assoc]
+
+theorem pnEffRow_cons (e : Effect) (ē : List Effect) :
+    pnEffRow (e :: ē) = pnEff e ∪ pnEffRow ē := by
+  simp only [pnEffRow, List.foldl_cons, Finset.empty_union]
+  exact pnEffRow_foldl (pnEff e) ē
+
+-- With `TypedEC.empty`/`TypedEC.handle` carrying their pn side conditions, a
+-- context typing pins down that all four of its indices are well scoped.  This
+-- is what makes `TySub.refl` available when inverting a `TypedDegenerateCtx`
+-- through its `sub` wrappers.
+theorem lem_TypedEC_pn {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCtx}
+    {ctx : EvalCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    (h : TypedEC F D Θ Γ ctx τ₁ τ₂ ē₁ ē₂) :
+    pnTy τ₁ ⊆ Θ ∧ pnEffRow ē₁ ⊆ Θ ∧ pnTy τ₂ ⊆ Θ ∧ pnEffRow ē₂ ⊆ Θ := by
+  induction h with
+  | empty τ ē hPnτ hPnē => exact ⟨hPnτ, hPnē, hPnτ, hPnē⟩
+  | appL rest P2 τ2 τ3 τr ē ēr hP2 hRest ih =>
+      have hP := lem_pn_in_pctx F D hWFF hWFD Θ Γ P2 τ2 ē hP2
+      refine ⟨?_, hP.2, ih.2.2.1, ih.2.2.2⟩
+      simp only [pnTy]
+      exact Finset.union_subset (Finset.union_subset hP.1 ih.1) hP.2
+  | appR rest w τ2 τ3 τr ē ēr hV hRest ih =>
+      have hP := lem_pn_in_pctx F D hWFF hWFD Θ Γ (.val w) (.arrow τ2 ē τ3) [] hV
+      have hArr := hP.1
+      simp only [pnTy, Finset.union_subset_iff] at hArr
+      exact ⟨hArr.1.1, hArr.2, ih.2.2.1, ih.2.2.2⟩
+  | ite rest Pt Pe τ2 τr ē ēr hPt hPe hRest ih =>
+      have hP := lem_pn_in_pctx F D hWFF hWFD Θ Γ Pt τ2 ē hPt
+      exact ⟨by simp [pnTy], hP.2, ih.2.2.1, ih.2.2.2⟩
+  | handle rest hd τ2 τr ē ēr qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
+      hSubΘ hPnRet hEffBody hRetBody hRest ih =>
+      have hRet := lem_pn_in_pctx F D hWFF hWFD Θ _ _ _ _ hRetBody
+      refine ⟨hPnRet, ?_, ih.2.2.1, ih.2.2.2⟩
+      -- pn(F(p̄) :: ē) = pn(F(p̄)) ∪ pn(ē), and both are in Θ
+      rw [pnEffRow_cons]
+      exact Finset.union_subset hSubΘ hRet.2
+  | sub ctx' τ1 τ2 τ1' τ2' ē1 ē2 ē1' ē2' hT1 hT2 hE1 hE2 hInner ih =>
+      exact ⟨(lem_TySub_pn_both Θ hT1).1,
+        subset_trans (lem_pnEffRow_mono hE1.1) hE1.2,
+        (lem_TySub_pn_both Θ hT2).2, hE2.2⟩
 
 -- ─── Looking at an `EvalCtx` from the outside ────────────────────────────────
 --
@@ -589,7 +639,7 @@ theorem lem_varSub_TypedEC {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
     TypedEC F D Θ (Γ₁ ++ Γ) (substEvalCtx Γ₁.length v ctx) τ1 τ2 ē1 ē2 := by
   generalize hΓ : Γ₁ ++ τ₂ :: Γ = Γ' at h
   induction h generalizing Γ₁ with
-  | empty τ ē => exact .empty τ ē
+  | empty τ ē hPnτ hPnē => exact .empty τ ē hPnτ hPnē
   | appL rest P2 τ2' τ3 τr ē ēr hP2 hRest ih =>
       subst hΓ
       exact .appL _ _ τ2' τ3 τr ē ēr
@@ -605,7 +655,7 @@ theorem lem_varSub_TypedEC {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
         (lem_varSub_proc_generalized F D Θ Γ₁ Γ Pt v τ2' τ₂ ē ē₂ hPt hv)
         (lem_varSub_proc_generalized F D Θ Γ₁ Γ Pe v τ2' τ₂ ē ē₂ hPe hv) (ih rfl)
   | handle rest hd τ2' τr ē ēr qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
-      hSubΘ hEffBody hRetBody hRest ih =>
+      hSubΘ hPnRet hEffBody hRetBody hRest ih =>
       subst hΓ
       cases hd with
       | mk eff tx tk be tr br =>
@@ -613,7 +663,7 @@ theorem lem_varSub_TypedEC {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
           Handler.effBody, Handler.retBody] at *
         refine .handle _ (Handler.mk eff tx tk (substProc (Γ₁.length + 2) v be) tr
             (substProc (Γ₁.length + 1) v br)) τ2' τr ē ēr qs sig
-          hSig hName hSigPs hLen hNodup ?_ ?_ hSubΘ ?_ ?_ (ih rfl)
+          hSig hName hSigPs hLen hNodup ?_ ?_ hSubΘ (by simpa [Handler.retVarTy] using hPnRet) ?_ ?_ (ih rfl)
         · simpa [Handler.effVarTy] using hEffTy
         · simpa [Handler.contVarTy] using hContTy
         · simp only [Handler.contVarTy, Handler.effVarTy, Handler.effBody]

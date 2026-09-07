@@ -698,7 +698,11 @@ inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
     : EvalCtx → Ty → Ty → List Effect → List Effect → Prop where
 
   -- [EEmpty]
+  -- The pn side conditions match Choreo's `TypedEC.empty`.  They record that
+  -- the hole's type and row are well scoped, which is what makes `TySub.refl`
+  -- available when inverting a context typing through its `sub` wrappers.
   | empty (τ : Ty) (ē : List Effect) :
+      pnTy τ ⊆ Θ → pnEffRow ē ⊆ Θ →
       TypedEC F D Θ Γ [] τ τ ē ē
 
   -- [EAppL]   P₂ : τ₂ | ē     rest : τ₃ ∣ ē → τresult | ēresult
@@ -741,6 +745,9 @@ inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
       h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
       h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) ē τ2 →
       h.eff.params.toFinset ⊆ Θ →
+      -- as with `empty`, the hole's type is otherwise unconstrained here (it is
+      -- the handled body's type, and the body is the hole)
+      pnTy h.retVarTy ⊆ Θ →
       TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ2 ē →
       TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ2 ē →
       TypedEC F D Θ Γ rest τ2 τresult ē ēresult →
@@ -1384,7 +1391,7 @@ theorem lem_weakening_TypedEC
     (hCtx : TypedEC F D Θ Γ ctx τ1 τ2 ē1 ē2) :
     TypedEC F D Θ (Δ ++ Γ) (ctx.map (shiftFrame 0 Δ.length)) τ1 τ2 ē1 ē2 := by
   induction hCtx with
-  | empty τ ē => exact TypedEC.empty τ ē
+  | empty τ ē hPnτ hPnē => exact TypedEC.empty τ ē hPnτ hPnē
   | appL rest P2 τ2' τ3 τresult ē ēresult hP2 hRest ihRest =>
       simp only [List.map_cons, shiftFrame]
       exact TypedEC.appL _ (shiftProc 0 Δ.length P2) τ2' τ3 τresult ē ēresult
@@ -1399,7 +1406,7 @@ theorem lem_weakening_TypedEC
         (lem_weakening_general F D Θ Γ Δ [] Pt τ2' ē (by simpa using hPt))
         (lem_weakening_general F D Θ Γ Δ [] Pe τ2' ē (by simpa using hPe)) ihRest
   | handle rest h τ2' τresult ē ēresult qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
-      hSub hEffBody hRetBody hRestT ihRest =>
+      hSub hPnRet hEffBody hRetBody hRestT ihRest =>
       simp only [List.map_cons, shiftFrame]
       cases h with
       | mk eff tx tk body_eff tr body_ret =>
@@ -1407,7 +1414,8 @@ theorem lem_weakening_TypedEC
           Handler.effBody, Handler.retBody] at hEffTy hContTy hSub hEffBody hRetBody
         refine TypedEC.handle (rest.map (shiftFrame 0 Δ.length))
           (.mk eff tx tk (shiftProc 2 Δ.length body_eff) tr (shiftProc 1 Δ.length body_ret))
-          τ2' τresult ē ēresult qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy hSub ?_ ?_ ihRest
+          τ2' τresult ē ēresult qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy hSub
+          (by simpa [Handler.retVarTy] using hPnRet) ?_ ?_ ihRest
         · simpa using lem_weakening_general F D Θ Γ Δ [tk, tx] body_eff τ2' ē (by simpa using hEffBody)
         · simpa using lem_weakening_general F D Θ Γ Δ [tr] body_ret τ2' ē (by simpa using hRetBody)
   | sub ctx' τ1' τ2'' τ1'' τ2''' ē1' ē2' ē1'' ē2'' hTySub1 hTySub2 hEffSub1 hEffSub2 hInner ihInner =>
@@ -1549,7 +1557,8 @@ theorem lem_effectsToContexts
   | nil =>
       intro τ ē M hM
       simp only [EvalCtx.fill, List.foldl_nil] at hM
-      exact ⟨τ, ē, TypedEC.empty τ ē, hM⟩
+      have hPn := lem_pn_in_pctx F D hWFF hWFD Θ Γ M τ ē hM
+      exact ⟨τ, ē, TypedEC.empty τ ē hPn.1 hPn.2, hM⟩
   | cons f rest ih =>
       intro τ ē M hM
       simp only [EvalCtx.fill, List.foldl_cons] at hM
@@ -1579,8 +1588,10 @@ theorem lem_effectsToContexts
           have hRest' : TypedEC F D Θ Γ rest τ0 τ ē0 ē :=
             TypedEC.sub rest τ_mid τ τ0 τ ē_mid ē ē0 ē hSub (TySub.refl Θ τ hPnOrig.1)
               hESub ⟨List.Subset.refl _, hPnOrig.2⟩ hRest
+          have hPnRet := (lem_pn_in_pctx F D hWFF hWFD Θ Γ M h.retVarTy (h.eff :: ē0) hM').1
           exact ⟨h.retVarTy, h.eff :: ē0, TypedEC.handle rest h τ0 τ ē0 ē qs sig
-            hSig hName hSigPs hLen hNodup hEffTy hContTy hSubΘ hEffBody hRetBody hRest', hM'⟩
+            hSig hName hSigPs hLen hNodup hEffTy hContTy hSubΘ hPnRet hEffBody hRetBody hRest',
+            hM'⟩
 
 -- ─── Context substitution ─────────────────────────────────────────────────────
 --
@@ -1593,7 +1604,7 @@ theorem lem_contextSub
     (hCtx : TypedEC F D Θ Γ ctx τ1 τ2 ē1 ē2) :
     ∀ M : Proc, TypedN F D Θ Γ M τ1 ē1 → TypedN F D Θ Γ (ctx.fill M) τ2 ē2 := by
   induction hCtx with
-  | empty τ ē => intro M hM; simpa [EvalCtx.fill] using hM
+  | empty τ ē _ _ => intro M hM; simpa [EvalCtx.fill] using hM
   | appL rest P2 τ2' τ3 τresult ē ēresult hP2 hRest ihRest =>
       intro M hM
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
@@ -1610,7 +1621,7 @@ theorem lem_contextSub
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
       exact ihRest (.ite M Pt Pe) (TypedN.ite Θ Γ M Pt Pe τ2' ē hM hPt hPe)
   | handle rest h τ2' τresult ē ēresult qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
-      hSub hEffBody hRetBody hRestT ihRest =>
+      hSub _ hEffBody hRetBody hRestT ihRest =>
       intro M hM
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
       exact ihRest (.handle M h) (TypedN.handle Θ Γ qs M h τ2' ē sig hSig hName hSigPs hLen

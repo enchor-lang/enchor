@@ -987,11 +987,16 @@ lemma sub_prophecy
       have hP2v := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P2 v ta τ₂ ēa [] h2 hv
       have hP1v' := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v'
         (.arrow ta ēa ta') τ₂ ēa [] h1 hv'
+      have hPnArr := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ h1
+      have hPnTa' : Network.pnTy ta' ⊆ Θ := by
+        have := hPnArr.1
+        simp only [Network.pnTy, Finset.union_subset_iff] at this
+        exact this.1.2
       refine ProphecyProcRedStar.append
         (ProphecyProcRedStar.under hWFF hWFD
           (O := .frame (.appL (substProc Γ₁.length v P2)) .hole)
           (.frame (Γ₁ ++ Γ) _ .hole _ _ _ _ _ _ (.hole _ _ ēa)
-            (.appL [] _ ta ta' ta' ēa ēa hP2v (.empty ta' ēa)))
+            (.appL [] _ ta ta' ta' ēa ēa hP2v (.empty ta' ēa hPnTa' hPnArr.2)))
           (ih1 rfl))
         (ProphecyProcRedStar.under hWFF hWFD
           (O := .appR (substProc Γ₁.length v' P1) .hole)
@@ -1005,11 +1010,12 @@ lemma sub_prophecy
       have hP1v := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v ta τ₂ ēa [] h1 hv
       have hP1v' := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v' ta τ₂ ēa [] h1 hv'
       have hP2v := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P2 v ta τ₂ ēa [] h2 hv
+      have hPnIte := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ h1
       refine ProphecyProcRedStar.append
         (ProphecyProcRedStar.under hWFF hWFD
           (O := .frame (.ite (substProc Γ₁.length v P1) (substProc Γ₁.length v P2)) .hole)
           (.frame (Γ₁ ++ Γ) _ .hole _ _ _ _ _ _ (.hole _ _ ēa)
-            (.ite [] _ _ ta ta ēa ēa hP1v hP2v (.empty ta ēa)))
+            (.ite [] _ _ ta ta ēa ēa hP1v hP2v (.empty ta ēa hPnIte.1 hPnIte.2)))
           (ih0 rfl))
         (ProphecyProcRedStar.append
           (ProphecyProcRedStar.under hWFF hWFD
@@ -1055,14 +1061,17 @@ lemma sub_prophecy
         have hRetv := Network.lem_varSub_proc_generalized FSig D Θ (tr :: Γ₁) Γ br v
           ta τ₂ ēa [] (by simpa using hRetBody) hv
         simp only [List.length_cons] at hEffv hEffv' hRetv
+        have hPnH := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ hRetv
+        have hPnTr := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ hP0).1
         refine ProphecyProcRedStar.append
           (ProphecyProcRedStar.under hWFF hWFD
             (O := .frame (.handle (Network.Handler.mk eff tx tk
               (substProc (Γ₁.length + 2) v be) tr (substProc (Γ₁.length + 1) v br))) .hole)
             (.frame (Γ₁ ++ Γ) _ .hole _ _ _ _ _ _ (.hole _ tr (eff :: ēa))
               (.handle [] _ ta ta ēa ēa qs sig hSig (by simpa) hSigPs (by simpa) (by simpa)
-                (by simpa using hTx) (by simpa using hTk) (by simpa) (by simpa using hEffv)
-                (by simpa using hRetv) (.empty ta ēa)))
+                (by simpa using hTx) (by simpa using hTk) (by simpa)
+                (by simpa [Network.Handler.retVarTy] using hPnTr) (by simpa using hEffv)
+                (by simpa using hRetv) (.empty ta ēa hPnH.1 hPnH.2)))
             (ih0 rfl))
           (ProphecyProcRedStar.append
             (ProphecyProcRedStar.under hWFF hWFD
