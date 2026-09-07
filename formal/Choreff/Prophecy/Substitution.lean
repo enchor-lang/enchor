@@ -829,7 +829,111 @@ theorem raise_prophecy_aux
   -- (raise in the function, step in the argument); `ctx₀ ++ [appR w]` ⇒ RECURSE.
   | .appR P' C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
-      sorry
+      simp only [DegenerateCtx.fill, DegenerateCtx.tyCtx] at hEq hR hStep ⊢
+      obtain ⟨τm, hP'ty, hC⟩ := Prophecy.TypedDegenerateCtx.inv_appR hWFF hWFD hCtx
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+      · -- v-STEP: the whole term *is* the raise application, so the step is
+        -- inside the argument `v`, and `ctx' = ctx = []`.
+        rw [Network.EvalCtx.fill_nil] at hEq
+        simp only [Proc.app.injEq] at hEq
+        obtain ⟨rfl, hCv⟩ := hEq
+        -- `C.fill R` is the value `v`; only `lam`/`fix` contexts produce one
+        cases C with
+        | hole =>
+            exact absurd hStep (by
+              simp only [DegenerateCtx.fill] at hCv
+              subst hCv
+              exact Prophecy.ProphecyRed.not_from_val)
+        | lam t C' =>
+            obtain ⟨τ', ē', hPn, hCore⟩ := Prophecy.TypedDegenerateCtx.inv_lam hC
+            simp only [DegenerateCtx.fill, Proc.val.injEq] at hCv
+            refine ⟨[], .lam t (C'.fill R'), .arrow t ē' τ', ?_, ?_, ?_, ?_⟩
+            · exact hNB
+            · rw [Network.EvalCtx.fill_nil]; simp [DegenerateCtx.fill]
+            · refine ProphecyProcRedStar.single ?_
+              have := ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
+                (τ := .arrow t ē' τ') (ē := []) R R' (.lam t C') τ₁ ē₁ hCore
+                (by simpa [DegenerateCtx.tyCtx] using hR)
+                (by simpa [DegenerateCtx.tyCtx] using hStep)
+              simpa [DegenerateCtx.fill, ← hCv] using this
+            · intro τret _; exact .refl _
+        | fix tf t C' =>
+            obtain ⟨τ', ē', rfl, hPn, hCore⟩ := Prophecy.TypedDegenerateCtx.inv_fix hC
+            simp only [DegenerateCtx.fill, Proc.val.injEq] at hCv
+            refine ⟨[], .fix (.arrow t ē' τ') t (C'.fill R'), .arrow t ē' τ', ?_, ?_, ?_, ?_⟩
+            · exact hNB
+            · rw [Network.EvalCtx.fill_nil]; simp [DegenerateCtx.fill]
+            · refine ProphecyProcRedStar.single ?_
+              have := ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
+                (τ := .arrow t ē' τ') (ē := []) R R' (.fix (.arrow t ē' τ') t C') τ₁ ē₁ hCore
+                (by simpa [DegenerateCtx.tyCtx] using hR)
+                (by simpa [DegenerateCtx.tyCtx] using hStep)
+              simpa [DegenerateCtx.fill, ← hCv] using this
+            · intro τret _; exact .refl _
+        | frame Fr' C' =>
+            cases Fr' <;> simp [DegenerateCtx.fill, Network.Frame.fill] at hCv
+        | degFrame df' C' =>
+            cases df' <;> simp [DegenerateCtx.fill, DegenerateFrame.fill] at hCv
+        | _ => simp [DegenerateCtx.fill] at hCv
+      · rw [Network.EvalCtx.fill_snoc] at hEq
+        cases g with
+        | ite _ _ => simp [Network.Frame.fill] at hEq
+        | handle _ => simp [Network.Frame.fill] at hEq
+        | appL P2 =>
+            -- SIDE BRANCH: the raise is in the function, the step in the argument
+            simp only [Network.Frame.fill, Proc.app.injEq] at hEq
+            obtain ⟨hP'eq, rfl⟩ := hEq
+            subst hP'eq
+            refine ⟨ctx₀ ++ [.appL (C.fill R')], v, τ, ?_, ?_, .refl _, ?_⟩
+            · intro hMem
+              exact hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr
+                (Or.inl (((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem).elim id
+                  (by simp [Network.EvalCtx.boundHandlers]))))
+            · rw [Network.EvalCtx.fill_snoc]; rfl
+            · intro τret hFill
+              have hXty := raise_fill_typed hWFF hWFD hP'ty hFill
+              have hCW := typedDegCtx_weaken (Γ₁ := []) (Δ := [τret]) hC
+              simp only [List.nil_append, List.length_nil, List.singleton_append] at hCW
+              rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+                Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+              simp only [Network.shiftFrame, Network.Frame.fill]
+              rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill]
+              refine ProphecyProcRedStar.single
+                (.step _ _ (.appR _ (C.shift 0 1)) τ₁ ē₁
+                  (.appR (τret :: Γ) _ _ τ₁ τm τ ē₁ ē hXty hCW) ?_ ?_)
+              · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
+                  DegenerateCtx.depth_eq_tyCtx_length, Nat.zero_add]
+                simpa using
+                  Network.lem_weakening_general FSig D Θ Γ [τret] C.tyCtx R τ₁ ē₁ hR
+              · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
+                  DegenerateCtx.depth_eq_tyCtx_length, Nat.zero_add]
+                simpa using prophecyRed_shift (Γ₁ := C.tyCtx) (Δ := [τret]) hWFD hStep
+        | appR w =>
+            -- RECURSE: `ctx` and `O` agree on the outermost layer
+            simp only [Network.Frame.fill, Proc.app.injEq] at hEq
+            obtain ⟨rfl, hInner⟩ := hEq
+            have hNB₀ : eff ∉ ctx₀.boundHandlers := fun hm =>
+              hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+            obtain ⟨ctx'', v', τarg, hNB'', hShape, hVal, hCont⟩ :=
+              raise_prophecy_aux hWFF hWFD eff C ctx₀ v R R' Γ τm τ₁ ē ē₁
+                hNB₀ hC hR hStep hInner
+            refine ⟨ctx'' ++ [.appR w], v', τarg, ?_, ?_, hVal, ?_⟩
+            · intro hMem
+              exact hNB'' (((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem).elim id
+                (by simp [Network.EvalCtx.boundHandlers]))
+            · rw [Network.EvalCtx.fill_snoc, ← hShape]; rfl
+            · intro τret hFill
+              have hWty := Network.lem_weakening_general FSig D Θ Γ [τret] []
+                (.val w) (.arrow τm ē τ) ē (by simpa using hP'ty)
+              simp only [List.nil_append, List.length_nil, List.singleton_append,
+                Network.shiftProc] at hWty
+              rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+                Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+              simp only [Network.shiftFrame, Network.Frame.fill]
+              exact ProphecyProcRedStar.under hWFF hWFD
+                (O := .appR (Proc.val (Network.shiftVal 0 1 w)) .hole)
+                (.appR (τret :: Γ) _ .hole τm τm τ ē ē hWty (.hole _ τm ē))
+                (by simpa [DegenerateCtx.tyCtx] using hCont τret hFill)
   -- Side branch: `ctx` must end in an `ite` frame (whose hole is the *condition*),
   -- so the raise is in `P'` and the step is in the then-branch.
   | .ifThen P' C P2 => by
@@ -924,7 +1028,57 @@ theorem raise_prophecy_aux
   -- still holds.
   | .handle P' hc => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
-      sorry
+      simp only [DegenerateCtx.fill, DegenerateCtx.tyCtx] at hEq hR hStep ⊢
+      obtain ⟨ctx₀, rfl, hP'⟩ := Network.EvalCtx.fill_raise_handle_shape hEq
+      obtain ⟨τb, ēb, e0, tx, tk, tr, qs, sig, hSubτ, hSubē, hSig, hName, hSigPs, hLen,
+        hNodup, hTx, hTk, hΘ, hP'ty, hAlt⟩ :=
+        Prophecy.TypedDegenerateCtx.inv_handle hWFF hWFD hCtx
+      -- filling a handler context never changes the handler's effect
+      have hEffEq : ∀ X Y : Proc, (hc.fill X).eff = (hc.fill Y).eff := by
+        intro X Y; cases hc <;> rfl
+      refine ⟨ctx₀ ++ [.handle (hc.fill R')], v, τ, ?_, ?_, .refl _, ?_⟩
+      · intro hMem
+        refine hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr ?_)
+        rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem with h1 | h2
+        · exact Or.inl h1
+        · refine Or.inr ?_
+          simpa [Network.EvalCtx.boundHandlers, hEffEq R' R] using h2
+      · rw [Network.EvalCtx.fill_snoc, ← hP']; rfl
+      · intro τret hFill
+        have hXty := raise_fill_typed hWFF hWFD (by rw [← hP']; exact hP'ty) hFill
+        rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+          Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+        simp only [Network.shiftFrame, Network.Frame.fill]
+        rw [DegenerateHdlCtx.shift_fill, DegenerateHdlCtx.shift_fill]
+        -- the step, one binder deeper
+        have hRW : Network.TypedN FSig D Θ (hc.tyCtx ++ τret :: Γ)
+            (Network.shiftProc (0 + hc.depth) 1 R) τ₁ ē₁ := by
+          simp only [DegenerateHdlCtx.depth_eq_tyCtx_length, Nat.zero_add]
+          simpa using Network.lem_weakening_general FSig D Θ Γ [τret] hc.tyCtx R τ₁ ē₁ hR
+        have hStepW : ProphecyRed FSig D Θ (hc.tyCtx ++ τret :: Γ) ē₁
+            (Network.shiftProc (0 + hc.depth) 1 R)
+            (Network.shiftProc (0 + hc.depth) 1 R') := by
+          simp only [DegenerateHdlCtx.depth_eq_tyCtx_length, Nat.zero_add]
+          simpa using prophecyRed_shift (Γ₁ := hc.tyCtx) (Δ := [τret]) hWFD hStep
+        refine ProphecyProcRedStar.sub hWFF hWFD hSubτ hSubē
+          (ProphecyProcRedStar.single (.step _ _ (.handle _ (hc.shift 0 1)) τ₁ ē₁ ?_ ?_ ?_))
+        · rcases hAlt with ⟨C, P_ret, rfl, hC, hRet⟩ | ⟨P_eff, C, rfl, hEff, hC⟩
+          · refine .handleEff (τret :: Γ) _ e0 tx tk tr _ _ τ₁ τb ē₁ ēb qs sig
+              hSig hName hSigPs hLen hNodup hTx hTk hΘ ?_ ?_ hXty
+            · have := typedDegCtx_weaken (Γ₁ := [tk, tx]) (Δ := [τret]) hC
+              simpa [DegenerateHdlCtx.shift] using this
+            · have := Network.lem_weakening_general FSig D Θ Γ [τret] [tr] P_ret τb ēb
+                (by simpa using hRet)
+              simpa using this
+          · refine .handleRet (τret :: Γ) _ e0 tx tk tr _ _ τ₁ τb ē₁ ēb qs sig
+              hSig hName hSigPs hLen hNodup hTx hTk hΘ ?_ ?_ hXty
+            · have := Network.lem_weakening_general FSig D Θ Γ [τret] [tk, tx] P_eff τb ēb
+                (by simpa using hEff)
+              simpa using this
+            · have := typedDegCtx_weaken (Γ₁ := [tr]) (Δ := [τret]) hC
+              simpa [DegenerateHdlCtx.shift] using this
+        · simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx_shift] using hRW
+        · simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx_shift] using hStepW
   -- a `μ` value is never an evaluation-context fill of an applied raise.
   | .fix tf t C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq

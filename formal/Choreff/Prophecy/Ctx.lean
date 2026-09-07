@@ -1028,6 +1028,62 @@ theorem TypedDegenerateCtx.inv_dfLamapp
       exact Finset.union_subset (Finset.union_subset hPnQ.1 hPnτb') hE2.2
   | _ => simp at hO
 
+-- `lam`/`fix` contexts produce a *value*, so their core derivation sits at the
+-- empty effect row; a `sub` wrapper can only widen it.  Re-deriving at row `[]`
+-- is what lets `raise_prophecy` state its `v ⇝* v'` clause there, which is what
+-- `sub_prophecy` consumes.
+theorem TypedDegenerateCtx.inv_lam
+    {Γ : Network.TyCtx} {t : Ty} {C : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (h : TypedDegenerateCtx FSig D Θ Γ (.lam t C) τ₁ ē₁ τ₂ ē₂) :
+    ∃ (τ' : Ty) (ē' : List Effect),
+      Network.pnTy (.arrow t ē' τ') ⊆ Θ ∧
+      TypedDegenerateCtx FSig D Θ Γ (.lam t C) τ₁ ē₁ (.arrow t ē' τ') [] := by
+  generalize hO : (DegenerateCtx.lam t C) = O at h
+  induction h generalizing t C with
+  | lam Γ' t' τ' ē' C' τa ēa hC hPn _ =>
+      simp only [DegenerateCtx.lam.injEq] at hO
+      obtain ⟨rfl, rfl⟩ := hO
+      exact ⟨τ', ē', hPn, .lam Γ' t τ' ē' C τa ēa hC hPn⟩
+  | sub Γ' C' σ₁ σ₂ σ₁' σ₂' ρ₁ ρ₂ ρ₁' ρ₂' hT1 hT2 hE1 hE2 _ ih =>
+      obtain ⟨τ', ē', hPn, hCore⟩ := ih hO
+      exact ⟨τ', ē', hPn, .sub Γ' _ σ₁ (.arrow t ē' τ') σ₁' (.arrow t ē' τ') ρ₁ [] ρ₁' []
+        hT1 (Network.TySub.refl Θ _ hPn) hE1
+        ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩ hCore⟩
+  | _ => simp at hO
+
+theorem TypedDegenerateCtx.inv_fix
+    {Γ : Network.TyCtx} {tf t : Ty} {C : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (h : TypedDegenerateCtx FSig D Θ Γ (.fix tf t C) τ₁ ē₁ τ₂ ē₂) :
+    ∃ (τ' : Ty) (ē' : List Effect),
+      tf = .arrow t ē' τ' ∧ Network.pnTy (.arrow t ē' τ') ⊆ Θ ∧
+      TypedDegenerateCtx FSig D Θ Γ (.fix tf t C) τ₁ ē₁ (.arrow t ē' τ') [] := by
+  generalize hO : (DegenerateCtx.fix tf t C) = O at h
+  induction h generalizing tf t C with
+  | fix Γ' t' τ' ē' C' τa ēa hC hPn _ =>
+      simp only [DegenerateCtx.fix.injEq] at hO
+      obtain ⟨rfl, rfl, rfl⟩ := hO
+      exact ⟨τ', ē', rfl, hPn, .fix Γ' t τ' ē' C τa ēa hC hPn⟩
+  | sub Γ' C' σ₁ σ₂ σ₁' σ₂' ρ₁ ρ₂ ρ₁' ρ₂' hT1 hT2 hE1 hE2 _ ih =>
+      obtain ⟨τ', ē', hTf, hPn, hCore⟩ := ih hO
+      exact ⟨τ', ē', hTf, hPn, .sub Γ' _ σ₁ (.arrow t ē' τ') σ₁' (.arrow t ē' τ') ρ₁ [] ρ₁' []
+        hT1 (Network.TySub.refl Θ _ hPn) hE1
+        ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩ hCore⟩
+  | _ => simp at hO
+
+-- No prophecy rule has a value on the left: `compute` needs a `ProcRed` (and no
+-- silent rule reduces a value), `prune` an `offer`, `commute` a frame fill, and
+-- `bottom` an application.
+theorem ProphecyRed.not_from_val {Γ : Network.TyCtx} {ē : List Effect}
+    {w : Network.Val} {X : Proc} :
+    ¬ ProphecyRed FSig D Θ Γ ē (.val w) X := by
+  intro h
+  generalize hS : (Proc.val w) = S at h
+  cases h with
+  | compute R R' hRed => subst hS; cases hRed
+  | prune q brs brs' _ _ => simp at hS
+  | commute Fr B P _ => cases Fr <;> simp [Network.Frame.fill] at hS
+  | bottom _ => simp at hS
+
 -- The `handle` case splits on which clause holds the hole, so its inversion
 -- returns a disjunction.  Unlike the others it cannot hold the *outer* indices
 -- fixed: the handler's `contVarTy` is pinned to them by `hTk`, and a `sub`
