@@ -1,22 +1,30 @@
-(** Combined typechecker and endpoint projector for choreographic expressions.
+(** Typechecker for choreographic expressions, and the driver for the whole
+    [[%%choreff ...]] block.
 
     We work directly on the ppxlib [expression] AST, carrying a small typing
-    environment.  A single pass over the expression simultaneously:
+    environment.  {!typecheck_expr} makes one pass over an expression and:
 
     {ol
       {li validates choreographic constraints (process annotations, [com]/[select] usage)}
       {li computes the set of processes mentioned in the expression}
-      {li builds the projected [expression] for every participant in scope}
+      {li records, in a location-keyed annotation table, the type information
+          that projection will need}
     }
 
-    The result is a {!tc_res} record.  Per-process projected code is then
-    assembled into a [let rec ... and ...] group by {!typecheck_def}.
+    The result is a {!tc_res} record.  It contains no projected code: endpoint
+    projection is a separate second pass over the same AST, implemented in
+    {!Choreo_epp} and reading the annotation table this pass filled in.
+    {!tc_def} sequences the two for one definition and hands the per-process
+    expressions to {!bindings_of_def}, which assembles them into a binding
+    group; {!typecheck_module} does that for every item in the block.
 
-    Choreographic types ({!choreo_ty}):
+    Choreographic types ({!Choreo_types.choreo_ty}):
     {ul
-      {li [TyAt P]          — a base value owned by process [P]}
-      {li [TyFun (ps, px, r)] — a function taking arguments [ps] (one per param),
-          with proxy processes [px] and return type [r]}}
+      {li [TyAt P] — a base value owned by process [P]}
+      {li [TyFun (param, proxy, effs, ret)] — a one-argument function; proxy
+          processes are those mentioned in the body but in neither [param] nor
+          [ret], and [effs] is the effect set (empty unless [effects_check])}
+      {li [TyTuple tys] and [TyADT (name, proc_args)]}}
 
     Base-type checking is delegated to the OCaml compiler; we only track
     process ownership. *)
@@ -490,10 +498,11 @@ let tc_ctor_app ~loc (env : tc_env) (ctor_name : string) (proc_args : string lis
       in
       { expr_ty = TyADT (ad.adt_name, proc_args); mentioned_procs = StringSet.of_list proc_args; raised_effects })
 
-(** Handle ADT constructor match: [match scrutinee with | (Ctor arg) [\@procs (P,...)] -> ...].
+(** Handle a pure pattern match: [match scrutinee with | pat -> ...].
 
-    [cases] is the list [(ctor_name, proc_args, val_pat, body_res)];
-    [wildcard_res] is [Some r] if there is a wildcard/return branch. *)
+    [cases] pairs each case pattern with the {!tc_res} of its already-checked
+    right-hand side.  All branches must have a least common supertype, which
+    becomes the type of the match. *)
 let tc_pattern_match ~loc:_ (env : tc_env) (scrutinee_res : tc_res) (cases : (pattern * tc_res) list) =
   let all_results = List.map snd cases in
 
@@ -624,9 +633,15 @@ let tc_sequence ~loc:_ (_ : tc_env) (first_res : tc_res) (second_res : tc_res) :
 (** {1 Main typechecker} *)
 (* ================================================================== *)
 
-(** [typecheck_expr ~loc env expr] validates [expr] under [env] and returns
-    a {!tc_res} containing the type, mentioned processes, and per-process
-    projected expressions.  Raises {!Type_error} on any violation. *)
+(** [typecheck_expr env expr] validates [expr] under [env] and returns a
+    {!tc_res} with its choreographic type, mentioned processes and raised
+    effects, writing any {!tc_annot}s that {!Choreo_epp} will need.
+
+    Most violations are reported via {!make_error_res}, which records the error
+    at [expr]'s own location and yields the [TyAt "_error"] sentinel so the
+    enclosing form can propagate rather than cascade.  Malformed declarations
+    that leave nothing sensible to return still raise {!Type_error}, which
+    {!tc_def} catches. *)
 let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
   (* [eloc] is the source location of this specific expression — used to place
      error nodes at the right spot rather than at the top-level definition. *)
@@ -892,7 +907,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     When [effects_check = true] and the definition has value parameters, the
     declared effect set ([def.def_effects], defaulting to [[]] if absent) is
     placed on the *innermost* arrow of the curried chain — the one consumed
-    when the last argument is applied.  All outer arrows carry [None].
+    when the last argument is applied.  All outer arrows carry [[]].
 
     Zero-parameter definitions return a plain [TyAt] (or [TyTuple]) type, not
     a [TyFun].  Their effects are stored separately in [tc_env.topdefs] and
@@ -920,7 +935,7 @@ let def_signature ~effects_check (def : choreff_def) : choreo_ty =
 (** [bindings_of_def ~loc def body_projs] builds the list of per-process
     [value_binding]s for [def] given [body_projs], a list of
     [(proc_name, projected_body)] pairs in the same order as [def.def_procs].
-    TODO 6: this is called from [tc_def] after the EPP pass supplies [body_projs]. *)
+    Called from {!tc_def} once the EPP pass has supplied [body_projs]. *)
 let bindings_of_def ~loc (def : choreff_def) (body_projs : (string * expression) list) : value_binding list =
   List.mapi (fun i (proc, body_proj) ->
     let other_procs = List.filteri (fun j _ -> j <> i) def.def_procs in
@@ -1192,9 +1207,20 @@ let typecheck_module ~loc ~effects_check (items : choreff_item list) : structure
       acc @ [projected_types], topdefs, effectdefs, adtdefs'
 
     | ChoreffPassthrough item ->
-      let warning_attr =
-        Ppxlib.attribute_of_warning item.pstr_loc "Choreff: unsupported top-level definition"
+      (* Not a choreographic definition: emit it unchanged, preceded by a
+         floating warning located on the item itself (not on the enclosing
+         block) so the message points at the offending line. *)
+      let msg = match item.pstr_desc with
+        | Pstr_value _ ->
+          "Choreff: not a choreographic definition — no process-parameter \
+           list, e.g. `let f (A, B) ... =`.  Emitted unchanged, without \
+           typechecking or projection."
+        | _ ->
+          "Choreff: not a choreographic definition; emitted unchanged, \
+           without typechecking or projection."
       in
-      acc @ [pstr_attribute ~loc warning_attr], topdefs, effectdefs, adtdefs
+      let warning_attr = Ppxlib.attribute_of_warning item.pstr_loc msg in
+      acc @ [pstr_attribute ~loc:item.pstr_loc warning_attr; item],
+      topdefs, effectdefs, adtdefs
   ) ([], [], [], []) items in
   items'

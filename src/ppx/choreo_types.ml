@@ -42,18 +42,15 @@ type adt_def = {
 }
 
 (* ================================================================== *)
-(** {1 Projection} *)
+(** {1 Process substitution}
+
+    Choreographic definitions, ADTs and effects are declared with formal
+    process parameters (["P"], ["Q"], …) and instantiated at use sites with
+    concrete process arguments.  These functions perform that substitution.
+
+    (The [merge] operator on projected branches lives in {!Ppx_helpers}, since
+    it works on projected ppxlib expressions rather than on {!choreo_ty}.) *)
 (* ================================================================== *)
-
-(** [merge ~loc e1 e2] merges two projected branches of a conditional or match.
-    The branches must have the same shape (both bottom, or both start with selection from the same process);
-    otherwise this is a choreographic type error at projection time.
-
-    The merge is defined as follows:
-      - If both branches are bottom: return bottom.
-      - If both branches start with selection from the same process P: merge the cases,
-        keeping only one selection from P and merging the corresponding cases pointwise.
-      - Otherwise: choreographic type error. *)
 
 let subst_proc (subst : (string * string) list) (p : string) : string =
   Option.value ~default:p (List.assoc_opt p subst)
@@ -109,9 +106,13 @@ let rec string_of_choreo_ty ty =
 (** {1 Type utilities} *)
 (* ================================================================== *)
 
-(** [choreo_ty_of_core_type ty] extracts the process annotation from an OCaml type.
-    Arrow types always get [None] for their effect set — effects are supplied
-    separately via [[\@effects ...]] attributes on [let] bindings. *)
+(** [choreo_ty_of_core_type ty] extracts the process annotations from an OCaml type.
+
+    An arrow type picks up its proxy processes from a [[\@via [P; Q]]]
+    attribute and its effect set from an [[\@effects ...]] attribute on the
+    arrow itself, both defaulting to empty.  The effect set of a whole
+    definition comes from the [[\@effects ...]] attribute on its [let]
+    binding instead; see {!Choreo_tc.def_signature}. *)
 let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
   match ty.ptyp_desc with
   | Ptyp_constr ({ txt = Lident name; _ }, []) ->
@@ -159,6 +160,8 @@ let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
 let eff_subset (e1 : eff_call list) (e2 : eff_call list) : bool =
   List.for_all (fun ec -> List.exists (fun ec2 -> compare_eff_call ec ec2 = 0) e2) e1
 
+(** Structural equality on choreographic types.
+    Currently unused — {!is_subtype} is what the TC pass calls. *)
 let rec type_equals t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 -> p1 = p2

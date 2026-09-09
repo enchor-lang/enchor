@@ -22,9 +22,9 @@
         body
     ]}
 
-    Note: this code targets OCaml 5.x / ppxlib 0.37 where functions are
-    represented as [Pexp_function (params, constraint, body)] rather than the
-    older [Pexp_fun (label, default, pat, body)].
+    Note: this code targets OCaml 5.x / ppxlib 0.38 (pinned in [flake.nix]),
+    where functions are represented as [Pexp_function (params, constraint, body)]
+    rather than the older [Pexp_fun (label, default, pat, body)].
 *)
 
 open Ppxlib
@@ -50,8 +50,9 @@ let string_of_eff_call {eff_name; eff_proc_args} =
   | [] -> eff_name
   | ps -> Printf.sprintf "%s(%s)" eff_name (String.concat ", " ps)
 
-(** [None] = unannotated (no [[@effects ...]] present).
-    [Some calls] = explicitly declared effect set (possibly empty). *)
+(** A declared or inferred effect set.  An absent [[@effects ...]] attribute
+    and an explicitly empty one are both represented as [[]]; the [effects_check]
+    flag, not this type, decides whether the distinction would matter. *)
 type eff_set = eff_call list
 
 type handler_branch_type =
@@ -75,7 +76,8 @@ type handler_branch_type =
     fresh type instantiation, allowing it to be used in different type contexts. *)
 let lident_ctor () = pexp_construct (lident __) none
 
-(** Matches a simple Lident identifier, capturing its name. *)
+(** Matches a simple Lident identifier, capturing its name.
+    Currently unused; kept alongside {!lident_ctor} for symmetry. *)
 let lident_ident () = pexp_ident (lident __)
 
 (** Matches a parameter pattern, capturing its pattern. *)
@@ -131,9 +133,9 @@ let parse_single_eff_call (e : expression) : eff_call option =
     | Some procs -> Some { eff_name = eff_name_str; eff_proc_args = procs }
     | None -> None)
 
-(** [get_effects_attribute attrs] parses [[@effects (Eff, P, Q)]] (single) or
-    [[@effects [(Eff, P, Q); ...]]] (list) from [attrs].
-    Returns [Some calls] on success, [None] if no such attribute is present. *)
+(** [get_effects_attribute attrs] parses [[@effects Eff(P, Q)]] (single) or
+    [[@effects [Eff(P, Q); ...]]] (list) from [attrs].
+    Returns the declared calls, or [[]] if no such attribute is present. *)
 let get_effects_attribute (attrs : attributes) : eff_set =
   let eff_set_opt =List.find_map (fun attr ->
     if attr.attr_name.txt = "effects" then
@@ -334,8 +336,8 @@ type choreff_def = {
   def_body     : expression;
   def_loc      : location;
   def_effects  : eff_set;
-  (** [None] = no [[@effects]] attribute present;
-      [Some calls] = explicitly declared effect set. *)
+  (** Effect set declared by [[@effects [Eff(P, Q); ...]]] on the binding,
+      or [[]] when the attribute is absent. *)
 }
 
 type choreff_effect_def = {
@@ -378,6 +380,23 @@ let extract_procs_from_param (param : function_param) : string list option =
         (fun proc -> Some [proc])
         ~on_error:(fun () -> None)))
 
+
+(** [vb_looks_choreographic vb] is [true] when [vb] is *shaped* like a
+    choreographic definition: a function whose first parameter is a process
+    list, as in [let f (A, B) ... = ...].
+
+    This is the discriminator between an ordinary OCaml binding that merely
+    shares the [[%%choreff ...]] block — which should be passed through — and a
+    choreographic definition that is malformed in some other way — whose
+    {!Parse_error} is a real error and must be reported.  It deliberately looks
+    only at the process-parameter list, so a definition that has one still gets
+    a precise message about whatever else is wrong with it (a missing return
+    type annotation, say). *)
+let vb_looks_choreographic (vb : value_binding) : bool =
+  match vb.pvb_expr.pexp_desc with
+  | Pexp_function (first_param :: _, _, _) ->
+    Option.is_some (extract_procs_from_param first_param)
+  | _ -> false
 
 (** [param_to_choreff_param p] converts a single value [function_param] to a
     {!choreff_param}.  Raises {!Parse_error} for unsupported patterns. *)
@@ -426,7 +445,11 @@ let vb_to_choreff_def (loc : location) (vb : value_binding) : choreff_def =
 (** [deconstruct_let_choreff_group stri] parses the payload of
     [let%choreff (rec)? f ... (and g ...)*] and returns the list of
     {!choreff_def} values — one per binding.
-    Raises {!Parse_error} on malformed input. *)
+    Raises {!Parse_error} on malformed input.
+
+    Currently unused: {!choreff_ppx} routes both [let%choreff] and
+    [[%%choreff ...]] through {!deconstruct_choreff_module}, whose
+    [ChoreffDefs] case does the same job. *)
 let deconstruct_let_choreff_group (stri : structure_item) : rec_flag * choreff_def list =
   match stri.pstr_desc with
   | Pstr_value (_, []) -> raise (Parse_error "Choreff: empty binding group")
@@ -458,8 +481,14 @@ let deconstruct_choreff_module (items : structure_item list) : choreff_item list
     (* Let bindings *)
     parse (pstr_value __ __) item.pstr_loc item
       (fun flag bindings ->
-        if bindings = [] then 
+        if bindings = [] then
           raise (Parse_error "Choreff: empty value binding group")
+        else if not (List.exists vb_looks_choreographic bindings) then
+          (* An ordinary OCaml binding sharing the block — pass it through
+             rather than failing the whole block.  A group in which *some*
+             binding carries a process list is treated as choreographic, so
+             that errors in its siblings are still reported. *)
+          ChoreffPassthrough item
         else
           ChoreffDefs (flag, List.map (vb_to_choreff_def item.pstr_loc) bindings))
       ~on_error:(fun () ->

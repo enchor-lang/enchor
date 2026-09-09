@@ -144,3 +144,15 @@ let branch (src : process) : label =
   let ch  = get_channel label_channels src dst in
   (* Printf.sprintf "Runtime: %s receiving label from %s" dst src |> print_endline; *)
   Marshal.from_bytes (rdv_get ch) 0
+
+(* ---------------------------------------------------------------------- *)
+(*  Multi-shot continuations                                               *)
+(*                                                                         *)
+(*  A handler case annotated [@multishot] projects to a call to            *)
+(*  [clone_continuation], so that the continuation can be resumed more     *)
+(*  than once.  OCaml's own continuations are linear, so we re-export the  *)
+(*  primitive from the [multicont] library here: generated code already    *)
+(*  has [Runtime] opened, and so needs no extra dependency of its own.     *)
+(* ---------------------------------------------------------------------- *)
+
+let clone_continuation = Multicont.Deep.clone_continuation

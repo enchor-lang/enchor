@@ -13,13 +13,18 @@
 
     Both cases share the same pipeline:
       1. {!Ast_of_ocaml.deconstruct_choreff_module} — classify each structure
-         item as a {!Ast_of_ocaml.ChoreffDefs} group or a passthrough.
-      2. {!Choreo_tc.typecheck_module} — two-pass typecheck/projection:
-         collect all signatures, then check all bodies with full mutual
-         visibility.
+         item as a choreographic let-group, effect definition, ADT definition,
+         or a passthrough item.
+      2. {!Choreo_tc.typecheck_module} — walk the items left to right,
+         typechecking and projecting each one against the definitions that
+         precede it (a [let rec] group additionally sees itself), so scoping
+         matches OCaml's own.
       3. Wrap the resulting [structure_item list] in [include struct ... end]
          so the expander (which must return a single [structure_item]) can
-         emit many bindings. *)
+         emit many bindings.
+
+    An optional leading [[@@@effects_check]] attribute in the block turns on
+    effect checking for every definition in it. *)
 
 open Ppxlib
 

@@ -1,7 +1,8 @@
-(** Projection helpers: pure ppxlib utilities used by {!Choreo_tc}.
+(** Projection helpers shared by {!Choreo_tc} and {!Choreo_epp}.
 
-    This module has no dependency on choreographic types — it only builds
-    and inspects ppxlib AST nodes. *)
+    Everything here builds or inspects ppxlib AST nodes.  Naming helpers
+    ([proc_var], [projected_name]) and [merge] are purely syntactic, but the
+    [project_*] functions are type-directed and so depend on {!Choreo_types}. *)
 
 open Ppxlib
 open Ast_builder.Default
@@ -171,7 +172,8 @@ let project_pattern ?(adt_defs = []) (proc : string) (pat : pattern) (chor_ty : 
 
 
 (** [project_pattern_from_core_ty pat ty] projects the OCaml pattern [pat]
-  given the projected type [ty]. *)
+  given the already-projected type [ty].  Currently unused: call sites project
+  patterns from the choreographic type via {!project_pattern} instead. *)
 
 let rec project_pattern_from_core_ty_opt (pat : pattern) (ty: core_type) : pattern option =
   match pat.ppat_desc, ty.ptyp_desc with
@@ -203,6 +205,11 @@ let project_pattern_from_core_ty (pat : pattern) (ty: core_type) : pattern =
 
 (* ------------------------------------------------------------------ *)
 (** {1 ADT projection helpers} *)
+
+(** The three [make_other_procs_*] helpers below are currently unused.  They
+    support a design in which a projected ADT constructor also carries the
+    channels of the other participants; {!project_adt_def} as written projects
+    only the constructor's data fields and stores no channels. *)
 
 (** [make_other_procs_exp ~loc other_procs] builds the expression representing
     the process channel(s) stored inside a projected ADT constructor.

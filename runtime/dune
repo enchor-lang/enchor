@@ -3,5 +3,6 @@
  (package choreff)
  (wrapped false)
  (modules runtime)
+ (libraries multicont)
  (ocamlopt_flags (:standard -rectypes -w -5-32))
  (ocamlc_flags (:standard -rectypes -w -5-32)))

@@ -65,3 +65,17 @@ val select : process -> label -> unit
 (** [branch src] blocks until [src] calls [select self_name_of_src] and
     returns the chosen label. *)
 val branch : process -> label
+
+(** {1 Multi-shot continuations}
+
+    A handler case annotated [[\@multishot]] projects to a call to
+    [clone_continuation] on the captured continuation.  OCaml's effect
+    continuations are linear — resuming one twice raises
+    [Continuation_already_resumed] — so this re-exports the cloning
+    primitive from the [multicont] library.  Generated code already has
+    [Runtime] in scope, so a client needs no extra dependency. *)
+
+(** [clone_continuation k] returns a copy of the deep continuation [k]
+    without consuming [k], allowing both to be resumed. *)
+val clone_continuation :
+  ('a, 'b) Effect.Deep.continuation -> ('a, 'b) Effect.Deep.continuation

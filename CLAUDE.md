@@ -15,8 +15,9 @@ Repository layout for this part:
   to respect when editing. Read it before touching anything in that directory.
 - `src/ppx/syntax.md` — user-facing surface syntax (incomplete; ends in a TODO).
 - `runtime/` — `choreff_runtime`, the library the projected code depends on:
-  `send`/`recv`, `select`/`branch`, the `bottom` placeholder, and
-  `setup`/`run`/`wait_all` for launching one Domain per process.
+  `send`/`recv`, `select`/`branch`, the `bottom` placeholder,
+  `clone_continuation` (re-exported from `multicont`, for `[@multishot]`
+  handlers), and `setup`/`run`/`wait_all` for launching one Domain per process.
 - `case-studies/{file,search}/` — the worked examples, which double as the only
   regression tests. There is no test suite.
 - `implementation.md` — draft prose (for the paper) on why a PPX, the two-pass
