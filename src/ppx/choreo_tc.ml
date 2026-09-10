@@ -531,19 +531,24 @@ let tc_pattern_match ~loc:_ (env : tc_env) (scrutinee_res : tc_res) (cases : (pa
 
 let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (match_res: tc_res) handle_infos : tc_res =
   (* ── Validate proc_args across all handler branches ───────────── *)
-  (* All branches must share the same proc_args set. *)
+  (* Every branch's [@procs ...] must be exactly the same 
+     and contain all processes involved in the scrutinee.  
+     A process involved in the scrutinee but absent from the
+     handler would keep running the body while the others jump to the handler,
+     which can deadlock. *)
   let common_proc_args = body_res.mentioned_procs |> StringSet.elements in
   let _common_cont = match handle_infos with
     | [] -> type_error "This case should not happen"
-    | (_, _, _, first_cont, _, _) :: rest ->
+    | (_, _, _, first_cont, _, _) :: _ ->
       let sorted_first = List.sort compare common_proc_args in
-      List.iter (fun (_, pa, _, cont, _, _) ->
-        if List.sort compare pa <> sorted_first then
-          type_error "Choreff: handler branch has different process arguments from the match scrutinee\n expected: \t%s\nactual: %s"
+      List.iter (fun (eff_name, pa, _, cont, _, _) ->
+        if not (List.for_all (fun p -> List.mem p pa) sorted_first) then
+          type_error "Choreff: handler branch for %s does not cover all processes in the match scrutinee\nscrutinee involves: %s\nhandler declares:   %s\nHint: every process involved in the scrutinee must also be handled here"
+            eff_name
             (String.concat ", " sorted_first) (String.concat ", " (List.sort compare pa))
         else if cont <> first_cont then
           type_error "Choreff: handler branches have different continuation name"
-      ) rest;
+      ) handle_infos;
       first_cont
   in
   (* Within each branch, proc_args must be distinct. *)

@@ -261,9 +261,12 @@ The trickiest form; both passes special-case it.
   `| effect (Eff arg), k [@procs (P, ...)] [@multishot]? -> body`
   ([`deconstruct_match_with`](ast_of_ocaml.ml#L296)). At least one ordinary
   pattern case (the return clause) is required.
-- The handler's owner set is `body_res.mentioned_procs`, and **every branch's
-  `[@procs ...]` must equal it exactly**, and all branches must use the same
-  continuation name.
+- **Every branch's `[@procs ...]` must contain `body_res.mentioned_procs`**,
+  and all branches must use the same continuation name. 
+  Containment is the invariant EPP relies on: 
+  if this invariant is broken, a process
+  involved in the scrutinee but absent from the handler would keep running the
+  body while the others jumped to the handler — a deadlock.
 - TC runs the handler branches **twice** ([choreo_tc.ml:741](choreo_tc.ml#L741)
   and [:770](choreo_tc.ml#L770)): the first pass computes the handler's own
   result so the second can give the continuation variable its real type
