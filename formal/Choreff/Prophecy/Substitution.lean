@@ -239,6 +239,7 @@ theorem prophecyRed_subst
           | appL _ => simp [Network.Frame.subst] at hFr
           | appR _ => simp [Network.Frame.subst] at hFr
           | ite _ _ => simp [Network.Frame.subst] at hFr
+          | raise _ => simp [Network.Frame.subst] at hFr
   | bottom R =>
       simp only [substProc, substVal]
       exact .bottom _
@@ -476,6 +477,7 @@ theorem prophecyRed_shift
           | appL _ => simp [Network.shiftFrame] at hFr
           | appR _ => simp [Network.shiftFrame] at hFr
           | ite _ _ => simp [Network.shiftFrame] at hFr
+          | raise _ => simp [Network.shiftFrame] at hFr
   | bottom R =>
       simp only [Network.shiftProc, Network.shiftVal]
       exact .bottom _
@@ -509,12 +511,12 @@ lemma raise_in_effRow
     {τ : Ty} {ē : List Effect}
     (hNotBound : eff ∉ ctx.boundHandlers)
     (hTyped : Network.TypedN FSig D Θ Γ
-      (ctx.fill (Proc.raise eff v)) τ ē) :
+      (ctx.fill (Proc.raise eff (Proc.val v))) τ ē) :
     eff ∈ ē := by
   obtain ⟨τ', ē', hEC, hInner⟩ :=
     Network.lem_effectsToContexts FSig D hWFF hWFD Θ Γ ctx τ ē _ hTyped
   obtain ⟨sig, -, -, -, -, -, hMem, -, -⟩ :=
-    Network.lem_inv_raise FSig D hWFF Θ Γ eff v τ' ē' hInner
+    Network.lem_inv_raise FSig D hWFF Θ Γ eff (Proc.val v) τ' ē' hInner
   rcases Network.lem_TypedEC_effRow hEC eff hMem with h1 | h2
   · exact h1
   · exact absurd h2 hNotBound
@@ -538,9 +540,9 @@ theorem raise_fill_typed
     {Γ : TyCtx} {ctx : Network.EvalCtx} {eff : Effect} {v : Network.Val}
     {τ τret : Ty} {ē : List Effect}
     (hWhole : Network.TypedN FSig D Θ Γ
-      (ctx.fill (Proc.raise eff v)) τ ē)
+      (ctx.fill (Proc.raise eff (Proc.val v))) τ ē)
     (hFill : ∀ (τh : Ty) (ēh : List Effect),
-      Network.TypedN FSig D Θ Γ (Proc.raise eff v) τh ēh →
+      Network.TypedN FSig D Θ Γ (Proc.raise eff (Proc.val v)) τh ēh →
       Network.TypedN FSig D Θ (τret :: Γ) (Proc.val (Network.Val.var 0)) τh []) :
     Network.TypedN FSig D Θ (τret :: Γ)
       ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0))) τ ē := by
@@ -578,15 +580,15 @@ theorem raise_prophecy_aux
       TypedDegenerateCtx FSig D Θ Γ O τ₁ ē₁ τ ē →
       Network.TypedN FSig D Θ (O.tyCtx ++ Γ) R τ₁ ē₁ →
       ProphecyRed FSig D Θ (O.tyCtx ++ Γ) ē₁ R R' →
-      ctx.fill (Proc.raise eff v) = O.fill R →
+      ctx.fill (Proc.raise eff (Proc.val v)) = O.fill R →
       ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg : Ty),
         eff ∉ ctx'.boundHandlers ∧
-        O.fill R' = ctx'.fill (Proc.raise eff v') ∧
+        O.fill R' = ctx'.fill (Proc.raise eff (Proc.val v')) ∧
         ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v) (Proc.val v') ∧
         ∀ (τret : Ty),
           (∀ (τh : Ty) (ēh : List Effect),
             Network.TypedN FSig D Θ Γ
-              (Proc.raise eff v) τh ēh →
+              (Proc.raise eff (Proc.val v)) τh ēh →
             Network.TypedN FSig D Θ (τret :: Γ) (Proc.val (Network.Val.var 0)) τh []) →
           ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
             ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
@@ -616,7 +618,7 @@ theorem raise_prophecy_aux
             · intro τret hFill
               have hWhole : Network.TypedN FSig D Θ Γ
                   ((ctx₀ ++ [Network.Frame.appR .bot]).fill
-                    (Proc.raise eff v)) τ ē := by
+                    (Proc.raise eff (Proc.val v))) τ ē := by
                 rw [hEq]
                 exact Prophecy.TypedDegenerateCtx.fill_typed hWFF hWFD hCtx _
                   (by simpa [DegenerateCtx.tyCtx] using hR)
@@ -657,7 +659,7 @@ theorem raise_prophecy_aux
                   -- the whole term stays well typed with `#0` in the hole
                   have hWhole : Network.TypedN FSig D Θ Γ
                       ((ctx₁ ++ [Network.Frame.appR (.lam t P)] ++ [Fr]).fill
-                        (Proc.raise eff v)) τ ē := by
+                        (Proc.raise eff (Proc.val v))) τ ē := by
                     rw [hEq]
                     exact Prophecy.TypedDegenerateCtx.fill_typed hWFF hWFD hCtx _
                       (by simpa [DegenerateCtx.tyCtx] using hR)
@@ -724,6 +726,7 @@ theorem raise_prophecy_aux
                     | appL _ => simp [Network.shiftFrame] at hFrEq
                     | appR _ => simp [Network.shiftFrame] at hFrEq
                     | ite _ _ => simp [Network.shiftFrame] at hFrEq
+                    | raise _ => simp [Network.shiftFrame] at hFrEq
   -- Three sub-shapes, on whether `C.fill R` is a value:
   --   * not a value ⇒ `Fr` is `ctx`'s outermost frame and `C.fill R = ctx₀.fill A`,
   --     so RECURSE on `C` with `ctx₀`; lift the result through `Fr`.
@@ -749,10 +752,54 @@ theorem raise_prophecy_aux
               Network.EvalCtx.fill_raise_handle_shape (hw ▸ hEq)
             exact absurd hX.symm (Network.EvalCtx.fill_raise_ne_val ctx₀ _ _ _)
         | appR w' =>
-            -- The raise carries a *value* argument, so nothing steps inside it:
-            -- `ctx.fill (raise eff v)` is never `.app (.val w') (.val w)`.
+            -- `ctx.fill (raise eff (val v))` is never `.app (.val w') (.val w)`.
             exact absurd (by simpa [Network.Frame.fill, hw] using hEq)
               Network.EvalCtx.fill_raise_ne_app_val
+        | raise e =>
+            -- v-STEP: `ctx = []`, the step is inside the raise's argument
+            rcases Network.EvalCtx.fill_raise_raise_shape
+              (by simpa [Network.Frame.fill, hw] using hEq) with
+              ⟨rfl, rfl, hvv⟩ | ⟨ctx₀, rfl, hbad⟩
+            · simp only [Proc.val.injEq] at hvv
+              subst hvv
+              cases C with
+              | hole =>
+                  exact absurd hStep (by
+                    simp only [DegenerateCtx.fill] at hw
+                    subst hw
+                    exact Prophecy.ProphecyRed.not_from_val)
+              | lam t C' =>
+                  simp only [DegenerateCtx.fill, Proc.val.injEq] at hw
+                  subst hw
+                  obtain ⟨τ', ē', hPn, hCore⟩ := Prophecy.TypedDegenerateCtx.inv_lam hC
+                  refine ⟨[], .lam t (C'.fill R'), .arrow t ē' τ', hNB, ?_, ?_, ?_⟩
+                  · rw [Network.EvalCtx.fill_nil]; simp [Network.Frame.fill, DegenerateCtx.fill]
+                  · refine ProphecyProcRedStar.single ?_
+                    exact ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
+                      (τ := .arrow t ē' τ') (ē := []) R R' (.lam t C') τ₁ ē₁ hCore
+                      (by simpa [DegenerateCtx.tyCtx] using hR)
+                      (by simpa [DegenerateCtx.tyCtx] using hStep)
+                  · intro τret _; exact .refl _
+              | fix tf t C' =>
+                  simp only [DegenerateCtx.fill, Proc.val.injEq] at hw
+                  subst hw
+                  obtain ⟨τ', ē', rfl, hPn, hCore⟩ := Prophecy.TypedDegenerateCtx.inv_fix hC
+                  refine ⟨[], .fix (.arrow t ē' τ') t (C'.fill R'), .arrow t ē' τ', hNB, ?_,
+                    ?_, ?_⟩
+                  · rw [Network.EvalCtx.fill_nil]; simp [Network.Frame.fill, DegenerateCtx.fill]
+                  · refine ProphecyProcRedStar.single ?_
+                    exact ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
+                      (τ := .arrow t ē' τ') (ē := []) R R' (.fix (.arrow t ē' τ') t C')
+                      τ₁ ē₁ hCore
+                      (by simpa [DegenerateCtx.tyCtx] using hR)
+                      (by simpa [DegenerateCtx.tyCtx] using hStep)
+                  · intro τret _; exact .refl _
+              | frame Fr'' C'' =>
+                  cases Fr'' <;> simp [DegenerateCtx.fill, Network.Frame.fill] at hw
+              | degFrame df'' C'' =>
+                  cases df'' <;> simp [DegenerateCtx.fill, DegenerateFrame.fill] at hw
+              | _ => simp [DegenerateCtx.fill] at hw
+            · exact absurd hbad.symm (Network.EvalCtx.fill_raise_ne_val ctx₀ _ _ _)
         | appL P2 =>
             -- SIDE BRANCH: the raise is in the argument, the step in the
             -- function, which is a value
@@ -890,6 +937,7 @@ theorem raise_prophecy_aux
         simp at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq
         cases g with
+        | raise _ => simp [Network.Frame.fill] at hEq
         | ite _ _ => simp [Network.Frame.fill] at hEq
         | handle _ => simp [Network.Frame.fill] at hEq
         | appL P2 =>
@@ -956,6 +1004,7 @@ theorem raise_prophecy_aux
       · rw [Network.EvalCtx.fill_nil] at hEq; simp at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq
         cases g with
+        | raise _ => simp [Network.Frame.fill] at hEq
         | appL _ => simp [Network.Frame.fill] at hEq
         | appR _ => simp [Network.Frame.fill] at hEq
         | handle _ => simp [Network.Frame.fill] at hEq
@@ -1000,6 +1049,7 @@ theorem raise_prophecy_aux
       · rw [Network.EvalCtx.fill_nil] at hEq; simp at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq
         cases g with
+        | raise _ => simp [Network.Frame.fill] at hEq
         | appL _ => simp [Network.Frame.fill] at hEq
         | appR _ => simp [Network.Frame.fill] at hEq
         | handle _ => simp [Network.Frame.fill] at hEq
@@ -1121,21 +1171,21 @@ lemma raise_prophecy
     {Γ : TyCtx} {τ : Ty} {ē : List Effect} {P₁ : Proc}
     (hNotBound : eff ∉ ctx.boundHandlers)
     (hRed : ProphecyProcRed FSig D Θ Γ τ ē
-      (ctx.fill (Proc.raise eff v)) P₁) :
+      (ctx.fill (Proc.raise eff (Proc.val v))) P₁) :
     ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg : Ty),
       eff ∉ ctx'.boundHandlers ∧
-      P₁ = ctx'.fill (Proc.raise eff v') ∧
+      P₁ = ctx'.fill (Proc.raise eff (Proc.val v')) ∧
       ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v) (Proc.val v') ∧
       ∀ (τret : Ty),
         (∀ (τh : Ty) (ēh : List Effect),
           Network.TypedN FSig D Θ Γ
-            (Proc.raise eff v) τh ēh →
+            (Proc.raise eff (Proc.val v)) τh ēh →
           Network.TypedN FSig D Θ (τret :: Γ) (Proc.val (Network.Val.var 0)) τh []) →
         ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
           ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
           ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
     := by
-  generalize hS : ctx.fill (Proc.raise eff v) = S at hRed
+  generalize hS : ctx.fill (Proc.raise eff (Proc.val v)) = S at hRed
   cases hRed with
   | step R R' O τ₁ ē₁ hCtx hP hStep =>
       exact raise_prophecy_aux hWFF hWFD eff O ctx v R R' Γ τ τ₁ ē ē₁
@@ -1161,17 +1211,17 @@ theorem raise_prophecy_converse_aux
       TypedDegenerateCtx FSig D Θ Γ O τ₁ ē₁ τ ē →
       Network.TypedN FSig D Θ (O.tyCtx ++ Γ) R τ₁ ē₁ →
       ProphecyRed FSig D Θ (O.tyCtx ++ Γ) ē₁ R R' →
-      ctx.fill (Proc.raise eff v) = O.fill R' →
+      ctx.fill (Proc.raise eff (Proc.val v)) = O.fill R' →
       Network.ProcStep FSig D (O.fill R) .silent
-          (ctx.fill (Proc.raise eff v))
+          (ctx.fill (Proc.raise eff (Proc.val v)))
       ∨ ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg : Ty),
           eff ∉ ctx'.boundHandlers ∧
-          O.fill R = ctx'.fill (Proc.raise eff v') ∧
+          O.fill R = ctx'.fill (Proc.raise eff (Proc.val v')) ∧
           ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v') (Proc.val v) ∧
           ∀ (τret : Ty),
             (∀ (τh : Ty) (ēh : List Effect),
               Network.TypedN FSig D Θ Γ
-                (Proc.raise eff v') τh ēh →
+                (Proc.raise eff (Proc.val v')) τh ēh →
               Network.TypedN FSig D Θ (τret :: Γ) (Proc.val (Network.Val.var 0)) τh []) →
             ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
               ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
@@ -1197,7 +1247,7 @@ theorem raise_prophecy_converse_aux
             · intro τret hFill
               have hWhole : Network.TypedN FSig D Θ Γ
                   ((ctx₀ ++ [Network.Frame.appR .bot]).fill
-                    (Proc.raise eff v)) τ ē := by
+                    (Proc.raise eff (Proc.val v))) τ ē := by
                 rw [Network.EvalCtx.fill_snoc, ← hP0]
                 exact Prophecy.TypedDegenerateCtx.fill_typed hWFF hWFD hCtx _
                   (by simpa [DegenerateCtx.tyCtx] using hR)
@@ -1240,12 +1290,13 @@ theorem raise_prophecy_converse_aux
                     | appL _ => simp [Network.EvalCtx.boundHandlers] at h2
                     | appR _ => simp [Network.EvalCtx.boundHandlers] at h2
                     | ite _ _ => simp [Network.EvalCtx.boundHandlers] at h2
+                    | raise _ => simp [Network.EvalCtx.boundHandlers] at h2
                 · rw [Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc, ← hQ]
                   simp only [Network.Frame.fill, DegenerateFrame.fill]
                 · intro τret hFill
                   have hWhole : Network.TypedN FSig D Θ Γ
                       ((ctx₁ ++ [Network.Frame.appR (.lam t P)] ++ [Fr]).fill
-                        (Proc.raise eff v)) τ ē := by
+                        (Proc.raise eff (Proc.val v))) τ ē := by
                     rw [Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc, ← hQ]
                     exact Prophecy.TypedDegenerateCtx.fill_typed hWFF hWFD hCtx _
                       (by simpa [DegenerateCtx.tyCtx] using hR)
@@ -1308,6 +1359,7 @@ theorem raise_prophecy_converse_aux
                   | appL _ => simp [Network.shiftFrame] at hFrEq
                   | appR _ => simp [Network.shiftFrame] at hFrEq
                   | ite _ _ => simp [Network.shiftFrame] at hFrEq
+                  | raise _ => simp [Network.shiftFrame] at hFrEq
   | .frame Fr C => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
       simp only [DegenerateCtx.fill, DegenerateCtx.tyCtx] at hEq hR hStep ⊢
@@ -1320,10 +1372,64 @@ theorem raise_prophecy_converse_aux
             obtain ⟨ctx₀, rfl, hX⟩ := Network.EvalCtx.fill_raise_handle_shape (hw ▸ hEq)
             exact absurd hX.symm (Network.EvalCtx.fill_raise_ne_val ctx₀ _ _ _)
         | appR w' =>
-            -- The raise carries a *value* argument, so nothing steps inside it:
-            -- `ctx.fill (raise eff v)` is never `.app (.val w') (.val w)`.
+            -- `ctx.fill (raise eff (val v))` is never `.app (.val w') (.val w)`.
             exact absurd (by simpa [Network.Frame.fill, hw] using hEq)
               Network.EvalCtx.fill_raise_ne_app_val
+        | raise e =>
+            rcases Network.EvalCtx.fill_raise_raise_shape
+              (by simpa [Network.Frame.fill, hw] using hEq) with
+              ⟨rfl, rfl, hvv⟩ | ⟨ctx₀, rfl, hbad⟩
+            · simp only [Proc.val.injEq] at hvv
+              subst hvv
+              by_cases hCh : C = .hole
+              · subst hCh
+                simp only [DegenerateCtx.fill] at hw
+                subst hw
+                generalize hT : (Proc.val w) = T at hStep
+                cases hStep with
+                | compute R0 R0' hProcRed =>
+                    subst hT
+                    exact Or.inl (Network.ProcStep.under_frame (.raise e)
+                      (.step _ _ [] .silent hProcRed))
+                | prune _ _ _ _ _ => simp at hT
+                | bottom _ => simp at hT
+                | commute Fr' B P _ => cases B <;> simp [DegenerateFrame.fill] at hT
+              · cases C with
+                | hole => exact absurd rfl hCh
+                | lam t C' =>
+                    simp only [DegenerateCtx.fill, Proc.val.injEq] at hw
+                    subst hw
+                    obtain ⟨τ', ē', hPn, hCore⟩ := Prophecy.TypedDegenerateCtx.inv_lam hC
+                    refine Or.inr ⟨[], .lam t (C'.fill R), .arrow t ē' τ', hNB, ?_, ?_, ?_⟩
+                    · rw [Network.EvalCtx.fill_nil]
+                      simp [Network.Frame.fill, DegenerateCtx.fill]
+                    · exact ProphecyProcRedStar.single
+                        (ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
+                          (τ := .arrow t ē' τ') (ē := []) R R' (.lam t C') τ₁ ē₁ hCore
+                          (by simpa [DegenerateCtx.tyCtx] using hR)
+                          (by simpa [DegenerateCtx.tyCtx] using hStep))
+                    · intro τret _; exact .refl _
+                | fix tf t C' =>
+                    simp only [DegenerateCtx.fill, Proc.val.injEq] at hw
+                    subst hw
+                    obtain ⟨τ', ē', rfl, hPn, hCore⟩ := Prophecy.TypedDegenerateCtx.inv_fix hC
+                    refine Or.inr ⟨[], .fix (.arrow t ē' τ') t (C'.fill R), .arrow t ē' τ',
+                      hNB, ?_, ?_, ?_⟩
+                    · rw [Network.EvalCtx.fill_nil]
+                      simp [Network.Frame.fill, DegenerateCtx.fill]
+                    · exact ProphecyProcRedStar.single
+                        (ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
+                          (τ := .arrow t ē' τ') (ē := []) R R' (.fix (.arrow t ē' τ') t C')
+                          τ₁ ē₁ hCore
+                          (by simpa [DegenerateCtx.tyCtx] using hR)
+                          (by simpa [DegenerateCtx.tyCtx] using hStep))
+                    · intro τret _; exact .refl _
+                | frame Fr'' C'' =>
+                    cases Fr'' <;> simp [DegenerateCtx.fill, Network.Frame.fill] at hw
+                | degFrame df'' C'' =>
+                    cases df'' <;> simp [DegenerateCtx.fill, DegenerateFrame.fill] at hw
+                | _ => simp [DegenerateCtx.fill] at hw
+            · exact absurd hbad.symm (Network.EvalCtx.fill_raise_ne_val ctx₀ _ _ _)
         | appL P2 =>
             obtain ⟨ctx₀, rfl, hP2⟩ :=
               Network.EvalCtx.fill_raise_appR_shape (by simpa [Network.Frame.fill, hw] using hEq)
@@ -1340,7 +1446,7 @@ theorem raise_prophecy_converse_aux
                     rw [Network.EvalCtx.fill_snoc]
                     simpa [Network.Frame.fill] using
                       Network.ProcStep.under_frame
-                        (.appL (ctx₀.fill (Proc.raise eff v)))
+                        (.appL (ctx₀.fill (Proc.raise eff (Proc.val v))))
                         (.step _ _ [] .silent hProcRed)
                 | prune _ _ _ _ _ => simp at hT
                 | bottom _ => simp at hT
@@ -1479,6 +1585,7 @@ theorem raise_prophecy_converse_aux
         simp at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq
         cases g with
+        | raise _ => simp [Network.Frame.fill] at hEq
         | ite _ _ => simp [Network.Frame.fill] at hEq
         | handle _ => simp [Network.Frame.fill] at hEq
         | appL P2 =>
@@ -1543,6 +1650,7 @@ theorem raise_prophecy_converse_aux
       · rw [Network.EvalCtx.fill_nil] at hEq; simp at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq
         cases g with
+        | raise _ => simp [Network.Frame.fill] at hEq
         | appL _ => simp [Network.Frame.fill] at hEq
         | appR _ => simp [Network.Frame.fill] at hEq
         | handle _ => simp [Network.Frame.fill] at hEq
@@ -1585,6 +1693,7 @@ theorem raise_prophecy_converse_aux
       · rw [Network.EvalCtx.fill_nil] at hEq; simp at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq
         cases g with
+        | raise _ => simp [Network.Frame.fill] at hEq
         | appL _ => simp [Network.Frame.fill] at hEq
         | appR _ => simp [Network.Frame.fill] at hEq
         | handle _ => simp [Network.Frame.fill] at hEq
@@ -1690,23 +1799,23 @@ lemma raise_prophecy_converse
     {Γ : TyCtx} {τ : Ty} {ē : List Effect} {P₀ : Proc}
     (hNotBound : eff ∉ ctx.boundHandlers)
     (hRed : ProphecyProcRed FSig D Θ Γ τ ē P₀
-      (ctx.fill (Proc.raise eff v))) :
+      (ctx.fill (Proc.raise eff (Proc.val v)))) :
     Network.ProcStep FSig D P₀ .silent
-        (ctx.fill (Proc.raise eff v))
+        (ctx.fill (Proc.raise eff (Proc.val v)))
     ∨ ∃ (ctx' : Network.EvalCtx) (v' : Network.Val) (τarg : Ty),
         eff ∉ ctx'.boundHandlers ∧
-        P₀ = ctx'.fill (Proc.raise eff v') ∧
+        P₀ = ctx'.fill (Proc.raise eff (Proc.val v')) ∧
         ProphecyProcRedStar FSig D Θ Γ τarg [] (Proc.val v') (Proc.val v) ∧
         ∀ (τret : Ty),
           (∀ (τh : Ty) (ēh : List Effect),
             Network.TypedN FSig D Θ Γ
-              (Proc.raise eff v') τh ēh →
+              (Proc.raise eff (Proc.val v')) τh ēh →
             Network.TypedN FSig D Θ (τret :: Γ) (Proc.val (Network.Val.var 0)) τh []) →
           ProphecyProcRedStar FSig D Θ (τret :: Γ) τ ē
             ((Network.shiftEvalCtx 0 1 ctx').fill (Proc.val (Network.Val.var 0)))
             ((Network.shiftEvalCtx 0 1 ctx).fill (Proc.val (Network.Val.var 0)))
     := by
-  generalize hS : ctx.fill (Proc.raise eff v) = S at hRed
+  generalize hS : ctx.fill (Proc.raise eff (Proc.val v)) = S at hRed
   cases hRed with
   | step R R' O τ₁ ē₁ hCtx hP hStep =>
       rw [← hS]
@@ -1803,14 +1912,21 @@ lemma sub_prophecy
   | const Γ' c => simp only [substProc, substVal]; exact .refl _
   | send Γ' q t hq hPn => simp only [substProc, substVal]; exact .refl _
   | recv Γ' q t hq hPn => simp only [substProc, substVal]; exact .refl _
-  | raise Γ' sig eff u _ _ _ _ _ hu ihu =>
-      -- BLOCKED by the network `raise e v` (value-argument) form.  With `P = raise eff (#Γ₁)`
-      -- the two sides are `raise eff v` and `raise eff v'`, and relating them needs a prophecy
-      -- step under a `raise eff •` context.  No such `DegenerateCtx` exists, and none can:
-      -- `Proc.raise` takes a `Val`, while `DegenerateCtx.fill` fills a `Proc` hole.  Restoring
-      -- `raise : Effect → Proc → Proc` plus a `Frame.raise` evaluation frame makes this case
-      -- `ProphecyProcRedStar.under` on `.frame (.raise eff) .hole`, exactly like `.choose`.
-      sorry
+  | raise Γ' sig eff P0 hSig hName hLen hNodup hPs hP0 ihP0 =>
+      subst hΓ
+      simp only [substProc]
+      have hWFsig := hWFF.2 sig hSig
+      have hPnRet : Network.pnTy (Network.substPNamesTy sig.params eff.params sig.retType) ⊆ Θ :=
+        (Network.lem_procsub_in_ty sig.params eff.params sig.retType hLen.symm
+          hWFsig.2.2).trans hPs
+      have hPnEff : Network.pnEffRow [eff] ⊆ Θ := by
+        simpa [Network.pnEffRow, Network.pnEff] using hPs
+      exact ProphecyProcRedStar.under hWFF hWFD (O := .frame (Network.Frame.raise eff) .hole)
+        (.frame (Γ₁ ++ Γ) (Network.Frame.raise eff) .hole _ _ _ _ _ _
+          (.hole _ _ _)
+          (Network.TypedEC.raise [] _ _ sig eff hSig hName hLen hNodup hPs
+            (Network.TypedEC.empty _ _ hPnRet hPnEff)))
+        (ihP0 rfl)
   | call Γ' f ps qs t ē' body _ _ _ _ => simp only [substProc]; exact .refl _
   | var Γ' x t hLookup hPn =>
       subst hΓ

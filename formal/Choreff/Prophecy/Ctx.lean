@@ -605,6 +605,22 @@ theorem EvalCtx.fill_raise_appR_shape {ctx : EvalCtx} {eff : Effect} {v w : Val}
     · exact absurd hEq.1 (EvalCtx.fill_raise_ne_val ctx₀ _ _ _)
     · exact ⟨ctx₀, by rw [hEq.1], hEq.2.symm⟩
 
+-- A `raise` at the root: either the whole term *is* the raise redex (empty
+-- context), or the raise sits inside `X` under a `raise` frame.  This is the
+-- decomposition that exposes the "step inside the raise's argument" case.
+theorem EvalCtx.fill_raise_raise_shape {ctx : EvalCtx} {eff e : Effect} {v : Val} {X : Proc}
+    (hEq : ctx.fill (.raise eff (.val v)) = .raise e X) :
+    (ctx = [] ∧ e = eff ∧ X = .val v) ∨
+    (∃ ctx₀ : EvalCtx, ctx = ctx₀ ++ [.raise e] ∧
+      X = ctx₀.fill (.raise eff (.val v))) := by
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [EvalCtx.fill_nil] at hEq
+    simp only [Proc.raise.injEq] at hEq
+    exact Or.inl ⟨rfl, hEq.1.symm, hEq.2.symm⟩
+  · rw [EvalCtx.fill_snoc] at hEq
+    cases g <;> simp only [Frame.fill, Proc.raise.injEq, reduceCtorEq] at hEq
+    exact Or.inr ⟨ctx₀, by rw [hEq.1], hEq.2.symm⟩
+
 -- A `handle` at the root can only come from a `handle` frame at the outside.
 theorem EvalCtx.fill_raise_handle_shape {ctx : EvalCtx} {eff : Effect} {v : Val}
     {X : Proc} {h : Handler}

@@ -41,8 +41,8 @@ Core AST in namespace `Choreff.Choreo`.
 **Types** (`Ty`): `arrow T ps ē T'` (function type annotated with participant set `ps` and effect row `ē`), `baseat α p` (base type located at process `p`).
 
 **Terms** (mutually inductive `Val` / `Choreo` / `CHandler`):
-- `Val`: `var` (de Bruijn), `lam`, `com p q` (communication primitive), `const c p`, `raise eff`
-- `Choreo`: `val`, `app`, `letIn`, `ite p cond thenB elseB` (owner `p` decides branch), `select p q l body`, `handle body h`, `call f ps`
+- `Val`: `var` (de Bruijn), `lam`, `com p q` (communication primitive), `const c p`
+- `Choreo`: `val`, `app`, `letIn`, `ite p cond thenB elseB` (owner `p` decides branch), `select p q l body`, `handle body h`, `raise eff V` (the argument is a *value*), `call f ps`
 - `CHandler.mk eff tx tk effBody tr retBody` — in `effBody`: idx 0 = `k` (continuation), idx 1 = `x`; in `retBody`: idx 0 = `x`
 
 **Global environments**: `CProcDef` (procedure definition), `CEffSig` (effect signature).
@@ -71,6 +71,7 @@ Evaluation is left-to-right with commute rules to reorder independent subexpress
 
 **Structural types**:
 - `Frame` — one-hole contexts wrapping one subterm: `appL`, `appR`, `ite`, `letL`, `handle`
+  (Choreo has no `raise` frame: `raise eff V` takes a value, so its argument never steps.)
 - `AnsCtx` — answering contexts (hole at continuation position): `letA t m`, `selA p q l`
 - `EvalCtx` — sequence of `Frame` and `AnsCtx` layers (outermost first)
 
@@ -124,8 +125,8 @@ Namespace `Choreff.Network`.
 **Types** (`Ty`): `arrow τ ē τ'`, `base α`, `bot` (diverging/⊥ process; treated equirecursively as `⊥ ≅ ⊥ → ⊥`).
 
 **Terms** (mutually inductive `Val` / `Proc` / `Handler`):
-- `Val`: `var`, `lam`, `fix τ body` (fixpoint; idx 0 = arg, idx 1 = self in body), `send p`, `recv p`, `const c`, `bot`, `raise eff`
-- `Proc`: `val`, `app`, `ite`, `select p l body`, `offer p branches`, `handle`, `call f ps`
+- `Val`: `var`, `lam`, `fix τ body` (fixpoint; idx 0 = arg, idx 1 = self in body), `send p`, `recv p`, `const c`, `bot`
+- `Proc`: `val`, `app`, `ite`, `select p l body`, `offer p branches`, `handle`, `raise eff P` (argument is an arbitrary `Proc`, evaluated under the `raise` frame), `call f ps`
 - `Handler` — same structure as `CHandler`
 
 **Network**: `abbrev Network := Finmap (fun _ : PName => Proc)` — unordered parallel composition.
@@ -142,7 +143,9 @@ Same pattern as `Choreo/Subst.lean`: `substProc`, `substVal`, `shiftProc`, `shif
 
 ### Semantics.lean
 
-- `EvalCtx := List Frame` (simpler than Choreo: no `AnsCtx` layer)
+- `EvalCtx := List Frame` — `Frame` is `appL`/`appR`/`ite`/`handle`/`raise` (simpler than
+  Choreo: no `AnsCtx` layer).  The `raise e •` frame is what lets a network `raise`'s
+  argument reduce, and is what gives `sub_prophecy` a context to step under.
 - `ProcRed D P lbl P'` — single-process reduction with `PLabel` (`.sendL p c`, `.recvL p c`, `.selectL p l`, `.offerL p l`, `.silent`)
 - `ProcStep D` — `ProcRed` under an `EvalCtx`
 - `NetStep D N lbl N'` — network reduction: `.tau` (silent), `.com p q` (send/recv sync), `.sel p q l` (select/offer sync)

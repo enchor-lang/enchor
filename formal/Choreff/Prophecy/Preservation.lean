@@ -118,6 +118,12 @@ theorem prophecyRed_preservation
                 rcases Network.lem_TypedEC_effRow hEC e he with h1 | h2
                 · exact h1
                 · simp [Network.EvalCtx.boundHandlers] at h2
+            | raise _ =>
+                refine .sub Θ Γ Q ta t ē' ē hQ hDomSub ⟨?_, hPnR.2⟩
+                intro e he
+                rcases Network.lem_TypedEC_effRow hEC e he with h1 | h2
+                · exact h1
+                · simp [Network.EvalCtx.boundHandlers] at h2
           refine .app Θ Γ _ Q t τ ē ?_ hQ'
           have hAbs : TypedN FSig D Θ Γ
               (.val (.lam t ((Network.shiftFrame 0 1 Fr).fill P))) (.arrow t ē τ) [] := by
