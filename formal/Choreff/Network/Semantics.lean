@@ -136,7 +136,7 @@ inductive ProcRed (F : List EffSig) (D : List ProcDef) : Proc → PLabel → Pro
       sig ∈ F →
       sig.name = h.eff.name →
       ProcRed F D
-        (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
+        (.handle (ctx.fill (.raise h.eff v)) h)
         .silent
         (substProc 0
           (Val.lam (substPNamesTy sig.params h.eff.params sig.retType)

@@ -28,7 +28,7 @@ mutual
     | lam   : Ty → Choreo → Val            -- λ T. M  (binds index 0)
     | com   : PName → PName → Val          -- com_{p,q}
     | const : Const → PName → Val          -- c@p
-    | raise : Effect → Val                 -- raise_{F(p̄)}
+    -- | raise : Effect → Val                 -- raise_{F(p̄)}
 
   inductive Choreo : Type where
     | val    : Val → Choreo
@@ -37,6 +37,7 @@ mutual
     | ite    : PName → Choreo → Choreo → Choreo → Choreo -- if p.M then M else M
     | select : PName → PName → BrLabel → Choreo → Choreo
     | handle : Choreo → CHandler → Choreo
+    | raise  : Effect → Val → Choreo
     | call   : ProcName → List PName → Choreo
 
   -- H = { F(p̄) ↦ λ(T_x, T_k). M_eff, return ↦ λ T_r. M_ret }

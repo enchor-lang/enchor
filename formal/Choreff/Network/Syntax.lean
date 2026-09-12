@@ -39,7 +39,7 @@ mutual
     | recv  : PName  → Val             -- recv_p
     | const : Const  → Val             -- c
     | bot   : Val                      -- ⊥
-    | raise : Effect → Val             -- raise_{F(p̄)}
+    -- | raise : Effect → Val             -- raise_{F(p̄)}
 
   inductive Proc : Type where
     | val    : Val → Proc
@@ -48,6 +48,7 @@ mutual
     | select : PName → BrLabel → Proc → Proc            -- ⊕_p l P
     | offer  : PName → List (BrLabel × Proc) → Proc     -- &_p {l:P,...}
     | handle : Proc → Handler → Proc                    -- handle P with h
+    | raise  : Effect → Val → Proc                      -- raise e v
     | call   : ProcName → List PName → Proc             -- f(p̄)
 
   -- h = { F(p̄) ↦ λ(τ_x, τ_k). P_eff,  return ↦ λ τ_r. P_ret }

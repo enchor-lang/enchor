@@ -45,7 +45,7 @@ mutual
     | .lam t body  => pnTy t ∪ pnChoreo (t :: Γ) body
     | .com p q     => {p, q}
     | .const _ p   => {p}
-    | .raise eff   => pnEff eff
+    -- | .raise eff   => pnEff eff
 
   def pnCHandler (Γ : TyCtx) : CHandler → Finset PName
     | .mk eff tx tk body_eff tr body_ret =>
@@ -59,6 +59,7 @@ mutual
     | .ite p m1 m2 m3  => {p} ∪ pnChoreo Γ m1 ∪ pnChoreo Γ m2 ∪ pnChoreo Γ m3
     | .select p q _ m  => {p, q} ∪ pnChoreo Γ m
     | .handle m h      => pnChoreo Γ m ∪ pnCHandler Γ h
+    | .raise eff v     => pnEff eff ∪ pnVal Γ v
     | .call _ ps       => ps.toFinset
 end
 
@@ -195,18 +196,26 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D Θ Γ (.handle m h) t ē
 
   -- [TRaise]
-  | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName)
-          (t1 t2 : Ty) (sig : CEffSig) (eff : Effect) :
+  -- | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName)
+  --         (t1 t2 : Ty) (sig : CEffSig) (eff : Effect) :
+  --     sig ∈ F →
+  --     ps.toFinset ⊆ Θ →
+  --     sig.name = eff.name →
+  --     sig.params = qs →
+  --     eff.params = ps →
+  --     ps.length = qs.length →
+  --     ps.Nodup →
+  --     t1 = substPNamesTy qs ps sig.argType →
+  --     t2 = substPNamesTy qs ps sig.retType →
+  --     TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 [] [eff] t2) []
+  | raise (Θ : PCtx) (Γ : TyCtx) (sig : CEffSig) (eff : Effect) (v : Val) :
       sig ∈ F →
-      ps.toFinset ⊆ Θ →
       sig.name = eff.name →
-      sig.params = qs →
-      eff.params = ps →
-      ps.length = qs.length →
-      ps.Nodup →
-      t1 = substPNamesTy qs ps sig.argType →
-      t2 = substPNamesTy qs ps sig.retType →
-      TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 [] [eff] t2) []
+      sig.params.length = eff.params.length →
+      eff.params.Nodup →
+      eff.params.toFinset ⊆ Θ →
+      TypedC F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) [] →
+      TypedC F D Θ Γ (.raise eff v) (substPNamesTy sig.params eff.params sig.retType) [eff]
 
   -- [TSub]  t ≤ t',  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : List Effect) :

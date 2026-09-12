@@ -232,7 +232,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
       sig.name = h.eff.name →
       h.eff ∉ ctx.boundHandlers →
       ChoreoRed F D Γ
-        (.handle (ctx.fill (.app (.raise h.eff) (.val v))) h)
+        (.handle (ctx.fill (.raise h.eff v)) h)
         (.parts h.eff.params.toFinset)
         (substChoreo 0
           (Val.lam (substPNamesTy sig.params h.eff.params sig.retType)

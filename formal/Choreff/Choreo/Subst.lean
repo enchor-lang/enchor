@@ -46,7 +46,7 @@ mutual
     | .lam ty body => .lam ty (shiftChoreo (c + 1) d body)
     | .com p q     => .com p q
     | .const k p   => .const k p
-    | .raise e     => .raise e
+    -- | .raise e     => .raise e
 
   def shiftChoreo (c d : Nat) : Choreo → Choreo
     | .val v             => .val (shiftVal c d v)
@@ -55,6 +55,7 @@ mutual
     | .ite p m1 m2 m3      => .ite p (shiftChoreo c d m1) (shiftChoreo c d m2) (shiftChoreo c d m3)
     | .select p q l m    => .select p q l (shiftChoreo c d m)
     | .handle body h     => .handle (shiftChoreo c d body) (shiftCHandler c d h)
+    | .raise e v         => .raise e (shiftVal c d v)
     | .call f ps         => .call f ps
 
   -- M_eff is under 2 extra binders; M_ret is under 1 extra binder.
@@ -74,7 +75,7 @@ def shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
       exact congrArg (Val.lam t) (shiftChoreo_zero (c + 1) b)
   | _, .com _ _   => rfl
   | _, .const _ _ => rfl
-  | _, .raise _   => rfl
+  -- | _, .raise _   => rfl
 
 def shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
   | c, .val v          => by
@@ -88,6 +89,7 @@ def shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
   | c, .select _ _ _ m => by simp [shiftChoreo, shiftChoreo_zero c m]
   | c, .handle body h  => by
       simp [shiftChoreo, shiftChoreo_zero c body, shiftCHandler_zero c h]
+  | c, .raise _ v       => by simp [shiftChoreo, shiftVal_zero c v]
   | _, .call _ _       => rfl
 
 def shiftCHandler_zero : ∀ (c : Nat) (h : CHandler), shiftCHandler c 0 h = h
@@ -109,7 +111,7 @@ mutual
     | .lam ty body => .lam ty (substChoreo (i + 1) v body)
     | .com p q     => .com p q
     | .const k p   => .const k p
-    | .raise e     => .raise e
+    -- | .raise e     => .raise e
 
   def substChoreo (i : Nat) (v : Val) : Choreo → Choreo
     | .val u             => .val (substVal i v u)
@@ -118,6 +120,7 @@ mutual
     | .ite p m1 m2 m3    => .ite p (substChoreo i v m1) (substChoreo i v m2) (substChoreo i v m3)
     | .select p q l m    => .select p q l (substChoreo i v m)
     | .handle    body h  => .handle (substChoreo i v body) (substCHandler i v h)
+    | .raise e u         => .raise e (substVal i v u)
     | .call f ps         => .call f ps
 
   def substCHandler (i : Nat) (v : Val) : CHandler → CHandler
@@ -133,7 +136,7 @@ mutual
     | .lam ty body => .lam (substPNamesTy qs ps ty) (substPNamesChoreo qs ps body)
     | .com p q     => .com (substPName qs ps p) (substPName qs ps q)
     | .const k p   => .const k (substPName qs ps p)
-    | .raise e     => .raise (substPNamesEffect qs ps e)
+    -- | .raise e     => .raise (substPNamesEffect qs ps e)
 
   def substPNamesChoreo (qs ps : List PName) : Choreo → Choreo
     | .val v             => .val (substPNamesVal qs ps v)
@@ -148,6 +151,7 @@ mutual
                                     (substPNamesChoreo qs ps m)
     | .handle body h     => .handle (substPNamesChoreo qs ps body)
                                     (substPNamesCHandler qs ps h)
+    | .raise e v         => .raise (substPNamesEffect qs ps e) (substPNamesVal qs ps v)
     | .call f ps'        => .call f (ps'.map (substPName qs ps))
 
   def substPNamesCHandler (qs ps : List PName) : CHandler → CHandler

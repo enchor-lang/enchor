@@ -43,7 +43,7 @@ def pnVal (Γ : TyCtx) : Val → Finset PName
   | .send p      => {p}
   | .recv p      => {p}
   | .bot         => ∅
-  | .raise eff   => pnEff eff
+  -- | .raise eff   => pnEff eff
   | .fix t1 t2 body  => pnTy t1 ∪ pnTy t2 ∪ pnProc (t2 :: t1 :: Γ) body
 
 def pnProc (Γ : TyCtx) : Proc → Finset PName
@@ -55,6 +55,7 @@ def pnProc (Γ : TyCtx) : Proc → Finset PName
       {p} ∪ pnBranches Γ branches
   | .handle P hdl    =>
       pnProc Γ P ∪ pnHandler Γ hdl
+  | .raise e v       => pnEff e ∪ pnVal Γ v
   | .call _ ps       => ps.toFinset
 
 -- Union of `pnProc` over the bodies of an `offer`'s branches.
@@ -220,17 +221,25 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TypedN F D Θ Γ (.handle P h) τ ē
 
   -- [NTRaise]   (F(q̄):τ₁→τ₂) ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
-  | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName) (τ₁ τ₂ : Ty) (sig : EffSig) (eff : Effect) :
+  -- | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName) (τ₁ τ₂ : Ty) (sig : EffSig) (eff : Effect) :
+  --     sig ∈ F →
+  --     ps.toFinset ⊆ Θ →
+  --     sig.name = eff.name →
+  --     sig.params = qs →
+  --     eff.params = ps →
+  --     ps.length = qs.length →
+  --     ps.Nodup →
+  --     τ₁ = substPNamesTy qs ps sig.argType →
+  --     τ₂ = substPNamesTy qs ps sig.retType →
+  --     TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) []
+  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (v : Val) :
       sig ∈ F →
-      ps.toFinset ⊆ Θ →
       sig.name = eff.name →
-      sig.params = qs →
-      eff.params = ps →
-      ps.length = qs.length →
-      ps.Nodup →
-      τ₁ = substPNamesTy qs ps sig.argType →
-      τ₂ = substPNamesTy qs ps sig.retType →
-      TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) []
+      sig.params.length = eff.params.length →
+      eff.params.Nodup →
+      eff.params.toFinset ⊆ Θ →
+      TypedN F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) [] →
+      TypedN F D Θ Γ (.raise eff v) (substPNamesTy sig.params eff.params sig.retType) [eff]
 
   -- [Sub]   T₁ ≤ T₂,  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
