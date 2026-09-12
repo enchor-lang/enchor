@@ -396,7 +396,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (V : Choreo.Val) (v : Network.Val)
       (h : projEffect eff p = some e)
       (hv : ProjVal F D hWFF hWFD p Γ V v) :
-      ProjChoreo F D hWFF hWFD p Γ (.raise eff V) (.raise e v)
+      ProjChoreo F D hWFF hWFD p Γ (.raise eff V) (.raise e (.val v))
 
   -- `hp` mirrors the non-participation premise of `app_bot`/`handle_bot`: for a
   -- well-typed `raise eff V` it is implied by `h` (pn(V) ⊆ pn(argType) ⊆ eff.params),

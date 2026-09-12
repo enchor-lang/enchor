@@ -37,8 +37,8 @@ private theorem subst_shift_cancel_proc (c : Nat) (v : Val) : ∀ P : Proc,
   match P with
   | .val u => by
       simp only [shiftProc, substProc, subst_shift_cancel_val c v u]
-  | .raise _ u => by
-      simp only [shiftProc, substProc, subst_shift_cancel_val c v u]
+  | .raise _ P => by
+      simp only [shiftProc, substProc, subst_shift_cancel_proc c v P]
   | .app p1 p2 => by
       simp only [shiftProc, substProc,
                  subst_shift_cancel_proc c v p1,
@@ -117,7 +117,7 @@ theorem shift_shift_proc (k n d : Nat) (hnd : n ≤ d) : ∀ P : Proc,
     shiftProc (k + n) 1 (shiftProc k d P) = shiftProc k (d + 1) P := fun P =>
   match P with
   | .val v => congrArg Proc.val (shift_shift_val k n d hnd v)
-  | .raise e u => congrArg (Proc.raise e) (shift_shift_val k n d hnd u)
+  | .raise e P => congrArg (Proc.raise e) (shift_shift_proc k n d hnd P)
   | .app p1 p2 => by
       simp only [shiftProc, shift_shift_proc k n d hnd p1, shift_shift_proc k n d hnd p2]
   | .ite p1 p2 p3 => by
@@ -208,7 +208,7 @@ private theorem subst_shift_comm_proc (n d : Nat) (hnd : n ≤ d) (v' : Val) :
     ∀ P : Proc, substProc (d + 1) v' (shiftProc n 1 P) = shiftProc n 1 (substProc d v' P) := fun P =>
   match P with
   | .val u => congrArg Proc.val (subst_shift_comm_val n d hnd v' u)
-  | .raise e u => congrArg (Proc.raise e) (subst_shift_comm_val n d hnd v' u)
+  | .raise e P => congrArg (Proc.raise e) (subst_shift_comm_proc n d hnd v' P)
   | .app p1 p2 => by
       simp only [shiftProc, substProc,
                  subst_shift_comm_proc n d hnd v' p1,
@@ -291,7 +291,7 @@ theorem shift_comm_val (p q e : Nat) : ∀ (a : Nat) (v : Val),
 theorem shift_comm_proc (p q e : Nat) : ∀ (a : Nat) (P : Proc),
     shiftProc a e (shiftProc (p + a) q P) = shiftProc (p + a + e) q (shiftProc a e P)
   | a, .val v => congrArg Proc.val (shift_comm_val p q e a v)
-  | a, .raise ef u => congrArg (Proc.raise ef) (shift_comm_val p q e a u)
+  | a, .raise ef P => congrArg (Proc.raise ef) (shift_comm_proc p q e a P)
   | a, .app p1 p2 => by
       simp only [shiftProc, shift_comm_proc p q e a p1, shift_comm_proc p q e a p2]
   | a, .ite p1 p2 p3 => by
@@ -406,7 +406,7 @@ theorem subst_shift_comm2_val (idx c d : Nat) (v : Val) : ∀ u : Val,
 theorem subst_shift_comm2_proc (idx c d : Nat) (v : Val) : ∀ P : Proc,
     substProc idx (shiftVal c d v) (shiftProc (c + idx + 1) d P) = shiftProc (c + idx) d (substProc idx v P)
   | .val u => congrArg Proc.val (subst_shift_comm2_val idx c d v u)
-  | .raise e u => congrArg (Proc.raise e) (subst_shift_comm2_val idx c d v u)
+  | .raise e P => congrArg (Proc.raise e) (subst_shift_comm2_proc idx c d v P)
   | .app p1 p2 => by
       simp only [shiftProc, substProc,
                  subst_shift_comm2_proc idx c d v p1, subst_shift_comm2_proc idx c d v p2]
@@ -466,8 +466,8 @@ private theorem shift_substPNames_comm_val (qs ps : List PName) (c d : Nat) : �
 private theorem shift_substPNames_comm_proc (qs ps : List PName) (c d : Nat) : ∀ P : Proc,
     shiftProc c d (substPNamesProc qs ps P) = substPNamesProc qs ps (shiftProc c d P)
   | .val v => by simp only [shiftProc, substPNamesProc, shift_substPNames_comm_val qs ps c d v]
-  | .raise _ u => by
-      simp only [shiftProc, substPNamesProc, shift_substPNames_comm_val qs ps c d u]
+  | .raise _ P => by
+      simp only [shiftProc, substPNamesProc, shift_substPNames_comm_proc qs ps c d P]
   | .app p1 p2 => by
       simp only [shiftProc, substPNamesProc, shift_substPNames_comm_proc qs ps c d p1,
                  shift_substPNames_comm_proc qs ps c d p2]
@@ -583,12 +583,9 @@ theorem lem_typed_shiftfree_proc
         refine ⟨ihP0 c n hc, ?_, ihRetBody (c + 1) n (by simp only [List.length_cons] at *; omega)⟩
         have := ihEffBody (c + 2) n (by simp only [List.length_cons] at *; omega)
         rwa [show c + 1 + 1 = c + 2 from by omega]
-  | raise Γ sig eff v _ _ _ _ _ _ ihv =>
+  | raise Γ sig eff P0 _ _ _ _ _ _ ihP0 =>
       intro c n hc
-      have h := ihv c n hc
-      simp only [shiftProc] at h ⊢
-      injection h with hv
-      rw [hv]
+      simp only [shiftProc, ihP0 c n hc]
   | sub Γ P0 τ1 τ2 ē1 ē2 _ _ _ ih => intro c n hc; exact ih c n hc
 
 -- ─── ProcRed is preserved under shiftProc (silent steps only) ────────────────
@@ -763,6 +760,20 @@ inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
       TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ2 ē →
       TypedEC F D Θ Γ rest τ2 τresult ē ēresult →
       TypedEC F D Θ Γ (.handle h :: rest) h.retVarTy τresult (h.eff :: ē) ēresult
+
+  -- [ERaise]   the hole is the raise's argument, typed at the effect's argument
+  --            type with an empty row; the frame *adds* `eff` going outward.
+  | raise (rest : EvalCtx) (τresult : Ty) (ēresult : List Effect)
+          (sig : EffSig) (eff : Effect) :
+      sig ∈ F →
+      sig.name = eff.name →
+      sig.params.length = eff.params.length →
+      eff.params.Nodup →
+      eff.params.toFinset ⊆ Θ →
+      TypedEC F D Θ Γ rest (substPNamesTy sig.params eff.params sig.retType)
+        τresult [eff] ēresult →
+      TypedEC F D Θ Γ (.raise eff :: rest)
+        (substPNamesTy sig.params eff.params sig.argType) τresult [] ēresult
 
   -- [ESub]
   | sub (ctx : EvalCtx) (τ1 τ2 τ1' τ2' : Ty) (ē1 ē2 ē1' ē2' : List Effect) :
@@ -1187,8 +1198,8 @@ theorem lem_inv_call
 
 theorem lem_inv_raise
     (F : List EffSig) (D : List ProcDef) (hWFF : WFEffSigs F)
-    (Θ : PCtx) (Γ : TyCtx) (eff : Effect) (v : Val) (τ : Ty) (ē_outer : List Effect)
-    (hM : TypedN F D Θ Γ (.raise eff v) τ ē_outer) :
+    (Θ : PCtx) (Γ : TyCtx) (eff : Effect) (P : Proc) (τ : Ty) (ē_outer : List Effect)
+    (hM : TypedN F D Θ Γ (.raise eff P) τ ē_outer) :
     ∃ sig : EffSig,
       sig ∈ F ∧
       sig.name = eff.name ∧
@@ -1196,11 +1207,11 @@ theorem lem_inv_raise
       eff.params.Nodup ∧
       eff.params.toFinset ⊆ Θ ∧
       eff ∈ ē_outer ∧
-      TypedN F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) [] ∧
+      TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) [] ∧
       TySub Θ (substPNamesTy sig.params eff.params sig.retType) τ := by
-  generalize h : (Proc.raise eff v) = M at hM
+  generalize h : (Proc.raise eff P) = M at hM
   induction hM with
-  | raise Γ sig eff0 v0 hSig hName hLen hNodup hPs hv ihv =>
+  | raise Γ sig eff0 P0 hSig hName hLen hNodup hPs hv ihv =>
       simp only [Proc.raise.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       have hWFsig := hWFF.2 sig hSig
@@ -1362,10 +1373,10 @@ theorem lem_weakening_general
           simpa [shiftHandler] using this
         · have := ihRetBody (tr :: Γ') (by simp [hΓ, Handler.retVarTy])
           simpa [shiftHandler] using this
-  | raise Γ'' sig eff v hSig hName hLen hNodup hPs hv ihv =>
+  | raise Γ'' sig eff P0 hSig hName hLen hNodup hPs hP0 ihP0 =>
       simp only [shiftProc]
-      exact TypedN.raise Θ (Γ' ++ Δ ++ Γ) sig eff (shiftVal Γ'.length Δ.length v)
-        hSig hName hLen hNodup hPs (by simpa only [shiftProc] using ihv Γ' hΓ)
+      exact TypedN.raise Θ (Γ' ++ Δ ++ Γ) sig eff (shiftProc Γ'.length Δ.length P0)
+        hSig hName hLen hNodup hPs (ihP0 Γ' hΓ)
   | sub Γ'' P0 τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       exact TypedN.sub Θ (Γ' ++ Δ ++ Γ) _ τ1 τ2 ē1 ē2 (ihInner Γ' hΓ) hTySub hEffSub
 
@@ -1414,6 +1425,9 @@ theorem lem_weakening_TypedEC
           (by simpa [Handler.retVarTy] using hPnRet) ?_ ?_ ihRest
         · simpa using lem_weakening_general F D Θ Γ Δ [tk, tx] body_eff τ2' ē (by simpa using hEffBody)
         · simpa using lem_weakening_general F D Θ Γ Δ [tr] body_ret τ2' ē (by simpa using hRetBody)
+  | raise rest τresult ēresult sig eff hSig hName hLen hNodup hPs hRest ihRest =>
+      simp only [List.map_cons, shiftFrame]
+      exact TypedEC.raise _ τresult ēresult sig eff hSig hName hLen hNodup hPs ihRest
   | sub ctx' τ1' τ2'' τ1'' τ2''' ē1' ē2' ē1'' ē2'' hTySub1 hTySub2 hEffSub1 hEffSub2 hInner ihInner =>
       exact TypedEC.sub _ τ1' τ2'' τ1'' τ2''' ē1' ē2' ē1'' ē2'' hTySub1 hTySub2 hEffSub1 hEffSub2
         ihInner
@@ -1524,10 +1538,9 @@ theorem lem_varSub_proc_generalized
           simpa [substHandler] using this
         · have := ihRetBody (tr :: Γ1) Γ hV (by simp [hΓ', Handler.retVarTy])
           simpa [substHandler] using this
-  | raise Γ' sig eff v hSig hName hLen hNodup hPs hv ihv =>
-      exact TypedN.raise Θ (Γ1 ++ Γ) sig eff (substVal Γ1.length V v)
-        hSig hName hLen hNodup hPs
-        (by simpa only [substProc] using ihv Γ1 Γ hV hΓ')
+  | raise Γ' sig eff P0 hSig hName hLen hNodup hPs hP0 ihP0 =>
+      exact TypedN.raise Θ (Γ1 ++ Γ) sig eff (substProc Γ1.length V P0)
+        hSig hName hLen hNodup hPs (ihP0 Γ1 Γ hV hΓ')
   | sub Γ' P0 τ1' τ2' ē1' ē2' hInner hTySub hEffSub ihInner =>
       exact TypedN.sub Θ (Γ1 ++ Γ) _ τ1' τ2' ē1' ē2' (ihInner Γ1 Γ hV hΓ') hTySub hEffSub
 
@@ -1561,6 +1574,19 @@ theorem lem_effectsToContexts
       simp only [EvalCtx.fill, List.foldl_cons] at hM
       obtain ⟨τ_mid, ē_mid, hRest, hFillM⟩ := ih τ ē (f.fill M) hM
       cases f with
+      | raise e =>
+          simp only [Frame.fill] at hFillM
+          obtain ⟨sig, hSig, hName, hLen, hNodup, hPs, hEffMem, hArg, hRetSub⟩ :=
+            lem_inv_raise F D hWFF Θ Γ e M τ_mid ē_mid hFillM
+          have hPnMid := lem_pn_in_pctx F D hWFF hWFD Θ Γ _ τ_mid ē_mid hFillM
+          have hPnτ := lem_pn_in_pctx F D hWFF hWFD Θ Γ _ τ ē hM
+          refine ⟨substPNamesTy sig.params e.params sig.argType, [],
+            TypedEC.raise rest τ ē sig e hSig hName hLen hNodup hPs ?_, hArg⟩
+          exact TypedEC.sub rest τ_mid τ _ τ ē_mid ē [e] ē hRetSub
+            (TySub.refl Θ τ hPnτ.1) ⟨fun x hx => by
+              simpa using (List.mem_singleton.mp (by simpa using hx)) ▸ hEffMem,
+             hPnMid.2⟩
+            ⟨List.Subset.refl _, hPnτ.2⟩ hRest
       | appL P2 =>
           simp only [Frame.fill] at hFillM
           obtain ⟨t, hM', hP2⟩ := lem_inv_app F D hWFF hWFD Θ Γ M P2 τ_mid ē_mid hFillM
@@ -1623,6 +1649,10 @@ theorem lem_contextSub
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
       exact ihRest (.handle M h) (TypedN.handle Θ Γ qs M h τ2' ē sig hSig hName hSigPs hLen
         hNodup hEffTy hContTy hSub hEffBody hRetBody hM)
+  | raise rest τresult ēresult sig eff hSig hName hLen hNodup hPs hRest ihRest =>
+      intro M hM
+      simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
+      exact ihRest (.raise eff M) (TypedN.raise Θ Γ sig eff M hSig hName hLen hNodup hPs hM)
   | sub ctx' τ1' τ2' τ1'' τ2'' ē1' ē2' ē1'' ē2'' hTySub1 hTySub2 hEffSub1 hEffSub2 hInner ihInner =>
       intro M hM
       exact TypedN.sub Θ Γ (ctx'.fill M) τ2' τ2'' ē2' ē2''
@@ -1936,7 +1966,7 @@ theorem lem_procsub_in_proc
       simp only [substPNamesProc, substPNamesEffRow, List.map_nil, hT1'] at hv'
       simp only [substPNamesProc, substPNamesEffRow, List.map_cons, List.map_nil, hT2']
       exact TypedN.raise (F := F) (D := D) _ _ sig (substPNamesEffect qs ps eff)
-        (substPNamesVal qs ps v) hSig
+        (substPNamesProc qs ps v) hSig
         (by simp [substPNamesEffect, hName])
         (by simp [substPNamesEffect, hLen'])
         (by simpa [substPNamesEffect] using hNodup'')
@@ -2042,7 +2072,7 @@ theorem procRed_preservation
       obtain ⟨τ0, ē0, qs, sig', hSub, hESub, hSig', hName', hSigPs, hLen, hNodup, hEffTy, hContTy,
         hSubΘ, hEffBody, hRetBody, hM0⟩ :=
         lem_inv_handle F D hWFF hWFD Θ Γ
-          (ctx.fill (.raise h.eff v)) h τ ē hP
+          (ctx.fill (.raise h.eff (.val v))) h τ ē hP
       -- sig (from the reduction) and sig' (from the typing derivation) are both
       -- the signature of h.eff in F, hence equal by uniqueness of effect names.
       have hSigEq : sig' = sig :=
@@ -2053,9 +2083,9 @@ theorem procRed_preservation
       -- Decompose the redex `raise h.eff v` sitting in the hole of ctx.
       obtain ⟨τ1, ē1, hCtxTy, hHole⟩ :=
         lem_effectsToContexts F D hWFF hWFD Θ Γ ctx h.retVarTy (h.eff :: ē0)
-          (.raise h.eff v) hM0
+          (.raise h.eff (.val v)) hM0
       obtain ⟨sig_r, hSigR, hNameR, hLenR, hNodupR, hPsΘ, hEffMem, hV, hT2Sub⟩ :=
-        lem_inv_raise F D hWFF Θ Γ h.eff v τ1 ē1 hHole
+        lem_inv_raise F D hWFF Θ Γ h.eff (.val v) τ1 ē1 hHole
       have hSigREq : sig_r = sig :=
         List.inj_on_of_nodup_map hWFF.1 hSigR hSigF (hNameR.trans hSigName.symm)
       rw [hSigREq] at hV hT2Sub
@@ -2162,7 +2192,7 @@ theorem pnVal_ctx_irrel (Γ Δ : TyCtx) : ∀ v : Val, pnVal Γ v = pnVal Δ v
 
 theorem pnProc_ctx_irrel (Γ Δ : TyCtx) : ∀ P : Proc, pnProc Γ P = pnProc Δ P
   | .val v        => by simp only [pnProc, pnVal_ctx_irrel Γ Δ v]
-  | .raise _ u    => by simp only [pnProc, pnVal_ctx_irrel Γ Δ u]
+  | .raise _ P    => by simp only [pnProc, pnProc_ctx_irrel Γ Δ P]
   | .app P1 P2    => by simp only [pnProc, pnProc_ctx_irrel Γ Δ P1, pnProc_ctx_irrel Γ Δ P2]
   | .ite P P1 P2  => by
       simp only [pnProc, pnProc_ctx_irrel Γ Δ P, pnProc_ctx_irrel Γ Δ P1,
@@ -2200,7 +2230,7 @@ theorem pnVal_shift : ∀ (Γ : TyCtx) (c d : Nat) (v : Val), pnVal Γ (shiftVal
 
 theorem pnProc_shift : ∀ (Γ : TyCtx) (c d : Nat) (P : Proc), pnProc Γ (shiftProc c d P) = pnProc Γ P
   | Γ, c, d, .val v        => by simp only [shiftProc, pnProc, pnVal_shift Γ c d v]
-  | Γ, c, d, .raise _ u    => by simp only [shiftProc, pnProc, pnVal_shift Γ c d u]
+  | Γ, c, d, .raise _ P    => by simp only [shiftProc, pnProc, pnProc_shift Γ c d P]
   | Γ, c, d, .app P1 P2    => by
       simp only [shiftProc, pnProc, pnProc_shift Γ c d P1, pnProc_shift Γ c d P2]
   | Γ, c, d, .ite P P1 P2  => by

@@ -55,7 +55,7 @@ def pnProc (Γ : TyCtx) : Proc → Finset PName
       {p} ∪ pnBranches Γ branches
   | .handle P hdl    =>
       pnProc Γ P ∪ pnHandler Γ hdl
-  | .raise e v       => pnEff e ∪ pnVal Γ v
+  | .raise e P       => pnEff e ∪ pnProc Γ P
   | .call _ ps       => ps.toFinset
 
 -- Union of `pnProc` over the bodies of an `offer`'s branches.
@@ -232,14 +232,14 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   --     τ₁ = substPNamesTy qs ps sig.argType →
   --     τ₂ = substPNamesTy qs ps sig.retType →
   --     TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) []
-  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (v : Val) :
+  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (P : Proc) :
       sig ∈ F →
       sig.name = eff.name →
       sig.params.length = eff.params.length →
       eff.params.Nodup →
       eff.params.toFinset ⊆ Θ →
-      TypedN F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) [] →
-      TypedN F D Θ Γ (.raise eff v) (substPNamesTy sig.params eff.params sig.retType) [eff]
+      TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) [] →
+      TypedN F D Θ Γ (.raise eff P) (substPNamesTy sig.params eff.params sig.retType) [eff]
 
   -- [Sub]   T₁ ≤ T₂,  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :

@@ -519,7 +519,7 @@ mutual
     | .select _ _ body => FreeInNProc j body
     | .offer _ brs     => FreeInNBrs j brs
     | .handle body h   => FreeInNProc j body ∨ FreeInNHandler j h
-    | .raise _ v       => FreeInNVal j v
+    | .raise _ P       => FreeInNProc j P
     | .call _ _        => False
   private def FreeInNHandler (j : Nat) : Network.Handler → Prop
     | .mk _ _ _ bodyEff _ bodyRet =>
@@ -579,10 +579,10 @@ mutual
         simp only [FreeInNProc] at hF
         simp only [Network.shiftProc, Network.substProc]
         exact congrArg Network.Proc.val (shift_subst_recover_val c w v hF)
-    | .raise e v, hF => by
+    | .raise e P, hF => by
         simp only [FreeInNProc] at hF
         simp only [Network.shiftProc, Network.substProc]
-        exact congrArg (Network.Proc.raise e) (shift_subst_recover_val c w v hF)
+        exact congrArg (Network.Proc.raise e) (shift_subst_recover_proc c w P hF)
     | .app P1 P2, hF => by
         simp only [FreeInNProc, not_or] at hF
         simp only [Network.shiftProc, Network.substProc,
@@ -658,9 +658,9 @@ mutual
     | val v =>
         simp only [Network.shiftProc, FreeInNProc]
         exact fv_shift_val c j v hjc
-    | raise _ v =>
+    | raise _ P =>
         simp only [Network.shiftProc, FreeInNProc]
-        exact fv_shift_val c j v hjc
+        exact fv_shift_proc c j P hjc
     | app P1 P2 =>
         simp only [Network.shiftProc, FreeInNProc]
         exact or_congr (fv_shift_proc c j P1 hjc) (fv_shift_proc c j P2 hjc)
@@ -3529,7 +3529,7 @@ theorem proj_type_preservation
       rw [lem_projTy_substPNames hqsNodup hNodup hLen.symm hq0 hr hArgSub hArgNodup] at hArg
       have hmain := Network.TypedN.raise (F := projCEffSigs F) (D := D_n) (Θ \ {r}) (projCtx Γ r)
         (projCEffSigAt sig i)
-        { name := eff.name ++ "_" ++ toString i, params := eff.params.eraseIdx i } v
+        { name := eff.name ++ "_" ++ toString i, params := eff.params.eraseIdx i } (.val v)
         (projCEffSigAt_mem_projCEffSigs hSig i hiltq)
         (by simp only [projCEffSigAt, hName])
         (by simp only [projCEffSigAt]
