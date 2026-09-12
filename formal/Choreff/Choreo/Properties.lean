@@ -3735,11 +3735,13 @@ theorem lem_pnTy_inner_sub_pnChoreo
       simp only [pnChoreo, pnCHandler]
       exact Finset.Subset.trans ihRetBody
         (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right)
-  | raise Θ Γ ps qs t1 t2 sig eff hSig _ _ hSigPs hEffPs hLen _ _ ht2 =>
-    simp only [pnChoreo, pnVal, pnEff, pnTy_inner, hEffPs]
+  | raise Θ Γ sig eff v hSig _ hLen _ _ _ _ =>
+    simp only [pnChoreo, pnEff]
     obtain ⟨_, _, hRetPn⟩ := hWFF.2 sig hSig
     exact Finset.Subset.trans (pnTy_inner_sub_pnTy _)
-      (ht2 ▸ lem_procsub_in_ty qs ps sig.retType hLen (hSigPs ▸ hRetPn.1))
+      (Finset.Subset.trans
+        (lem_procsub_in_ty sig.params eff.params sig.retType hLen.symm hRetPn.1)
+        Finset.subset_union_left)
   | sub Θ Γ m t1 t2 ē1 ē2 _ hTySub _ ihInner =>
     rw [← TySub_pnTy_inner hTySub]
     exact ihInner
@@ -3841,13 +3843,13 @@ theorem lem_pnTy_dom_sub_pnChoreo
       simp only [pnChoreo, pnCHandler]
       exact Finset.Subset.trans ihRetBody
         (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_right)
-  | raise Θ Γ ps qs t1 t2 sig eff hSig _ _ hSigPs hEffPs hLen _ ht1 ht2 =>
-    simp only [pnChoreo, pnVal, pnEff, pnTy_dom, hEffPs]
-    obtain ⟨_, hArgPn, hRetPn⟩ := hWFF.2 sig hSig
-    exact Finset.union_subset
-      (ht1 ▸ lem_procsub_in_ty qs ps sig.argType hLen (hSigPs ▸ hArgPn))
-      (Finset.Subset.trans (pnTy_dom_sub_pnTy _)
-        (ht2 ▸ lem_procsub_in_ty qs ps sig.retType hLen (hSigPs ▸ hRetPn.1)))
+  | raise Θ Γ sig eff v hSig _ hLen _ _ _ _ =>
+    simp only [pnChoreo, pnEff]
+    obtain ⟨_, _, hRetPn⟩ := hWFF.2 sig hSig
+    exact Finset.Subset.trans (pnTy_dom_sub_pnTy _)
+      (Finset.Subset.trans
+        (lem_procsub_in_ty sig.params eff.params sig.retType hLen.symm hRetPn.1)
+        Finset.subset_union_left)
   | sub Θ Γ m t1 t2 ē1 ē2 _ hTySub _ ihInner =>
     exact Finset.Subset.trans (lem_pnTy_dom_antitone hTySub) ihInner
 
@@ -3986,16 +3988,14 @@ theorem lem_pnTy_inner_unique
     subst hτ'
     simp only [pnTy_inner]
     exact ihBody (by simp; exact ⟨hNodup, hΓ⟩) hBodyB
-  | raise _ Γ ps qs _ t2 sig eff hSig _ hName hSigPs hEffPs hLen _ _ ht2 =>
-    -- pnTy_inner = pnTy_inner t2 = pnTy_inner (substPNamesTy qs ps sig.retType).
-    -- hM' uses the same eff, so WFEffSigs uniqueness forces sig' = sig.
-    obtain ⟨ps', qs', sig', _, _, _, t2', hSig', _, hName', hSigPs', hEffPs', hLen',
-            _, _, hT2Sub', hτ'⟩ := lem_inv_raise F D hWFF Θ' Γ eff t' ē' hM'
-    subst hτ'
-    simp only [pnTy_inner]
+  | raise _ Γ sig eff v hSig hName _ _ _ _ _ =>
+    -- Both derivations raise the same eff, so WFEffSigs uniqueness forces sig' = sig;
+    -- the result type is then the same up to a TySub, which preserves pnTy_inner.
+    obtain ⟨sig', hSig', hName', _, _, _, _, _, hT2Sub'⟩ :=
+      lem_inv_raise F D hWFF Θ' Γ eff v t' ē' hM'
     have hSigEq := lem_effsig_unique_by_name F hWFF.1 sig' sig hSig' hSig (hName'.trans hName.symm)
     subst hSigEq
-    rw [← TySub_pnTy_inner hT2Sub', ← hSigPs', hSigPs, ← hEffPs', hEffPs, ht2]
+    exact TySub_pnTy_inner hT2Sub'
   -- ── Compound forms ───────────────────────────────────────────────────────
   | app _ Γ m1 _ t_arg t_ret ps_app ē_app _ _ ihm1 _ =>
     -- pnTy_inner of m1's arrow type is pnTy_inner t_ret.
