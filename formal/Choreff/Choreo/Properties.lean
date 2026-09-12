@@ -2646,9 +2646,9 @@ private lemma lem_val_const_basety
     | baseat => exact ih c p α hmv rfl
   | var _ _ x _ hLookup _ =>
     exact absurd hmv (by simp)
-  | com | abs | raise =>
+  | com | abs =>
     simp only [reduceCtorEq] at hτ
-  | sel | app | ite | letIn | call | handle =>
+  | sel | app | ite | letIn | call | handle | raise =>
     exact absurd hmv (by simp)
 
 -- lem_preservationSmall (Small Step Preservation)
@@ -2708,8 +2708,8 @@ theorem lem_preservationSmall
     cases hRed with
     | commute f a m _ => cases f <;> simp_all [Frame.fill]
     | _ => simp_all
-  | raise Θ Γ ps qs t1 t2 sig eff hSig hIn hName hSigPs hEffPs hLen hNodup hT1 hT2 =>
-    generalize h : Choreo.val (Val.raise eff) = M_gen
+  | raise Θ Γ sig eff v hSig hName hLen hNodup hPs hV ihV =>
+    generalize h : Choreo.raise eff v = M_gen
     intro M' lbl hRed
     cases hRed with
     | commute f a m _ => cases f <;> simp_all [Frame.fill]
@@ -2943,8 +2943,10 @@ theorem lem_preservationSmall
         cases ht with
         | inl hCtxBv => exact hBv t hCtxBv
         | inr hΓBv => exact hΓ t hΓBv
-      obtain ⟨t', ps', hRaise, hv⟩ := lem_inv_app hWFF hWFD hWFTys hHole
-      obtain ⟨_, _, sig'', ps'', ē'', t1, t2, hSig', hPs, hName', hSigPs', hEffPs', hLen', hEffMem, hT1Sub, hT2Sub, hT⟩ := lem_inv_raise F D hWFF _ _ _ _ _ hRaise
+      -- `raise` is now a term former, so the hole is inverted directly.
+      have hWFhole := lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hHole hWFTys
+      obtain ⟨sig'', hSig', hName', hLen'', hNodup'', hPs, hEffMem, hv, hT2Sub⟩ :=
+        lem_inv_raise F D hWFF _ _ _ _ _ _ hHole
       have hSigEq : sig' = sig'' :=
         List.inj_on_of_nodup_map hWFF.1 hSig hSig' (hSigName.trans hName'.symm)
       subst hSigEq
@@ -2952,11 +2954,7 @@ theorem lem_preservationSmall
         have hSigInF : sig ∈ F := by assumption
         exact List.inj_on_of_nodup_map hWFF.1 hSigInF hSig (hName.trans hSigName.symm)
       subst hSigEq'
-      obtain ⟨rfl⟩ := hSigPs.symm.trans hSigPs'
-      subst hEffPs'
-
-      simp only [Ty.arrow.injEq] at hT
-      obtain ⟨rfl, rfl, rfl, rfl⟩ := hT
+      rw [hSigPs] at hv hT2Sub
 
       have hCtxEmpty := by exact lem_steppable_ctx_empty_binders F D h.eff.params Θ' Γ ctx _ _ _ _ hCtx hStep
       rw [hCtxEmpty] at hv
@@ -2991,7 +2989,7 @@ theorem lem_preservationSmall
       simp [WFEffSig] at hWFF'
       rw [hSigPs] at hWFF'
       have hWFm := lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hm hΓ
-      have hWFretBody := lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hv hΓ
+      have hWFretBody := hWFhole
 
       -- Θ ; Γ, T₂[qs/h.eff.params] ⊢ v : T₂[qs/h.eff.params] | ē
       have hy :=
@@ -3058,13 +3056,11 @@ theorem lem_preservationSmall
         exact TypedC.abs Θ _ _ _ _ _ _ hHandle (lem_TyEffNodup_substPNames qs h.eff.params _ hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2) hTkPn
 
       -- Θ ; Γ ⊢ v : T₁[qs/h.eff.params] | ē
-      have hv' : TypedC F D Θ Γ (Choreo.val v) (substPNamesTy qs h.eff.params sig.argType) [] := by
-        have hEffFree := lem_val_EffectFree F D hWFF _ _ _ _ _ hv
-        have hPCtxExt := lem_pctx_extend F D Θ' Θ _ _ _ _ hEffFree (Finset.Subset.trans (lem_context_pctx_monotone F D _ _ _ _ _ _ _ _ hCtx') (Finset.Subset.trans hIn hTkPn))
-        exact TypedC.sub _ _ _ _ _ _ _ hPCtxExt
-          (TySub_mono (Finset.Subset.trans (lem_context_pctx_monotone F D _ _ _ _ _ _ _ _ hCtx')
-            (Finset.Subset.trans hIn hTkPn)) hT1Sub)
-          ⟨by simp [pnEffRow], List.Subset.refl _, by simp [EffRowNodup]⟩
+      -- `hv` already carries the exact argument type and an empty effect row.
+      have hv' : TypedC F D Θ Γ (Choreo.val v) (substPNamesTy qs h.eff.params sig.argType) [] :=
+        lem_pctx_extend F D Θ' Θ _ _ _ _ hv
+          (Finset.Subset.trans (lem_context_pctx_monotone F D _ _ _ _ _ _ _ _ hCtx')
+            (Finset.Subset.trans hIn hTkPn))
 
       have hSubv : TypedC F D Θ (h.contVarTy :: Γ) (substChoreo 1 v h.effBody) t ē := by
         rw [←hT1] at hv'
