@@ -262,18 +262,6 @@ inductive ProjVal (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (h : p ≠ q) :
       ProjVal F D hWFF hWFD p Γ (.const c q) .bot
 
-  | raise_in (Γ : List Choreo.Ty) (eff e : Effect)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-    --   (hTyped : TypedC F D Θ Γ (.val (.raise eff)) ty [])
-      (h : projEffect eff p = some e) :
-      ProjVal F D hWFF hWFD p Γ (.raise eff) (.raise e)
-
-  | raise_bot (Γ : List Choreo.Ty) (eff : Effect)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-    --   (hTyped : TypedC F D Θ Γ (.val (.raise eff)) ty [])
-      (h : projEffect eff p = none) :
-      ProjVal F D hWFF hWFD p Γ (.raise eff) .bot
-
 -- ─── Choreography projection ──────────────────────────────────────────────────
 
 inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
@@ -401,6 +389,20 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     --   (hTyped : TypedC F D Θ Γ (.handle M h) ty el)
       (hps : p ∉ h.eff.params) (hpn : p ∉ pnChoreo Γ M ∪ pnCHandler Γ h) :
       ProjChoreo F D hWFF hWFD p Γ (.handle M h) (.val .bot)
+
+  -- `raise` is a term former now, so its projection lives here rather than in
+  -- ProjVal.  p participates exactly when it occupies one of eff's slots.
+  | raise_in (Γ : List Choreo.Ty) (eff e : Effect)
+      (V : Choreo.Val) (v : Network.Val)
+      (h : projEffect eff p = some e)
+      (hv : ProjVal F D hWFF hWFD p Γ V v) :
+      ProjChoreo F D hWFF hWFD p Γ (.raise eff V) (.raise e v)
+
+  | raise_bot (Γ : List Choreo.Ty) (eff : Effect)
+      (V : Choreo.Val) (v : Network.Val)
+      (h : projEffect eff p = none)
+      (hv : ProjVal F D hWFF hWFD p Γ V v) :
+      ProjChoreo F D hWFF hWFD p Γ (.raise eff V) (.val .bot)
 
   | call_in (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
