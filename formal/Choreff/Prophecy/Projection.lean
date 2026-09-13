@@ -252,9 +252,10 @@ theorem projection_normal_step
                     exact absurd hpa (by simpa only [Finset.mem_union] using hp')
                 | letIn_in _ _ _ _ P1' Q hp' h1' h2' =>
                     obtain rfl : P1' = P1 := ProjChoreo.inj_eq h1' h1
-                    obtain ⟨nf₀, hPeq₀, hQeq, hHandleId⟩ :=
-                      lem_proj_frame_shift (Δ := [t]) hpBig hnNProj' hMProj hpm h2
-                        (by simpa using h2')
+                    obtain ⟨nf₀, hPeq₀, hQeqIn, -, hHandleId⟩ :=
+                      lem_proj_frame_shift (Δ := [t]) (projCEffSigs F) D_n hpBig hnNProj'
+                        hMProj h2 (by simpa using h2')
+                    have hQeq := hQeqIn hpm
                     rw [hPeq₀, hQeq]
                     refine hstep (by rw [hPeq₀] at hPty; exact hPty) ?_
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
@@ -355,8 +356,10 @@ theorem projection_normal_step
         have hOutM := lem_proj_ansCtx_out F D hWFF hWFD Γ p a hpa hnN
         have hOutM' := lem_proj_ansCtx_out F D hWFF hWFD Γ p a hpa hM'Proj
         rw [← hbLen] at hOutM hOutM'
-        obtain ⟨nf₀, hP, hP', -⟩ :=
-          lem_proj_frame_shift (Δ := a.binders) hpBig hnN hMProj hpm hOutM hOutM'
+        obtain ⟨nf₀, hP, hP'In, -, -⟩ :=
+          lem_proj_frame_shift (Δ := a.binders) (projCEffSigs F) D_n hpBig hnN hMProj
+            hOutM hOutM'
+        have hP' := hP'In hpm
         rw [← Network.shiftProc_frame_fill, ← hP] at hP'
         -- shifting is injective, so the two projections agree
         have hEq : P' = P := by
