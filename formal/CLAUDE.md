@@ -81,8 +81,9 @@ end of this section.
 **Outstanding `sorry`s** (all pre-existing or in-progress work, none regressions):
 
 - `Projection/Properties.lean` — `lem_proj_distinct` and two dependents (deferred long ago).
-- `Prophecy/Projection.lean` — `projection_normal_step`, `projection_normal`; the bridge
-  from `ChoreoNormRed` to `ProphecyProcRedStar` on projections. Not started.  This is the
+- `Prophecy/Projection.lean` — `projection_normal_step` (the `commute` case, partly),
+  `projection_normal`; the bridge from `ChoreoNormRed` to `ProphecyProcRedStar` on
+  projections.  The `app` case and the `selA` half of `commute` are proved.  This is the
   only remaining `sorry` in `Prophecy/`; `Defs`, `Ctx`, `Preservation` and `Substitution`
   are all clean.
 

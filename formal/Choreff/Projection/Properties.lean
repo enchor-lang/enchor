@@ -1934,7 +1934,8 @@ private lemma lem_pnEffRow_projEffRow_sub {ē : List Effect} {p : PName} (hND : 
 
 -- ─── Helper: projTy returns .bot when p is not in pnTy ───────────────────────
 
-private lemma projTy_bot_of_not_mem : ∀ {t : Choreo.Ty} {p : PName},
+-- (public: also used by `Prophecy/Projection.lean`)
+lemma projTy_bot_of_not_mem : ∀ {t : Choreo.Ty} {p : PName},
     p ∉ Choreo.pnTy t → projTy t p = .bot := by
   intro t
   induction t with
