@@ -2619,6 +2619,109 @@ theorem lem_proj_frame {f : Choreo.Frame}
           simp [Network.substProc, Network.substVal] at hRed2
           exact ProcSilentSteps.step (Network.ProcStep.ofRed hRed1) (ProcSilentSteps.step (Network.ProcStep.ofRed (hRed2 _)) (ProcSilentSteps.refl _))
 
+-- The network frame a Choreo frame projects to is determined by the frame alone,
+-- and projecting the *shifted* frame gives the *shifted* network frame.  Stated
+-- as a single existential over both instances so the caller never has to name
+-- `nf` (which `lem_proj_frame` only produces existentially).
+--
+-- `p ∈ pn(N)` rules out the `_bot`/`_obs` projection variants, in which the
+-- frame would be erased rather than turned into a network frame.
+theorem lem_proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
+    {N : Choreo.Choreo} {nN nfN : Network.Proc}
+    (hpN : p ∈ Choreo.pnChoreo Γ N)
+    (hN : ProjChoreo F D hWFF hWFD p Γ N nN)
+    (hfN : ProjChoreo F D hWFF hWFD p Γ (f.fill N) nfN)
+    {N' : Choreo.Choreo} {nN' nfN' : Network.Proc}
+    (hpN' : p ∈ Choreo.pnChoreo (Δ ++ Γ) N')
+    (hN' : ProjChoreo F D hWFF hWFD p (Δ ++ Γ) N' nN')
+    (hfN' : ProjChoreo F D hWFF hWFD p (Δ ++ Γ)
+              ((Choreo.shiftFrame 0 Δ.length f).fill N') nfN') :
+    ∃ nf : Network.Frame,
+      nfN = nf.fill nN ∧
+      nfN' = (Network.shiftFrame 0 Δ.length nf).fill nN' := by
+  cases f with
+  | appR V =>
+      simp only [Choreo.Frame.fill, Choreo.shiftFrame] at hfN hfN'
+      cases hfN with
+      | app_bot _ _ _ _ _ hp _ _ => exact absurd (Or.inr hpN) hp
+      | app_in _ _ _ v PN hp hv hPN =>
+          obtain rfl : PN = nN := ProjChoreo.inj_eq hPN hN
+          cases hfN' with
+          | app_bot _ _ _ _ _ hp' _ _ => exact absurd (Or.inr hpN') hp'
+          | app_in _ _ _ v' PN' hp' hv' hPN' =>
+              obtain rfl : PN' = nN' := ProjChoreo.inj_eq hPN' hN'
+              obtain rfl : v' = Network.shiftVal 0 Δ.length v :=
+                ProjVal.inj_eq hv' (ProjVal.shift_nil Δ hv)
+              exact ⟨.appR v, rfl, rfl⟩
+  | ite q mt me =>
+      simp only [Choreo.Frame.fill, Choreo.shiftFrame] at hfN hfN'
+      cases hfN with
+      | ite_obs_out _ _ _ _ _ _ _ hpM _ _ _ _ _ => exact absurd hpN hpM
+      | ite_owner _ _ _ _ PM PM1 PM2 hM hM1 hM2 =>
+          obtain rfl : PM = nN := ProjChoreo.inj_eq hM hN
+          cases hfN' with
+          | ite_obs_in _ _ _ _ _ _ _ _ _ _ hpq _ _ _ _ => exact absurd rfl hpq
+          | ite_obs_out _ _ _ _ _ _ _ _ _ hpq _ _ _ => exact absurd rfl hpq
+          | ite_owner _ _ _ _ PM' PM1' PM2' hM' hM1' hM2' =>
+              obtain rfl : PM' = nN' := ProjChoreo.inj_eq hM' hN'
+              obtain rfl := ProjChoreo.inj_eq hM1' (ProjChoreo.shift_nil Δ hM1)
+              obtain rfl := ProjChoreo.inj_eq hM2' (ProjChoreo.shift_nil Δ hM2)
+              exact ⟨.ite PM1 PM2, rfl, rfl⟩
+      | ite_obs_in _ _ _ _ PM PM1 PM2 merged hpM _ hpq hM hM1 hM2 hMerge =>
+          obtain rfl : PM = nN := ProjChoreo.inj_eq hM hN
+          cases hfN' with
+          | ite_owner _ _ _ _ _ _ _ _ _ _ => exact absurd rfl hpq
+          | ite_obs_out _ _ _ _ _ _ _ hpM' _ _ _ _ _ => exact absurd hpN' hpM'
+          | ite_obs_in _ _ _ _ PM' PM1' PM2' merged' _ _ _ hM' hM1' hM2' hMerge' =>
+              obtain rfl : PM' = nN' := ProjChoreo.inj_eq hM' hN'
+              obtain rfl := ProjChoreo.inj_eq hM1' (ProjChoreo.shift_nil Δ hM1)
+              obtain rfl := ProjChoreo.inj_eq hM2' (ProjChoreo.shift_nil Δ hM2)
+              obtain rfl : merged' = Network.shiftProc 0 Δ.length merged :=
+                MergeProc.inj_eq hMerge' (MergeProc.shift 0 Δ.length hMerge)
+              refine ⟨.appR (.lam .bot (Network.shiftProc 0 1 merged)), rfl, ?_⟩
+              simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill,
+                Network.shiftProc_comm_zero]
+  | letL ty m2 =>
+      simp only [Choreo.Frame.fill, Choreo.shiftFrame] at hfN hfN'
+      cases hfN with
+      | letIn_obs _ _ _ _ _ hp _ => exact absurd (Or.inr hpN) hp
+      | letIn_in _ _ _ _ P1 P2 hp h1 h2 =>
+          obtain rfl : P1 = nN := ProjChoreo.inj_eq h1 hN
+          cases hfN' with
+          | letIn_obs _ _ _ _ _ hp' _ => exact absurd (Or.inr hpN') hp'
+          | letIn_in _ _ _ _ P1' P2' hp' h1' h2' =>
+              obtain rfl : P1' = nN' := ProjChoreo.inj_eq h1' hN'
+              obtain rfl : P2' = Network.shiftProc 1 Δ.length P2 :=
+                ProjChoreo.inj_eq h2' (by simpa using ProjChoreo.shift Δ [ty] h2)
+              exact ⟨.appR (.lam (projTy ty p) P2), rfl, rfl⟩
+  | handle h =>
+      simp only [Choreo.Frame.fill, Choreo.shiftFrame] at hfN hfN'
+      cases hfN with
+      | handle_bot _ _ _ _ hpn => exact absurd (Finset.mem_union_left _ hpN) hpn
+      | handle_in _ _ _ PM nh hps hM hh =>
+          obtain rfl : PM = nN := ProjChoreo.inj_eq hM hN
+          cases hfN' with
+          | handle_bot _ _ _ _ hpn' => exact absurd (Finset.mem_union_left _ hpN') hpn'
+          | handle_handler _ _ _ _ _ hps' _ _ _ =>
+              rw [Choreo.shiftCHandler_eff] at hps'; exact absurd hps hps'
+          | handle_in _ _ _ PM' nh' hps' hM' hh' =>
+              obtain rfl : PM' = nN' := ProjChoreo.inj_eq hM' hN'
+              obtain rfl : nh' = Network.shiftHandler 0 Δ.length nh :=
+                ProjHandlerInScope.inj_eq hh' (ProjHandlerInScope.shift_nil Δ hh)
+              exact ⟨.handle nh, rfl, rfl⟩
+      | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
+          obtain rfl : PM = nN := ProjChoreo.inj_eq hM hN
+          cases hfN' with
+          | handle_bot _ _ _ _ hpn' => exact absurd (Finset.mem_union_left _ hpN') hpn'
+          | handle_in _ _ _ _ _ hps' _ _ =>
+              rw [Choreo.shiftCHandler_eff] at hps'; exact absurd hps' hps
+          | handle_handler _ _ _ PM' fixProc' hps' hpn' hM' hh' =>
+              obtain rfl : PM' = nN' := ProjChoreo.inj_eq hM' hN'
+              obtain rfl : fixProc' = Network.shiftVal 0 Δ.length fixProc :=
+                ProjHandlerOutOfScope.inj_eq hh' (ProjHandlerOutOfScope.shift_nil Δ hh)
+              exact ⟨.appR fixProc, rfl, rfl⟩
+
+
 -- Choreo.EvalCtx.boundVariables, unfolded generically for an `.ans` layer
 -- (the raw def pattern-matches on whether `a` is `.letA`/`.selA`).
 private lemma EvalCtx.boundVariables_ans (a : Choreo.AnsCtx) (rest : Choreo.EvalCtx) :
