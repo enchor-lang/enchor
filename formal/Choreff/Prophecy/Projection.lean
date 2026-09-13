@@ -383,7 +383,28 @@ theorem projection_normal
     ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
       (projTy T p) (projEffRow ē p) P P'
      := by
-  -- use induction on the normal reduction
-  sorry
+  induction hRed generalizing P P' T ē with
+  | base Γ' m => rw [ProjChoreo.inj_eq hMProj hM'Proj]; exact .refl _
+  | normRed Γ' m m'' m' hStep hRest ih =>
+      -- BLOCKED: `ih` needs a projection of the *intermediate* `m''`, and
+      -- projection totality is not available.  `ProjChoreo` can genuinely fail
+      -- (`ite_obs_*` needs `MergeProc` to succeed), and even the "always
+      -- applicable" direction needs `letIn_obs`'s premise — that the body's
+      -- projection does not mention the bound variable — which is
+      -- `lem_proj_distinct` (still `sorry` in `Projection/Properties.lean`).
+      -- Either that lands, or `projection_normal` takes the intermediate
+      -- projections as a hypothesis.
+      sorry
+  | lift Γ' ctx m0 m0' hInner ih =>
+      -- BLOCKED: needs a `DegenerateCtx` analogue of `lem_proj_evalCtx`.  That
+      -- lemma requires `Steppable p Γ ctx`, which `ChoreoNormRed.lift` does not
+      -- provide: when an `AnsCtx` layer mentions `p`, `p`'s projection sits under
+      -- a `DegenerateFrame`, not an evaluation frame.  So the congruence needs
+      -- "a Choreo `EvalCtx` projects to a `DegenerateCtx`" plus a
+      -- `TypedDegenerateCtx` for it, and then `ProphecyProcRedStar.under`.
+      sorry
+  | trans Γ' m m'' m' h1 h2 ih1 ih2 =>
+      -- BLOCKED for the same reason as `normRed`: no projection of `m''`.
+      sorry
 
 end Choreff
