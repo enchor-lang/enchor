@@ -15,6 +15,53 @@ open Choreo (Choreo ChoreoRed ChoreoNormRed pnChoreo pnVal pnTy)
 open Network (Proc Ty TypedN pnProc pnBranches pnHandler EffSig ProcDef WFProcDefs WFEffSigs)
 open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
+-- `ChoreoRed.commute` does not change a term's participants.
+theorem pnChoreo_commute (Γ : Choreo.TyCtx) (f : Choreo.Frame) (a : Choreo.AnsCtx)
+    (m : Choreo.Choreo) :
+    pnChoreo Γ (f.fill (a.fill m))
+      = pnChoreo Γ (a.fill ((Choreo.shiftFrame 0 a.binderCount f).fill m)) := by
+  cases a with
+  | selA q r l =>
+      have hfz : Choreo.shiftFrame 0 (Choreo.AnsCtx.binderCount (.selA q r l)) f = f := by
+        cases f <;>
+          simp [Choreo.shiftFrame, Choreo.AnsCtx.binderCount, Choreo.shiftChoreo_zero,
+            Choreo.shiftVal_zero, Choreo.shiftCHandler_zero]
+      rw [hfz]
+      cases f <;>
+        simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, pnChoreo] <;>
+        ext x <;> simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton] <;> tauto
+  | letA t m1 =>
+      cases f with
+      | appR V =>
+          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
+            Choreo.AnsCtx.binderCount, pnChoreo]
+          rw [show pnVal (t :: Γ) (Choreo.shiftVal 0 1 V) = pnVal Γ V from
+            by simpa using Choreo.pnVal_shift [t] Γ V []]
+          ext x; simp only [Finset.mem_union]; tauto
+      | ite q mt me =>
+          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
+            Choreo.AnsCtx.binderCount, pnChoreo]
+          rw [show pnChoreo (t :: Γ) (Choreo.shiftChoreo 0 1 mt) = pnChoreo Γ mt from
+            by simpa using Choreo.pnChoreo_shift [t] Γ mt [],
+            show pnChoreo (t :: Γ) (Choreo.shiftChoreo 0 1 me) = pnChoreo Γ me from
+            by simpa using Choreo.pnChoreo_shift [t] Γ me []]
+          ext x; simp only [Finset.mem_union, Finset.mem_singleton]; tauto
+      | letL ty2 m2 =>
+          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
+            Choreo.AnsCtx.binderCount, pnChoreo]
+          rw [show pnChoreo (ty2 :: t :: Γ) (Choreo.shiftChoreo 1 1 m2)
+                = pnChoreo (ty2 :: Γ) m2 from
+            by simpa using Choreo.pnChoreo_shift [t] Γ m2 [ty2]]
+          ext x; simp only [Finset.mem_union]; tauto
+      | handle H =>
+          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
+            Choreo.AnsCtx.binderCount, pnChoreo]
+          rw [show Choreo.pnCHandler (t :: Γ) (Choreo.shiftCHandler 0 1 H)
+                = Choreo.pnCHandler Γ H from
+            by simpa using Choreo.pnCHandler_shift [t] Γ H []]
+          ext x; simp only [Finset.mem_union]; tauto
+
+
 -- A silent `ProcRed` under a network evaluation context is a prophecy step:
 -- `compute` at the hole, then one `ProphecyProcRed.under` per frame.
 theorem prophecy_of_procRed_under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D) :
@@ -601,8 +648,20 @@ theorem projection_normal_step
           · exact fun h => h
         rw [hEq]
         exact .refl _
-      · -- everything in sight projects to ⊥ or steps silently; see the note above
-        sorry
+      · -- neither 𝒜 nor `m` mentions `p`, so `p` can only appear in the frame.
+        by_cases hpM : p ∈ pnChoreo Γ (f.fill (a.fill m))
+        · -- BLOCKED: `p ∈ pn(ℱ)` only.  Both projections are the frame wrapped
+          -- around ⊥, so `lem_proj_frame` gives silent steps on *both* sides and
+          -- neither pins the network frame: `lem_proj_frame_shift` needs `hpN`
+          -- dropped as well (the `_bot`/`_obs` variants become live on the
+          -- unprimed side too, `handle_bot` being the awkward one, where the
+          -- frame is the canonical all-⊥ fixpoint).  The conclusion is again
+          -- `P = P'`.
+          sorry
+        · -- `p` is nowhere in `M`, hence nowhere in `M'`: both project to ⊥
+          rw [(lem_proj_bot hMProj).mpr hpM,
+            (lem_proj_bot hM'Proj).mpr (by rwa [← pnChoreo_commute])]
+          exact .refl _
 
 theorem projection_normal
     (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
