@@ -103,7 +103,8 @@ private lemma foldl_union_mem' {α β : Type*} [DecidableEq α]
       · exact Or.inl (Or.inr hp)
       · exact Or.inr ⟨e', he', hp⟩
 
-private lemma pnEffRow_mem_iff' (ē : List Effect) (p : PName) :
+-- (public: also used by `Prophecy/Projection.lean`)
+lemma pnEffRow_mem_iff' (ē : List Effect) (p : PName) :
     p ∈ pnEffRow ē ↔ ∃ e ∈ ē, p ∈ pnEff e := by
   unfold pnEffRow; rw [foldl_union_mem']; simp
 

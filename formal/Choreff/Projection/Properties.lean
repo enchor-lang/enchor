@@ -2638,7 +2638,13 @@ theorem lem_proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
               ((Choreo.shiftFrame 0 Δ.length f).fill N') nfN') :
     ∃ nf : Network.Frame,
       nfN = nf.fill nN ∧
-      nfN' = (Network.shiftFrame 0 Δ.length nf).fill nN' := by
+      nfN' = (Network.shiftFrame 0 Δ.length nf).fill nN' ∧
+      -- only a Choreo `handle` frame whose effect `p` participates in can give a
+      -- network `handle` frame; callers need this to discharge
+      -- `ProphecyRed.commute`'s side condition.
+      (∀ nh : Network.Handler, nf = Network.Frame.handle nh →
+        ∃ H : Choreo.CHandler, f = Choreo.Frame.handle H ∧ p ∈ H.eff.params ∧
+          projEffect H.eff p = some nh.eff) := by
   cases f with
   | appR V =>
       simp only [Choreo.Frame.fill, Choreo.shiftFrame] at hfN hfN'
@@ -2652,7 +2658,7 @@ theorem lem_proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
               obtain rfl : PN' = nN' := ProjChoreo.inj_eq hPN' hN'
               obtain rfl : v' = Network.shiftVal 0 Δ.length v :=
                 ProjVal.inj_eq hv' (ProjVal.shift_nil Δ hv)
-              exact ⟨.appR v, rfl, rfl⟩
+              exact ⟨.appR v, rfl, rfl, by simp⟩
   | ite q mt me =>
       simp only [Choreo.Frame.fill, Choreo.shiftFrame] at hfN hfN'
       cases hfN with
@@ -2666,7 +2672,7 @@ theorem lem_proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
               obtain rfl : PM' = nN' := ProjChoreo.inj_eq hM' hN'
               obtain rfl := ProjChoreo.inj_eq hM1' (ProjChoreo.shift_nil Δ hM1)
               obtain rfl := ProjChoreo.inj_eq hM2' (ProjChoreo.shift_nil Δ hM2)
-              exact ⟨.ite PM1 PM2, rfl, rfl⟩
+              exact ⟨.ite PM1 PM2, rfl, rfl, by simp⟩
       | ite_obs_in _ _ _ _ PM PM1 PM2 merged hpM _ hpq hM hM1 hM2 hMerge =>
           obtain rfl : PM = nN := ProjChoreo.inj_eq hM hN
           cases hfN' with
@@ -2678,7 +2684,7 @@ theorem lem_proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
               obtain rfl := ProjChoreo.inj_eq hM2' (ProjChoreo.shift_nil Δ hM2)
               obtain rfl : merged' = Network.shiftProc 0 Δ.length merged :=
                 MergeProc.inj_eq hMerge' (MergeProc.shift 0 Δ.length hMerge)
-              refine ⟨.appR (.lam .bot (Network.shiftProc 0 1 merged)), rfl, ?_⟩
+              refine ⟨.appR (.lam .bot (Network.shiftProc 0 1 merged)), rfl, ?_, by simp⟩
               simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill,
                 Network.shiftProc_comm_zero]
   | letL ty m2 =>
@@ -2693,7 +2699,7 @@ theorem lem_proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
               obtain rfl : P1' = nN' := ProjChoreo.inj_eq h1' hN'
               obtain rfl : P2' = Network.shiftProc 1 Δ.length P2 :=
                 ProjChoreo.inj_eq h2' (by simpa using ProjChoreo.shift Δ [ty] h2)
-              exact ⟨.appR (.lam (projTy ty p) P2), rfl, rfl⟩
+              exact ⟨.appR (.lam (projTy ty p) P2), rfl, rfl, by simp⟩
   | handle h =>
       simp only [Choreo.Frame.fill, Choreo.shiftFrame] at hfN hfN'
       cases hfN with
@@ -2708,7 +2714,11 @@ theorem lem_proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
               obtain rfl : PM' = nN' := ProjChoreo.inj_eq hM' hN'
               obtain rfl : nh' = Network.shiftHandler 0 Δ.length nh :=
                 ProjHandlerInScope.inj_eq hh' (ProjHandlerInScope.shift_nil Δ hh)
-              exact ⟨.handle nh, rfl, rfl⟩
+              refine ⟨.handle nh, rfl, rfl, ?_⟩
+              rintro nh' ⟨rfl⟩
+              cases hh with
+              | mk _ e0 _ _ _ _ _ e0' _ _ hE0 _ _ =>
+                  exact ⟨_, rfl, hps, hE0⟩
       | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
           obtain rfl : PM = nN := ProjChoreo.inj_eq hM hN
           cases hfN' with
@@ -2719,7 +2729,7 @@ theorem lem_proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
               obtain rfl : PM' = nN' := ProjChoreo.inj_eq hM' hN'
               obtain rfl : fixProc' = Network.shiftVal 0 Δ.length fixProc :=
                 ProjHandlerOutOfScope.inj_eq hh' (ProjHandlerOutOfScope.shift_nil Δ hh)
-              exact ⟨.appR fixProc, rfl, rfl⟩
+              exact ⟨.appR fixProc, rfl, rfl, by simp⟩
 
 
 -- Choreo.EvalCtx.boundVariables, unfolded generically for an `.ans` layer
