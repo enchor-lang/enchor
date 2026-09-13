@@ -104,6 +104,89 @@ theorem projEffect_params_toFinset_eq {e e' x : Effect} {p : PName}
   rw [List.toFinset_card_of_nodup hNd, List.toFinset_card_of_nodup hNd', hlen]
 
 
+-- `ProphecyRed.commute`'s effect-based side condition, for the case the Choreo
+-- frame is a handler and the answering context is a `let`.  Choreo's
+-- `hNotHandle` says some `q ∈ H.eff.params` is outside `𝒜.pn`; the handle rule
+-- types the body at `Θ = H.eff.params.toFinset`, so `pn(m1) ⊆ H.eff.params` as
+-- well — exactly `lem_effectErase_strong`'s hypotheses.  Erasing *every* effect
+-- that projects to the handler's local effect (not just `H.eff`) avoids having
+-- to know that `projEffect` is injective.
+theorem commute_side_letA
+    {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
+    {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
+    {p : PName} {Γ : Choreo.TyCtx} {Θ : Choreo.PCtx} {D_n : List ProcDef}
+    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    {t T : Choreo.Ty} {m1 mbody : Choreo.Choreo} {H : Choreo.CHandler}
+    {ē : List Effect} {nh : Network.Handler} {P1 : Proc}
+    (hTyped : Choreo.TypedC F D Θ Γ (.handle (.letIn t m1 mbody) H) T ē)
+    (hNotHandle : ¬(H.eff.params.toFinset ⊆ pnTy t ∪ pnChoreo Γ m1))
+    (hEffH : projEffect H.eff p = some nh.eff)
+    (h1 : ProjChoreo F D hWFF hWFD p Γ m1 P1) :
+    ∃ ē' : List Effect, ē' ⊆ projEffRow ē p ∧ nh.eff ∉ ē' ∧
+      Network.TypedN (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p) P1 (projTy t p) ē' := by
+      -- the participant `q` that `hNotHandle` provides
+      simp only [Finset.subset_iff, not_forall] at hNotHandle
+      obtain ⟨q, hqIn, hqOut⟩ := hNotHandle
+      simp only [Finset.mem_union, not_or] at hqOut
+      -- the handled body, typed at Θ = H.eff.params.toFinset
+      obtain ⟨-, ē₀, -, -, -, -, hEffSub, -, -, -, -, -, -, -, hNdH, -, -,
+        hSubCont, hContΘ, -, -, hBody⟩ :=
+        Choreo.lem_inv_handle hWFF hWFD hΓ hTyped
+      obtain ⟨hPnTy, -, hm1, -⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hBody
+      have hPn1 := Choreo.lem_pn_in_pctx hWFF hWFD hm1
+      -- every effect of the row sits inside H.eff's participants
+      have hRowSub : ∀ e ∈ H.eff :: ē₀, e.params.toFinset ⊆
+          H.eff.params.toFinset := by
+        intro e he x hx
+        exact hPn1.2.2 ((Choreo.pnEffRow_mem_iff' _ x).mpr ⟨e, he, hx⟩)
+      have hRowNd : ∀ e ∈ H.eff :: ē₀, e.params.Nodup := by
+        intro e he
+        rcases List.mem_cons.mp he with rfl | he'
+        · exact hNdH
+        · exact hEffSub.2.2 e (hEffSub.2.1 he')
+      -- the effects that collide with the handler's local effect
+      set effs := (H.eff :: ē₀).filter
+        (fun e => decide (projEffect e p = some nh.eff)) with hEffs
+      have hEffsMem : ∀ e ∈ effs, e ∈ H.eff :: ē₀ ∧
+          projEffect e p = some nh.eff := by
+        intro e he
+        simpa [hEffs, List.mem_filter] using he
+      have hSame : ∀ e ∈ effs, e.params.toFinset = H.eff.params.toFinset := by
+        intro e he
+        obtain ⟨heMem, heProj⟩ := hEffsMem e he
+        exact projEffect_params_toFinset_eq (hRowNd e heMem)
+          (hRowNd _ List.mem_cons_self) (hRowSub e heMem) heProj hEffH
+      have hqInF : q ∈ H.eff.params.toFinset := hqIn
+      obtain ⟨ē₁, hsub₁, hnot₁, hT₁⟩ :=
+        lem_effectErase_many hWFF hWFD hΓ effs
+          (fun e he => ⟨(hSame e he) ▸ hPn1.1,
+            fun hEq => hqOut.2 (hEq ▸ ((hSame e he) ▸ hqInF))⟩)
+          (fun e he => ⟨(hSame e he) ▸ hPnTy,
+            fun hEq => hqOut.1 (hEq ▸ ((hSame e he) ▸ hqInF))⟩)
+          hm1
+      -- `H.eff` itself is erased, so the surviving row sits in ē₀
+      have hHeffEffs : H.eff ∈ effs := by
+        simp [hEffs, List.mem_filter, hEffH]
+      have hsubē : ē₁ ⊆ ē := by
+        intro x hx
+        rcases List.mem_cons.mp (hsub₁ hx) with rfl | hx'
+        · exact absurd hx (hnot₁ _ hHeffEffs)
+        · exact hEffSub.2.1 hx'
+      refine ⟨projEffRow ē₁ p, ?_, ?_, ?_⟩
+      · intro x hx
+        obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hx
+        exact mem_projEffRow_iff.mpr ⟨e, hsubē he, hpe⟩
+      · intro hx
+        obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hx
+        refine hnot₁ e ?_ he
+        simp [hEffs, List.mem_filter, hpe, hsub₁ he]
+      · refine Network.lem_pctx_extend _ _ _ _ _ _ _ _
+          (proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT₁ p _ h1) ?_
+        intro x hx
+        simp only [Finset.mem_sdiff] at hx ⊢
+        exact ⟨hContΘ (hSubCont hx.1), hx.2⟩
+
 -- `ProphecyProcRed` is a *typed* relation, so the indices cannot be arbitrary:
 -- `ProphecyProcRed.step` needs a `TypedDegenerateCtx` and a `TypedN` for the
 -- redex, and there is no way to produce those at an unrelated `τ_n | ē_n`.  The
@@ -305,80 +388,16 @@ theorem projection_normal_step
                       (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
                       nf₀ (DegenerateFrame.lamapp (projTy t p) P1') Pm ?_
                     · simpa [DegenerateFrame.fill, DegenerateFrame.binderCount] using hc
-                    · -- `commute`'s effect-based side condition.  Choreo's
-                      -- `hNotHandle` says some `q ∈ H.eff.params` is outside
-                      -- `𝒜.pn`; the handle rule types the body at
-                      -- `Θ = H.eff.params.toFinset`, so `pn(m1) ⊆ H.eff.params`
-                      -- as well — exactly `lem_effectErase_strong`'s hypotheses.
-                      -- Erasing *every* effect that projects to the handler's
-                      -- local effect (not just `H.eff`) avoids having to know
-                      -- that `projEffect` is injective.
+                    · -- `commute`'s effect-based side condition (see
+                      -- `commute_side_letA`)
                       rintro nh hEqFrame t' Q' hB
                       simp only [DegenerateFrame.lamapp.injEq] at hB
                       obtain ⟨rfl, rfl⟩ := hB
                       obtain ⟨H, rfl, hpH, hEffH⟩ := hHandleId nh hEqFrame
-                      -- the participant `q` that `hNotHandle` provides
+                      refine commute_side_letA hΓ hDn hTyped ?_ hEffH h1
                       simp only [not_exists, not_and, Choreo.Frame.handle.injEq,
-                        Choreo.AnsCtx.pn, Finset.subset_iff, not_forall] at hNotHandle
-                      obtain ⟨q, hqIn, hqOut⟩ := hNotHandle H rfl
-                      simp only [Finset.mem_union, not_or] at hqOut
-                      -- the handled body, typed at Θ = H.eff.params.toFinset
-                      obtain ⟨-, ē₀, -, -, -, -, hEffSub, -, -, -, -, -, -, -, hNdH, -, -,
-                        hSubCont, hContΘ, -, -, hBody⟩ :=
-                        Choreo.lem_inv_handle hWFF hWFD hΓ hTyped
-                      obtain ⟨hPnTy, -, hm1, -⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hBody
-                      have hPn1 := Choreo.lem_pn_in_pctx hWFF hWFD hm1
-                      -- every effect of the row sits inside H.eff's participants
-                      have hRowSub : ∀ e ∈ H.eff :: ē₀, e.params.toFinset ⊆
-                          H.eff.params.toFinset := by
-                        intro e he x hx
-                        exact hPn1.2.2 ((Choreo.pnEffRow_mem_iff' _ x).mpr ⟨e, he, hx⟩)
-                      have hRowNd : ∀ e ∈ H.eff :: ē₀, e.params.Nodup := by
-                        intro e he
-                        rcases List.mem_cons.mp he with rfl | he'
-                        · exact hNdH
-                        · exact hEffSub.2.2 e (hEffSub.2.1 he')
-                      -- the effects that collide with the handler's local effect
-                      set effs := (H.eff :: ē₀).filter
-                        (fun e => decide (projEffect e p = some nh.eff)) with hEffs
-                      have hEffsMem : ∀ e ∈ effs, e ∈ H.eff :: ē₀ ∧
-                          projEffect e p = some nh.eff := by
-                        intro e he
-                        simpa [hEffs, List.mem_filter] using he
-                      have hSame : ∀ e ∈ effs, e.params.toFinset = H.eff.params.toFinset := by
-                        intro e he
-                        obtain ⟨heMem, heProj⟩ := hEffsMem e he
-                        exact projEffect_params_toFinset_eq (hRowNd e heMem)
-                          (hRowNd _ List.mem_cons_self) (hRowSub e heMem) heProj hEffH
-                      have hqInF : q ∈ H.eff.params.toFinset := hqIn
-                      obtain ⟨ē₁, hsub₁, hnot₁, hT₁⟩ :=
-                        lem_effectErase_many hWFF hWFD hΓ effs
-                          (fun e he => ⟨(hSame e he) ▸ hPn1.1,
-                            fun hEq => hqOut.2 (hEq ▸ ((hSame e he) ▸ hqInF))⟩)
-                          (fun e he => ⟨(hSame e he) ▸ hPnTy,
-                            fun hEq => hqOut.1 (hEq ▸ ((hSame e he) ▸ hqInF))⟩)
-                          hm1
-                      -- `H.eff` itself is erased, so the surviving row sits in ē₀
-                      have hHeffEffs : H.eff ∈ effs := by
-                        simp [hEffs, List.mem_filter, hEffH]
-                      have hsubē : ē₁ ⊆ ē := by
-                        intro x hx
-                        rcases List.mem_cons.mp (hsub₁ hx) with rfl | hx'
-                        · exact absurd hx (hnot₁ _ hHeffEffs)
-                        · exact hEffSub.2.1 hx'
-                      refine ⟨projEffRow ē₁ p, ?_, ?_, ?_⟩
-                      · intro x hx
-                        obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hx
-                        exact mem_projEffRow_iff.mpr ⟨e, hsubē he, hpe⟩
-                      · intro hx
-                        obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hx
-                        refine hnot₁ e ?_ he
-                        simp [hEffs, List.mem_filter, hpe, hsub₁ he]
-                      · refine Network.lem_pctx_extend _ _ _ _ _ _ _ _
-                          (proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT₁ p _ h1) ?_
-                        intro x hx
-                        simp only [Finset.mem_sdiff] at hx ⊢
-                        exact ⟨hContΘ (hSubCont hx.1), hx.2⟩
+                        Choreo.AnsCtx.pn] at hNotHandle
+                      exact hNotHandle H rfl
       · -- `m` projects to ⊥, so `lem_proj_frame_shift` only gives silent steps:
         -- commute first, then replay those steps under the degenerate frame.
         obtain ⟨Θ', T', ē', -, hTypedInner, -⟩ :=
@@ -470,7 +489,85 @@ theorem projection_normal_step
                 rcases hpa with rfl | rfl
                 · exact absurd rfl hpq
                 · exact absurd rfl hpr
-        | letA t m1 => sorry
+        | letA t m1 =>
+            simp only [Choreo.AnsCtx.binders, List.singleton_append] at hpm
+            simp only [Choreo.AnsCtx.pn, Finset.mem_union] at hpa
+            simp only [Choreo.AnsCtx.fill] at hTypedInner
+            obtain ⟨nN, hnNProj, hEqIn, -⟩ :=
+              hProjf (Choreo.Choreo.letIn t m1 m) P Θ' T' ē' hTypedInner hMProj
+            have hpBig : p ∈ pnChoreo Γ (Choreo.Choreo.letIn t m1 m) := by
+              simp only [pnChoreo, Finset.mem_union]; tauto
+            have hPeq : P = nf.fill nN := hEqIn hpBig
+            have hnNProj' := hnNProj
+            cases hnNProj with
+            | letIn_obs _ _ _ _ _ hp _ =>
+                exact absurd hpa (by simpa only [Finset.mem_union] using hp)
+            | letIn_in _ _ _ _ P1 Pm hp h1 h2 =>
+                cases hM'Proj with
+                | letIn_obs _ _ _ _ _ hp' _ =>
+                    exact absurd hpa (by simpa only [Finset.mem_union] using hp')
+                | letIn_in _ _ _ _ P1' Q hp' h1' h2' =>
+                    obtain rfl : P1' = P1 := ProjChoreo.inj_eq h1' h1
+                    obtain ⟨nf₀, hPeq₀, -, hSteps, hHandleId⟩ :=
+                      lem_proj_frame_shift (Δ := [t]) (projCEffSigs F) D_n hpBig hnNProj'
+                        hMProj h2 (by simpa using h2')
+                    have hSilent : ProcSilentSteps (projCEffSigs F) D_n
+                        ((Network.shiftFrame 0 1 nf₀).fill Pm) Q := by
+                      have hs := hSteps (by simpa using hpm)
+                      simpa using hs
+                    rw [hPeq₀] at hPty
+                    have hSide : ∀ (nh : Network.Handler), nf₀ = Network.Frame.handle nh →
+                        ∀ (t'' : Ty) (Q'' : Proc),
+                          DegenerateFrame.lamapp (projTy t p) P1'
+                            = DegenerateFrame.lamapp t'' Q'' →
+                          ∃ ē₂, ē₂ ⊆ projEffRow ē p ∧ nh.eff ∉ ē₂ ∧
+                            Network.TypedN (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
+                              Q'' t'' ē₂ := by
+                      rintro nh hEqFrame t'' Q'' hB
+                      simp only [DegenerateFrame.lamapp.injEq] at hB
+                      obtain ⟨rfl, rfl⟩ := hB
+                      obtain ⟨H, rfl, hpH, hEffH⟩ := hHandleId nh hEqFrame
+                      refine commute_side_letA hΓ hDn hTyped ?_ hEffH h1
+                      simp only [not_exists, not_and, Choreo.Frame.handle.injEq,
+                        Choreo.AnsCtx.pn] at hNotHandle
+                      exact hNotHandle H rfl
+                    have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
+                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
+                      nf₀ (DegenerateFrame.lamapp (projTy t p) P1') Pm hSide
+                    simp only [DegenerateFrame.fill, DegenerateFrame.binderCount] at hc
+                    have hMid := prophecyRed_preservation hWFFn hWFDn hPty hc
+                    -- split the commute target so the silent steps can run under
+                    -- the λ
+                    obtain ⟨t₀, hLam, hP1ty⟩ :=
+                      Network.lem_inv_app _ _ hWFFn hWFDn _ _ _ _ _ _ hMid
+                    obtain ⟨ēb, τb, hSubArrow, hX⟩ :=
+                      Network.lem_inv_lam _ _ _ _ _ _ _ _ hLam
+                    obtain ⟨t2, e2, t2', hArrEq, hDom, hCod, hEff⟩ :=
+                      Network.lem_TySub_inv_arrow_left hSubArrow
+                    simp only [Ty.arrow.injEq] at hArrEq
+                    obtain ⟨rfl, rfl, rfl⟩ := hArrEq
+                    have hX' : Network.TypedN (projCEffSigs F) D_n (Θ \ {p})
+                        (projTy t p :: projCtx Γ p) _ (projTy T p) (projEffRow ē p) :=
+                      .sub _ _ _ _ _ _ _ hX hCod hEff
+                    have hP1ty' : Network.TypedN (projCEffSigs F) D_n (Θ \ {p})
+                        (projCtx Γ p) P1' (projTy t p) (projEffRow ē p) :=
+                      .sub _ _ _ _ _ _ _ hP1ty hDom
+                        ⟨List.Subset.refl _,
+                          (Network.lem_pn_in_pctx _ _ hWFFn hWFDn _ _ _ _ _ hPty).2⟩
+                    have hPnArrow : Network.pnTy
+                        (.arrow (projTy t p) (projEffRow ē p) (projTy T p)) ⊆ Θ \ {p} := by
+                      have h₁ := Network.lem_pn_in_pctx _ _ hWFFn hWFDn _ _ _ _ _ hP1ty'
+                      have h₂ := Network.lem_pn_in_pctx _ _ hWFFn hWFDn _ _ _ _ _ hPty
+                      simp only [Network.pnTy]
+                      exact Finset.union_subset (Finset.union_subset h₁.1 h₂.1) h₁.2
+                    rw [hPeq₀]
+                    refine (hstep hPty hc).append ?_
+                    have hUnder := ProphecyProcRedStar.under hWFFn hWFDn
+                      (O := .degFrame (DegenerateFrame.lamapp (projTy t p) P1') .hole)
+                      (.dfLamapp _ (projTy t p) P1' .hole _ _ _ _ (.hole _ _ _) hP1ty' hPnArrow)
+                      (by simpa [DegenerateCtx.tyCtx] using
+                        prophecy_of_silentSteps hWFFn hWFDn hX' hSilent)
+                    simpa [DegenerateCtx.fill, DegenerateFrame.fill] using hUnder
     · -- 𝒜 projects away for `p` (`lem_proj_ansCtx_out`), so the commute is
       -- invisible: `P = P'`.
       by_cases hpm : p ∈ pnChoreo (a.binders ++ Γ) m
