@@ -53,12 +53,11 @@ inductive redexAt (F: List CEffSig) (D: List CProcDef) (Γ : TyCtx) (p : PName) 
     : redexAt F D Γ p (.ite p' M M1 M2)
   | handle (M: Choreo) (H: CHandler) (hp : p ∈ pnCHandler Γ H \ pnChoreo Γ M)
     : redexAt F D Γ p (.handle M H)
-  | app_raise (v2 : Val) (H : CHandler) (ctx : EvalCtx) (sig : CEffSig)
-    (hSig : sig ∈ F) (hSigName : sig.name = H.eff.name)
-    (hSteppable : SteppableAll H.eff.params Γ ctx)
-    (hNotBound : H.eff ∉ ctx.boundHandlers)
-    (hp : p ∈ H.eff.params.toFinset \ pnVal (ctx.boundVariables ++ Γ) v2)
-    : redexAt F D Γ p (.handle (ctx.fill (.raise H.eff v2)) H)
+  -- (There is deliberately no `app_raise` case.  It used to cover
+  --  `handle ℰ[raise F(p̄) M] with H` where `M` was not yet a value, so that `p` counted as
+  --  blocked while the other participants finished evaluating `M`.  Now that `raise` takes a
+  --  *value* argument, `ChoreoRed.handle` can always fire there, and the plain `step` case
+  --  covers it.)
   | app_com_recv (q : PName) (m2 : Choreo) (hp : p ∉ pnChoreo Γ m2)
     : redexAt F D Γ p (.app (.com q p) m2)
   -- (∃ (Δ' : Choreo), ChoreoNormRed F D Γ Δ Δ')
@@ -1448,64 +1447,6 @@ theorem lem_proj_redex_to_redex
           simp at hp
           obtain ⟨rfl⟩ := (lem_proj_bot hM).mpr hp.2
           exact ⟨_, _, Network.ProcRed.pReturn _ _⟩
-        | app_raise m2 H ctx sig hSig hSigName hSteppable hNotbound hr =>
-          -- This is a (p-handle) redex: r's projection of the raise argument m2 is ⊥
-          -- (since r ∉ pn(m2)), so PM = PCtx[raise nh.eff ⊥] with ⊥ a network value.
-          -- Same shape as the ChoreoRed.handle case below, but with v := .bot.
-          simp at hr
-          obtain ⟨t, _, qs, _, sig', hSub1, _, _, _, _, hSigMem', hSigName', hSigParams', hEffLen,
-              _, _, _, _, _, _, hRet, hBody⟩ :=
-            Choreo.lem_inv_handle hWFF hWFD hΓ hTypedΔ
-          obtain ⟨Θ', ⟨t', ē', hCtx, hRaise, hWFCtxbv⟩⟩ :=
-            Choreo.lem_effectsToContexts hWFF hWFD hΓ hBody
-          have hCtxProj := lem_proj_evalCtx (projCEffSigs F) D_n
-            (proj_WFDef_preservation hWFD hD) hΓ hBody (hSteppable r hps) hM
-          rcases hCtxProj with ⟨PCtx, hBh, hProj⟩
-          rcases hProj _ _ _ _ _ hBody hM with ⟨PRaise, hRaiseProj, hPM⟩
-          have hCtxDepth : ctx.depth = 0 := by
-            simp [Choreo.EvalCtx.depth_eq_boundVariables_length]
-            exact Choreo.lem_steppable_ctx_empty_binders F D_c _ _ _ _ _ _ _ _ hCtx hSteppable
-          rw [hCtxDepth] at hPM
-          simp [Network.shiftProc_zero] at hPM
-          have hPM : PM = PCtx.fill PRaise := by
-            simp [pnChoreo, pnVal, Choreo.pnEff] at hPM
-            exact hPM.1 (Or.inl hps)
-          have hNotBound' : nh.eff ∉ PCtx.boundHandlers := by
-            rw [hBh]
-            intro hmem
-            obtain ⟨e', he'mem, he'proj⟩ := mem_projEffRow_iff.mp hmem
-            have hEffProj : projEffect h.eff r = some nh.eff := by
-              cases hh with
-              | mk _ eff _ _ _ _ _ eff' _ _ hEff' _ _ => exact hEff'
-            have heq : e' = h.eff := projEffect_injective he'proj hEffProj
-            rw [heq] at he'mem
-            exact hNotbound he'mem
-          cases hRaiseProj with
-          | raise_in _ _ neff V vP hneff hv =>
-            have hnhEff : nh.eff = neff := by
-              cases hh with
-              | mk _ eff _ _ _ _ _ eff' _ _ hEff' _ _ =>
-                exact Option.some.inj (hEff'.symm.trans hneff)
-            obtain ⟨i, hfi, rfl⟩ := projEffect_eq_some_iff.mp hneff
-            have hilt : i < h.eff.params.length :=
-              (List.findIdx?_eq_some_iff_getElem.mp hfi).1
-            have hSigLen : sig'.params.length = h.eff.params.length := by
-              rw [hSigParams']; exact hEffLen.symm
-            have hiSig : i < sig'.params.length := hSigLen ▸ hilt
-            have hnsigMem : projCEffSigAt sig' i ∈ projCEffSigs F :=
-              projCEffSigAt_mem_projCEffSigs hSigMem' i hiSig
-            have hnsigName : (projCEffSigAt sig' i).name = nh.eff.name := by
-              simp [projCEffSigAt, hSigName', hnhEff]
-            -- r ∉ pn(v2), so the raise's argument projects to ⊥
-            obtain ⟨rfl⟩ := (lem_proj_bot_val hv).mpr hr.2
-            rw [← hnhEff] at hPM
-            have hstep := Network.ProcRed.pHandle (F := projCEffSigs F) (D := D_n)
-              PCtx nh .bot (projCEffSigAt sig' i) hNotBound' hnsigMem hnsigName
-            rw [← hPM] at hstep
-            exact ⟨_, _, hstep⟩
-          | raise_bot _ _ _ hEff _ =>
-            rw [projEffect_eq_none_iff, List.findIdx?_eq_none_iff] at hEff
-            simpa using hEff r hps
         | step _ Δ' lbl hRed hp =>
           generalize hHandle : Choreo.handle m h = Δ at hRed
           cases hRed with
@@ -1525,7 +1466,7 @@ theorem lem_proj_redex_to_redex
             rw [hCtxDepth] at hPM
             simp [Network.shiftProc_zero] at hPM
             have hPM : PM = PCtx.fill PRaise := by
-              simp [pnChoreo, pnVal, Choreo.pnEff] at hPM
+              simp [pnChoreo, Choreo.pnEff] at hPM
               simp [pnLbl] at hp
               exact hPM.1 (Or.inl hp)
             have hNotBound' : nh.eff ∉ PCtx.boundHandlers := by
@@ -1588,11 +1529,6 @@ theorem lem_proj_redex_to_redex
             simp [pnLbl] at hp
             contradiction
           | _ => contradiction
-        | app_raise _ _ _ _ hSteppable hSig hSigName hNotBound hr =>
-          simp at hr
-          rw [Choreo.lem_EvalCtx_fill_pnChoreo] at hpn
-          simp [pnChoreo, pnVal, Choreo.pnEff] at hpn
-          absurd hpn.1; exact hr.1
       | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
         cases hRed with
         | norm _ Δ' hRed =>
@@ -1625,12 +1561,6 @@ theorem lem_proj_redex_to_redex
             have hMBot := (lem_proj_bot hM).mpr hrM
             subst hMBot
             exact ⟨_, _, Network.ProcRed.pFix _ _ _ _⟩
-        | app_raise _ h _ _ hSteppable hSig hSigName hNotBound hr =>
-          simp at hr
-          rw [Choreo.lem_EvalCtx_fill_pnChoreo] at hpn
-          simp [pnChoreo, pnVal, Choreo.pnEff, hr] at hpn
-          absurd hps; exact hr.1
-
 
 -- ─── Auxiliary lemmas for lem_normalForm_unique_decomp ──────────────────────
 
@@ -1823,11 +1753,6 @@ private lemma redexAt_mem_or_norm {F : List CEffSig} {D : List CProcDef} {Γ : T
   | letIn _ _ M2 hp => exact Or.inl (redexAt_letIn_mem hp M2)
   | ite _ _ _ _ hp => exact Or.inl (redexAt_ite_mem hp)
   | handle _ _ hp => exact Or.inl (redexAt_handle_mem hp)
-  | app_raise m2 H ctx sig _ _ _ _ hp =>
-    -- p ∈ H.eff.params ⊆ pn(ctx[raise H.eff m2]) ⊆ pn(handle ctx[…] H)
-    refine Or.inl ?_
-    simp only [pnChoreo, Finset.mem_union]
-    exact Or.inl (lem_pn_raise_sub_pnChoreo Γ ctx H.eff m2 (Finset.mem_sdiff.mp hp).1)
   | app_com_recv q m2 hp => exact Or.inl (by simp [pnChoreo, pnVal])
 
 -- Workhorse: inside a normal form, a redex at p forces p to be a participant of the whole
@@ -2076,9 +2001,9 @@ private lemma choreoRed_letIn_redex_step_false {F : List CEffSig} {D : List CPro
 -- Inductive step of the ctx0-induction, "rest2 = nil" sub-case: Δ2 = f.fill(ctx0'.fill(raise))
 -- directly. appL/appR/ite/letL all resolve via not-a-value (norm/step) plus, for ite/letL,
 -- the structural redexAt case is ruled out via lem_pn_raise_sub_pnChoreo + p,q ∈ H.eff.params.
--- The `handle H'` sub-case goes through raise_vs_raise_absurd: an `app_raise` redex there
--- would give a second raise-decomposition of the same term for a *different* effect, which
--- its own `p ∉ pn(m2)` side condition rules out.
+-- The `handle H'` sub-case goes through raise_vs_raise_absurd: a `ChoreoRed.handle` step
+-- there would give a second raise-decomposition of the same term for a *different* effect,
+-- which the two `SteppableAll` hypotheses rule out.
 private lemma raise_frame_direct_absurd {F : List CEffSig} {D : List CProcDef} {Γ : TyCtx}
     {H : CHandler} {v0 : Val} {p: PName} {f : Frame} {ctx0' : EvalCtx}
     (hpMem : p ∈ H.eff.params.toFinset)
@@ -2129,7 +2054,7 @@ private lemma raise_frame_direct_absurd {F : List CEffSig} {D : List CProcDef} {
     have hHNe : H.eff ≠ H'.eff := by
       simp only [EvalCtx.boundHandlers, List.mem_append, List.mem_singleton, not_or] at hNotBound
       exact hNotBound.2
-    -- as in the appL case, generalize the hole so `app_raise`'s index unifies
+    -- as in the appL case, generalize the hole so the structural redexAt indices unify
     simp only [Frame.fill] at hRed2p
     generalize hX : ctx0'.fill (Choreo.raise H.eff v0) = X
       at hRed2p
@@ -2155,12 +2080,6 @@ private lemma raise_frame_direct_absurd {F : List CEffSig} {D : List CProcDef} {
     | handle m'' H''' hp'' =>
       exact (Finset.mem_sdiff.mp hp'').2
         (hX ▸ lem_pn_raise_sub_pnChoreo Γ ctx0' H.eff v0 hpMem)
-    | app_raise v2 H'' ctx sig hSig hSigName hSteppable hNotBound2 hp2 =>
-      -- The handled term admits two raise-decompositions, for the distinct effects
-      -- H.eff and H'.eff.
-      exact raise_vs_raise_absurd hHNe hpMem (Finset.mem_sdiff.mp hp2).1 ctx0' Γ ctx
-        hSteppableAll' hSteppable hX
-
 
 -- The full ctx0-induction: rest2.fill Δ2 = ctx0.fill(raise H.eff v) is impossible whenever
 -- ctx0 is steppable throughout for H.eff.params, p and q both lie in H.eff.params, Δ2 is a
@@ -2575,35 +2494,6 @@ lemma lem_normalForm_unique_decomp
               (normalForm_frame_sub (f := Frame.appR (Val.com r q)) hNorm) hRed2q) hq
           | _ => simp [EvalCtx.fill, Frame.fill] at hM2
         | ans a2 rest2 => cases a2 <;> simp [EvalCtx.fill, AnsCtx.fill] at hM2
-      | app_raise m2 H ctx sig hSig hSigName hSteppable hNotBound hq =>
-        cases ctx2 with
-        | nil => simp [EvalCtx.fill] at hM2; exact ⟨rfl, hM2⟩
-        | frame f2 rest2 =>
-          cases f2 with
-          | handle H'' =>
-            simp [EvalCtx.fill, Frame.fill] at hM2
-            obtain ⟨hEq, rfl⟩ := hM2
-            have hSteppableRest2 : Steppable q Γ rest2 := by
-              cases hSteppable2 with | frame _ _ _ h => exact h
-            have hNormSub : normalForm F D Γ (rest2.fill Δ2) := by
-              rw [← hEq]; exact normalForm_frame_sub (f := Frame.handle H) hNorm
-            -- hRed1p is a labelled step on `handle (ctx[raise H.eff m2]) H`; only
-            -- ChoreoRed.handle can fire, re-decomposing the body with a *value* argument.
-            generalize hG : Choreo.handle
-              (ctx.fill (Choreo.raise H.eff m2)) H = M0 at hRed1p
-            cases hRed1p with
-            | return_ _ w => injection hG with h1 _; exact absurd h1 raise_ctx_not_val
-            | commute _ _ _ _ => simp [pnLbl] at hpLbl
-            | handle sig' ctx0 h' v' hSteppableAll hSig' hName' hNotBound' =>
-              injection hG with hEqFill hHeq
-              subst hHeq
-              simp only [pnLbl] at hpLbl
-              exact (raise_vs_ctx0_absurd ctx0 Γ rest2 Δ2 hSteppableAll hNotBound' hpLbl
-                (Finset.mem_sdiff.mp hq).1
-                (by rw [← hEq]; exact hEqFill) hSteppableRest2 hRed2p hRed2q hNormSub).elim
-            | _ => simp at hG
-          | _ => simp [EvalCtx.fill, Frame.fill] at hM2
-        | ans a2 rest2 => cases a2 <;> simp [EvalCtx.fill, AnsCtx.fill] at hM2
     | letIn t m1 m2 hp =>
       cases hRed1q with
       | norm _ _ hRed1q => exact absurd ⟨_, hRed1q⟩ (hNorm .nil _ rfl)
@@ -2710,46 +2600,6 @@ lemma lem_normalForm_unique_decomp
           subst hEq
           exact absurd (redexAt_mem_fill
             (normalForm_frame_sub (f := Frame.appR (Val.com r p)) hNorm) hRed2p) hp1
-        | _ => simp [EvalCtx.fill, Frame.fill] at hM2
-      | ans a2 rest2 => cases a2 <;> simp [EvalCtx.fill, AnsCtx.fill] at hM2
-    | app_raise m2 H ctx sig hSig hSigName hSteppable hNotBound hp1 =>
-      cases ctx2 with
-      | nil => simp [EvalCtx.fill] at hM2; exact ⟨rfl, hM2⟩
-      | frame f2 rest2 =>
-        cases f2 with
-        | handle H'' =>
-          simp [EvalCtx.fill, Frame.fill] at hM2
-          obtain ⟨hEq, rfl⟩ := hM2
-          have hSteppableRest2 : Steppable q Γ rest2 := by
-            cases hSteppable2 with | frame _ _ _ h => exact h
-          have hNormSub : normalForm F D Γ (rest2.fill Δ2) := by
-            rw [← hEq]; exact normalForm_frame_sub (f := Frame.handle H) hNorm
-          -- q must also be a participant of H.eff, else it is absent from the whole body
-          have hqMem : q ∈ H.eff.params.toFinset := by
-            -- generalize the handled body so app_raise's own ctx.fill index can unify
-            generalize hB : ctx.fill (Choreo.raise H.eff m2) = B at hRed1q
-            cases hRed1q with
-            | norm _ _ hr => subst hB; exact absurd ⟨_, hr⟩ (hNorm .nil _ rfl)
-            | step _ Δ' lbl hr hql =>
-              subst hB
-              generalize hG : Choreo.handle
-                (ctx.fill (Choreo.raise H.eff m2)) H = M0 at hr
-              cases hr with
-              | return_ _ w => injection hG with h1 _; exact absurd h1 raise_ctx_not_val
-              | commute _ _ _ _ => simp [pnLbl] at hql
-              | handle sig' ctx' h' v' _ _ _ _ =>
-                injection hG with _ hh
-                subst hh
-                simpa [pnLbl] using hql
-              | _ => simp at hG
-            | handle m'' H''' hq =>
-              subst hB
-              exact absurd (redexAt_mem_fill hNormSub hRed2q)
-                (by rw [← hEq]; exact (Finset.mem_sdiff.mp hq).2)
-            | app_raise _ _ _ _ _ _ _ _ hq => exact (Finset.mem_sdiff.mp hq).1
-          exact (raise_vs_ctx0_absurd ctx Γ rest2 Δ2 hSteppable hNotBound
-            (Finset.mem_sdiff.mp hp1).1 hqMem
-            hEq.symm hSteppableRest2 hRed2p hRed2q hNormSub).elim
         | _ => simp [EvalCtx.fill, Frame.fill] at hM2
       | ans a2 rest2 => cases a2 <;> simp [EvalCtx.fill, AnsCtx.fill] at hM2
   | frame f1 rest1 ih =>
@@ -2930,7 +2780,7 @@ lemma lem_normalForm_unique_decomp
           cases hSteppable1 with | frame _ _ _ h => exact h
         have hNormSub : normalForm F D Γ (rest1.fill Δ1) :=
           normalForm_frame_sub (f := Frame.handle H) hNorm
-        -- generalize the handled body so app_raise's ctx.fill index can unify
+        -- generalize the handled body so the structural redexAt indices can unify
         generalize hX : rest1.fill Δ1 = X at hRed2p
         cases hRed2p with
         | norm _ _ hRed2p => subst hX; exact absurd ⟨_, hRed2p⟩ (hNorm .nil _ rfl)
@@ -2955,11 +2805,6 @@ lemma lem_normalForm_unique_decomp
           subst hX
           exact absurd (redexAt_mem_fill hNormSub hRed1p)
             (by simpa using (Finset.mem_sdiff.mp hp'').2)
-        | app_raise m2' H'' ctx' sig' hSig' hSigName' hSteppable' hNotBound' hp'' =>
-          -- the redex at p is a raise inside rest1.fill Δ1, with p ∉ pn(m2')
-          exact (raise_vs_ctx0_absurd ctx' Γ rest1 Δ1 hSteppable' hNotBound'
-            (Finset.mem_sdiff.mp hp'').1 (Finset.mem_sdiff.mp hp'').1
-            hX hSteppableRest1 hRed1p hRed1p hNormSub).elim
       | frame f2 rest2 =>
         cases f2 with
         | handle H' =>
