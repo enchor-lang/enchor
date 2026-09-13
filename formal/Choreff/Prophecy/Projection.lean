@@ -178,7 +178,41 @@ theorem projection_normal_step
                 rcases hpa with rfl | rfl
                 · exact absurd rfl hpq
                 · exact absurd rfl hpr
-        | letA t m1 => sorry
+        | letA t m1 =>
+            -- 𝒜 = `let t = m1 in •`, which projects to the `lamapp` degenerate
+            -- frame; the frame moves under one binder, so `lem_proj_frame_shift`
+            -- is what identifies the inner network frame as `shiftFrame 0 1 nf`.
+            simp only [Choreo.AnsCtx.binders, List.singleton_append] at hpm
+            simp only [Choreo.AnsCtx.pn, Finset.mem_union] at hpa
+            simp only [Choreo.AnsCtx.fill] at hTypedInner
+            obtain ⟨nN, hnNProj, hEqIn, -⟩ :=
+              hProjf (Choreo.Choreo.letIn t m1 m) P Θ' T' ē' hTypedInner hMProj
+            have hpBig : p ∈ pnChoreo Γ (Choreo.Choreo.letIn t m1 m) := by
+              simp only [pnChoreo, Finset.mem_union]; tauto
+            have hPeq : P = nf.fill nN := hEqIn hpBig
+            have hnNProj' := hnNProj
+            cases hnNProj with
+            | letIn_obs _ _ _ _ _ hp _ =>
+                exact absurd hpa (by simpa only [Finset.mem_union] using hp)
+            | letIn_in _ _ _ _ P1 Pm hp h1 h2 =>
+                cases hM'Proj with
+                | letIn_obs _ _ _ _ _ hp' _ =>
+                    exact absurd hpa (by simpa only [Finset.mem_union] using hp')
+                | letIn_in _ _ _ _ P1' Q hp' h1' h2' =>
+                    obtain rfl : P1' = P1 := ProjChoreo.inj_eq h1' h1
+                    obtain ⟨nf₀, hPeq₀, hQeq⟩ :=
+                      lem_proj_frame_shift (Δ := [t]) hpBig hnNProj' hMProj hpm h2
+                        (by simpa using h2')
+                    rw [hPeq₀, hQeq]
+                    refine hstep (by rw [hPeq₀] at hPty; exact hPty) ?_
+                    have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
+                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
+                      nf₀ (DegenerateFrame.lamapp (projTy t p) P1') Pm ?_
+                    · simpa [DegenerateFrame.fill, DegenerateFrame.binderCount] using hc
+                    · -- the effect-based side condition: when `nf₀` is a handler
+                      -- frame, `m1`'s projection must be typeable without its
+                      -- effect.  See the note at the top of this file.
+                      sorry
       · -- `m` projects to ⊥; `lem_proj_frame` then only gives
         -- `ProcSilentSteps (nf.fill ⊥) Q`, so the commute step has to be
         -- followed by those silent steps lifted under `B`.
