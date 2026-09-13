@@ -68,6 +68,7 @@ end of this section.
 | `lem_proj_modularity` | `Projection/Properties.lean` | projection only depends on the parts of `M` mentioning `p` |
 | `proj_type_preservation` | `Projection/Properties.lean` | **EPP preserves typing** |
 | `proj_WFDef_preservation` | `Projection/Properties.lean` | EPP preserves procedure-definition well-formedness |
+| `ProjChoreo.shift` (+ `ProjVal`/handler/`_nil` variants) | `Projection/Properties.lean` | projection commutes with shifting past a block of binders |
 | `preservation_prophecy` | `Prophecy/Preservation.lean` | the prophecy relation preserves typing |
 | `prophecy_sub` | `Prophecy/Substitution.lean` | a prophecy step survives substitution |
 | `sub_prophecy` | `Prophecy/Substitution.lean` | substituting a reducing value gives a reduction sequence |
