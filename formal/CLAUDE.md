@@ -82,11 +82,12 @@ end of this section.
 **Outstanding `sorry`s** (all pre-existing or in-progress work, none regressions):
 
 - `Projection/Properties.lean` — `lem_proj_distinct` and two dependents (deferred long ago).
-- `Prophecy/Projection.lean` — `projection_normal_step` (the `commute` case, partly),
+- `Prophecy/Projection.lean` — `projection_normal_step` (two sub-cases of `commute`),
   `projection_normal`; the bridge from `ChoreoNormRed` to `ProphecyProcRedStar` on
-  projections.  The `app` case and the `selA` half of `commute` are proved.  This is the
-  only remaining `sorry` in `Prophecy/`; `Defs`, `Ctx`, `Preservation` and `Substitution`
-  are all clean.
+  projections.  The `app` case is proved, and so is all of `commute` *except* where the
+  hole's contents `m` do not mention `p` (so `m` projects to `⊥` and `lem_proj_frame`
+  gives silent steps rather than an equation).  This is the only remaining `sorry` in
+  `Prophecy/`; `Defs`, `Ctx`, `Preservation` and `Substitution` are all clean.
 
 **Not yet started**: the actual completeness/soundness theorems for EPP.
 

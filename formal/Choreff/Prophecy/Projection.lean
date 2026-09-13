@@ -339,8 +339,39 @@ theorem projection_normal_step
         -- `ProcSilentSteps (nf.fill ⊥) Q`, so the commute step has to be
         -- followed by those silent steps lifted under `B`.
         sorry
-    · -- 𝒜 projects away (`lem_proj_ansCtx_out`); `P = P'` should hold outright.
-      sorry
+    · -- 𝒜 projects away for `p` (`lem_proj_ansCtx_out`), so the commute is
+      -- invisible: `P = P'`.
+      by_cases hpm : p ∈ pnChoreo (a.binders ++ Γ) m
+      · obtain ⟨Θ', T', ē', -, hTypedInner, -⟩ :=
+          Choreo.lem_effectsToContexts (ctx := Choreo.EvalCtx.frame f Choreo.EvalCtx.nil)
+            hWFF hWFD hΓ (by simpa [Choreo.EvalCtx.fill] using hTyped)
+        simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTypedInner
+        have hbLen : a.binders.length = a.binderCount := by
+          cases a <;> rfl
+        have hpBig : p ∈ pnChoreo Γ (a.fill m) := by
+          cases a <;> simp only [Choreo.AnsCtx.binders, pnChoreo,
+            Finset.mem_union, List.nil_append, List.singleton_append] at hpm ⊢ <;> tauto
+        obtain ⟨nN, hnN, hEqIn, -⟩ := hProjf (a.fill m) P Θ' T' ē' hTypedInner hMProj
+        have hOutM := lem_proj_ansCtx_out F D hWFF hWFD Γ p a hpa hnN
+        have hOutM' := lem_proj_ansCtx_out F D hWFF hWFD Γ p a hpa hM'Proj
+        rw [← hbLen] at hOutM hOutM'
+        obtain ⟨nf₀, hP, hP', -⟩ :=
+          lem_proj_frame_shift (Δ := a.binders) hpBig hnN hMProj hpm hOutM hOutM'
+        rw [← Network.shiftProc_frame_fill, ← hP] at hP'
+        -- shifting is injective, so the two projections agree
+        have hEq : P' = P := by
+          revert hP'
+          cases a <;>
+            simp only [Choreo.AnsCtx.binders, List.length_cons, List.length_nil,
+              Nat.zero_add, Network.shiftProc_zero]
+          · intro h
+            have := congrArg (Network.substProc 0 Network.Val.bot) h
+            rwa [Network.lem_subst_shift_cancel, Network.lem_subst_shift_cancel] at this
+          · exact fun h => h
+        rw [hEq]
+        exact .refl _
+      · -- everything in sight projects to ⊥ or steps silently; see the note above
+        sorry
 
 theorem projection_normal
     (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
