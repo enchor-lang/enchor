@@ -126,11 +126,6 @@ private def commutePotentialAux_shift : ∀ (n c d : Nat) (M : Choreo),
   | _, _, _, .raise _ _        => rfl
   | _, _, _, .call _ _         => rfl
 
--- Shifting a frame's content does not change the commute potential of its fill.
-private lemma commutePotentialAux_frame_fill_shift (n k : Nat) (f : Frame) (m : Choreo) :
-    commutePotentialAux n ((shiftFrame 0 k f).fill m) = commutePotentialAux n (f.fill m) := by
-  cases f <;> simp only [shiftFrame, commutePotentialAux, commutePotentialAux_shift]
-
 -- commutePotentialAux is monotone in the depth parameter.
 private def commutePotentialAux_mono : ∀ (n : Nat) (M : Choreo),
     commutePotentialAux n M ≤ commutePotentialAux (n + 1) M
