@@ -69,6 +69,8 @@ end of this section.
 | `proj_type_preservation` | `Projection/Properties.lean` | **EPP preserves typing** |
 | `proj_WFDef_preservation` | `Projection/Properties.lean` | EPP preserves procedure-definition well-formedness |
 | `ProjChoreo.shift` (+ `ProjVal`/handler/`_nil` variants) | `Projection/Properties.lean` | projection commutes with shifting past a block of binders |
+| `lem_proj_frame_shift` / `lem_proj_frame_shift_bot` | `Projection/Properties.lean` | a Choreo frame and its shift project to a network frame and *its* shift |
+| `projection_normal_step` | `Prophecy/Projection.lean` | a `.norm` Choreo step is matched by prophecy steps on the projections |
 | `preservation_prophecy` | `Prophecy/Preservation.lean` | the prophecy relation preserves typing |
 | `prophecy_sub` | `Prophecy/Substitution.lean` | a prophecy step survives substitution |
 | `sub_prophecy` | `Prophecy/Substitution.lean` | substituting a reducing value gives a reduction sequence |
@@ -82,15 +84,12 @@ end of this section.
 **Outstanding `sorry`s** (all pre-existing or in-progress work, none regressions):
 
 - `Projection/Properties.lean` — `lem_proj_distinct` and two dependents (deferred long ago).
-- `Prophecy/Projection.lean` — one sub-case of `projection_normal_step`'s `commute`
-  case, and three of `projection_normal`'s four.  Everything else is proved: the `app`
-  case, and `commute` except when neither the answering context nor `m` mentions `p`
-  *and* the frame does (there both projections are the frame wrapped around `⊥`, so
-  nothing pins the network frame — `lem_proj_frame_shift` would need its `hpN`
-  hypothesis dropped too).  `projection_normal`'s `normRed`/`trans` need projection
-  totality (blocked on `lem_proj_distinct` + `MergeProc` success) and `lift` needs a
-  `DegenerateCtx` analogue of `lem_proj_evalCtx`.  `Defs`, `Ctx`, `Preservation` and
-  `Substitution` are all clean.
+- `Prophecy/Projection.lean` — three of `projection_normal`'s four cases.
+  **`projection_normal_step` is fully proved.**  `projection_normal`'s `normRed`/`trans`
+  need projection totality (blocked on `lem_proj_distinct` + `MergeProc` success) and
+  `lift` needs a `DegenerateCtx` analogue of `lem_proj_evalCtx` (the existing one wants
+  `Steppable`, which `ChoreoNormRed.lift` does not supply).  `Defs`, `Ctx`,
+  `Preservation` and `Substitution` are all clean.
 
 **Not yet started**: the actual completeness/soundness theorems for EPP.
 

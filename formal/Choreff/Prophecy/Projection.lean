@@ -425,9 +425,10 @@ theorem projection_normal_step
                     exact absurd hpa (by simpa only [Finset.mem_union] using hp')
                 | letIn_in _ _ _ _ P1' Q hp' h1' h2' =>
                     obtain rfl : P1' = P1 := ProjChoreo.inj_eq h1' h1
-                    obtain ⟨nf₀, hPeq₀, hQeqIn, -, hHandleId⟩ :=
-                      lem_proj_frame_shift (Δ := [t]) (projCEffSigs F) D_n hpBig hnNProj'
+                    obtain ⟨nf₀, hPeqIn, -, hQeqIn, -, hHandleId⟩ :=
+                      lem_proj_frame_shift (Δ := [t]) (projCEffSigs F) D_n hnNProj'
                         hMProj h2 (by simpa using h2')
+                    have hPeq₀ := hPeqIn hpBig
                     have hQeq := hQeqIn hpm
                     rw [hPeq₀, hQeq]
                     refine hstep (by rw [hPeq₀] at hPty; exact hPty) ?_
@@ -472,11 +473,12 @@ theorem projection_normal_step
             | select_sender _ _ _ _ Pm hpq hPm =>
                 cases hM'Proj with
                 | select_sender _ _ _ _ Q _ hQ =>
-                    obtain ⟨nf₀, hPeq₀, -, hSteps, -⟩ :=
-                      lem_proj_frame_shift (Δ := []) (projCEffSigs F) D_n hpBig hnNProj'
+                    obtain ⟨nf₀, hPeqIn, -, -, hSteps, -⟩ :=
+                      lem_proj_frame_shift (Δ := []) (projCEffSigs F) D_n hnNProj'
                         hMProj (by simpa using hPm)
                         (by rw [show Choreo.shiftFrame 0 ([] : List Choreo.Ty).length f = f from
                               by simpa using hfz0]; simpa using hQ)
+                    have hPeq₀ := hPeqIn hpBig
                     rw [hPeq₀] at hPty
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
                       (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
@@ -503,11 +505,12 @@ theorem projection_normal_step
             | select_receiver _ _ _ _ Pm hpq hPm =>
                 cases hM'Proj with
                 | select_receiver _ _ _ _ Q _ hQ =>
-                    obtain ⟨nf₀, hPeq₀, -, hSteps, -⟩ :=
-                      lem_proj_frame_shift (Δ := []) (projCEffSigs F) D_n hpBig hnNProj'
+                    obtain ⟨nf₀, hPeqIn, -, -, hSteps, -⟩ :=
+                      lem_proj_frame_shift (Δ := []) (projCEffSigs F) D_n hnNProj'
                         hMProj (by simpa using hPm)
                         (by rw [show Choreo.shiftFrame 0 ([] : List Choreo.Ty).length f = f from
                               by simpa using hfz0]; simpa using hQ)
+                    have hPeq₀ := hPeqIn hpBig
                     rw [hPeq₀] at hPty
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
                       (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
@@ -555,9 +558,10 @@ theorem projection_normal_step
                     exact absurd hpa (by simpa only [Finset.mem_union] using hp')
                 | letIn_in _ _ _ _ P1' Q hp' h1' h2' =>
                     obtain rfl : P1' = P1 := ProjChoreo.inj_eq h1' h1
-                    obtain ⟨nf₀, hPeq₀, -, hSteps, hHandleId⟩ :=
-                      lem_proj_frame_shift (Δ := [t]) (projCEffSigs F) D_n hpBig hnNProj'
+                    obtain ⟨nf₀, hPeqIn, -, -, hSteps, hHandleId⟩ :=
+                      lem_proj_frame_shift (Δ := [t]) (projCEffSigs F) D_n hnNProj'
                         hMProj h2 (by simpa using h2')
+                    have hPeq₀ := hPeqIn hpBig
                     have hSilent : ProcSilentSteps (projCEffSigs F) D_n
                         ((Network.shiftFrame 0 1 nf₀).fill Pm) Q := by
                       have hs := hSteps (by simpa using hpm)
@@ -631,9 +635,10 @@ theorem projection_normal_step
         have hOutM := lem_proj_ansCtx_out F D hWFF hWFD Γ p a hpa hnN
         have hOutM' := lem_proj_ansCtx_out F D hWFF hWFD Γ p a hpa hM'Proj
         rw [← hbLen] at hOutM hOutM'
-        obtain ⟨nf₀, hP, hP'In, -, -⟩ :=
-          lem_proj_frame_shift (Δ := a.binders) (projCEffSigs F) D_n hpBig hnN hMProj
+        obtain ⟨nf₀, hPIn, -, hP'In, -, -⟩ :=
+          lem_proj_frame_shift (Δ := a.binders) (projCEffSigs F) D_n hnN hMProj
             hOutM hOutM'
+        have hP := hPIn hpBig
         have hP' := hP'In hpm
         rw [← Network.shiftProc_frame_fill, ← hP] at hP'
         -- shifting is injective, so the two projections agree
@@ -648,20 +653,29 @@ theorem projection_normal_step
           · exact fun h => h
         rw [hEq]
         exact .refl _
-      · -- neither 𝒜 nor `m` mentions `p`, so `p` can only appear in the frame.
-        by_cases hpM : p ∈ pnChoreo Γ (f.fill (a.fill m))
-        · -- BLOCKED: `p ∈ pn(ℱ)` only.  Both projections are the frame wrapped
-          -- around ⊥, so `lem_proj_frame` gives silent steps on *both* sides and
-          -- neither pins the network frame: `lem_proj_frame_shift` needs `hpN`
-          -- dropped as well (the `_bot`/`_obs` variants become live on the
-          -- unprimed side too, `handle_bot` being the awkward one, where the
-          -- frame is the canonical all-⊥ fixpoint).  The conclusion is again
-          -- `P = P'`.
-          sorry
-        · -- `p` is nowhere in `M`, hence nowhere in `M'`: both project to ⊥
-          rw [(lem_proj_bot hMProj).mpr hpM,
-            (lem_proj_bot hM'Proj).mpr (by rwa [← pnChoreo_commute])]
-          exact .refl _
+      · -- Neither 𝒜 nor `m` mentions `p`, so 𝒜 projects away and the frame's
+        -- own projection is the same on both sides up to the shift: `P = P'`.
+        have hbLen : a.binders.length = a.binderCount := by cases a <;> rfl
+        have hpAfill : p ∉ pnChoreo Γ (a.fill m) := by
+          cases a <;>
+            simp only [Choreo.AnsCtx.fill, Choreo.AnsCtx.binders, Choreo.AnsCtx.pn,
+              pnChoreo, Finset.mem_union, Finset.mem_insert, Finset.mem_singleton,
+              List.nil_append, List.singleton_append, not_or] at hpa hpm ⊢ <;> tauto
+        have hOutM' := lem_proj_ansCtx_out F D hWFF hWFD Γ p a hpa hM'Proj
+        rw [← hbLen] at hOutM'
+        have hEqShift :=
+          lem_proj_frame_shift_bot (Δ := a.binders) hpAfill hpm hMProj hOutM'
+        have hEq : P' = P := by
+          revert hEqShift
+          cases a <;>
+            simp only [Choreo.AnsCtx.binders, List.length_cons, List.length_nil,
+              Nat.zero_add, Network.shiftProc_zero]
+          · intro h
+            have := congrArg (Network.substProc 0 Network.Val.bot) h
+            rwa [Network.lem_subst_shift_cancel, Network.lem_subst_shift_cancel] at this
+          · exact fun h => h
+        rw [hEq]
+        exact .refl _
 
 theorem projection_normal
     (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
