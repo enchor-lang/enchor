@@ -83,10 +83,17 @@ end of this section.
 
 **Outstanding `sorry`s** (all pre-existing or in-progress work, none regressions):
 
-- `Projection/Properties.lean` — `lem_proj_distinct` and two dependents (deferred long ago).
+- `Projection/Properties.lean` — the "projection commutes with term substitution" family:
+  `MergeProc_substProc`, `proj_val_subst_gen`/`proj_choreo_subst_gen` (mutual) and
+  `proj_handler_out_subst_gen`.  Most of the inner `sorry`s are the `pn` side conditions
+  of the `*_in`/`*_bot` constructors under `substChoreo`.  (An earlier `lem_proj_distinct`
+  was deleted in `827c389`; `lem_proj_evalCtx` and `lem_proj_frame_shift` cover its role.)
 - `Prophecy/Projection.lean` — three of `projection_normal`'s four cases.
   **`projection_normal_step` is fully proved.**  `projection_normal`'s `normRed`/`trans`
-  need projection totality (blocked on `lem_proj_distinct` + `MergeProc` success) and
+  need *projection totality* for the intermediate term; the only real obstacle there is
+  `MergeProc` success for `ite` observers (`TypedC.ite` carries no well-branchedness
+  condition) — `letIn_obs`'s "index 0 is not free in the body's projection" already
+  follows from `fv_proj_choreo_fwd` + `lem_shift_subst_recover_proc`, both `private` here.
   `lift` needs a `DegenerateCtx` analogue of `lem_proj_evalCtx` (the existing one wants
   `Steppable`, which `ChoreoNormRed.lift` does not supply).  `Defs`, `Ctx`,
   `Preservation` and `Substitution` are all clean.
