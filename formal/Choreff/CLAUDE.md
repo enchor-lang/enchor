@@ -82,9 +82,18 @@ Evaluation is left-to-right with commute rules to reorder independent subexpress
 **Reduction**:
 - `ChoreoRed F D Γ M lbl M'` — notions of reduction with label `CLabel` (`.norm`, `.parts ps`, `.com p q`, `.sel p q l`)
 - `ChoreoStep F D Γ M evlbl M'` — applies `ChoreoRed` under a steppable `EvalCtx`; labels are `EvalLabel` (`.tau`, `.com p q`, `.sel p q l`)
-- `ChoreoNormRed` — reflexive-transitive closure of `.norm` steps only
+- `ChoreoNormRed F D Γ M M'` — "`M` reaches `M'` by zero or more `.norm` steps".
+  Two constructors only: `base` (reflexivity) and `step`, which folds the evaluation
+  context into the step exactly as `ChoreoStep.tau_norm` does:
+  `ChoreoRed … (ctx.boundVariables ++ Γ) m .norm m'` plus
+  `ChoreoNormRed … Γ (ctx.fill m') m''` gives `ChoreoNormRed … Γ (ctx.fill m) m''`.
+  Congruence and transitivity are *derived* — `ChoreoNormRed.normRed` (the `ctx = •`
+  case), `ChoreoNormRed.lift` and `ChoreoNormRed.trans` are theorems right below the
+  inductive, with the same signatures the old constructors had, so call sites are
+  unchanged.  `lift` goes through `EvalCtx.comp`.
 
-**`EvalCtx` helpers**: `fill`, `pn`, `boundVariables`, `boundHandlers`, `depth`.
+**`EvalCtx` helpers**: `fill`, `comp` (nest one context in another's hole, with
+`fill_comp` and `boundVariables_comp`), `pn`, `boundVariables`, `boundHandlers`, `depth`.
 
 **Theorem** `evalCtx_fill_pn` — sandwich property: `pn(ctx) ⊆ pn(ctx[M]) ⊆ pn(ctx) ∪ pn(M)`.
 
@@ -326,7 +335,9 @@ with `shiftEvalCtx 0 Δ.length`.
 ### Projection.lean
 
 `projection_normal_step` / `projection_normal` — the bridge from `ChoreoNormRed` to
-`ProphecyProcRedStar` on projections. All `sorry`; not started.
+`ProphecyProcRedStar` on projections.  `projection_normal_step` is fully proved;
+`projection_normal`'s `step` case is `sorry` (projection totality + a `DegenerateCtx`
+analogue of `lem_proj_evalCtx`).
 
 ## Steps.lean
 

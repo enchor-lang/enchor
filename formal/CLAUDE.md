@@ -88,15 +88,15 @@ end of this section.
   `proj_handler_out_subst_gen`.  Most of the inner `sorry`s are the `pn` side conditions
   of the `*_in`/`*_bot` constructors under `substChoreo`.  (An earlier `lem_proj_distinct`
   was deleted in `827c389`; `lem_proj_evalCtx` and `lem_proj_frame_shift` cover its role.)
-- `Prophecy/Projection.lean` — three of `projection_normal`'s four cases.
-  **`projection_normal_step` is fully proved.**  `projection_normal`'s `normRed`/`trans`
-  need *projection totality* for the intermediate term; the only real obstacle there is
-  `MergeProc` success for `ite` observers (`TypedC.ite` carries no well-branchedness
-  condition) — `letIn_obs`'s "index 0 is not free in the body's projection" already
-  follows from `fv_proj_choreo_fwd` + `lem_shift_subst_recover_proc`, both `private` here.
-  `lift` needs a `DegenerateCtx` analogue of `lem_proj_evalCtx` (the existing one wants
-  `Steppable`, which `ChoreoNormRed.lift` does not supply).  `Defs`, `Ctx`,
-  `Preservation` and `Substitution` are all clean.
+- `Prophecy/Projection.lean` — `projection_normal`'s `step` case (one of its two).
+  **`projection_normal_step` is fully proved.**  The `step` case needs two things.
+  *Projection totality* for the intermediate term `ctx.fill m'`: the only real obstacle
+  there is `MergeProc` success for `ite` observers (`TypedC.ite` carries no
+  well-branchedness condition) — `letIn_obs`'s "index 0 is not free in the body's
+  projection" already follows from `fv_proj_choreo_fwd` + `lem_shift_subst_recover_proc`,
+  both `private` here.  And *congruence*: a `DegenerateCtx` analogue of
+  `lem_proj_evalCtx` (the existing one wants `Steppable`, which `ChoreoNormRed` does not
+  supply).  `Defs`, `Ctx`, `Preservation` and `Substitution` are all clean.
 
 **Not yet started**: the actual completeness/soundness theorems for EPP.
 

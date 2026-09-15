@@ -74,6 +74,12 @@ def EvalCtx.fill (ctx : EvalCtx) (m : Choreo) : Choreo :=
   | .frame f rest => f.fill (EvalCtx.fill rest m)
   | .ans a rest   => a.fill (EvalCtx.fill rest m)
 
+-- Context composition: `comp c1 c2` nests `c2` inside `c1`'s hole.
+def EvalCtx.comp : EvalCtx → EvalCtx → EvalCtx
+  | nil,          c2 => c2
+  | .frame f rest, c2 => .frame f (EvalCtx.comp rest c2)
+  | .ans a rest,   c2 => .ans a (EvalCtx.comp rest c2)
+
 def EvalCtx.pn (Γ : TyCtx) : EvalCtx → Finset PName
   | nil => ∅
   | .frame f rest => Frame.pn Γ f ∪ EvalCtx.pn Γ rest
@@ -106,6 +112,24 @@ def EvalCtx.depth_eq_boundVariables_length : ∀ (ctx : EvalCtx), EvalCtx.depth 
     by simp [EvalCtx.depth, EvalCtx.boundVariables]; rw [EvalCtx.depth_eq_boundVariables_length rest]
   | .ans (.selA _ _ _) rest =>
     by simp [EvalCtx.depth, EvalCtx.boundVariables]; rw [EvalCtx.depth_eq_boundVariables_length rest]
+
+theorem EvalCtx.fill_comp (c1 c2 : EvalCtx) (m : Choreo) :
+    (c1.comp c2).fill m = c1.fill (c2.fill m) := by
+  induction c1 with
+  | nil => rfl
+  | frame f rest ih => simp only [EvalCtx.comp, EvalCtx.fill, ih]
+  | ans a rest ih => simp only [EvalCtx.comp, EvalCtx.fill, ih]
+
+-- The inner context's binders are the ones closest to the hole, so they come
+-- first (index 0 = innermost).
+theorem EvalCtx.boundVariables_comp (c1 c2 : EvalCtx) :
+    (c1.comp c2).boundVariables = c2.boundVariables ++ c1.boundVariables := by
+  induction c1 with
+  | nil => simp [EvalCtx.comp, EvalCtx.boundVariables]
+  | frame f rest ih => simp only [EvalCtx.comp, EvalCtx.boundVariables, ih]
+  | ans a rest ih =>
+    cases a <;>
+      simp [EvalCtx.comp, EvalCtx.boundVariables, ih]
 
 -- ─── Shifting for evaluation contexts ────────────────────────────────────────
 -- Used when building the delimited continuation in (handle):
@@ -243,21 +267,57 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   | return_ (h : CHandler) (v : Val) :
       ChoreoRed F D Γ (.handle (.val v) h) (.parts h.eff.params.toFinset) (substChoreo 0 v h.retBody)
 
+-- "M can be stepped to M' by zero or more `.norm` steps."
+--
+-- The evaluation context is folded into the step itself, exactly as
+-- `ChoreoStep.tau_norm` does, so this is a plain cons-list of steps.
+-- Congruence (`lift`) and transitivity (`trans`) are then derivable — see the
+-- lemmas right below.
 inductive ChoreoNormRed (F : List CEffSig) (D : List CProcDef) : TyCtx → Choreo → Choreo → Prop where
   | base (Γ : TyCtx) (m : Choreo) :
       ChoreoNormRed F D Γ m m
-  | normRed (Γ : TyCtx) (m m'' m' : Choreo) :
-      ChoreoRed F D Γ m .norm m'' →
-      ChoreoNormRed F D Γ m'' m' →
-      ChoreoNormRed F D Γ m m'
-  -- Congruence: reduce a subterm inside an evaluation context.
-  | lift (Γ : TyCtx) (ctx : EvalCtx) (m m' : Choreo) :
-      ChoreoNormRed F D (ctx.boundVariables ++ Γ) m m' →
-      ChoreoNormRed F D Γ (ctx.fill m) (ctx.fill m')
-  | trans (Γ : TyCtx) (m m'' m' : Choreo) :
-      ChoreoNormRed F D Γ m m'' →
-      ChoreoNormRed F D Γ m'' m' →
-      ChoreoNormRed F D Γ m m'
+  | step (Γ : TyCtx) (ctx : EvalCtx) (m m' m'' : Choreo) :
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m .norm m' →
+      ChoreoNormRed F D Γ (ctx.fill m') m'' →
+      ChoreoNormRed F D Γ (ctx.fill m) m''
+
+-- A single top-level (`ctx = •`) notion of reduction, then the rest.
+theorem ChoreoNormRed.normRed {F : List CEffSig} {D : List CProcDef}
+    (Γ : TyCtx) (m m'' m' : Choreo)
+    (h : ChoreoRed F D Γ m .norm m'') (hrest : ChoreoNormRed F D Γ m'' m') :
+    ChoreoNormRed F D Γ m m' :=
+  ChoreoNormRed.step Γ .nil m m'' m' h hrest
+
+theorem ChoreoNormRed.trans {F : List CEffSig} {D : List CProcDef}
+    (Γ : TyCtx) (m m'' m' : Choreo)
+    (h1 : ChoreoNormRed F D Γ m m'') :
+    ChoreoNormRed F D Γ m'' m' → ChoreoNormRed F D Γ m m' := by
+  induction h1 with
+  | base _ => exact id
+  | step ctx₀ a b _ hRed _ ih => exact fun h2 => .step _ ctx₀ a b _ hRed (ih h2)
+
+private theorem ChoreoNormRed.lift_aux {F : List CEffSig} {D : List CProcDef}
+    {Γ' : TyCtx} {m m' : Choreo} (h : ChoreoNormRed F D Γ' m m') :
+    ∀ (Γ : TyCtx) (ctx : EvalCtx), Γ' = ctx.boundVariables ++ Γ →
+      ChoreoNormRed F D Γ (ctx.fill m) (ctx.fill m') := by
+  induction h with
+  | base _ => intro Γ ctx _; exact .base _ _
+  | step ctx₀ a b c hRed _ ih =>
+    intro Γ ctx hEq
+    subst hEq
+    have hRed' : ChoreoRed F D ((ctx.comp ctx₀).boundVariables ++ Γ) a .norm b := by
+      rw [EvalCtx.boundVariables_comp, List.append_assoc]; exact hRed
+    have hRest : ChoreoNormRed F D Γ ((ctx.comp ctx₀).fill b) (ctx.fill c) := by
+      rw [EvalCtx.fill_comp]; exact ih Γ ctx rfl
+    have hres := ChoreoNormRed.step Γ (ctx.comp ctx₀) a b (ctx.fill c) hRed' hRest
+    rwa [EvalCtx.fill_comp] at hres
+
+-- Congruence: reduce a subterm inside an evaluation context.
+theorem ChoreoNormRed.lift {F : List CEffSig} {D : List CProcDef}
+    (Γ : TyCtx) (ctx : EvalCtx) (m m' : Choreo)
+    (h : ChoreoNormRed F D (ctx.boundVariables ++ Γ) m m') :
+    ChoreoNormRed F D Γ (ctx.fill m) (ctx.fill m') :=
+  ChoreoNormRed.lift_aux h Γ ctx rfl
 
 -- ─── Evaluation strategy ─────────────────────────────────────────────────────
 
