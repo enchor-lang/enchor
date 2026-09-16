@@ -30,13 +30,13 @@ theorem Choreo.shiftChoreo_frame_fill (c d : Nat) (f : Frame) (N : Choreo.Choreo
 
 theorem pn_frame_fill_mono {Γ : Choreo.TyCtx} (f : Frame) {N N' : Choreo.Choreo}
     (h : pnChoreo Γ N' ⊆ pnChoreo Γ N) : pnChoreo Γ (f.fill N') ⊆ pnChoreo Γ (f.fill N) := by
-  cases f <;> simp only [Frame.fill, pnChoreo] <;> intro x hx <;>
+  cases f <;> simp only [pnChoreo] <;> intro x hx <;>
     simp only [Finset.mem_union] at hx ⊢ <;> have := @h x <;> tauto
 
 theorem pn_ans_fill_mono {Γ : Choreo.TyCtx} (a : AnsCtx) {N N' : Choreo.Choreo}
     (h : pnChoreo (a.binders ++ Γ) N' ⊆ pnChoreo (a.binders ++ Γ) N) :
     pnChoreo Γ (a.fill N') ⊆ pnChoreo Γ (a.fill N) := by
-  cases a <;> simp only [AnsCtx.fill, AnsCtx.binders, pnChoreo, List.nil_append,
+  cases a <;> simp only [AnsCtx.binders, pnChoreo, List.nil_append,
     List.singleton_append] at h ⊢ <;> intro x hx <;>
     simp only [Finset.mem_union] at hx ⊢ <;> have := @h x <;> tauto
 
@@ -190,18 +190,18 @@ theorem pnChoreo_commute (Γ : Choreo.TyCtx) (f : Choreo.Frame) (a : Choreo.AnsC
             Choreo.shiftVal_zero, Choreo.shiftCHandler_zero]
       rw [hfz]
       cases f <;>
-        simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, pnChoreo] <;>
+        simp only [pnChoreo] <;>
         ext x <;> simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton] <;> tauto
   | letA t m1 =>
       cases f with
       | appR V =>
-          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
+          simp only [Choreo.Frame.fill, Choreo.shiftFrame,
             Choreo.AnsCtx.binderCount, pnChoreo]
           rw [show pnVal (t :: Γ) (Choreo.shiftVal 0 1 V) = pnVal Γ V from
             by simpa using Choreo.pnVal_shift [t] Γ V []]
           ext x; simp only [Finset.mem_union]; tauto
       | ite q mt me =>
-          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
+          simp only [Choreo.Frame.fill, Choreo.shiftFrame,
             Choreo.AnsCtx.binderCount, pnChoreo]
           rw [show pnChoreo (t :: Γ) (Choreo.shiftChoreo 0 1 mt) = pnChoreo Γ mt from
             by simpa using Choreo.pnChoreo_shift [t] Γ mt [],
@@ -209,14 +209,14 @@ theorem pnChoreo_commute (Γ : Choreo.TyCtx) (f : Choreo.Frame) (a : Choreo.AnsC
             by simpa using Choreo.pnChoreo_shift [t] Γ me []]
           ext x; simp only [Finset.mem_union, Finset.mem_singleton]; tauto
       | letL ty2 m2 =>
-          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
+          simp only [Choreo.Frame.fill, Choreo.shiftFrame,
             Choreo.AnsCtx.binderCount, pnChoreo]
           rw [show pnChoreo (ty2 :: t :: Γ) (Choreo.shiftChoreo 1 1 m2)
                 = pnChoreo (ty2 :: Γ) m2 from
             by simpa using Choreo.pnChoreo_shift [t] Γ m2 [ty2]]
           ext x; simp only [Finset.mem_union]; tauto
       | handle H =>
-          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
+          simp only [Choreo.Frame.fill, Choreo.shiftFrame,
             Choreo.AnsCtx.binderCount, pnChoreo]
           rw [show Choreo.pnCHandler (t :: Γ) (Choreo.shiftCHandler 0 1 H)
                 = Choreo.pnCHandler Γ H from
@@ -346,7 +346,7 @@ theorem proj_norm_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
       obtain ⟨Θ', T', ē', -, hTa, -⟩ :=
         Choreo.lem_effectsToContexts (ctx := .frame f .nil) hWFF hWFD hΓ
           (by simpa [EvalCtx.fill] using hT)
-      simp only [EvalCtx.boundVariables, List.nil_append, EvalCtx.fill] at hTa
+      simp only [EvalCtx.boundVariables, List.nil_append] at hTa
       obtain ⟨Qa, hQa⟩ := proj_frame_hole hΓ f hTa hM
       obtain ⟨Qm, hQm⟩ := proj_ans_body a hQa
       have hbLen : a.binders.length = a.binderCount := by cases a <;> rfl
@@ -358,7 +358,7 @@ theorem proj_norm_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
         simp only [List.nil_append, List.length_nil, hbLen] at hsh
         rw [hsh]
         cases a <;> intro x hx <;>
-          simp only [AnsCtx.fill, AnsCtx.binders, pnChoreo, Finset.mem_union, Finset.mem_insert,
+          simp only [AnsCtx.binders, pnChoreo, Finset.mem_union, Finset.mem_insert,
             Finset.mem_singleton, List.nil_append, List.singleton_append] at hx ⊢ <;> tauto
       obtain ⟨X, hX⟩ := proj_frame_recompose _ hMs hQm hpn
       exact ⟨proj_ans_recompose a hQa hX, (pnChoreo_commute Γ f a m).symm ▸ subset_refl _⟩
