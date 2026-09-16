@@ -167,4 +167,15 @@ theorem preservation_prophecy
       exact Prophecy.TypedDegenerateCtx.fill_typed hWFF hWFD hCtx R'
         (prophecyRed_preservation hWFF hWFD hP hStep)
 
+-- …and along a whole reduction sequence.
+theorem preservation_prophecy_star
+    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    (h : Prophecy.ProphecyProcRedStar FSig D Θ Γ τ ē P P')
+    (hT : TypedN FSig D Θ Γ P τ ē) :
+    TypedN FSig D Θ Γ P' τ ē := by
+  induction h with
+  | refl A => exact hT
+  | trans A B C hStep _ ih => exact ih (preservation_prophecy A B hWFF hWFD hStep)
+
 end Choreff

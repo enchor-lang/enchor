@@ -23,6 +23,7 @@ import Choreff.Prophecy.Defs
 import Choreff.Prophecy.Ctx
 import Choreff.Prophecy.Preservation
 import Choreff.Prophecy.Substitution
+import Choreff.Prophecy.ProjSubst
 import Choreff.Prophecy.Projection
 
 import Choreff.Steps
