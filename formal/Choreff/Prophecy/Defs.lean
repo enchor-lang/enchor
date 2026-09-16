@@ -302,6 +302,24 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
   | bottom (P : Proc) :
       ProphecyRed FSig D Θ Γ ē (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
 
+  -- (BotFold)  λ x:⊥. ⊥  ⇝  ⊥   — the converse of `bottom`, folding the
+  -- equirecursive ⊥ ≅ ⊥ → ⊥ back up.
+  --
+  -- Needed because projection collapses a non-participating subterm all the way
+  -- to ⊥, while *substitution* on an already-projected term only replaces the
+  -- leaves: `⟦λ x:T. M⟧_p [y := ⟦V⟧_p]` can be `λ x:⊥. ⊥` where
+  -- `⟦(λ x:T. M)[y := V]⟧_p` is `⊥`.  (This happens whenever `pn(T_y) ⊄ pn(V)`,
+  -- which effect-row subsumption on an arrow type makes unavoidable.)  Both
+  -- sides are otherwise ⇝-normal, so no existing rule can bridge them.
+  --
+  -- The domain annotation must be `⊥`: that is what makes the rule type-safe
+  -- (`⊥ ≤ ⊥ →^ē τ` needs the domain below ⊥), and it is also what keeps the
+  -- *real* semantics in step — an application of `λ x:⊥. ⊥` has a ⊥-typed
+  -- argument, which can only be ⊥, so the collapsed `⊥ ⊥` still reduces by
+  -- `pBot`.
+  | botLam :
+      ProphecyRed FSig D Θ Γ ē (.val (.lam .bot (.val .bot))) (.val .bot)
+
 -- A prophecy step under a well-typed degenerate context.  The context typing
 -- fixes the type and effect row at the hole, which is what the `commute` side
 -- condition is stated against; `hP` records that the redex itself is well-typed

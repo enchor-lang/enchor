@@ -1129,23 +1129,23 @@ theorem TypedDegenerateCtx.inv_fix
         ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩ hCore⟩
   | _ => simp at hO
 
--- No prophecy rule has a value on the left: `compute` needs a `ProcRed` (and no
--- silent rule reduces a value), `prune` an `offer`, `commute` a frame fill, and
--- `bottom` an application.
-theorem ProphecyRed.not_from_val {Γ : Network.TyCtx} {ē : List Effect}
-    {w : Network.Val} {X : Proc} :
-    ¬ ProphecyRed FSig D Θ Γ ē (.val w) X := by
-  intro h
+-- `botLam` is the only prophecy rule with a value on the left: `compute` needs a
+-- `ProcRed` (and no silent rule reduces a value), `prune` an `offer`, `commute` a
+-- frame fill, and `bottom` an application.
+theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : List Effect}
+    {w : Network.Val} {X : Proc} (h : ProphecyRed FSig D Θ Γ ē (.val w) X) :
+    w = .lam .bot (.val .bot) ∧ X = .val .bot := by
   generalize hS : (Proc.val w) = S at h
   cases h with
   | compute R R' hRed => subst hS; cases hRed
   | prune q brs brs' _ _ => simp at hS
   | commute Fr B P _ => cases Fr <;> simp [Network.Frame.fill] at hS
   | bottom _ => simp at hS
+  | botLam => simp only [Proc.val.injEq] at hS; exact ⟨hS, rfl⟩
 
--- If a context's fill is a value then the context is `lam`/`fix` (a `hole`
--- would make the redex itself a value, which cannot step), so filling it with
--- the contractum is a value too.
+-- If a context's fill is a value then the context is `lam`/`fix`, or the redex
+-- is the `botLam` value itself; either way filling with the contractum is again
+-- a value.
 theorem DegenerateCtx.fill_val_of_fill_val {Γ : Network.TyCtx} {ē : List Effect}
     {C : DegenerateCtx} {R R' : Proc} {w : Network.Val}
     (hStep : ProphecyRed FSig D Θ Γ ē R R') (hw : C.fill R = .val w) :
@@ -1154,7 +1154,7 @@ theorem DegenerateCtx.fill_val_of_fill_val {Γ : Network.TyCtx} {ē : List Effec
   | hole =>
       simp only [DegenerateCtx.fill] at hw
       subst hw
-      exact absurd hStep ProphecyRed.not_from_val
+      exact ⟨.bot, by simp [DegenerateCtx.fill, (ProphecyRed.from_val hStep).2]⟩
   | lam t C' => exact ⟨.lam t (C'.fill R'), rfl⟩
   | fix tf t C' => exact ⟨.fix tf t (C'.fill R'), rfl⟩
   | frame Fr' C'' => cases Fr' <;> simp [DegenerateCtx.fill, Network.Frame.fill] at hw
