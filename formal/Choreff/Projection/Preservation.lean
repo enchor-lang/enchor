@@ -1,4 +1,5 @@
 import Choreff.Projection.Substitution
+import Choreff.Choreo.EvalCtxShift
 
 -- Projectability is preserved by reduction.
 --
@@ -388,6 +389,168 @@ theorem proj_normRed_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
       exact ih hT' hP1
 
 
+-- ─── Effect handling ─────────────────────────────────────────────────────────
+
+/-- The `handle` step.  The reduct `effBody[1 := v][0 := cont]` is built from
+three projections: the handler's effect clause, the raised value (found at the
+hole of the scrutinee), and the continuation, whose body re-projects the
+scrutinee's context with the `raise` replaced by `#0` — fewer participants,
+since `pn(retTy) ⊆ eff.params`.  `lem_steppable_ctx_empty_binders` makes the
+context bind nothing, so `v` is well scoped at the handler. -/
+theorem proj_handle_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
+    {ē : List Effect} {sig : Choreo.CEffSig} {ctx : EvalCtx} {h : Choreo.CHandler}
+    {v : Choreo.Val} {P : Network.Proc}
+    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hT : TypedC F D Θ Γ (.handle (ctx.fill (.raise h.eff v)) h) T ē)
+    (hStep : Choreo.SteppableAll h.eff.params Γ ctx)
+    (hSig : sig ∈ F) (hName : sig.name = h.eff.name)
+    (hT' : TypedC F D Θ Γ
+      (Choreo.substChoreo 0
+        (.lam (Choreo.substPNamesTy sig.params h.eff.params sig.retType)
+          (.handle ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var ctx.boundVariables.length)))
+            (Choreo.shiftCHandler 0 1 h)))
+        (Choreo.substChoreo 1 v h.effBody)) T ē)
+    (hM : ProjChoreo F D hWFF hWFD p Γ (.handle (ctx.fill (.raise h.eff v)) h) P) :
+    (∃ P', ProjChoreo F D hWFF hWFD p Γ
+      (Choreo.substChoreo 0
+        (.lam (Choreo.substPNamesTy sig.params h.eff.params sig.retType)
+          (.handle ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var ctx.boundVariables.length)))
+            (Choreo.shiftCHandler 0 1 h)))
+        (Choreo.substChoreo 1 v h.effBody)) P') ∧
+    pnChoreo Γ
+      (Choreo.substChoreo 0
+        (.lam (Choreo.substPNamesTy sig.params h.eff.params sig.retType)
+          (.handle ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var ctx.boundVariables.length)))
+            (Choreo.shiftCHandler 0 1 h)))
+        (Choreo.substChoreo 1 v h.effBody))
+      ⊆ pnChoreo Γ (.handle (ctx.fill (.raise h.eff v)) h) := by
+  obtain ⟨t0, ē₀, qs, rs, sig0, -, -, -, -, hNdk, hSig0, hName0, hSigPs, hLen, hNodup, hT1,
+    hTk, hIn, hTkPn, hEff, hRet, hm⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
+  obtain ⟨rfl, hk, hv⟩ := Choreo.lem_handle_continuation_typed (Θ := Θ) hWFF hWFD hΓ hSig0
+    hName0 hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hSig hName hStep
+  subst hSigPs
+  obtain ⟨Θ', τ', ē', hCtx, -, -⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hm
+  have hbv : ctx.boundVariables = [] :=
+    Choreo.lem_steppable_ctx_empty_binders F D h.eff.params Θ' Γ ctx _ _ _ _ hCtx hStep
+  simp only [hbv, List.length_nil] at hk hT' ⊢
+  set retTy := Choreo.substPNamesTy sig.params h.eff.params sig.retType with hretTy
+  set cont : Choreo.Val := .lam retTy
+    (.handle ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var 0))) (Choreo.shiftCHandler 0 1 h))
+    with hcont
+  -- `pn` only shrinks: two substitutions, each bounded by what it replaces
+  have hpnE : pnChoreo (h.contVarTy :: h.effVarTy :: Γ) h.effBody ⊆ pnCHandler Γ h := by
+    cases h; intro x hx
+    simp only [pnCHandler, Choreo.CHandler.effBody, Choreo.CHandler.contVarTy,
+      Choreo.CHandler.effVarTy, Finset.mem_union] at hx ⊢
+    tauto
+  have hpn1 := Choreo.lem_varSub_pn_choreo F D hWFF hWFD Θ [] Γ
+    (Choreo.substChoreo 1 v h.effBody) cont h.contVarTy hk
+  have hpn2 := Choreo.lem_varSub_pn_choreo F D hWFF hWFD Θ [h.contVarTy] Γ h.effBody v
+    h.effVarTy hv
+  simp only [List.nil_append, List.length_nil, List.singleton_append, List.length_cons]
+    at hpn1 hpn2
+  have hpn : pnChoreo Γ (Choreo.substChoreo 0 cont (Choreo.substChoreo 1 v h.effBody))
+      ⊆ pnChoreo Γ (.handle (ctx.fill (.raise h.eff v)) h) := fun x hx => by
+    simp only [pnChoreo]; exact Finset.mem_union_right _ (hpnE (hpn2 (hpn1 hx)))
+  refine ⟨?_, hpn⟩
+  -- facts about the continuation's parameter type
+  have hNdRet : Choreo.TyEffNodup retTy := by rw [hTk] at hNdk; exact hNdk.2.1
+  have hPnRet : pnTy retTy ⊆ h.eff.params.toFinset := by
+    rw [hretTy, Choreo.lem_pnTy_substPNames]
+    intro x hx
+    simp only [Finset.mem_image] at hx
+    obtain ⟨q, hq, rfl⟩ := hx
+    exact List.mem_toFinset.mpr (Choreo.lem_procsub_in_p _ _ q
+      (List.mem_toFinset.mp ((hWFF.2 sig hSig).2.2.1 hq)) hLen)
+  -- the part shared by `handle_in` and `handle_handler`
+  have build : ∀ {PR E : Network.Proc},
+      ProjChoreo F D hWFF hWFD p Γ (ctx.fill (.raise h.eff v)) PR →
+      ProjChoreo F D hWFF hWFD p (h.contVarTy :: h.effVarTy :: Γ) h.effBody E →
+      (∀ {Pc : Network.Proc},
+        pnChoreo (retTy :: Γ) ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
+          ⊆ pnChoreo (retTy :: Γ) (Choreo.shiftChoreo 0 1 (ctx.fill (.raise h.eff v))) →
+        ProjChoreo F D hWFF hWFD p (retTy :: Γ)
+          ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var 0))) Pc →
+        ∃ B, ProjChoreo F D hWFF hWFD p (retTy :: Γ)
+          (.handle ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
+            (Choreo.shiftCHandler 0 1 h)) B) →
+      ∃ P', ProjChoreo F D hWFF hWFD p Γ
+        (Choreo.substChoreo 0 cont (Choreo.substChoreo 1 v h.effBody)) P' := by
+    intro PR E hPR hE hBody
+    -- the raised value
+    obtain ⟨Qr, hQr⟩ := proj_evalCtx_hole ctx hΓ hm hPR
+    rw [hbv, List.nil_append] at hQr
+    have hw : ∃ w, ProjVal F D hWFF hWFD p Γ v w := by
+      cases hQr with
+      | raise_in _ _ _ _ _ _ hw => exact ⟨_, hw⟩
+      | raise_bot _ _ _ _ hp =>
+          exact ⟨_, lem_proj_bot_val_typed hv hWFF hWFD hΓ hp⟩
+    obtain ⟨w, hw⟩ := hw
+    -- the effect clause with the value substituted
+    obtain ⟨Q1, hQ1, -⟩ := proj_choreo_subst_total F D hWFF hWFD Θ Γ h.effVarTy v p hv w hw
+      [h.contVarTy] h.effBody E (by simpa using hE)
+    simp only [List.singleton_append, List.length_singleton] at hQ1
+    -- the continuation's body
+    have hΓ' : ∀ x ∈ retTy :: Γ, Choreo.TyEffNodup x := by
+      intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNdRet, hΓ x hx]
+    have hTs := Choreo.lem_weakening_choreo F D _ Γ [retTy] _ _ _ hm
+    have hPRs := ProjChoreo.shift (Γ := Γ) [retTy] [] (by simpa using hPR)
+    simp only [List.nil_append, List.length_nil, List.length_singleton,
+      List.singleton_append] at hTs hPRs
+    have hfill := Choreo.shiftChoreo_evalCtx_fill ctx 0 1 (.raise h.eff v)
+    rw [hbv, List.length_nil, Nat.add_zero] at hfill
+    rw [hfill] at hTs hPRs
+    have hbvs : (Choreo.shiftEvalCtx 0 1 ctx).boundVariables = [] := by
+      rw [Choreo.shiftEvalCtx_boundVariables, hbv]
+    have hVar : ∃ Q, ProjChoreo F D hWFF hWFD p (retTy :: Γ) (.val (.var 0)) Q := by
+      by_cases hp : p ∈ pnTy retTy
+      · exact ⟨_, .val _ _ _ (.var_in _ 0 rfl hp)⟩
+      · exact ⟨_, .val _ _ _ (.var_bot _ 0 rfl hp)⟩
+    obtain ⟨Qv, hQv⟩ := hVar
+    have hpnVar : pnChoreo (retTy :: Γ) (.val (.var 0))
+        ⊆ pnChoreo (retTy :: Γ) (Choreo.shiftChoreo 0 1 (.raise h.eff v)) := by
+      simp only [pnChoreo, pnVal, List.getElem?_cons_zero, Choreo.shiftChoreo, Choreo.pnEff]
+      exact hPnRet.trans Finset.subset_union_left
+    obtain ⟨⟨Pc, hPc⟩, hpnc⟩ := proj_evalCtx_congr (Choreo.shiftEvalCtx 0 1 ctx) hΓ' hTs hPRs
+      (by rw [hbvs, List.nil_append]; exact hQv) (by rw [hbvs, List.nil_append]; exact hpnVar)
+    obtain ⟨B, hB⟩ := hBody (by rw [hfill]; exact hpnc) hPc
+    have hc : ∃ c, ProjVal F D hWFF hWFD p Γ cont c := by
+      by_cases hcp : p ∈ pnTy retTy ∨ p ∈ pnChoreo (retTy :: Γ)
+          (.handle ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
+            (Choreo.shiftCHandler 0 1 h))
+      · exact ⟨_, .lam_in _ _ _ _ hcp hB⟩
+      · exact ⟨_, .lam_bot _ _ _ _ hcp hB⟩
+    obtain ⟨c, hc⟩ := hc
+    obtain ⟨Q, hQ, -⟩ := proj_choreo_subst_total F D hWFF hWFD Θ Γ h.contVarTy cont p hk c hc
+      [] _ Q1 (by simpa using hQ1)
+    exact ⟨Q, by simpa using hQ⟩
+  cases hM with
+  | handle_in _ _ _ _ _ hps hR hh =>
+      have hh0 := hh
+      cases hh0 with
+      | mk _ _ _ _ _ _ _ _ _ _ _ hE _ =>
+          refine build hR hE (fun _ hPc => ?_)
+          have hhs := ProjHandlerInScope.shift (Γ := Γ) [retTy] [] (by simpa using hh)
+          simp only [List.nil_append, List.length_nil, List.length_singleton] at hhs
+          exact ⟨_, .handle_in _ _ _ _ _ (by rw [Choreo.shiftCHandler_eff]; exact hps) hPc hhs⟩
+  | handle_handler _ _ _ _ _ hps _ hR hh =>
+      have hE : ∃ E, ProjChoreo F D hWFF hWFD p (h.contVarTy :: h.effVarTy :: Γ) h.effBody E := by
+        cases hh with
+        | mk _ _ _ _ _ _ _ _ _ _ hE _ _ => exact ⟨_, hE⟩
+      obtain ⟨E, hE⟩ := hE
+      refine build hR hE (fun _ hPc => ?_)
+      have hhs := ProjHandlerOutOfScope.shift (Γ := Γ) [retTy] [] (by simpa using hh)
+      simp only [List.nil_append, List.length_nil, List.length_singleton] at hhs
+      have hps' : p ∉ (Choreo.shiftCHandler 0 1 h).eff.params := by
+        rw [Choreo.shiftCHandler_eff]; exact hps
+      by_cases hc : p ∈ pnChoreo (retTy :: Γ) ((Choreo.shiftEvalCtx 0 1 ctx).fill
+          (.val (.var 0))) ∪ pnCHandler (retTy :: Γ) (Choreo.shiftCHandler 0 1 h)
+      · exact ⟨_, .handle_handler _ _ _ _ _ hps' hc hPc hhs⟩
+      · exact ⟨_, .handle_bot _ _ _ hps' hc⟩
+  | handle_bot _ _ _ _ hpn' =>
+      exact ⟨_, lem_proj_bot_typed hT' hWFF hWFD hΓ (fun hx => hpn' (by
+        have := hpn hx; simpa [pnChoreo] using this))⟩
+
 -- ─── Every step ─────────────────────────────────────────────────────────────
 
 /-- Any notion of reduction at the top preserves projectability, and `pn` only
@@ -465,20 +628,7 @@ theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
       -- `pn` half needs `pn(body[q̄ := p̄]) ⊆ p̄`, from the body's typing.
       sorry
   | handle sig ctx h v hStep hSig hName hNB =>
-      -- TODO.  No design risk: `lem_steppable_ctx_empty_binders` makes
-      -- `ctx.boundVariables = []`, so `v` is well scoped outside `ctx`.  The
-      -- reduct `effBody[1 := v][0 := cont]` projects by two applications of
-      -- `proj_choreo_subst_total`, where the continuation's body
-      -- `handle (shift ctx)[#0] with shift h` projects by `proj_evalCtx_congr` on
-      -- the shifted context (hole `raise eff v` replaced by `#0`, whose `pn` is
-      -- `pn(retTy) ⊆ eff.params`) plus `ProjHandler*.shift`.  Missing pieces:
-      --   * `shiftChoreo 0 1 (ctx.fill N) = (shiftEvalCtx 0 1 ctx).fill (shift N)`
-      --     for binder-free contexts, and `(shiftEvalCtx c d ctx).boundVariables
-      --     = ctx.boundVariables` (currently a local `have` in `lem_preservationSmall`);
-      --   * the continuation's typing at exactly `h.contVarTy` (built inline in
-      --     `lem_preservationSmall`, lines ~3040-3075), or else a typing-free
-      --     variant of `proj_choreo_subst_total` taking `pnVal Γ V ⊆ pnTy T`.
-      sorry
+      exact proj_handle_red_preserves hΓ hT hStep hSig hName hT' hM
   | return_ h v =>
       obtain ⟨t0, ē₀, qs, rs, sig, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hTm⟩ :=
         Choreo.lem_inv_handle hWFF hWFD hΓ hT

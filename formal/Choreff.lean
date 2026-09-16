@@ -14,6 +14,7 @@ import Choreff.Choreo.Subst
 import Choreff.Choreo.Semantics
 import Choreff.Choreo.Typing
 import Choreff.Choreo.Properties
+import Choreff.Choreo.EvalCtxShift
 
 import Choreff.Projection.Defs
 import Choreff.Projection.Properties
