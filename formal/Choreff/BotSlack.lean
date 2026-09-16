@@ -114,6 +114,20 @@ theorem lem_proj_subst_counterexample :
   have := ProjChoreo.inj_eq h proj_U_subst
   simp [Network.substProc, Network.substVal] at this
 
+-- ─── the repaired existence lemma agrees with the hand-built projection ─────
+
+theorem general_lemma_applies :
+    ∃ Q, ProjChoreo F D hWFF hWFD r ([] ++ []) (Choreo.substChoreo 0 V U) Q ∧
+      SameOffer (.val (.lam .bot (.val (.var 1)))) Q :=
+  proj_choreo_subst_total F D hWFF hWFD Θ [] T V r typed_V _ proj_V [] U _ proj_U
+
+-- …and the projection it produces is the collapsed `⊥`, not the substituted
+-- `λ⊥. ⊥`, which is exactly the gap `botLam` has to close.
+theorem general_lemma_gives_bot :
+    (general_lemma_applies.choose) = .val .bot := by
+  have h := general_lemma_applies.choose_spec.1
+  exact ProjChoreo.inj_eq h proj_U_subst
+
 -- ─── what `ProphecyRed.botLam` repairs ───────────────────────────────────────
 --
 -- The two sides are ⇝-normal without `botLam`: `⊥` is a value that no rule

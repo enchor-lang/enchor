@@ -69,6 +69,8 @@ end of this section.
 | `lem_proj_modularity` | `Projection/Properties.lean` | projection only depends on the parts of `M` mentioning `p` |
 | `proj_type_preservation` | `Projection/Properties.lean` | **EPP preserves typing** |
 | `proj_WFDef_preservation` | `Projection/Properties.lean` | EPP preserves procedure-definition well-formedness |
+| `proj_choreo_subst_total` (+ `_val_`/handler variants) | `Projection/Properties.lean` | `M[x := V]` still projects, keeping `offer` heads (`SameOffer`) |
+| `MergeProc.subst_lift` | `Projection/Properties.lean` | an `ite`-observer merge can be rebuilt after a substitution |
 | `ProjChoreo.shift` (+ `ProjVal`/handler/`_nil` variants) | `Projection/Properties.lean` | projection commutes with shifting past a block of binders |
 | `lem_proj_frame_shift` / `lem_proj_frame_shift_bot` | `Projection/Properties.lean` | a Choreo frame and its shift project to a network frame and *its* shift |
 | `projection_normal_step` | `Prophecy/Projection.lean` | a `.norm` Choreo step is matched by prophecy steps on the projections |
@@ -84,17 +86,13 @@ end of this section.
 
 **Outstanding `sorry`s** (all pre-existing or in-progress work, none regressions):
 
-- `Projection/Properties.lean` — the "projection commutes with term substitution" family.
-  **This family is false as stated** — see `Choreff/BotSlack.lean` for a closed,
-  well-typed counterexample: projection collapses a non-participating subterm to `⊥`
-  whereas substitution on the projection only replaces the leaves, so
-  `⟦M⟧_p[x := ⟦V⟧_p]` can be `λ⊥. ⊥` where `⟦M[x := V]⟧_p` is `⊥`.  The repaired
-  statement replaces `=` by `⇝*` (`ProphecyProcRedStar`); `ProphecyRed.botLam`
-  exists to make that reduction possible.  The declarations as they stand:
-  `MergeProc_substProc`, `proj_val_subst_gen`/`proj_choreo_subst_gen` (mutual) and
-  `proj_handler_out_subst_gen`.  Most of the inner `sorry`s are the `pn` side conditions
-  of the `*_in`/`*_bot` constructors under `substChoreo`.  (An earlier `lem_proj_distinct`
-  was deleted in `827c389`; `lem_proj_evalCtx` and `lem_proj_frame_shift` cover its role.)
+`Projection/Properties.lean` is now `sorry`-free: the false "projection commutes with
+term substitution" family (`lem_proj_subst` et al.) has been **deleted** — see
+`Choreff/BotSlack.lean` for the closed, well-typed counterexample — and replaced by
+`proj_choreo_subst_total` (+ `proj_val_subst_total` and the two handler variants), which
+says the substituted term still *has* a projection and that projection keeps any `offer`
+head (`SameOffer`).  The equational half is now a `⇝*` statement and is the next job.
+
 - `Prophecy/Projection.lean` — `projection_normal`'s `step` case (one of its two).
   **`projection_normal_step` is fully proved.**  The `step` case needs two things.
   *Projection totality* for the intermediate term `ctx.fill m'`: the only real obstacle
