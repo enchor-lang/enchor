@@ -29,6 +29,7 @@ Choreff/
     Typing.lean               -- TypedC, TySub, EffRow.sub, WFEffSigs, WFProcDefs
     Semantics.lean            -- Frame, AnsCtx, EvalCtx, ChoreoRed, ChoreoStep
     Properties.lean           -- TySub.refl/trans, TypedEC, weakening, inversion lemmas
+    EvalCtxShift.lean         -- shifting through evaluation contexts
   Network/                    -- per-process network language
     Syntax.lean               -- types (with Ty.bot), terms (Proc/Val/Handler), Network = Finmap
     Subst.lean                -- de Bruijn substitution
@@ -39,7 +40,8 @@ Choreff/
     Defs.lean                 -- EPP relations: ProjChoreo, ProjVal, projTy, MergeProc, projEffect
     Properties.lean           -- inj_eq, lem_proj_bot, lem_proj_modularity, proj_type_preservation, proj_WFDef_preservation
     Substitution.lean         -- M[x := V] still projects (proj_choreo_subst_total), SameOffer, merge lifting
-    Preservation.lean         -- projectability preserved by .norm steps, under any EvalCtx
+    Rename.lean               -- projection under process-name renaming (proj_substPNames)
+    Preservation.lean         -- projectability preserved by every ChoreoStep
   BotSlack.lean               -- counterexample to `lem_proj_subst`, and what repairs it
   Prophecy/                   -- auxiliary reduction used by the completeness argument
     Defs.lean                 -- DegenerateCtx, TypedDegenerateCtx, ProphecyRed/ProcRed/Star/Step
@@ -75,7 +77,9 @@ end of this section.
 | `proj_choreo_subst_total` (+ `_val_`/handler variants) | `Projection/Substitution.lean` | `M[x := V]` still projects, keeping `offer` heads (`SameOffer`) |
 | `MergeProc.subst_lift` | `Projection/Substitution.lean` | an `ite`-observer merge can be rebuilt after a substitution |
 | `proj_normRed_preserves` (+ `proj_norm_red_preserves`, `proj_evalCtx_congr`) | `Projection/Preservation.lean` | projectability is preserved by `.norm` steps under any evaluation context |
-| `proj_red_preserves` | `Projection/Preservation.lean` | every notion of reduction preserves projectability — all but `def_`/`handle` |
+| `proj_step_preserves` (+ `proj_red_preserves`, `proj_handle_red_preserves`) | `Projection/Preservation.lean` | **projectability is preserved by every `ChoreoStep`** |
+| `proj_substPNames` | `Projection/Rename.lean` | projection commutes with process-name renaming |
+| `lem_handle_continuation_typed` | `Choreo/Properties.lean` | typing of the `handle` rule's continuation and raised value |
 | `RedStarAt` + congruence toolkit | `Prophecy/ProjSubst.lean` | prophecy congruence for every layer, indices quantified so it composes |
 | `merge_redStar`, `BranchSim` | `Prophecy/ProjSubst.lean` | an `ite`-observer merge reduces branch-by-branch |
 | `proj_val_subst_red` / `proj_choreo_subst_red` | `Prophecy/ProjSubst.lean` | `⟦M⟧_p[x := ⟦V⟧_p] ⇝* ⟦M[x := V]⟧_p` (the repaired `lem_proj_subst`) |
@@ -102,11 +106,6 @@ term substitution" family (`lem_proj_subst` et al.) has been **deleted** — see
 says the substituted term still *has* a projection and that projection keeps any `offer`
 head (`SameOffer`).  The equational half is now a `⇝*` statement and is the next job.
 
-- `Projection/Preservation.lean` — `proj_red_preserves`'s `def_` and `handle` cases.
-  Every other notion of reduction preserves projectability (and `.norm` steps are fully
-  done: `proj_normRed_preserves`).  `def_` needs `ProjChoreo` under process-name
-  renaming; `handle` needs a Choreo `EvalCtx` shift/fill commutation and the
-  continuation's typing.  Exact plans are at each `sorry`.
 - `Prophecy/Projection.lean` — `projection_normal`'s `step` case (one of its two).
   **`projection_normal_step` is fully proved.**  The `step` case needs two things.
   *Projection totality* for the intermediate term `ctx.fill m'`: the only real obstacle

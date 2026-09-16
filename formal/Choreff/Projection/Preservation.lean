@@ -1,4 +1,5 @@
 import Choreff.Projection.Substitution
+import Choreff.Projection.Rename
 import Choreff.Choreo.EvalCtxShift
 
 -- Projectability is preserved by reduction.
@@ -560,6 +561,9 @@ that already exist. -/
 theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
     {ē : List Effect} {M M' : Choreo.Choreo} {lbl : Choreo.CLabel} {P : Network.Proc}
     (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    -- every procedure body projects at each of its parameters (part of `IsProjProcDefs`)
+    (hDproj : ∀ cd ∈ D, ∀ (j : Nat) (x : PName), cd.params[j]? = some x →
+      ∃ Pb, ProjChoreo F D hWFF hWFD x [] cd.body Pb)
     (hT : TypedC F D Θ Γ M T ē)
     (hRed : Choreo.ChoreoRed F D Γ M lbl M')
     (hM : ProjChoreo F D hWFF hWFD p Γ M P) :
@@ -617,16 +621,44 @@ theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
             exact ⟨_, h2⟩
       · intro x hx; simp only [pnChoreo, Finset.mem_union]; tauto
   | def_ f ps qs t ē' body hD hLen hNodup =>
-      -- TODO (needs a renaming lemma).  `M' = body[q̄ := p̄]`.  For `p ∉ p̄`,
-      -- `p ∉ pn(M')` and `lem_proj_bot_typed hT'` finishes.  For `p = p̄[i]`,
-      -- `IsProjProcDefs` gives a projection of `body` at `q̄[i]`, and what is
-      -- missing is `ProjChoreo` under process-name renaming:
-      --   ProjChoreo q Γ M P → (σ injective on pn(M) ∪ {q} ∪ pn(Γ)) →
-      --   ProjChoreo (σ q) (σ Γ) (σ M) (σ P)
-      -- (injective because the body is typed at `q̄` and `p̄` is `Nodup`), with
-      -- `lem_projEffect_substPNames` covering the effect-index bookkeeping.  The
-      -- `pn` half needs `pn(body[q̄ := p̄]) ⊆ p̄`, from the body's typing.
-      sorry
+      -- `body[q̄ := p̄]` is closed and mentions only `p̄`; at a parameter it is
+      -- the renamed projection of `body` (`proj_substPNames`), elsewhere `⊥`.
+      obtain ⟨-, hNDqs, hTb, -⟩ := hWFD.2 _ hD
+      have hTb' := Choreo.lem_procsub_in_choreo F D hWFF hWFD _ [] body t ē' qs ps hLen hNodup
+        hNDqs (subset_refl _) hTb
+      simp only [List.map_nil] at hTb'
+      have hclosed : Choreo.shiftChoreo 0 Γ.length (Choreo.substPNamesChoreo qs ps body)
+          = Choreo.substPNamesChoreo qs ps body := by
+        simpa using Choreo.lem_typed_shiftfree Γ.length hTb'
+      have hpnΓ : pnChoreo Γ (Choreo.substPNamesChoreo qs ps body)
+          = pnChoreo [] (Choreo.substPNamesChoreo qs ps body) := by
+        have := Choreo.pnChoreo_shift Γ [] (Choreo.substPNamesChoreo qs ps body) []
+        simp only [List.nil_append, List.append_nil, List.length_nil] at this
+        rwa [hclosed] at this
+      have hpn : pnChoreo Γ (Choreo.substPNamesChoreo qs ps body) ⊆ ps.toFinset := by
+        rw [hpnΓ]
+        have := pnChoreo_substPNames qs ps [] body
+        simp only [List.map_nil] at this
+        rw [this]
+        intro x hx
+        simp only [Finset.mem_image] at hx
+        obtain ⟨y, hy, rfl⟩ := hx
+        exact List.mem_toFinset.mpr (Choreo.lem_procsub_in_p qs ps y
+          (List.mem_toFinset.mp ((Choreo.lem_pn_in_pctx hWFF hWFD hTb).1 hy)) hLen)
+      refine ⟨?_, by simpa [pnChoreo] using hpn⟩
+      by_cases hp : p ∈ ps
+      · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hp
+        have hjlt : j < qs.length := hLen ▸ (List.getElem?_eq_some_iff.mp hj).1
+        obtain ⟨x, hx⟩ : ∃ x, qs[j]? = some x := ⟨qs[j], List.getElem?_eq_getElem hjlt⟩
+        obtain ⟨Pb, hPb⟩ := hDproj _ hD j x hx
+        have hR := proj_substPNames hNDqs hNodup hLen hx hj hTb (subset_refl _)
+          (by simp) (by simp) Pb hPb
+        simp only [List.map_nil] at hR
+        have hW := ProjChoreo.shift (Γ := []) Γ [] (by simpa using hR)
+        simp only [List.nil_append, List.append_nil, List.length_nil, hclosed] at hW
+        exact ⟨_, hW⟩
+      · exact ⟨_, lem_proj_bot_typed hT' hWFF hWFD hΓ
+          (fun h => hp (List.mem_toFinset.mp (hpn h)))⟩
   | handle sig ctx h v hStep hSig hName hNB =>
       exact proj_handle_red_preserves hΓ hT hStep hSig hName hT' hM
   | return_ h v =>
@@ -661,5 +693,35 @@ theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
           intro hx
           have := hpnRet (hpnsub hx)
           exact hpn (Finset.mem_union_right _ this)
+
+/-- **Projectability is preserved by reduction**: if `M` steps to `M'` and `M`
+projects at `p`, so does `M'`. -/
+theorem proj_step_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
+    {ē : List Effect} {M M' : Choreo.Choreo} {lbl : Choreo.EvalLabel} {P : Network.Proc}
+    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hDproj : ∀ cd ∈ D, ∀ (j : Nat) (x : PName), cd.params[j]? = some x →
+      ∃ Pb, ProjChoreo F D hWFF hWFD x [] cd.body Pb)
+    (hT : TypedC F D Θ Γ M T ē)
+    (hStep : Choreo.ChoreoStep F D Γ M lbl M')
+    (hM : ProjChoreo F D hWFF hWFD p Γ M P) :
+    ∃ P', ProjChoreo F D hWFF hWFD p Γ M' P' := by
+  have hctx : ∀ (ctx : EvalCtx) (m m' : Choreo.Choreo) (l : Choreo.CLabel),
+      Choreo.ChoreoRed F D (ctx.boundVariables ++ Γ) m l m' →
+      TypedC F D Θ Γ (ctx.fill m) T ē → ProjChoreo F D hWFF hWFD p Γ (ctx.fill m) P →
+      ∃ P', ProjChoreo F D hWFF hWFD p Γ (ctx.fill m') P' := by
+    intro ctx m m' l hRed hT hM
+    obtain ⟨Θ', T', ē', -, hTm, hbv⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hT
+    have hΓ' : ∀ t ∈ ctx.boundVariables ++ Γ, Choreo.TyEffNodup t := by
+      intro t ht
+      rcases List.mem_append.mp ht with h | h
+      exacts [hbv t h, hΓ t h]
+    obtain ⟨Qm, hQm⟩ := proj_evalCtx_hole ctx hΓ hT hM
+    obtain ⟨⟨Qm', hQm'⟩, hpn⟩ := proj_red_preserves hΓ' hDproj hTm hRed hQm
+    exact (proj_evalCtx_congr ctx hΓ hT hM hQm' hpn).1
+  cases hStep with
+  | tau _ _ ctx m m' hRed _ _ => exact hctx ctx m m' _ hRed hT hM
+  | tau_norm _ ctx m m' hRed => exact hctx ctx m m' _ hRed hT hM
+  | com _ _ ctx m m' hRed _ _ => exact hctx ctx m m' _ hRed hT hM
+  | sel _ _ _ ctx m m' hRed _ _ => exact hctx ctx m m' _ hRed hT hM
 
 end Choreff
