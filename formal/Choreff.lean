@@ -25,3 +25,5 @@ import Choreff.Prophecy.Substitution
 import Choreff.Prophecy.Projection
 
 import Choreff.Steps
+
+import Choreff.BotSlack
