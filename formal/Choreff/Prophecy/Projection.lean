@@ -5,6 +5,7 @@ import Choreff.Network.Semantics
 import Choreff.Network.Typing
 import Choreff.Network.Properties
 import Choreff.Projection.Properties
+import Choreff.Projection.Preservation
 import Choreff.Prophecy.Defs
 import Choreff.Prophecy.Ctx
 import Choreff.Prophecy.Preservation
@@ -14,53 +15,6 @@ namespace Choreff
 open Choreo (Choreo ChoreoRed ChoreoNormRed pnChoreo pnVal pnTy)
 open Network (Proc Ty TypedN pnProc pnBranches pnHandler EffSig ProcDef WFProcDefs WFEffSigs)
 open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx ProphecyRed ProphecyProcRed ProphecyProcRedStar)
-
--- `ChoreoRed.commute` does not change a term's participants.
-theorem pnChoreo_commute (Γ : Choreo.TyCtx) (f : Choreo.Frame) (a : Choreo.AnsCtx)
-    (m : Choreo.Choreo) :
-    pnChoreo Γ (f.fill (a.fill m))
-      = pnChoreo Γ (a.fill ((Choreo.shiftFrame 0 a.binderCount f).fill m)) := by
-  cases a with
-  | selA q r l =>
-      have hfz : Choreo.shiftFrame 0 (Choreo.AnsCtx.binderCount (.selA q r l)) f = f := by
-        cases f <;>
-          simp [Choreo.shiftFrame, Choreo.AnsCtx.binderCount, Choreo.shiftChoreo_zero,
-            Choreo.shiftVal_zero, Choreo.shiftCHandler_zero]
-      rw [hfz]
-      cases f <;>
-        simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, pnChoreo] <;>
-        ext x <;> simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton] <;> tauto
-  | letA t m1 =>
-      cases f with
-      | appR V =>
-          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
-            Choreo.AnsCtx.binderCount, pnChoreo]
-          rw [show pnVal (t :: Γ) (Choreo.shiftVal 0 1 V) = pnVal Γ V from
-            by simpa using Choreo.pnVal_shift [t] Γ V []]
-          ext x; simp only [Finset.mem_union]; tauto
-      | ite q mt me =>
-          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
-            Choreo.AnsCtx.binderCount, pnChoreo]
-          rw [show pnChoreo (t :: Γ) (Choreo.shiftChoreo 0 1 mt) = pnChoreo Γ mt from
-            by simpa using Choreo.pnChoreo_shift [t] Γ mt [],
-            show pnChoreo (t :: Γ) (Choreo.shiftChoreo 0 1 me) = pnChoreo Γ me from
-            by simpa using Choreo.pnChoreo_shift [t] Γ me []]
-          ext x; simp only [Finset.mem_union, Finset.mem_singleton]; tauto
-      | letL ty2 m2 =>
-          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
-            Choreo.AnsCtx.binderCount, pnChoreo]
-          rw [show pnChoreo (ty2 :: t :: Γ) (Choreo.shiftChoreo 1 1 m2)
-                = pnChoreo (ty2 :: Γ) m2 from
-            by simpa using Choreo.pnChoreo_shift [t] Γ m2 [ty2]]
-          ext x; simp only [Finset.mem_union]; tauto
-      | handle H =>
-          simp only [Choreo.AnsCtx.fill, Choreo.Frame.fill, Choreo.shiftFrame,
-            Choreo.AnsCtx.binderCount, pnChoreo]
-          rw [show Choreo.pnCHandler (t :: Γ) (Choreo.shiftCHandler 0 1 H)
-                = Choreo.pnCHandler Γ H from
-            by simpa using Choreo.pnCHandler_shift [t] Γ H []]
-          ext x; simp only [Finset.mem_union]; tauto
-
 
 -- A silent `ProcRed` under a network evaluation context is a prophecy step:
 -- `compute` at the hole, then one `ProphecyProcRed.under` per frame.
@@ -691,27 +645,29 @@ theorem projection_normal
   induction hRed generalizing P P' T ē with
   | base m => rw [ProjChoreo.inj_eq hMProj hM'Proj]; exact .refl _
   | step ctx m0 m0' m0'' hStep hRest ih =>
-      -- BLOCKED, for the two independent reasons the old four-constructor
-      -- version split across `normRed`/`lift` and `trans`:
-      --
-      -- (1) Congruence.  The redex sits inside `ctx`, so matching it needs a
-      --     `DegenerateCtx` analogue of `lem_proj_evalCtx` — "a Choreo `EvalCtx`
-      --     projects to a `DegenerateCtx`" plus a `TypedDegenerateCtx` for it,
-      --     and then `ProphecyProcRedStar.under`.  The existing
-      --     `lem_proj_evalCtx` wants `Steppable p Γ ctx`, which `ChoreoNormRed`
-      --     does not provide: when an `AnsCtx` layer mentions `p`, `p`'s
-      --     projection sits under a `DegenerateFrame`, not an evaluation frame.
-      --
-      -- (2) `ih` needs a projection of the *intermediate* `ctx.fill m0'`, and
-      --     projection totality is not available.  `ProjChoreo` can genuinely
-      --     fail (`ite_obs_*` needs `MergeProc` to succeed), and even the
-      --     "always applicable" direction needs `letIn_obs`'s premise — that the
-      --     body's projection does not mention the bound variable.  Either
-      --     totality lands, or `projection_normal` takes the intermediate
-      --     projections as a hypothesis.
-      --
-      -- `projection_normal_step` is what discharges the redex itself once (1)
-      -- has reduced this to the `ctx = •` case.
+      -- (2) The intermediate `ctx.fill m0'` is projectable: projectability is
+      -- preserved by `.norm` steps (`Projection/Preservation.lean`), and it
+      -- stays well typed.
+      obtain ⟨Θ', T', ē', -, hTm, hbv⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hTyped
+      have hΓ' : ∀ t ∈ ctx.boundVariables ++ Γ, Choreo.TyEffNodup t := by
+        intro t ht
+        rcases List.mem_append.mp ht with h | h
+        exacts [hbv t h, hΓ t h]
+      obtain ⟨Qm, hQm⟩ := proj_evalCtx_hole ctx hΓ hTyped hMProj
+      obtain ⟨⟨Qm', hQm'⟩, hpn⟩ := proj_norm_red_preserves hΓ' hTm hStep hQm
+      obtain ⟨⟨P1, hP1⟩, -⟩ := proj_evalCtx_congr ctx hΓ hTyped hMProj hQm' hpn
+      have hT' := Choreo.thm_preservation hWFF hWFD hΓ _ _ _ hTyped
+        (Choreo.ChoreoStep.tau_norm p ctx m0 m0' hStep)
+      refine ProphecyProcRedStar.append ?_ (ih hT' hP1 hM'Proj)
+      -- (1) BLOCKED on congruence.  The redex sits inside `ctx`, so matching it
+      -- needs a `DegenerateCtx` analogue of `lem_proj_evalCtx` — "a Choreo
+      -- `EvalCtx` projects to a `DegenerateCtx`" plus a `TypedDegenerateCtx` for
+      -- it, and then `ProphecyProcRedStar.under`.  The existing
+      -- `lem_proj_evalCtx` wants `Steppable p Γ ctx`, which `ChoreoNormRed` does
+      -- not provide: when an `AnsCtx` layer mentions `p`, `p`'s projection sits
+      -- under a `DegenerateFrame`, not an evaluation frame.
+      -- `projection_normal_step` discharges the redex itself once this has
+      -- reduced the goal to the `ctx = •` case.
       sorry
 
 end Choreff

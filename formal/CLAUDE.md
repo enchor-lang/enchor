@@ -43,6 +43,7 @@ Choreff/
     Defs.lean                 -- DegenerateCtx, TypedDegenerateCtx, ProphecyRed/ProcRed/Star/Step
     Ctx.lean                  -- context algebra (comp/depth/tyCtx/subst/shift) + Network-level helpers
     Preservation.lean         -- prophecyRed_preservation, preservation_prophecy
+    Preservation.lean         -- projectability preserved by .norm steps, under any EvalCtx
     Substitution.lean         -- prophecy_sub, sub_prophecy, prophecy_closed, raise_* lemmas
     ProjSubst.lean            -- RedStarAt toolkit + the ⇝* half of projection-vs-substitution
     Projection.lean           -- projection_normal_step / projection_normal
@@ -72,6 +73,7 @@ end of this section.
 | `proj_WFDef_preservation` | `Projection/Properties.lean` | EPP preserves procedure-definition well-formedness |
 | `proj_choreo_subst_total` (+ `_val_`/handler variants) | `Projection/Substitution.lean` | `M[x := V]` still projects, keeping `offer` heads (`SameOffer`) |
 | `MergeProc.subst_lift` | `Projection/Substitution.lean` | an `ite`-observer merge can be rebuilt after a substitution |
+| `proj_normRed_preserves` (+ `proj_norm_red_preserves`, `proj_evalCtx_congr`) | `Projection/Preservation.lean` | projectability is preserved by `.norm` steps under any evaluation context |
 | `RedStarAt` + congruence toolkit | `Prophecy/ProjSubst.lean` | prophecy congruence for every layer, indices quantified so it composes |
 | `merge_redStar`, `BranchSim` | `Prophecy/ProjSubst.lean` | an `ite`-observer merge reduces branch-by-branch |
 | `proj_val_subst_red` / `proj_choreo_subst_red` | `Prophecy/ProjSubst.lean` | `⟦M⟧_p[x := ⟦V⟧_p] ⇝* ⟦M[x := V]⟧_p` (the repaired `lem_proj_subst`) |
