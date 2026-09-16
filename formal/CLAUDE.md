@@ -38,12 +38,13 @@ Choreff/
   Projection/
     Defs.lean                 -- EPP relations: ProjChoreo, ProjVal, projTy, MergeProc, projEffect
     Properties.lean           -- inj_eq, lem_proj_bot, lem_proj_modularity, proj_type_preservation, proj_WFDef_preservation
+    Substitution.lean         -- M[x := V] still projects (proj_choreo_subst_total), SameOffer, merge lifting
+    Preservation.lean         -- projectability preserved by .norm steps, under any EvalCtx
   BotSlack.lean               -- counterexample to `lem_proj_subst`, and what repairs it
   Prophecy/                   -- auxiliary reduction used by the completeness argument
     Defs.lean                 -- DegenerateCtx, TypedDegenerateCtx, ProphecyRed/ProcRed/Star/Step
     Ctx.lean                  -- context algebra (comp/depth/tyCtx/subst/shift) + Network-level helpers
     Preservation.lean         -- prophecyRed_preservation, preservation_prophecy
-    Preservation.lean         -- projectability preserved by .norm steps, under any EvalCtx
     Substitution.lean         -- prophecy_sub, sub_prophecy, prophecy_closed, raise_* lemmas
     ProjSubst.lean            -- RedStarAt toolkit + the ⇝* half of projection-vs-substitution
     Projection.lean           -- projection_normal_step / projection_normal
