@@ -1,4 +1,4 @@
-import Choreff.Projection.Properties
+import Choreff.Projection.Substitution
 import Choreff.Prophecy.Ctx
 
 -- A machine-checked witness that `lem_proj_subst` ("projection commutes with
