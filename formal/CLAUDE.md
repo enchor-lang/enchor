@@ -38,6 +38,7 @@ Choreff/
   Projection/
     Defs.lean                 -- EPP relations: ProjChoreo, ProjVal, projTy, MergeProc, projEffect
     Properties.lean           -- inj_eq, lem_proj_bot, lem_proj_modularity, proj_type_preservation, proj_WFDef_preservation
+  BotSlack.lean               -- counterexample to `lem_proj_subst`, and what repairs it
   Prophecy/                   -- auxiliary reduction used by the completeness argument
     Defs.lean                 -- DegenerateCtx, TypedDegenerateCtx, ProphecyRed/ProcRed/Star/Step
     Ctx.lean                  -- context algebra (comp/depth/tyCtx/subst/shift) + Network-level helpers
@@ -83,7 +84,13 @@ end of this section.
 
 **Outstanding `sorry`s** (all pre-existing or in-progress work, none regressions):
 
-- `Projection/Properties.lean` — the "projection commutes with term substitution" family:
+- `Projection/Properties.lean` — the "projection commutes with term substitution" family.
+  **This family is false as stated** — see `Choreff/BotSlack.lean` for a closed,
+  well-typed counterexample: projection collapses a non-participating subterm to `⊥`
+  whereas substitution on the projection only replaces the leaves, so
+  `⟦M⟧_p[x := ⟦V⟧_p]` can be `λ⊥. ⊥` where `⟦M[x := V]⟧_p` is `⊥`.  The repaired
+  statement replaces `=` by `⇝*` (`ProphecyProcRedStar`); `ProphecyRed.botLam`
+  exists to make that reduction possible.  The declarations as they stand:
   `MergeProc_substProc`, `proj_val_subst_gen`/`proj_choreo_subst_gen` (mutual) and
   `proj_handler_out_subst_gen`.  Most of the inner `sorry`s are the `pn` side conditions
   of the `*_in`/`*_bot` constructors under `substChoreo`.  (An earlier `lem_proj_distinct`

@@ -243,7 +243,9 @@ also carrying the result type `τ`. This is not cosmetic — see "Why typed" bel
   pure-`Frame` layer.
 - `ProphecyRed` — `compute` (silent `ProcRed`), `prune` (drop branches, must leave one),
   `commute` (swap a `Frame` past a `DegenerateFrame`, shifting the frame past its
-  binders), `bottom` (unfold `⊥`).
+  binders), `bottom` (unfold `⊥` in `⊥ P`), `botLam` (fold `λ x:⊥. ⊥` back to `⊥`).
+  `botLam` is the only rule with a value on the left — see `ProphecyRed.from_val`
+  in `Ctx.lean`, and `Choreff/BotSlack.lean` for why it has to exist.
 - `ProphecyProcRed` / `ProphecyProcRedStar` / `ProphecyStep`.
 
 ### Why typed (do not "simplify" this away)
