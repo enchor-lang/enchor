@@ -759,8 +759,56 @@ theorem proj_choreo_subst_red
           rename_i hpq' hpr' h0'
           exact proj_choreo_subst_red F Dc hWFF hWFD hWFFn hWFDn Θc Γ T V p hTV v hPV
             Δ M0 PM0 h0 _ h0'
-  | .handle_in _ M0 h PM0 nh hps h0 hh => by sorry
-  | .handle_handler _ M0 h PM0 fixProc hps hpn h0 hh => by sorry
+  | .handle_in _ M0 h PM0 nh hps h0 hh => by
+      cases hh with
+      | mk _ eff tx tk tr effBody retBody eff' bodyEff bodyRet hEff' hEffBody hRetBody =>
+      obtain ⟨Q0, hQ0, -⟩ :=
+        proj_choreo_subst_total F Dc hWFF hWFD Θc Γ T V p hTV v hPV Δ M0 PM0 h0
+      obtain ⟨QE, hQE, -⟩ := proj_choreo_subst_total F Dc hWFF hWFD Θc Γ T V p hTV v hPV
+        (tk :: tx :: Δ) effBody bodyEff hEffBody
+      obtain ⟨QR, hQR, -⟩ := proj_choreo_subst_total F Dc hWFF hWFD Θc Γ T V p hTV v hPV
+        (tr :: Δ) retBody bodyRet hRetBody
+      have r0 := (proj_choreo_subst_red F Dc hWFF hWFD hWFFn hWFDn Θc Γ T V p hTV v hPV
+        Δ M0 PM0 h0 Q0 hQ0).1
+      have rE := (proj_choreo_subst_red F Dc hWFF hWFD hWFFn hWFDn Θc Γ T V p hTV v hPV
+        (tk :: tx :: Δ) effBody bodyEff hEffBody QE hQE).1
+      have rR := (proj_choreo_subst_red F Dc hWFF hWFD hWFFn hWFDn Θc Γ T V p hTV v hPV
+        (tr :: Δ) retBody bodyRet hRetBody QR hQR).1
+      simp only [List.cons_append, List.length_cons] at hQE hQR rE rR
+      have hnh' : ProjHandlerInScope F Dc hWFF hWFD p (Δ ++ Γ)
+          (Choreo.substCHandler Δ.length V (.mk eff tx tk effBody tr retBody)) _ :=
+        .mk (Δ ++ Γ) eff tx tk tr _ _ eff' QE QR hEff' hQE hQR
+      rw [ProjChoreo.inj_eq hQ (.handle_in _ _ _ _ _ hps hQ0 hnh')]
+      refine ⟨?_, by intro q bs hx; simp at hx⟩
+      simp only [Network.substProc, Network.substHandler]
+      refine RedStarAt.trans hWFFn hWFDn
+        (RedStarAt.handleEff hWFFn hWFDn _ eff' (projTy tx p) (projTy tk p) (projTy tr p) _ rE)
+        (RedStarAt.trans hWFFn hWFDn
+          (RedStarAt.handleRet hWFFn hWFDn _ eff' (projTy tx p) (projTy tk p) (projTy tr p) _ rR)
+          (RedStarAt.frame hWFFn hWFDn (.handle (.mk eff' (projTy tx p) (projTy tk p) QE
+            (projTy tr p) QR)) r0))
+  | .handle_handler _ M0 h PM0 fixProc hps hpn h0 hh => by
+      -- BLOCKED on one missing lemma.  The shape is settled: the target is
+      -- `handle_handler` again (or `handle_bot`, which collapses by `pFix` then
+      -- β), and the only thing that changes inside `fixProc` is `merged`, so
+      -- the step is
+      --   RedStarAt.fix _ _ (RedStarAt.frame (.appL _) (RedStarAt.lam _ hm))
+      -- with `hm` coming from `merge_redStar`.
+      --
+      -- `merge_redStar` wants its operands at the substitution index, and here
+      -- they are the *shifted* bodies (`shiftProc 2 1 bodyEff` and
+      -- `shiftProc 0 1 (shiftProc 1 1 bodyRet)`).  `lem_subst_shift_comm` moves
+      -- the substitution across those shifts, but the branch-wise relation then
+      -- has to be pushed across them too, i.e.
+      --
+      --   RedStarAt A B → RedStarAt (shiftProc n 1 A) (shiftProc n 1 B)
+      --
+      -- and that needs the typing of `A` back from the typing of its shift —
+      -- a `TypedN` *strengthening* lemma, the converse of
+      -- `Network.lem_weakening_general`, which the development does not have.
+      -- (`RedStarAt.lamBotShift` gets away without it only because there the
+      -- binder is `⊥`, so substituting `⊥` inverts the shift.)
+      sorry
   | .handle_bot _ M0 h hps hpn => by
       have hPn := Choreo.lem_varSub_pn_choreo F Dc hWFF hWFD Θc Δ Γ (.handle M0 h) V T hTV
       simp only [Choreo.substChoreo, pnChoreo] at hPn

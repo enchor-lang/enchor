@@ -44,7 +44,8 @@ Choreff/
     Ctx.lean                  -- context algebra (comp/depth/tyCtx/subst/shift) + Network-level helpers
     Preservation.lean         -- prophecyRed_preservation, preservation_prophecy
     Substitution.lean         -- prophecy_sub, sub_prophecy, prophecy_closed, raise_* lemmas
-    Projection.lean           -- projection_normal_step / projection_normal (all sorry)
+    ProjSubst.lean            -- RedStarAt toolkit + the ⇝* half of projection-vs-substitution
+    Projection.lean           -- projection_normal_step / projection_normal
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
 ```
 
@@ -69,8 +70,11 @@ end of this section.
 | `lem_proj_modularity` | `Projection/Properties.lean` | projection only depends on the parts of `M` mentioning `p` |
 | `proj_type_preservation` | `Projection/Properties.lean` | **EPP preserves typing** |
 | `proj_WFDef_preservation` | `Projection/Properties.lean` | EPP preserves procedure-definition well-formedness |
-| `proj_choreo_subst_total` (+ `_val_`/handler variants) | `Projection/Properties.lean` | `M[x := V]` still projects, keeping `offer` heads (`SameOffer`) |
-| `MergeProc.subst_lift` | `Projection/Properties.lean` | an `ite`-observer merge can be rebuilt after a substitution |
+| `proj_choreo_subst_total` (+ `_val_`/handler variants) | `Projection/Substitution.lean` | `M[x := V]` still projects, keeping `offer` heads (`SameOffer`) |
+| `MergeProc.subst_lift` | `Projection/Substitution.lean` | an `ite`-observer merge can be rebuilt after a substitution |
+| `RedStarAt` + congruence toolkit | `Prophecy/ProjSubst.lean` | prophecy congruence for every layer, indices quantified so it composes |
+| `merge_redStar`, `BranchSim` | `Prophecy/ProjSubst.lean` | an `ite`-observer merge reduces branch-by-branch |
+| `proj_val_subst_red` / `proj_choreo_subst_red` | `Prophecy/ProjSubst.lean` | `⟦M⟧_p[x := ⟦V⟧_p] ⇝* ⟦M[x := V]⟧_p` — all cases but `handle_handler` |
 | `ProjChoreo.shift` (+ `ProjVal`/handler/`_nil` variants) | `Projection/Properties.lean` | projection commutes with shifting past a block of binders |
 | `lem_proj_frame_shift` / `lem_proj_frame_shift_bot` | `Projection/Properties.lean` | a Choreo frame and its shift project to a network frame and *its* shift |
 | `projection_normal_step` | `Prophecy/Projection.lean` | a `.norm` Choreo step is matched by prophecy steps on the projections |
@@ -93,6 +97,12 @@ term substitution" family (`lem_proj_subst` et al.) has been **deleted** — see
 says the substituted term still *has* a projection and that projection keeps any `offer`
 head (`SameOffer`).  The equational half is now a `⇝*` statement and is the next job.
 
+- `Prophecy/ProjSubst.lean` — `proj_choreo_subst_red`'s `handle_handler` case.  Every
+  other case of the ⇝* half is proved.  This one needs a `TypedN` *strengthening* lemma
+  (the converse of `Network.lem_weakening_general`): the out-of-scope handler's `merged`
+  sits under shifts of the handler bodies, and pushing the branch-wise relation across
+  those shifts requires recovering a term's typing from the typing of its shift.  See the
+  comment at the `sorry` for the exact shape.
 - `Prophecy/Projection.lean` — `projection_normal`'s `step` case (one of its two).
   **`projection_normal_step` is fully proved.**  The `step` case needs two things.
   *Projection totality* for the intermediate term `ctx.fill m'`: the only real obstacle
