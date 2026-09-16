@@ -18,6 +18,7 @@ import Choreff.Choreo.EvalCtxShift
 
 import Choreff.Projection.Defs
 import Choreff.Projection.Properties
+import Choreff.Projection.Rename
 import Choreff.Projection.Substitution
 import Choreff.Projection.Preservation
 

@@ -2191,7 +2191,7 @@ theorem lem_proj_ansCtx_in
 
 -- If `l.Nodup` and `p` first occurs in `l` at index `i`, `p` cannot occur
 -- again elsewhere in `l`, so erasing index `i` removes `p` entirely.
-private lemma nodup_eraseIdx_findIdx_not_mem {p : PName} {l : List PName} {i : Nat}
+lemma nodup_eraseIdx_findIdx_not_mem {p : PName} {l : List PName} {i : Nat}
     (hND : l.Nodup) (hi : l.findIdx? (· == p) = some i) :
     p ∉ l.eraseIdx i := by
   obtain ⟨hlt, hpi, -⟩ := List.findIdx?_eq_some_iff_getElem.mp hi
@@ -3350,7 +3350,7 @@ private lemma lem_pnTy_arrow (hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')) :
 -- actually drawn from `qs` (names outside `qs` pass through unchanged, so this
 -- restriction to `q ∈ qs` is essential — a real participant name coincidentally
 -- outside `qs` is not excluded by anything here).
-private lemma substPName_eq_r_iff {qs ps : List PName} {i : Nat} {q0 r : PName}
+lemma substPName_eq_r_iff {qs ps : List PName} {i : Nat} {q0 r : PName}
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq0 : qs[i]? = some q0) (hr : ps[i]? = some r) {q : PName} (hq : q ∈ qs) :
     Choreo.substPName qs ps q = r ↔ q = q0 := by
@@ -3385,7 +3385,7 @@ private lemma substPName_eq_r_iff {qs ps : List PName} {i : Nat} {q0 r : PName}
 -- Two boolean predicates that agree on every element of `l` yield the same
 -- `findIdx?` result (needed since `substPName qs ps` only needs to match
 -- `projEffect`'s target predicate on elements actually drawn from `qs`).
-private lemma findIdx?_congr_of_mem {α : Type*} {l : List α} {p q : α → Bool}
+lemma findIdx?_congr_of_mem {α : Type*} {l : List α} {p q : α → Bool}
     (hpq : ∀ x ∈ l, p x = q x) : l.findIdx? p = l.findIdx? q := by
   induction l with
   | nil => simp
@@ -3397,7 +3397,7 @@ private lemma findIdx?_congr_of_mem {α : Type*} {l : List α} {p q : α → Boo
 -- (qs with index i removed, ps likewise) on any name other than qs[i]. Intuitively:
 -- erasing a single (unrelated) entry from a Nodup list only shifts *other* names'
 -- positions, it never changes which *name* an unrelated lookup resolves to. Left
-private lemma substPName_eraseIdx_eq {qs ps : List PName} {i : Nat} {q0 : PName}
+lemma substPName_eraseIdx_eq {qs ps : List PName} {i : Nat} {q0 : PName}
     (hNDqs : qs.Nodup) (hq0 : qs[i]? = some q0)
     {x : PName} (hx : x ∈ qs) (hxne : x ≠ q0) :
     Choreo.substPName qs ps x = Choreo.substPName (qs.eraseIdx i) (ps.eraseIdx i) x := by
@@ -3432,7 +3432,7 @@ private lemma substPName_eraseIdx_eq {qs ps : List PName} {i : Nat} {q0 : PName}
 
 -- projEffect commutes with process-name substitution, provided `e`'s own params
 -- are Nodup (see `EffRowNodup`) and drawn from `qs` (`hContain`).
-private lemma lem_projEffect_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {e : Effect}
+lemma lem_projEffect_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {e : Effect}
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq0 : qs[i]? = some q0) (hr : ps[i]? = some r)
     (hContain : e.params.toFinset ⊆ qs.toFinset) (hNDe : e.params.Nodup) :
@@ -3464,7 +3464,7 @@ private lemma lem_projEffect_substPNames {qs ps : List PName} {i : Nat} {q0 r : 
     exact substPName_eraseIdx_eq hNDqs hq0 hxqs hxne
 
 -- Lifting `lem_projEffect_substPNames` from a single effect to a whole row.
-private lemma lem_projEffRow_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {ē : List Effect}
+lemma lem_projEffRow_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {ē : List Effect}
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq0 : qs[i]? = some q0) (hr : ps[i]? = some r)
     (hContain : Choreo.pnEffRow ē ⊆ qs.toFinset) (hNDē : Choreo.EffRowNodup ē) :
@@ -3485,7 +3485,7 @@ private lemma lem_projEffRow_substPNames {qs ps : List PName} {i : Nat} {q0 r : 
 -- parameters `qs`) at the formal name `q0 = qs[i]`, then re-instantiating the
 -- remaining formal parameters. `hContain` (every name in `t` is a formal parameter)
 -- and `hND` (Nodup caveat, see `EffRowNodup`) mirror `lem_pnTy_projTy_sub`.
-private lemma lem_projTy_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName}
+lemma lem_projTy_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName}
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq0 : qs[i]? = some q0) (hr : ps[i]? = some r) :
     ∀ {t : Choreo.Ty}, Choreo.pnTy t ⊆ qs.toFinset → Choreo.TyEffNodup t →

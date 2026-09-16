@@ -441,7 +441,7 @@ private theorem lem_substPName_injOn (qs ps : List PName)
   have hGetEq : qs[ip]'hip = qs[iq]'hiq := by simp only [hIdx]
   exact hp_eq.symm.trans (hGetEq.trans hq_eq)
 
-private theorem lem_pnEff_substPName (qs ps : List PName) (eff : Effect) :
+theorem lem_pnEff_substPName (qs ps : List PName) (eff : Effect) :
     pnEff (substPNamesEffect qs ps eff) = (pnEff eff).image (substPName qs ps) := by
   simp only [pnEff, substPNamesEffect]
   ext p; simp only [List.mem_toFinset, List.mem_map, Finset.mem_image]
