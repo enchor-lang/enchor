@@ -75,6 +75,7 @@ end of this section.
 | `proj_choreo_subst_total` (+ `_val_`/handler variants) | `Projection/Substitution.lean` | `M[x := V]` still projects, keeping `offer` heads (`SameOffer`) |
 | `MergeProc.subst_lift` | `Projection/Substitution.lean` | an `ite`-observer merge can be rebuilt after a substitution |
 | `proj_normRed_preserves` (+ `proj_norm_red_preserves`, `proj_evalCtx_congr`) | `Projection/Preservation.lean` | projectability is preserved by `.norm` steps under any evaluation context |
+| `proj_red_preserves` | `Projection/Preservation.lean` | every notion of reduction preserves projectability — all but `def_`/`handle` |
 | `RedStarAt` + congruence toolkit | `Prophecy/ProjSubst.lean` | prophecy congruence for every layer, indices quantified so it composes |
 | `merge_redStar`, `BranchSim` | `Prophecy/ProjSubst.lean` | an `ite`-observer merge reduces branch-by-branch |
 | `proj_val_subst_red` / `proj_choreo_subst_red` | `Prophecy/ProjSubst.lean` | `⟦M⟧_p[x := ⟦V⟧_p] ⇝* ⟦M[x := V]⟧_p` (the repaired `lem_proj_subst`) |
@@ -101,6 +102,11 @@ term substitution" family (`lem_proj_subst` et al.) has been **deleted** — see
 says the substituted term still *has* a projection and that projection keeps any `offer`
 head (`SameOffer`).  The equational half is now a `⇝*` statement and is the next job.
 
+- `Projection/Preservation.lean` — `proj_red_preserves`'s `def_` and `handle` cases.
+  Every other notion of reduction preserves projectability (and `.norm` steps are fully
+  done: `proj_normRed_preserves`).  `def_` needs `ProjChoreo` under process-name
+  renaming; `handle` needs a Choreo `EvalCtx` shift/fill commutation and the
+  continuation's typing.  Exact plans are at each `sorry`.
 - `Prophecy/Projection.lean` — `projection_normal`'s `step` case (one of its two).
   **`projection_normal_step` is fully proved.**  The `step` case needs two things.
   *Projection totality* for the intermediate term `ctx.fill m'`: the only real obstacle

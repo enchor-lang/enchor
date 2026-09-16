@@ -387,4 +387,129 @@ theorem proj_normRed_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
         (Choreo.ChoreoStep.tau_norm p ctx m m' hStep)
       exact ih hT' hP1
 
+
+-- ─── Every step ─────────────────────────────────────────────────────────────
+
+/-- Any notion of reduction at the top preserves projectability, and `pn` only
+shrinks.  The substituting steps (`letVal`, `return_`, `handle`) go through
+`proj_choreo_subst_total`; the others only discard or rearrange projections
+that already exist. -/
+theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
+    {ē : List Effect} {M M' : Choreo.Choreo} {lbl : Choreo.CLabel} {P : Network.Proc}
+    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hT : TypedC F D Θ Γ M T ē)
+    (hRed : Choreo.ChoreoRed F D Γ M lbl M')
+    (hM : ProjChoreo F D hWFF hWFD p Γ M P) :
+    (∃ P', ProjChoreo F D hWFF hWFD p Γ M' P') ∧ pnChoreo Γ M' ⊆ pnChoreo Γ M := by
+  have hT' := Choreo.lem_preservationSmall F D hWFF hWFD hΓ M M' lbl hT hRed
+  cases hRed with
+  | com q r c =>
+      refine ⟨?_, ?_⟩
+      · by_cases hpr : p = r
+        · subst hpr; exact ⟨_, .val _ _ _ (.const_in _ c)⟩
+        · exact ⟨_, .val _ _ _ (.const_bot _ r c hpr)⟩
+      · intro x hx; simp [pnChoreo, pnVal] at hx ⊢; tauto
+  | select q r l m =>
+      obtain ⟨Q, hQ⟩ := proj_ans_body (.selA q r l) hM
+      refine ⟨⟨Q, by simpa [AnsCtx.binders] using hQ⟩, ?_⟩
+      intro x hx; simp [pnChoreo] at ⊢; tauto
+  | app ty body m' => exact proj_norm_red_preserves hΓ hT (.app ty body m') hM
+  | commute f a m h => exact proj_norm_red_preserves hΓ hT (.commute f a m h) hM
+  | letVal ty v m =>
+      obtain ⟨-, -, hTv, -⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hT
+      have hTV := Choreo.lem_val_EffectFree F D hWFF _ _ _ _ _ hTv
+      have hparts : (∃ w, ProjVal F D hWFF hWFD p Γ v w) ∧
+          ∃ P2, ProjChoreo F D hWFF hWFD p (ty :: Γ) m P2 := by
+        cases hM with
+        | letIn_in _ _ _ _ _ _ _ h1 h2 =>
+            cases h1 with
+            | val _ _ _ hv => exact ⟨⟨_, hv⟩, ⟨_, h2⟩⟩
+        | letIn_obs =>
+            rename_i hp h2
+            exact ⟨⟨_, lem_proj_bot_val_typed hTV hWFF hWFD hΓ
+              (fun h => hp (Or.inr (by simpa [pnChoreo] using h)))⟩, ⟨_, h2⟩⟩
+      obtain ⟨⟨w, hw⟩, ⟨P2, h2⟩⟩ := hparts
+      obtain ⟨Q, hQ, -⟩ :=
+        proj_choreo_subst_total F D hWFF hWFD Θ Γ ty v p hTV w hw [] m P2 (by simpa using h2)
+      refine ⟨⟨Q, by simpa using hQ⟩, ?_⟩
+      have hsub := Choreo.lem_varSub_pn_choreo F D hWFF hWFD Θ [] Γ m v ty hTV
+      simp only [List.nil_append, List.length_nil] at hsub
+      intro x hx
+      have := hsub hx
+      simp only [pnChoreo, Finset.mem_union]; tauto
+  | ifTrue q mt me =>
+      refine ⟨?_, ?_⟩
+      · cases hM with
+        | ite_owner _ _ _ _ _ _ _ _ h1 _ => exact ⟨_, h1⟩
+        | ite_obs_in _ _ _ _ _ _ _ _ _ _ _ _ h1 _ _ => exact ⟨_, h1⟩
+        | ite_obs_out => exact ⟨_, by assumption⟩
+      · intro x hx; simp only [pnChoreo, Finset.mem_union]; tauto
+  | ifFalse q mt me =>
+      refine ⟨?_, ?_⟩
+      · cases hM with
+        | ite_owner _ _ _ _ _ _ _ _ _ h2 => exact ⟨_, h2⟩
+        | ite_obs_in _ _ _ _ _ _ _ _ _ _ _ _ _ h2 _ => exact ⟨_, h2⟩
+        | ite_obs_out =>
+            rename_i _ _ _ h2 _
+            exact ⟨_, h2⟩
+      · intro x hx; simp only [pnChoreo, Finset.mem_union]; tauto
+  | def_ f ps qs t ē' body hD hLen hNodup =>
+      -- TODO (needs a renaming lemma).  `M' = body[q̄ := p̄]`.  For `p ∉ p̄`,
+      -- `p ∉ pn(M')` and `lem_proj_bot_typed hT'` finishes.  For `p = p̄[i]`,
+      -- `IsProjProcDefs` gives a projection of `body` at `q̄[i]`, and what is
+      -- missing is `ProjChoreo` under process-name renaming:
+      --   ProjChoreo q Γ M P → (σ injective on pn(M) ∪ {q} ∪ pn(Γ)) →
+      --   ProjChoreo (σ q) (σ Γ) (σ M) (σ P)
+      -- (injective because the body is typed at `q̄` and `p̄` is `Nodup`), with
+      -- `lem_projEffect_substPNames` covering the effect-index bookkeeping.  The
+      -- `pn` half needs `pn(body[q̄ := p̄]) ⊆ p̄`, from the body's typing.
+      sorry
+  | handle sig ctx h v hStep hSig hName hNB =>
+      -- TODO.  No design risk: `lem_steppable_ctx_empty_binders` makes
+      -- `ctx.boundVariables = []`, so `v` is well scoped outside `ctx`.  The
+      -- reduct `effBody[1 := v][0 := cont]` projects by two applications of
+      -- `proj_choreo_subst_total`, where the continuation's body
+      -- `handle (shift ctx)[#0] with shift h` projects by `proj_evalCtx_congr` on
+      -- the shifted context (hole `raise eff v` replaced by `#0`, whose `pn` is
+      -- `pn(retTy) ⊆ eff.params`) plus `ProjHandler*.shift`.  Missing pieces:
+      --   * `shiftChoreo 0 1 (ctx.fill N) = (shiftEvalCtx 0 1 ctx).fill (shift N)`
+      --     for binder-free contexts, and `(shiftEvalCtx c d ctx).boundVariables
+      --     = ctx.boundVariables` (currently a local `have` in `lem_preservationSmall`);
+      --   * the continuation's typing at exactly `h.contVarTy` (built inline in
+      --     `lem_preservationSmall`, lines ~3040-3075), or else a typing-free
+      --     variant of `proj_choreo_subst_total` taking `pnVal Γ V ⊆ pnTy T`.
+      sorry
+  | return_ h v =>
+      obtain ⟨t0, ē₀, qs, rs, sig, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hTm⟩ :=
+        Choreo.lem_inv_handle hWFF hWFD hΓ hT
+      have hTV := Choreo.lem_val_EffectFree F D hWFF _ _ _ _ _ hTm
+      have hpnsub := Choreo.lem_varSub_pn_choreo F D hWFF hWFD _ [] Γ h.retBody v h.retVarTy hTV
+      simp only [List.nil_append, List.length_nil] at hpnsub
+      have hpnRet : pnChoreo (h.retVarTy :: Γ) h.retBody ⊆ pnCHandler Γ h := by
+        cases h; intro x hx; simp only [pnCHandler, Choreo.CHandler.retBody,
+          Choreo.CHandler.retVarTy, Finset.mem_union] at hx ⊢; tauto
+      refine ⟨?_, fun x hx => by
+        have := hpnRet (hpnsub hx); simp only [pnChoreo, Finset.mem_union]; tauto⟩
+      have hret : ∀ {PV : Network.Proc}, ProjChoreo F D hWFF hWFD p Γ (.val v) PV →
+          (∃ R, ProjChoreo F D hWFF hWFD p (h.retVarTy :: Γ) h.retBody R) →
+          ∃ P', ProjChoreo F D hWFF hWFD p Γ (Choreo.substChoreo 0 v h.retBody) P' := by
+        intro PV hPV ⟨R, hR⟩
+        cases hPV with
+        | val _ _ w hw =>
+            obtain ⟨Q, hQ, -⟩ := proj_choreo_subst_total F D hWFF hWFD _ Γ h.retVarTy v p hTV
+              w hw [] h.retBody R (by simpa using hR)
+            exact ⟨Q, by simpa using hQ⟩
+      cases hM with
+      | handle_in _ _ _ _ _ _ h0 hh =>
+          cases hh with
+          | mk _ _ _ _ _ _ _ _ _ _ _ _ hRet => exact hret h0 ⟨_, hRet⟩
+      | handle_handler _ _ _ _ _ _ _ h0 hh =>
+          cases hh with
+          | mk _ _ _ _ _ _ _ _ _ _ _ hRet _ => exact hret h0 ⟨_, hRet⟩
+      | handle_bot _ _ _ _ hpn =>
+          refine ⟨_, lem_proj_bot_typed hT' hWFF hWFD hΓ ?_⟩
+          intro hx
+          have := hpnRet (hpnsub hx)
+          exact hpn (Finset.mem_union_right _ this)
+
 end Choreff
