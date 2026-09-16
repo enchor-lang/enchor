@@ -74,7 +74,8 @@ end of this section.
 | `MergeProc.subst_lift` | `Projection/Substitution.lean` | an `ite`-observer merge can be rebuilt after a substitution |
 | `RedStarAt` + congruence toolkit | `Prophecy/ProjSubst.lean` | prophecy congruence for every layer, indices quantified so it composes |
 | `merge_redStar`, `BranchSim` | `Prophecy/ProjSubst.lean` | an `ite`-observer merge reduces branch-by-branch |
-| `proj_val_subst_red` / `proj_choreo_subst_red` | `Prophecy/ProjSubst.lean` | `⟦M⟧_p[x := ⟦V⟧_p] ⇝* ⟦M[x := V]⟧_p` — all cases but `handle_handler` |
+| `proj_val_subst_red` / `proj_choreo_subst_red` | `Prophecy/ProjSubst.lean` | `⟦M⟧_p[x := ⟦V⟧_p] ⇝* ⟦M[x := V]⟧_p` (the repaired `lem_proj_subst`) |
+| `Network.lem_strengthening_general`, `RedStarAt.shift` | `Prophecy/ProjSubst.lean` | converse of `lem_weakening_general`; `⇝*` commutes with shifts |
 | `ProjChoreo.shift` (+ `ProjVal`/handler/`_nil` variants) | `Projection/Properties.lean` | projection commutes with shifting past a block of binders |
 | `lem_proj_frame_shift` / `lem_proj_frame_shift_bot` | `Projection/Properties.lean` | a Choreo frame and its shift project to a network frame and *its* shift |
 | `projection_normal_step` | `Prophecy/Projection.lean` | a `.norm` Choreo step is matched by prophecy steps on the projections |
@@ -97,12 +98,6 @@ term substitution" family (`lem_proj_subst` et al.) has been **deleted** — see
 says the substituted term still *has* a projection and that projection keeps any `offer`
 head (`SameOffer`).  The equational half is now a `⇝*` statement and is the next job.
 
-- `Prophecy/ProjSubst.lean` — `proj_choreo_subst_red`'s `handle_handler` case.  Every
-  other case of the ⇝* half is proved.  This one needs a `TypedN` *strengthening* lemma
-  (the converse of `Network.lem_weakening_general`): the out-of-scope handler's `merged`
-  sits under shifts of the handler bodies, and pushing the branch-wise relation across
-  those shifts requires recovering a term's typing from the typing of its shift.  See the
-  comment at the `sorry` for the exact shape.
 - `Prophecy/Projection.lean` — `projection_normal`'s `step` case (one of its two).
   **`projection_normal_step` is fully proved.**  The `step` case needs two things.
   *Projection totality* for the intermediate term `ctx.fill m'`: the only real obstacle
