@@ -51,6 +51,32 @@ theorem steps :
       (.parts (Choreo.pnTy T ∪ Choreo.pnVal [] V)) (Choreo.substChoreo 0 V U) :=
   .letVal T V U
 
+-- The `[r]` participant annotation on `T` is *not* what creates the slack:
+-- effect-row subsumption does the same with no annotation at all, and that
+-- cannot be legislated away — `TypedC.app` types a function at the ambient row,
+-- so a pure λ used in an effectful context must have its arrow's row widened,
+-- and `pnTy` counts the row.
+abbrev Fr : Effect := ⟨"F", [r]⟩
+abbrev T' : Choreo.Ty := .arrow Iq [] [Fr] Iq
+
+theorem typed_V' : TypedC F D Θ [] (.val V) T' [] := by
+  refine .sub Θ [] _ (.arrow Iq [] [] Iq) T' [] [] ?_ ?_
+    ⟨by simp [Choreo.pnEffRow], by simp, by simp [Choreo.EffRowNodup]⟩
+  · refine .abs Θ [] Iq Iq [] [] _ ?_ (by simp [Choreo.TyEffNodup])
+      (by simp [Choreo.pnTy, Choreo.pnEffRow])
+    exact .var _ _ 0 Iq rfl (by simp [Choreo.pnTy, Choreo.pnEffRow])
+  · refine .arrow Iq Iq Iq Iq [] [] [] [Fr] (.baseat _ _ (by decide)) (.baseat _ _ (by decide))
+      (by simp [Choreo.pnTy, Choreo.pnEffRow, Choreo.pnEff])
+      (by simp [Choreo.pnTy, Choreo.pnEffRow, Choreo.pnEff])
+      ⟨by simp [Choreo.pnEffRow, Choreo.pnEff], by simp,
+        by simp [Choreo.EffRowNodup]⟩
+
+-- …and r sits in pn(T') while being absent from pn(V), exactly as before.
+theorem slack' : r ∈ Choreo.pnTy T' ∧ r ∉ Choreo.pnVal [] V := by
+  constructor
+  · simp [Choreo.pnTy, Choreo.pnEffRow, Choreo.pnEff]
+  · simp [Choreo.pnVal, Choreo.pnTy, Choreo.pnChoreo]; decide
+
 -- ─── the projections at r ────────────────────────────────────────────────────
 
 theorem proj_V : ProjVal F D hWFF hWFD r [] V .bot := by
