@@ -612,7 +612,7 @@ theorem projection_normal_step
         have hbLen : a.binders.length = a.binderCount := by cases a <;> rfl
         have hpAfill : p ∉ pnChoreo Γ (a.fill m) := by
           cases a <;>
-            simp only [Choreo.AnsCtx.fill, Choreo.AnsCtx.binders, Choreo.AnsCtx.pn,
+            simp only [Choreo.AnsCtx.binders, Choreo.AnsCtx.pn,
               pnChoreo, Finset.mem_union, Finset.mem_insert, Finset.mem_singleton,
               List.nil_append, List.singleton_append, not_or] at hpa hpm ⊢ <;> tauto
         have hOutM' := lem_proj_ansCtx_out F D hWFF hWFD Γ p a hpa hM'Proj

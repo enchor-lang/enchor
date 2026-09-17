@@ -1963,7 +1963,7 @@ theorem lem_procsub_in_proc
           substPNamesTy sig.params (eff.params.map (substPName qs ps)) sig.retType :=
         lem_substPNamesTy_comm qs ps sig.params eff.params hLen'.symm sig.retType hRetPn
       have hv' := ihv
-      simp only [substPNamesProc, substPNamesEffRow, List.map_nil, hT1'] at hv'
+      simp only [substPNamesEffRow, List.map_nil, hT1'] at hv'
       simp only [substPNamesProc, substPNamesEffRow, List.map_cons, List.map_nil, hT2']
       exact TypedN.raise (F := F) (D := D) _ _ sig (substPNamesEffect qs ps eff)
         (substPNamesProc qs ps v) hSig

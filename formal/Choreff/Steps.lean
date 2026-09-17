@@ -898,7 +898,7 @@ theorem lem_chorNextStepEff
               by simpa [EvalCtx.boundVariables, pnChoreo] using hpm1,
               by simp [EvalCtx.fill, EvalCtx.boundVariables]⟩))
           · have hBool : ∃ b, v = Val.const (.bool b) q :=
-              Choreo.lem_val_bool_const_non_var v q hvar (Choreo.lem_val_EffectFree F D hWFF _ _ _ _ _ hcond)
+              Choreo.lem_val_bool_const_non_var v q hvar (Choreo.lem_val_EffectFree F D _ _ _ _ _ hcond)
             rcases hBool with ⟨b, hb⟩
             subst hb
             simp [pnChoreo, pnVal] at hpm1

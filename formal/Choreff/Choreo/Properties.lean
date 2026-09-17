@@ -1706,7 +1706,6 @@ theorem lem_inv_raise
 -- If Θ ; Γ ⊢ V : τ | ē  (V a choreographic value),  then Θ ; Γ ⊢ V : τ | [].
 theorem lem_val_EffectFree
     (F : List CEffSig) (D : List CProcDef)
-    (hWFF : WFEffSigs F)
     (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty) (ē : List Effect)
     (h : TypedC F D Θ Γ (.val V) τ ē) :
     TypedC F D Θ Γ (.val V) τ [] := by
@@ -1865,7 +1864,7 @@ theorem lem_varSub_choreo_generalized
         rw [ht] at hV
         have hV' := lem_weakening_val F D Θ' Γ Γ₁ V t ē₂ hV
         have hPn := lem_pn_in_pctx hWFF hWFD hV
-        have hVNarrow := lem_pctx_narrow_val F D _ _ _ _ (lem_val_EffectFree F D hWFF _ Γ V t ē₂ hV)
+        have hVNarrow := lem_pctx_narrow_val F D _ _ _ _ (lem_val_EffectFree F D _ Γ V t ē₂ hV)
         have hVExtend := lem_pctx_extend F D _ Θ Γ _ _ _ hVNarrow hpn
         exact lem_weakening_val F D Θ Γ Γ₁ V t [] hVExtend
       · simp [substChoreo, substVal, hVarSub]
@@ -2097,7 +2096,7 @@ theorem lem_effectsToContexts
         obtain ⟨t, ps, hv, hm⟩ := lem_inv_app hWFF hWFD hΓ hM
         simp only [EvalCtx.boundVariables]
         obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih hΓ hm
-        exact ⟨Θ', τ', ē', TypedEC.appR Θ Γ rest Θ' v ps τ' t τ ē ē' hRest (lem_val_EffectFree F D hWFF Θ Γ v _ ē hv), hHole⟩
+        exact ⟨Θ', τ', ē', TypedEC.appR Θ Γ rest Θ' v ps τ' t τ ē ē' hRest (lem_val_EffectFree F D Θ Γ v _ ē hv), hHole⟩
       | .ite p mt me =>
         simp only [EvalCtx.fill, Frame.fill] at hM
         obtain ⟨hpΘ, hm, hmt, hme⟩ := lem_inv_ite hM
@@ -3019,7 +3018,7 @@ theorem lem_preservationSmall
       simp only [Choreo.letIn.injEq] at h
       have ht_eq := h.1; have hm1_eq := h.2.1; have hm2_eq := h.2.2
       subst ht_eq; subst hm1_eq; subst hm2_eq
-      exact lem_varSub_choreo F D hWFF hWFD Θ Θ Γ m2 v t2 t1 ē hm2 (lem_val_EffectFree F D hWFF Θ Γ v t1 ē hm1)
+      exact lem_varSub_choreo F D hWFF hWFD Θ Θ Γ m2 v t2 t1 ē hm2 (lem_val_EffectFree F D Θ Γ v t1 ē hm1)
     | commute f a m' _ =>
       cases f with
       | letL _ m2_f =>
@@ -3112,7 +3111,7 @@ theorem lem_preservationSmall
       -- Rewrite h_ret → h in goal so it aligns with hRet/hm which mention h
       rw [← hEq.2]
       -- Goal: TypedC F D Θ Γ (substChoreo 0 v h.retBody) t ē
-      have h' := lem_varSub_choreo F D hWFF hWFD (pnTy h.contVarTy) _ Γ h.retBody v t h.retVarTy ē hRet (lem_val_EffectFree F D hWFF _ _ _ _ _ hm)
+      have h' := lem_varSub_choreo F D hWFF hWFD (pnTy h.contVarTy) _ Γ h.retBody v t h.retVarTy ē hRet (lem_val_EffectFree F D _ _ _ _ _ hm)
       exact lem_pctx_extend F D _ _ _ _ _ _ h' hTkPn
     | commute f a m' hPnCommute =>
       cases f with
@@ -3473,13 +3472,13 @@ theorem lem_progressEff
       -- | val v =>
         -- simp [Choreo.val.injEq] at hVal
         -- subst hVal
-        have hFree := lem_val_EffectFree F D hWFF _ _ _ _ _ hm1
+        have hFree := lem_val_EffectFree F D _ _ _ _ _ hm1
         match lem_val_arrow_inv F D Θ Γ v t t' ps ē hFree with
         | Or.inl ⟨p, q, α, hv, ht, ht'⟩ =>
           match ihm2 hΓ with
           | Or.inl ⟨v2, hVal2⟩ =>
             rw [hVal2] at hm2
-            have hFree2 := lem_val_EffectFree F D hWFF _ _ _ _ _ hm2
+            have hFree2 := lem_val_EffectFree F D _ _ _ _ _ hm2
             rw [ht, ← hΓ] at hFree2
             obtain ⟨c, hv2⟩ := lem_val_baseat_inv F D _ v2 α p hFree2
             rw [hv, hVal2, hv2]
@@ -3542,7 +3541,7 @@ theorem lem_progressEff
       -- v is a value of type Bool, so it must be either true or false
       have hBool : ∃ b, v = Val.const (.bool b) p :=
         lem_val_bool_const F D Θ v p
-          (hΓ ▸ (lem_val_EffectFree F D hWFF _ _ _ _ _ (hVal ▸ hm)))
+          (hΓ ▸ (lem_val_EffectFree F D _ _ _ _ _ (hVal ▸ hm)))
       rcases hBool with ⟨b, hb⟩
       rw [hb] at hVal
       cases b with
@@ -3573,7 +3572,7 @@ theorem lem_progressEff
     match ihm1 hΓ with
     | Or.inl ⟨v, hVal⟩ =>
       rw [hVal] at hm1
-      have hP : ∃p, p ∈ pnVal Γ v := lem_pnVal_nonempty (hWFF := hWFF) (hWFD := hWFD) (lem_val_EffectFree F D hWFF _ _ _ _ _ hm1)
+      have hP : ∃p, p ∈ pnVal Γ v := lem_pnVal_nonempty (hWFF := hWFF) (hWFD := hWFD) (lem_val_EffectFree F D _ _ _ _ _ hm1)
       rcases hP with ⟨p, hp⟩
       rw [hVal]
       exact Or.inr (Or.inl ⟨_, .tau, ChoreoStep.tau p _ EvalCtx.nil _ _ (ChoreoRed.letVal t1 v m2) (Finset.mem_union_right _ hp) (Steppable.hole p Γ)⟩)

@@ -584,7 +584,7 @@ theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
   | commute f a m h => exact proj_norm_red_preserves hΓ hT (.commute f a m h) hM
   | letVal ty v m =>
       obtain ⟨-, -, hTv, -⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hT
-      have hTV := Choreo.lem_val_EffectFree F D hWFF _ _ _ _ _ hTv
+      have hTV := Choreo.lem_val_EffectFree F D _ _ _ _ _ hTv
       have hparts : (∃ w, ProjVal F D hWFF hWFD p Γ v w) ∧
           ∃ P2, ProjChoreo F D hWFF hWFD p (ty :: Γ) m P2 := by
         cases hM with
@@ -664,7 +664,7 @@ theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
   | return_ h v =>
       obtain ⟨t0, ē₀, qs, rs, sig, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hTm⟩ :=
         Choreo.lem_inv_handle hWFF hWFD hΓ hT
-      have hTV := Choreo.lem_val_EffectFree F D hWFF _ _ _ _ _ hTm
+      have hTV := Choreo.lem_val_EffectFree F D _ _ _ _ _ hTm
       have hpnsub := Choreo.lem_varSub_pn_choreo F D hWFF hWFD _ [] Γ h.retBody v h.retVarTy hTV
       simp only [List.nil_append, List.length_nil] at hpnsub
       have hpnRet : pnChoreo (h.retVarTy :: Γ) h.retBody ⊆ pnCHandler Γ h := by

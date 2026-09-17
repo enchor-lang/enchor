@@ -465,7 +465,7 @@ theorem proj_substPNames
           cases hh with
           | mk _ _ _ _ _ _ _ bodyEff bodyRet merged hBe hBr hMerge =>
               simp only [substPNamesChoreo, substPNamesCHandler, Network.substPNamesProc,
-                Network.substPNamesVal, Network.substPNamesTy]
+                Network.substPNamesVal]
               rw [← lem_projTy_substPNames hNDqs hNDps hLen hq hr htx hNdx,
                 ← lem_projTy_substPNames hNDqs hNDps hLen hq hr htk hNdk,
                 ← lem_projTy_substPNames hNDqs hNDps hLen hq hr htr hNdr]
