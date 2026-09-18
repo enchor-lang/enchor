@@ -51,6 +51,7 @@ Choreff/
     ProjSubst.lean            -- RedStarAt toolkit + the ⇝* half of projection-vs-substitution
     Projection.lean           -- projection_normal_step / projection_normal
     Par.lean                  -- parallel prophecy reduction + Crary's standardization
+    Completeness.lean         -- thm:prophecy-completeness (net_completeness), Gap 1 retyping
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
 ```
 
@@ -98,6 +99,8 @@ end of this section.
 | `ncStep_postpone` / `ParRed.toStrong` | `Prophecy/Par.lean` | root rules commute with evaluation steps (Lemma R); every parallel step is real-steps-then-internal (Crary's Lemma 6) |
 | `ParRedInt.raise_inv` / `.postpone` | `Prophecy/Par.lean` | parallel raise inversion; postponement (Crary's Lemma 7) |
 | `ParStar.bifurcate` | `Prophecy/Par.lean` | **bifurcation**: `⇝*` is real steps then internal steps only (Crary's Lemma 9) |
+| `proc_completeness` | `Prophecy/Completeness.lean` | completeness for one process, over a whole `⇝*` chain (`lem:completeness-step`) |
+| `net_completeness` | `Prophecy/Completeness.lean` | **`thm:prophecy-completeness`**: `𝒩 ⇝* 𝒩₁ →μ Ñ` gives `𝒩 →τ* →μ 𝒩' ⇝* Ñ` |
 | `lem_existenceCommuteNF` / `lem_existenceNormalForm` | `Steps.lean` | every choreography reduces to a normal form |
 | `lem_chorNextStepEff` / `lem_chorNextStep` | `Steps.lean` | case-complete "what can `M` do next at `p`" analysis |
 | `lem_proj_redex_to_redex` | `Steps.lean` | a redex's projection can itself take a step |
@@ -122,7 +125,8 @@ head (`SameOffer`).  The equational half is now a `⇝*` statement and is the ne
   `lem_proj_evalCtx` (the existing one wants `Steppable`, which `ChoreoNormRed` does not
   supply).  `Defs`, `Ctx`, `Preservation` and `Substitution` are all clean.
 
-**Not yet started**: the actual completeness/soundness theorems for EPP.
+**Not yet started**: prophecy *soundness* (`thm:prophecy-soundness`) and the EPP
+completeness/soundness theorems themselves.
 
 ## Key Conventions
 

@@ -375,6 +375,32 @@ Supporting: `toStar` (`⇛ ⊆ ⇝*`), `shift`, `refl`, `typed_left`/`typed_righ
 `_const`, all resting on `ProphecyRed.from_val`), `effRow_nil_of_isVal`, and the
 step-decomposition lemmas (`ProcStep.app_decomp` and friends).
 
+### Completeness.lean
+
+`thm:prophecy-completeness` — **fully proved, no `sorry`s**.
+
+- **`net_completeness`**: if `𝒩 ⇝* 𝒩₁` (pointwise, `NetProphecyStar` at a fixed per-process
+  type assignment `T`) and `𝒩₁ →μ Ñ` with `Ñ` typed at `T`, then
+  `𝒩 →τ* 𝒩₂ →μ 𝒩'` with `𝒩' ⇝* Ñ`.  Generalises the appendix's `⟦M⟧` to any `𝒩₁`.
+- **`proc_completeness`**: the single-process version, for a whole `⇝*` chain — convert the
+  chain to `ParStar` (`ParStar.ofProphecyStar`), bifurcate, then push the internal part past
+  the real step (`ParIntStar.push`).  Each postponement leaves one parallel step AFTER the
+  real step, so the induction terminates (the appendix's does not).
+
+**Gap 1 (typing after `recv`).**  `NTRecv` types `recv p : ⊥ → τ` for any τ, so the
+typing premise on `Ñ` is necessary.  Downstream, `NetProphecyStar.typed_of_target`
+discharges it: projection completeness gives `Ñ ⇝* ⟦M₂⟧` with `⟦M₂⟧` typed.  Machinery:
+`recv_retype` (same evaluation context), `step_result_typed` (one exception: a bare `recv`
+redex, handled from the enclosing frame), `val_arrow_domain_swap` / `ParRed.val_domain_swap`
+(the one frame whose cap is not syntactic is `v •`), `ParRedInt.recv_redex_source`.
+
+**Labelled steps.**  `ParRedInt.postpone_label` and `ncStep_postpone_label` are Lemma 7 and
+Lemma R for `send`/`recv`/`select`/`offer`.
+
+**Network relation.**  `NetProphecyStar` (pointwise, fixed `T`) is used rather than chains
+of `ProphecyStep` (Defs.lean), whose `∃ τ ē` per step would not fix the types a chain is
+bifurcated at.  `EvalCtx.leaf_unique` rules out a process communicating with itself.
+
 ### Projection.lean
 
 `projection_normal_step` / `projection_normal` — the bridge from `ChoreoNormRed` to
