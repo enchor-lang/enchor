@@ -285,6 +285,174 @@ theorem recv_retype (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   exact Network.lem_contextSub FSig D hWFF hWFD Θ [] rest τm σ ēm ρ hEC _
     (frame_recv_retype hWFF hWFD hIn hIn')
 
+-- ═══ Every prophecy step is a parallel step ═════════════════════════════════
+--
+-- Bifurcation runs on `ParRed` chains; the completeness hypotheses are `⇝*`
+-- chains.  A prophecy step is one root rule under a degenerate context, so this
+-- is congruence closure — first through evaluation contexts, then through
+-- degenerate ones — with `ParRed.refl` on every sibling.
+
+theorem ParRed.evalCtx (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {ctx : Network.EvalCtx} {τ1 τ2 : Ty} {ē1 ē2 : List Effect}
+    (hEC : Network.TypedEC FSig D Θ Γ ctx τ1 τ2 ē1 ē2) :
+    ∀ {Y Y' : Proc}, ParRed FSig D Θ Γ τ1 ē1 Y Y' →
+      ParRed FSig D Θ Γ τ2 ē2 (ctx.fill Y) (ctx.fill Y') := by
+  induction hEC with
+  | empty τ ē _ _ => intro Y Y' h; exact h
+  | appL rest P2 τ2 τ3 τres ē ēres hP2 _ ih =>
+      intro Y Y' h
+      exact ih (.app Γ _ _ _ _ τ2 τ3 ē h (ParRed.refl hP2))
+  | appR rest v τ2 τ3 τres ē ēres hv _ ih =>
+      intro Y Y' h
+      have hPnē := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ _ _ (h.typed_left hWFF hWFD)).2
+      have hPnV := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ _ _ hv).1
+      exact ih (.app Γ _ _ _ _ τ2 τ3 ē
+        (.sub Γ _ _ _ _ [] ē (ParRed.refl hv) (Network.TySub.refl Θ _ hPnV)
+          ⟨List.nil_subset _, hPnē⟩) h)
+  | ite rest Pt Pe τ2 τres ē ēres hPt hPe _ ih =>
+      intro Y Y' h
+      exact ih (.ite Γ _ _ _ _ _ _ τ2 ē h (ParRed.refl hPt) (ParRed.refl hPe))
+  | handle rest hd τ2 τres ē ēres qs sig hSig hName hPs hLen hNodup hTx hTk hΘ _ hEff hRet _ ih =>
+      intro Y Y' hY
+      cases hd with
+      | mk eff tx tk eb tr rb =>
+          exact ih (.handle Γ qs _ _ eff tx tk tr eb eb rb rb τ2 ē sig hSig hName hPs hLen hNodup
+            hTx hTk hΘ (ParRed.refl hEff) (ParRed.refl hRet) hY)
+  | raise rest τres ēres sig eff hSig hName hLen hNodup hPs _ ih =>
+      intro Y Y' h
+      exact ih (.raise Γ sig eff _ _ hSig hName hLen hNodup hPs h)
+  | sub ctx τ1 τ2 τ1' τ2' ē1 ē2 ē1' ē2' hT1 hT2 hE1 hE2 _ ih =>
+      intro Y Y' h
+      exact .sub Γ _ _ _ _ _ _ (ih (.sub Γ _ _ _ _ _ _ h hT1 hE1)) hT2 hE2
+
+/-- Replacing one branch of an offer: the index-wise premises of `ParRed.offer`. -/
+theorem brs_update {before after : List (BrLabel × Proc)} {l : BrLabel} {A A' : Proc}
+    (Rel : Proc → Proc → Prop) (hA : Rel A A')
+    (hRefl : ∀ l' P, (l', P) ∈ before ++ after → Rel P P) :
+    (∀ i : Nat, ((before ++ (l, A) :: after)[i]?).map Prod.fst
+        = ((before ++ (l, A') :: after)[i]?).map Prod.fst) ∧
+    (∀ (i : Nat) (l' : BrLabel) (P P' : Proc),
+      (before ++ (l, A) :: after)[i]? = some (l', P) →
+      (before ++ (l, A') :: after)[i]? = some (l', P') → Rel P P') := by
+  constructor
+  · intro i
+    rcases lt_trichotomy i before.length with hi | rfl | hi
+    · rw [List.getElem?_append_left hi, List.getElem?_append_left hi]
+    · simp
+    · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega)]
+      obtain ⟨k, rfl⟩ : ∃ k, i = before.length + (k + 1) := ⟨i - before.length - 1, by omega⟩
+      simp
+  · intro i l' P P' h1 h2
+    rcases lt_trichotomy i before.length with hi | rfl | hi
+    · rw [List.getElem?_append_left hi] at h1 h2
+      rw [h1] at h2
+      cases h2
+      exact hRefl l' P (List.mem_append_left _ (List.mem_of_getElem? h1))
+    · simp at h1 h2
+      obtain ⟨-, rfl⟩ := h1
+      obtain ⟨-, rfl⟩ := h2
+      exact hA
+    · rw [List.getElem?_append_right (by omega)] at h1 h2
+      obtain ⟨k, hk⟩ : ∃ k, i - before.length = k + 1 := ⟨i - before.length - 1, by omega⟩
+      rw [hk] at h1 h2
+      simp only [List.getElem?_cons_succ] at h1 h2
+      rw [h1] at h2
+      cases h2
+      exact hRefl l' P (List.mem_append_right _ (List.mem_of_getElem? h1))
+
+theorem ParRed.under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {O : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ₁ ē₁ τ₂ ē₂) :
+    ∀ {X X' : Proc}, ParRed FSig D Θ (O.tyCtx ++ Γ) τ₁ ē₁ X X' →
+      ParRed FSig D Θ Γ τ₂ ē₂ (O.fill X) (O.fill X') := by
+  induction hCtx with
+  | hole Γ τ ē => intro X X' h; simpa [DegenerateCtx.tyCtx, DegenerateCtx.fill] using h
+  | frame Γ Fr C τ₁ τm τ₂ ē₁ ēm ē₂ _ hEC ih =>
+      intro X X' h
+      exact ParRed.evalCtx hWFF hWFD hEC (ih (by simpa [DegenerateCtx.tyCtx] using h))
+  | dfSelect Γ p l C τ₁ τ₂ ē₁ ē₂ hp _ ih =>
+      intro X X' h
+      exact .choose Γ p l _ _ τ₂ ē₂ hp
+        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx] using h))
+  | dfOffer Γ p l C τ₁ τ₂ ē₁ ē₂ hp _ ih =>
+      intro X X' h
+      have hC := ih (by simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx] using h)
+      obtain ⟨hL, hB⟩ := brs_update (before := []) (after := []) (l := l)
+        (ParRed FSig D Θ Γ τ₂ ē₂) hC (by simp)
+      exact .offer Γ p _ _ τ₂ ē₂ hp (by simp) (by simpa using hL) (by simpa using hB)
+  | dfLamapp Γ t Q C τ₁ τ₂ ē₁ ē hC hQ hPn ih =>
+      intro X X' h
+      have hBody := ih (by
+        simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx, List.append_assoc] using h)
+      have hPnē := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ _ _ hQ).2
+      exact .app Γ _ _ _ _ t τ₂ ē
+        (.sub Γ _ _ _ _ [] ē (.abs Γ t τ₂ ē _ _ hBody hPn) (Network.TySub.refl Θ _ hPn)
+          ⟨List.nil_subset _, hPnē⟩)
+        (ParRed.refl hQ)
+  | offer Γ p before after l C τ₁ τ₂ ē₁ ē₂ hp hBrs _ ih =>
+      intro X X' h
+      have hC := ih (by simpa [DegenerateCtx.tyCtx] using h)
+      obtain ⟨hL, hB⟩ := brs_update (before := before) (after := after) (l := l)
+        (ParRed FSig D Θ Γ τ₂ ē₂) hC (fun l' P hm => ParRed.refl (hBrs l' P hm))
+      simp only [DegenerateCtx.fill, List.append_assoc, List.singleton_append]
+      exact .offer Γ p _ _ τ₂ ē₂ hp (by simp) hL hB
+  | lam Γ t τ' ē' C τ₁ ē₁ _ hPn ih =>
+      intro X X' h
+      exact .abs Γ t τ' ē' _ _ (ih (by simpa [DegenerateCtx.tyCtx] using h)) hPn
+  | appR Γ P' C τ₁ τm τ₂ ē₁ ē hP' _ ih =>
+      intro X X' h
+      exact .app Γ _ _ _ _ τm τ₂ ē (ParRed.refl hP') (ih (by simpa [DegenerateCtx.tyCtx] using h))
+  | ifThen Γ P' P2 C τ₁ τ₂ ē₁ ē₂ hP' hP2 _ ih =>
+      intro X X' h
+      exact .ite Γ _ _ _ _ _ _ τ₂ ē₂ (ParRed.refl hP')
+        (ih (by simpa [DegenerateCtx.tyCtx] using h)) (ParRed.refl hP2)
+  | ifElse Γ P' P1 C τ₁ τ₂ ē₁ ē₂ hP' hP1 _ ih =>
+      intro X X' h
+      exact .ite Γ _ _ _ _ _ _ τ₂ ē₂ (ParRed.refl hP') (ParRed.refl hP1)
+        (ih (by simpa [DegenerateCtx.tyCtx] using h))
+  | handleEff Γ P' eff tx tk tr C P_ret τ₁ τ₂ ē₁ ē₂ qs sig hSig hName hPs hLen hNodup hTx hTk hΘ
+      _ hRet hP' ih =>
+      intro X X' h
+      exact .handle Γ qs _ _ eff tx tk tr _ _ _ _ τ₂ ē₂ sig hSig hName hPs hLen hNodup hTx hTk hΘ
+        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx, List.append_assoc] using h))
+        (ParRed.refl hRet) (ParRed.refl hP')
+  | handleRet Γ P' eff tx tk tr P_eff C τ₁ τ₂ ē₁ ē₂ qs sig hSig hName hPs hLen hNodup hTx hTk hΘ
+      hEff _ hP' ih =>
+      intro X X' h
+      exact .handle Γ qs _ _ eff tx tk tr _ _ _ _ τ₂ ē₂ sig hSig hName hPs hLen hNodup hTx hTk hΘ
+        (ParRed.refl hEff)
+        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx, List.append_assoc] using h))
+        (ParRed.refl hP')
+  | fix Γ t τ' ē' C τ₁ ē₁ _ hPn ih =>
+      intro X X' h
+      exact .fix Γ t τ' ē' _ _
+        (ih (by simpa [DegenerateCtx.tyCtx, List.append_assoc] using h)) hPn
+  | sub Γ C τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂' hT1 hT2 hE1 hE2 _ ih =>
+      intro X X' h
+      exact .sub Γ _ _ _ _ _ _ (ih (.sub _ _ _ _ _ _ _ h hT1 hE1)) hT2 hE2
+
+theorem ParRed.ofProphecy (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (h : ProphecyProcRed FSig D Θ Γ τ ē P P') : ParRed FSig D Θ Γ τ ē P P' := by
+  cases h with
+  | step R R' O τ₁ ē₁ hCtx hR hStep =>
+      exact ParRed.under hWFF hWFD hCtx
+        (.step _ τ₁ ē₁ R R' R' hR hStep (ParRed.refl (prophecyRed_preservation hWFF hWFD hR hStep)))
+
+theorem ParStar.ofProphecyStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (h : ProphecyProcRedStar FSig D Θ Γ τ ē P P') : ParStar FSig D Θ Γ τ ē P P' := by
+  induction h with
+  | refl A => exact .refl
+  | trans A B C hStep _ ih => exact .head (ParRed.ofProphecy hWFF hWFD hStep) ih
+
+theorem ParStar.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (h : ParStar FSig D Θ Γ τ ē P P') : ProphecyProcRedStar FSig D Θ Γ τ ē P P' := by
+  induction h with
+  | refl => exact .refl _
+  | tail _ hstep ih => exact ih.append (hstep.toStar hWFF hWFD)
+
 end Prophecy
 
 end Choreff
