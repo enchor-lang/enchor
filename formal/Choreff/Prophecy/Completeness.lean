@@ -716,6 +716,206 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                   exact this)) hQty⟩
           · cases hRed <;> exact absurd rfl hμ
 
+-- ─── Lemma 7, labelled ──────────────────────────────────────────────────────
+
+/-- An internal step into a bare `recv` redex starts from that same redex: no
+root rule produces one, and the argument cannot have been `λ x:⊥. ⊥` (it must
+type at `⊥`). -/
+theorem ParRedInt.recv_redex_source (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {σ : Ty} {ρ : List Effect} {A B : Proc} {q : PName}
+    (h : ParRedInt FSig D Θ [] σ ρ A B) (hB : B = .app (.val (.recv q)) (.val .bot)) :
+    A = .app (.val (.recv q)) (.val .bot) := by
+  induction h with
+  | step τ' ē' X X₁ X' hX hNC _ ih =>
+      -- no root rule produces a `recv` redex
+      have hX₁ := ih hB
+      cases hNC with
+      | commute F B0 R hSide => cases B0 <;> simp [DegenerateFrame.fill] at hX₁
+      | _ => simp at hX₁
+  | val τ' ē' v v' _ => simp at hB
+  | appL P1 P1' P2 P2' τ' τ'' ē' hNV hInt _ _ =>
+      simp only [Proc.app.injEq] at hB
+      exact absurd (hInt.isVal_iff.mpr (by rw [hB.1]; simp [IsVal])) hNV
+  | appR P1 P1' P2 P2' τ' τ'' ē' hInt1 hInt2 _ _ =>
+      simp only [Proc.app.injEq] at hB
+      obtain ⟨rfl, rfl⟩ := hB
+      have hV1 : IsVal P1 := hInt1.isVal_iff.mpr (by simp [IsVal])
+      have hV2 : IsVal P2 := hInt2.isVal_iff.mpr (by simp [IsVal])
+      match P1, hV1, P2, hV2 with
+      | .val u, _, .val w, _ =>
+          obtain rfl := ParRed.val_target_recv hInt1.toPar
+          rcases ParRed.val_target_bot hInt2.toPar with rfl | rfl
+          · rfl
+          · -- `recv`'s domain is `⊥`, which `λ x:⊥. ⊥` does not inhabit
+            exfalso
+            have hTy1 := hInt1.toPar.typed_left hWFF hWFD
+            have hTy2 := hInt2.toPar.typed_left hWFF hWFD
+            obtain ⟨t, -, -, hSubR⟩ := lem_inv_recv hTy1
+            obtain ⟨_a, _b, _c, hEq, hDom, -, -⟩ := Network.lem_TySub_inv_arrow_left hSubR
+            obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
+            have hτ' : τ' = .bot := TySub.bot_right hDom rfl
+            subst hτ'
+            obtain ⟨_ē1, _τ1, hSubL, -⟩ := Network.lem_inv_lam FSig D Θ [] _ _ _ _ hTy2
+            exact absurd (TySub.bot_right hSubL rfl) (by simp)
+  | sub A' B' τ₁ τ₂ ē₁ ē₂ _ _ _ ih => exact ih hB
+  | _ => simp at hB
+
+theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P Q R : Proc} {μ : Network.PLabel} (hμ : μ ≠ .silent)
+    (h : ParRedInt FSig D Θ [] τ ē P Q)
+    (hStep : Network.ProcStep FSig D Q μ R)
+    (hR : TypedN FSig D Θ [] R τ ē) :
+    ∃ Y, Network.ProcStep FSig D P μ Y ∧ ParRed FSig D Θ [] τ ē Y R := by
+  induction h generalizing R with
+  | step τ' ē' A A₁ A' hA hNC _ ih =>
+      obtain ⟨Y₁, hA₁Y₁, hPar⟩ := ih hStep hR
+      obtain ⟨Y, hAY, hY, hcase⟩ :=
+        ncStep_postpone_label hWFF hWFD hμ hA hNC hA₁Y₁ (hPar.typed_left hWFF hWFD)
+      refine ⟨Y, hAY, ?_⟩
+      rcases hcase with rfl | hNC'
+      · exact hPar
+      · exact .step [] τ' ē' Y Y₁ R hY hNC'.toRed hPar
+  | val τ' ē' v v' _ =>
+      exact absurd hStep (fun hs => ProcStep.source_not_isVal hs (by simp [IsVal]))
+  | appL P1 P1' P2 P2' τ' τ'' ē' hNV hInt hPar2 ih =>
+      rcases ProcStep.app_decomp hStep with ⟨A₁, rfl, hA₁⟩ | ⟨B₁, rfl, -, hVal⟩ |
+        ⟨-, hVal, -⟩
+      · obtain ⟨t, hFunR, -⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hR
+        rcases step_result_typed hWFF hWFD (hInt.toPar.typed_right hWFF hWFD) hA₁ hFunR with
+          hOk | ⟨q, c, rfl, rfl⟩
+        · obtain ⟨Y1, hY1, hParY⟩ := ih hA₁ hOk
+          refine ⟨.app Y1 P2, ?_, .app [] Y1 A₁ P2 P2' τ' τ'' ē' hParY hPar2⟩
+          simpa [Network.Frame.fill] using
+            Network.ProcStep.under_frame (Network.Frame.appL P2) hY1
+        · exact absurd (TySub.base_left (lem_inv_const hFunR) rfl) (by simp)
+      · exact absurd (hInt.isVal_iff.mpr hVal) hNV
+      · exact absurd (hInt.isVal_iff.mpr hVal) hNV
+  | appR P1 P1' P2 P2' τ' τ'' ē' hInt1 hInt2 ih1 ih2 =>
+      rcases ProcStep.app_decomp hStep with ⟨A₁, rfl, hA₁⟩ | ⟨B₁, rfl, hB₁, hVal⟩ |
+        ⟨hRed, hVal1, hVal2⟩
+      · obtain ⟨t, hFunR, -⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hR
+        rcases step_result_typed hWFF hWFD (hInt1.toPar.typed_right hWFF hWFD) hA₁ hFunR with
+          hOk | ⟨q, c, rfl, rfl⟩
+        · obtain ⟨Y1, hY1, hParY⟩ := ih1 hA₁ hOk
+          refine ⟨.app Y1 P2, ?_, .app [] Y1 A₁ P2 P2' τ' τ'' ē' hParY hInt2.toPar⟩
+          simpa [Network.Frame.fill] using
+            Network.ProcStep.under_frame (Network.Frame.appL P2) hY1
+        · exact absurd (TySub.base_left (lem_inv_const hFunR) rfl) (by simp)
+      · -- the step is in the argument
+        obtain ⟨t, hFunR, hArgR⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hR
+        have hP1val : IsVal P1 := hInt1.isVal_iff.mpr hVal
+        match P1, hP1val, P1', hVal with
+        | .val u, _, .val u', _ =>
+          rcases step_result_typed hWFF hWFD (hInt2.toPar.typed_right hWFF hWFD) hB₁ hArgR with
+            hOk | ⟨q, c, rfl, rfl⟩
+          · obtain ⟨Y2, hY2, hParY⟩ := ih2 hB₁ hOk
+            refine ⟨.app (.val u) Y2, ?_, .app [] _ _ Y2 B₁ τ' τ'' ē' hInt1.toPar hParY⟩
+            simpa [Network.Frame.fill] using
+              Network.ProcStep.under_frame (Network.Frame.appR u) hY2
+          · -- the argument is the `recv` redex itself: the received constant fixes
+            -- the domain, so re-index the function's step there
+            obtain rfl := ParRedInt.recv_redex_source hWFF hWFD hInt2 rfl
+            have hRecvStep : Network.ProcStep FSig D
+                (.app (.val u) (.app (.val (.recv q)) (.val .bot))) μ (.app (.val u) (.val (.const c))) := by
+              have hr := Network.ProcStep.under_frame (F := FSig) (D := D)
+                (Network.Frame.appR u) hB₁
+              simpa [Network.Frame.fill] using hr
+            refine ⟨_, hRecvStep, ?_⟩
+            have hPnē := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hR).2
+            have hFunNil := Network.lem_val_EffectFree FSig D Θ [] u' _ _ hFunR
+            have hSwap := ParRed.val_domain_swap hWFF hWFD
+              (ParRed.effRow_nil_of_isVal hWFF hWFD hInt1.toPar (by simp [IsVal])) hFunNil
+            have hPnArr := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hFunNil).1
+            exact .app [] _ _ _ _ t τ'' ē'
+              (.sub [] _ _ _ _ [] ē' hSwap (Network.TySub.refl Θ _ hPnArr)
+                ⟨List.nil_subset _, hPnē⟩)
+              (ParRed.refl hArgR)
+      · -- a root labelled contraction: `send` or `recv`, with nothing to postpone
+        have hV1 : IsVal P1 := hInt1.isVal_iff.mpr hVal1
+        have hV2 : IsVal P2 := hInt2.isVal_iff.mpr hVal2
+        match P1, hV1, P2, hV2, P1', hVal1, P2', hVal2 with
+        | .val u, _, .val w, _, .val u', _, .val w', _ =>
+          cases hRed with
+          | send p c =>
+              obtain rfl := ParRed.val_target_send hInt1.toPar
+              obtain rfl := ParRed.val_target_const hInt2.toPar
+              exact ⟨_, .step _ _ [] _ (.send p c), ParRed.refl hR⟩
+          | recv p c =>
+              have hsrc := ParRedInt.recv_redex_source hWFF hWFD
+                (.appR [] _ _ _ _ τ' τ'' ē' hInt1 hInt2) rfl
+              simp only [Proc.app.injEq, Proc.val.injEq] at hsrc
+              obtain ⟨rfl, rfl⟩ := hsrc
+              exact ⟨_, .step _ _ [] _ (.recv p c), ParRed.refl hR⟩
+          | _ => exact absurd rfl hμ
+  | ite Pc Pc' P1 P1' P2 P2' τ' ē' hIntC hPar1 hPar2 ihc =>
+      rcases ProcStep.ite_decomp hStep with ⟨C₁, rfl, hC₁⟩ | ⟨hRed, -⟩
+      · obtain ⟨hCR, -, -⟩ := Network.lem_inv_ite FSig D Θ [] _ _ _ _ _ hR
+        obtain ⟨Yc, hYc, hParY⟩ := ihc hC₁ hCR
+        refine ⟨.ite Yc P1 P2, ?_, .ite [] Yc C₁ P1 P1' P2 P2' τ' ē' hParY hPar1 hPar2⟩
+        simpa [Network.Frame.fill] using
+          Network.ProcStep.under_frame (Network.Frame.ite P1 P2) hYc
+      · cases hRed <;> exact absurd rfl hμ
+  | choose p l A A' τ' ē' hp hPar =>
+      have hRed := ProcStep.select_red hStep
+      cases hRed
+      exact ⟨A, .step _ _ [] _ (.choice p l A), hPar⟩
+  | offer p brs brs' τ' ē' hp hNe hLbl hBrs =>
+      have hRed := ProcStep.offer_red hStep
+      cases hRed
+      rename_i l hmem
+      obtain ⟨i, hi⟩ := List.getElem?_of_mem hmem
+      have hL := hLbl i
+      rw [hi] at hL
+      cases hb : brs[i]? with
+      | none => rw [hb] at hL; simp at hL
+      | some b =>
+          rw [hb] at hL
+          have hb1 : b.1 = l := by simpa using hL
+          have hbi : brs[i]? = some (l, b.2) := by rw [hb, ← hb1]
+          exact ⟨b.2, .step _ _ [] _ (.offer p l brs b.2 (List.mem_of_getElem? hbi)),
+            hBrs i l b.2 R hbi hi⟩
+  | call f ps qs τ' ē' body hD hLen hNodup hΘ =>
+      have hRed := ProcStep.call_decomp hStep
+      cases hRed; exact absurd rfl hμ
+  | handle qs A A' eff tx tk tr eb eb' rb rb' τ' ē' sig
+      hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hIntBody ihBody =>
+      rcases ProcStep.handle_decomp hStep with ⟨A₁, rfl, hA₁⟩ | hRed
+      · obtain ⟨τ0, ē0, qs0, sig0, -, hSubE, -, -, -, -, -, -, -, -, -, -, hBodyR⟩ :=
+          Network.lem_inv_handle FSig D hWFF hWFD Θ [] _ _ _ _ hR
+        have hPnBody := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _
+          (hIntBody.toPar.typed_right hWFF hWFD)).2
+        have hBodyR' : TypedN FSig D Θ [] A₁ tr (eff :: ē') :=
+          .sub Θ [] _ _ _ _ _ hBodyR
+            (Network.TySub.refl Θ _ (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hBodyR).1)
+            ⟨fun x hx => by
+              rcases List.mem_cons.mp hx with rfl | hx'
+              · exact List.mem_cons_self
+              · exact List.mem_cons_of_mem _ (hSubE.1 hx'), hPnBody⟩
+        obtain ⟨Y, hY, hParY⟩ := ihBody hA₁ hBodyR'
+        refine ⟨.handle Y (.mk eff tx tk eb tr rb), ?_, ?_⟩
+        · simpa [Network.Frame.fill] using
+            Network.ProcStep.under_frame (Network.Frame.handle (.mk eff tx tk eb tr rb)) hY
+        · exact .handle [] qs Y A₁ eff tx tk tr eb eb' rb rb' τ' ē' sig
+            hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hParY
+      · cases hRed <;> exact absurd rfl hμ
+  | raise sig eff A A' hSig hName hLen hNodup hPs hInt ih =>
+      obtain ⟨A₁, rfl, hA₁⟩ := ProcStep.raise_decomp hStep
+      obtain ⟨sig', hSig', hName', -, -, -, -, hArgR, -⟩ :=
+        Network.lem_inv_raise FSig D hWFF Θ [] eff _ _ _ hR
+      have hsig : sig' = sig := effSig_unique hWFF hSig' hSig (hName'.trans hName.symm)
+      subst hsig
+      obtain ⟨Y, hY, hParY⟩ := ih hA₁ hArgR
+      refine ⟨.raise eff Y, ?_, .raise [] sig' eff Y A₁ hSig hName hLen hNodup hPs hParY⟩
+      simpa [Network.Frame.fill] using
+        Network.ProcStep.under_frame (Network.Frame.raise eff) hY
+  | sub A A' τ₁ τ₂ ē₁ ē₂ hInt hT hE ih =>
+      rcases step_result_typed hWFF hWFD (hInt.toPar.typed_right hWFF hWFD) hStep hR with
+        hOk | ⟨q, c, rfl, rfl⟩
+      · obtain ⟨Y, hY, hParY⟩ := ih hStep hOk
+        exact ⟨Y, hY, .sub [] Y R τ₁ τ₂ ē₁ ē₂ hParY hT hE⟩
+      · obtain rfl := ParRedInt.recv_redex_source hWFF hWFD hInt rfl
+        exact ⟨_, hStep, ParRed.refl hR⟩
+
 end Prophecy
 
 end Choreff
