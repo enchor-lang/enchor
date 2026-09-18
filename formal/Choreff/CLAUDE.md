@@ -334,11 +334,12 @@ The shift is not optional: the evaluation context binds nothing, but the continu
 does. Generalising to an arbitrary filler under an arbitrary weakening is the same proof
 with `shiftEvalCtx 0 Δ.length`.
 
-### Par.lean (prototype)
+### Par.lean
 
-`ParRed` — typed *parallel* prophecy reduction, plus Crary's standardization
-development (CMU-CS-09-137, after Takahashi), which is what makes the network-level
-completeness induction terminate (see the file header for the counterexample it avoids).
+`ParRed` — typed *parallel* prophecy reduction, plus Crary's standardization development
+(CMU-CS-09-137, after Takahashi), which is what makes the network-level completeness
+induction terminate (see the file header for the counterexample it avoids).  **No
+`sorry`s.**
 
 Congruence rules mirror `TypedN`'s.  There is no parallel version of each notion of
 reduction, just one `step` constructor (a top-level `ProphecyRed`, then a parallel step),
@@ -347,26 +348,32 @@ internal relation (no contraction at the active position); unlike Crary's it kee
 constructor, since those four rules fire at the root yet are never real steps
 (`ProphecyRedNC` collects them).
 
-Proved: `refl`, `typed_left`/`typed_right`, `toStar` (`⇛ ⊆ ⇝*`), `shift`, **`subst`**
-(Crary's Lemma 1), `ParRedInt.toPar`/`refl`/`isVal_iff`, the `⇓` congruences
-(`StrongPar.appL`/`app`/`ite`/`raise`/`handle` — Lemmas 2 and 3), **`ncStep_postpone`**
-(Lemma R, see below), **`ParRed.toStrong`** (Lemma 6), `postpone_int`/`postpone_star`
-(Corollary 8) and **`ParStar.bifurcate`** (Lemma 9).  Step-decomposition lemmas
-(`ProcStep.app_decomp` etc.) and `ParRed.val_target_const` support them.
+| Crary | here |
+|---|---|
+| Lemma 1 (substitution) | `ParRed.subst` |
+| Lemmas 2, 3 (`⇓` congruence) | `StrongPar.appL`/`.app`/`.ite`/`.raise`/`.handle` |
+| Lemmas 4, 5 | not needed — `step` contracts first, so the IH applies directly |
+| — | `ncStep_postpone` (Lemma R) |
+| Lemma 6 | `ParRed.toStrong` |
+| Lemma 7 (postponement) | `ParRedInt.postpone` |
+| Corollary 8 | `postpone_int` / `postpone_star` |
+| Lemma 9 (bifurcation) | `ParStar.bifurcate` |
 
-**Lemma R** (`ncStep_postpone`) has no analogue in Crary: his `int⇛` cannot contract at
-the root at all, so a root rule must be shown to commute with the evaluation steps that
-follow it, coming back as a root rule.  It needs typing *and* closedness — `⊥ Q` steps
-only when `Q` is literally `⊥`, which follows from `Q : ⊥` only for closed `Q`.  Hence
-Lemma 6 and everything above it are stated at `Γ = []`; that costs nothing, because every
-recursive call sits at an evaluation position and those never bind.
+Two lemmas have no Crary analogue, both because his `int⇛` cannot contract at the root:
 
-`sorry`: two root-contraction cases of `ParRedInt.postpone` (Lemma 7) — the application of
-two values ((p-app)/(fix)/(p-bot)), and `handle` on a raise configuration ((p-handle)).
-Every congruence case is proved.  The second needs a `ParRed` version of
-`raise_prophecy_converse` (the existing one's continuation clause yields `⇝*`, but
-postponement needs ONE parallel step) and is the largest piece left.  `ParStar.bifurcate`
-therefore depends on `sorryAx` for now.
+- **`ncStep_postpone` (Lemma R)** — a root rule commutes with the evaluation steps after
+  it and comes back as a root rule.  Needs typing *and* closedness (`⊥ Q` steps only when
+  `Q` is literally `⊥`, which follows from `Q : ⊥` only for closed `Q`), so Lemma 6 upward
+  is stated at `Γ = []`.  That costs nothing: every recursive call sits at an evaluation
+  position, and those never bind.
+- **`ParRedInt.raise_inv`** — `raise_prophecy_converse` at `ParRed`.  Postponement's
+  conclusion must be ONE parallel step, where the existing lemma's continuation clause
+  yields `⇝*`.  Used for the (p-handle) case of `postpone`.
+
+Supporting: `toStar` (`⇛ ⊆ ⇝*`), `shift`, `refl`, `typed_left`/`typed_right`,
+`ParRedInt.isVal_iff`, the `ParRed`-into-a-value inversions (`val_target_lam`/`_fix`/`_bot`/
+`_const`, all resting on `ProphecyRed.from_val`), `effRow_nil_of_isVal`, and the
+step-decomposition lemmas (`ProcStep.app_decomp` and friends).
 
 ### Projection.lean
 

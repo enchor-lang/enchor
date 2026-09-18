@@ -1773,7 +1773,127 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
           simp only [Network.shiftFrame, Network.Frame.fill]
           exact .raise _ sig' eff' _ _ hSig' hName' hLen hNodup hPs (hcont τret hFill)
-  | step τ' ē' X X₁ X' hX hNC hRest ih => sorry
+  | step τ' ē' X X₁ X' hX hNC hRest ih =>
+      intro ctx v hEq hNB
+      obtain ⟨ctx₁, v₁, hX₁, hNB₁, hval, hcont⟩ := ih hEq hNB
+      cases hNC with
+      | prune q brs brs' hSub hNe => exact absurd hX₁.symm Network.EvalCtx.fill_raise_ne_offer
+      | botLam => exact absurd hX₁.symm (Network.EvalCtx.fill_raise_ne_val ctx₁ _ _ _)
+      | bottom Q =>
+          obtain ⟨ctx₂, rfl, hQ⟩ := Network.EvalCtx.fill_raise_appR_shape hX₁.symm
+          refine ⟨ctx₂ ++ [.appR .bot], v₁,
+            by rw [Network.EvalCtx.fill_snoc, ← hQ]; rfl, ?_, hval, ?_⟩
+          · intro hm
+            rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+            · exact hNB₁ ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl h1))
+            · simp [Network.EvalCtx.boundHandlers] at h2
+          · intro τret hFill
+            have hT : Network.TypedN FSig D Θ (τret :: [])
+                ((Network.shiftEvalCtx 0 1 (ctx₂ ++ [Network.Frame.appR .bot])).fill
+                  (.val (.var 0))) τ' ē' := by
+              refine raise_fill_typed hWFF hWFD ?_ hFill
+              rw [Network.EvalCtx.fill_snoc, ← hQ]
+              exact hX
+            refine .step _ τ' ē' _ _ _ hT ?_ (hcont τret hFill)
+            rw [Network.shiftEvalCtx_snoc, Network.EvalCtx.fill_snoc,
+              Network.shiftEvalCtx_snoc, Network.EvalCtx.fill_snoc]
+            simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill]
+            exact .bottom _
+      | commute Fr B0 R hSide =>
+          cases B0 with
+          | select p l =>
+              exact absurd hX₁.symm (by
+                simpa [DegenerateFrame.fill, DegenerateFrame.binderCount,
+                  Network.shiftFrame_zero] using Network.EvalCtx.fill_raise_ne_select)
+          | offer p l =>
+              exact absurd hX₁.symm (by
+                simpa [DegenerateFrame.fill, DegenerateFrame.binderCount,
+                  Network.shiftFrame_zero] using Network.EvalCtx.fill_raise_ne_offer)
+          | lamapp t Q =>
+              simp only [DegenerateFrame.fill, DegenerateFrame.binderCount] at hX₁
+              obtain ⟨ctx₂, rfl, hQ⟩ := Network.EvalCtx.fill_raise_appR_shape hX₁.symm
+              have hNB₂ : eff ∉ ctx₂.boundHandlers := fun hm =>
+                hNB₁ ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+              refine ⟨ctx₂ ++ [.appR (.lam t R)] ++ [Fr], v₁, ?_, ?_, hval, ?_⟩
+              · rw [Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc, ← hQ]; rfl
+              · intro hm
+                rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+                · rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp h1 with h3 | h4
+                  · exact hNB₂ h3
+                  · simp [Network.EvalCtx.boundHandlers] at h4
+                · -- `Fr` cannot be a handler for `eff`: the side condition types
+                  -- the argument without it, but the argument raises it
+                  cases Fr with
+                  | handle h₀ =>
+                      obtain ⟨ē'', hSub'', hNotIn, hQty⟩ := hSide h₀ rfl t Q rfl
+                      have hIn : eff ∈ ē'' :=
+                        raise_in_effRow hWFF hWFD ctx₂ eff v₁ hNB₂ (by rw [hQ] at hQty; exact hQty)
+                      simp only [Network.EvalCtx.boundHandlers, List.mem_singleton] at h2
+                      exact hNotIn (h2 ▸ hIn)
+                  | appL _ => simp [Network.EvalCtx.boundHandlers] at h2
+                  | appR _ => simp [Network.EvalCtx.boundHandlers] at h2
+                  | ite _ _ => simp [Network.EvalCtx.boundHandlers] at h2
+                  | raise _ => simp [Network.EvalCtx.boundHandlers] at h2
+              · intro τret hFill
+                -- the same `commute`, one binder deeper (cf. raise_prophecy_converse_aux)
+                have hT : Network.TypedN FSig D Θ (τret :: [])
+                    ((Network.shiftEvalCtx 0 1
+                      (ctx₂ ++ [Network.Frame.appR (.lam t R)] ++ [Fr])).fill
+                        (.val (.var 0))) τ' ē' := by
+                  refine raise_fill_typed hWFF hWFD ?_ hFill
+                  rw [Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc, ← hQ]
+                  exact hX
+                have hSC : Network.shiftProc 1 1 ((Network.shiftFrame 0 1 Fr).fill R)
+                    = (Network.shiftFrame 0 1 (Network.shiftFrame 0 1 Fr)).fill
+                        (Network.shiftProc 1 1 R) := by
+                  rw [Network.shiftProc_frame_fill]
+                  have hC := Network.shift_comm_frame 0 1 1 0 Fr
+                  simp only [Nat.zero_add, Nat.add_zero] at hC
+                  rw [hC]
+              -- the same `commute`, one binder deeper
+                have hCom : ProphecyRed FSig D Θ [τret] ē'
+                    ((Network.shiftFrame 0 1 Fr).fill
+                      ((DegenerateFrame.lamapp t
+                        ((Network.shiftEvalCtx 0 1 ctx₂).fill (.val (.var 0)))).fill
+                          (Network.shiftProc 1 1 R)))
+                    ((DegenerateFrame.lamapp t
+                      ((Network.shiftEvalCtx 0 1 ctx₂).fill (.val (.var 0)))).fill
+                        ((Network.shiftFrame 0 1 (Network.shiftFrame 0 1 Fr)).fill
+                          (Network.shiftProc 1 1 R))) := by
+                  refine ProphecyRed.commute (Network.shiftFrame 0 1 Fr)
+                    (DegenerateFrame.lamapp t
+                      ((Network.shiftEvalCtx 0 1 ctx₂).fill (.val (.var 0))))
+                    (Network.shiftProc 1 1 R) ?_
+                  rintro h hFrEq t' Q' hBEq
+                  simp only [DegenerateFrame.lamapp.injEq] at hBEq
+                  obtain ⟨rfl, rfl⟩ := hBEq
+                  cases Fr with
+                  | handle h₀ =>
+                      simp only [Network.shiftFrame, Network.Frame.handle.injEq] at hFrEq
+                      subst hFrEq
+                      obtain ⟨ē'', hSub'', hNotIn, hQty⟩ := hSide h₀ rfl t Q rfl
+                      refine ⟨ē'', hSub'', ?_, ?_⟩
+                      · cases h₀ with
+                        | mk e tx tk be tr br =>
+                            simpa [Network.shiftHandler, Network.Handler.eff] using hNotIn
+                      · exact raise_fill_typed hWFF hWFD (by rw [hQ] at hQty; exact hQty) hFill
+                  | appL _ => simp [Network.shiftFrame] at hFrEq
+                  | appR _ => simp [Network.shiftFrame] at hFrEq
+                  | ite _ _ => simp [Network.shiftFrame] at hFrEq
+                  | raise _ => simp [Network.shiftFrame] at hFrEq
+                refine .step _ τ' ē' _ _ _ hT ?_ (hcont τret hFill)
+                simp only [Network.shiftEvalCtx_snoc, Network.EvalCtx.fill_snoc]
+                -- both sides reduce to the `commute` instance once the concrete
+                -- frames are unfolded; `hSC` is the only non-definitional step
+                show ProphecyRed FSig D Θ [τret] ē'
+                    ((Network.shiftFrame 0 1 Fr).fill
+                      (Proc.app (Proc.val (Network.Val.lam t (Network.shiftProc 1 1 R)))
+                        ((Network.shiftEvalCtx 0 1 ctx₂).fill (Proc.val (Network.Val.var 0)))))
+                    (Proc.app (Proc.val (Network.Val.lam t
+                        (Network.shiftProc 1 1 ((Network.shiftFrame 0 1 Fr).fill R))))
+                      ((Network.shiftEvalCtx 0 1 ctx₂).fill (Proc.val (Network.Val.var 0))))
+                rw [hSC]
+                exact hCom
 
 -- ─── Lemma 7: postponement ──────────────────────────────────────────────────
 --
@@ -1977,9 +2097,82 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 refine ⟨Network.substProc 0 v₀ rb, .step _ _ [] .silent (.pReturn _ v₀), ?_⟩
                 exact ParRed.subst (Γ₁ := []) hWFD hv hvv hRet
         | pHandle ctx hd v sigR hNotBound hSigR hNameR =>
-            -- (p-handle): REMAINING — needs the `ParRed` version of
-            -- `raise_prophecy_converse` (see the note above).
-            sorry
+            -- (p-handle): the body is a raise configuration, so by the parallel
+            -- raise inversion the source is one too
+            obtain ⟨ctx₀, v₀, hAeq, hNB₀, hval, hcont⟩ :=
+              ParRedInt.raise_inv hWFF hWFD hSigR hNameR hIntBody rfl hNotBound
+            subst hAeq
+            have hsig : sigR = sig := effSig_unique hWFF hSigR hSig (hNameR.trans hName.symm)
+            subst hsig
+            -- put the handler's annotations in canonical form, so that `tk`
+            -- inside the handler and `tk` as an index stay in step
+            subst hPs; subst hTx; subst hTk
+            -- `#0` types at whatever the raise's continuation expects
+            have hFill : ∀ (τh : Ty) (ēh : List Effect),
+                Network.TypedN FSig D Θ [] (.raise eff (.val v₀)) τh ēh →
+                Network.TypedN FSig D Θ
+                  [Network.substPNamesTy sigR.params eff.params sigR.retType]
+                  (.val (.var 0)) τh [] := by
+              intro τh ēh hTy
+              obtain ⟨sig'', hSig'', hName'', hLen'', hNodup'', hPs'', -, -, hSubRet⟩ :=
+                Network.lem_inv_raise FSig D hWFF Θ [] eff _ τh ēh hTy
+              have hsig'' : sig'' = sigR :=
+                effSig_unique hWFF hSig'' hSigR (hName''.trans hNameR.symm)
+              rw [hsig''] at hSubRet hLen''
+              refine .sub Θ _ _ _ τh [] [] (.var Θ _ 0 _ rfl ?_) hSubRet
+                ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+              have hWFsig := hWFF.2 sigR hSigR
+              exact (Network.lem_procsub_in_ty sigR.params eff.params sigR.retType
+                hLen''.symm hWFsig.2.2).trans hPs''
+            refine ⟨_, .step _ _ [] .silent
+              (Network.ProcRed.pHandle ctx₀
+                (.mk eff (Network.substPNamesTy sigR.params eff.params sigR.argType)
+                  (.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' τ')
+                  eb tr rb) v₀ sigR hNB₀ hSigR hNameR), ?_⟩
+            -- substitute the raised value, then the continuation
+            have hInner := ParRed.subst
+              (Γ₁ := [.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' τ'])
+              hWFD (hval.typed_left hWFF hWFD) hval hEff
+            simp only [List.length_cons, List.length_nil] at hInner
+            have hPnArrow : Network.pnTy
+                (.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' τ') ⊆ Θ := by
+              have hb := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ eb τ' ē'
+                (hEff.typed_left hWFF hWFD)
+              have hWFsig := hWFF.2 sigR hSigR
+              have hret : Network.pnTy
+                  (Network.substPNamesTy sigR.params eff.params sigR.retType) ⊆ Θ :=
+                (Network.lem_procsub_in_ty sigR.params eff.params sigR.retType hLen
+                  hWFsig.2.2).trans hΘ
+              exact Finset.union_subset (Finset.union_subset hret hb.1) hb.2
+            have hvvCont : ParRed FSig D Θ []
+                (.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' τ') []
+                (.val (.lam (Network.substPNamesTy sigR.params eff.params sigR.retType)
+                  (.handle ((Network.shiftEvalCtx 0 1 ctx₀).fill (.val (.var 0)))
+                    (Network.shiftHandler 0 1
+                      (.mk eff (Network.substPNamesTy sigR.params eff.params sigR.argType)
+                        (.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' τ')
+                        eb tr rb)))))
+                (.val (.lam (Network.substPNamesTy sigR.params eff.params sigR.retType)
+                  (.handle ((Network.shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
+                    (Network.shiftHandler 0 1
+                      (.mk eff (Network.substPNamesTy sigR.params eff.params sigR.argType)
+                        (.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' τ')
+                        eb' tr rb'))))) := by
+              refine .abs _ _ τ' ē' _ _ ?_ hPnArrow
+              simp only [Network.shiftHandler]
+              refine .handle _ sigR.params _ _ eff _ _ tr _ _ _ _ τ' ē' sigR
+                hSigR hNameR rfl hLen hNodup rfl rfl hΘ ?_ ?_ (hcont _ hFill)
+              · have := ParRed.shift (FSig := FSig) (D := D) (Θ := Θ)
+                  (Γ₁ := [.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' τ',
+                    Network.substPNamesTy sigR.params eff.params sigR.argType])
+                  (Δ := [Network.substPNamesTy sigR.params eff.params sigR.retType])
+                  (Γ := []) hWFD hEff
+                simpa using this
+              · have := ParRed.shift (FSig := FSig) (D := D) (Θ := Θ) (Γ₁ := [tr])
+                  (Δ := [Network.substPNamesTy sigR.params eff.params sigR.retType])
+                  (Γ := []) hWFD hRet
+                simpa using this
+            exact ParRed.subst (Γ₁ := []) hWFD (hvvCont.typed_left hWFF hWFD) hvvCont hInner
   | raise sig eff A A' hSig hName hLen hNodup hPs hInt ih =>
       obtain ⟨A₁, rfl, hA₁⟩ := ProcStep.raise_decomp hStep
       obtain ⟨Y, hY, hParY⟩ := ih hA₁
