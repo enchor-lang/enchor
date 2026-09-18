@@ -453,6 +453,269 @@ theorem ParStar.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | refl => exact .refl _
   | tail _ hstep ih => exact ih.append (hstep.toStar hWFF hWFD)
 
+-- ═══ The typing side of labelled postponement ═══════════════════════════════
+
+/-- After a real step, a result that types at all types at the source's own type —
+with one exception: a bare `recv` redex (nothing around it), whose result is a
+constant the source's type need not admit.  Callers handle that case from the
+enclosing frame. -/
+theorem step_result_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Q R : Proc} {μ : Network.PLabel} {τ τ' : Ty} {ē ē' : List Effect}
+    (hQ : TypedN FSig D Θ [] Q τ ē) (hStep : Network.ProcStep FSig D Q μ R)
+    (hR : TypedN FSig D Θ [] R τ' ē') :
+    TypedN FSig D Θ [] R τ ē ∨
+      ∃ q c, Q = .app (.val (.recv q)) (.val .bot) ∧ R = .val (.const c) := by
+  by_cases hl : μ = .silent
+  · subst hl
+    exact Or.inl (Network.procStep_preservation FSig D hWFF hWFD Θ [] Q R τ ē hQ hStep)
+  cases hStep with
+  | step X X' ctx l hRed =>
+      obtain ⟨σ, ρ, hEC, hX⟩ :=
+        Network.lem_effectsToContexts FSig D hWFF hWFD Θ [] ctx τ ē X hQ
+      have hPnX := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ σ ρ hX
+      cases hRed with
+      | send p c =>
+          -- `send` returns `⊥`, which sits below every type `send p c` can have
+          refine Or.inl (Network.lem_contextSub FSig D hWFF hWFD Θ [] ctx σ τ ρ ē hEC _ ?_)
+          obtain ⟨t, hFun, -⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hX
+          obtain ⟨t', -, -, hSub⟩ := lem_inv_send hFun
+          obtain ⟨_a, _b, _c, hEq, -, hCod, -⟩ := Network.lem_TySub_inv_arrow_left hSub
+          obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
+          exact .sub Θ [] _ _ _ [] ρ (.bot Θ []) hCod ⟨List.nil_subset _, hPnX.2⟩
+      | recv p c =>
+          rcases ctx with _ | ⟨f, rest⟩
+          · exact Or.inr ⟨p, c, rfl, rfl⟩
+          · exact Or.inl (recv_retype hWFF hWFD hQ hR)
+      | choice =>
+          exact Or.inl (Network.lem_contextSub FSig D hWFF hWFD Θ [] ctx σ τ ρ ē hEC _
+            (Network.lem_inv_choose Θ [] _ _ _ σ ρ hX).2)
+      | offer =>
+          rename_i hmem
+          exact Or.inl (Network.lem_contextSub FSig D hWFF hWFD Θ [] ctx σ τ ρ ē hEC _
+            ((Network.lem_inv_offer FSig D Θ [] _ _ σ ρ hX).2.2 _ _ hmem))
+      | _ => exact absurd rfl hl
+
+-- ─── Inversions into `send` / `recv`, and the domain swap at `ParRed` ───────
+
+theorem ParRed.val_target_send {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
+    {u : Network.Val} {p : PName}
+    (h : ParRed FSig D Θ Γ τ ē (.val u) (.val (.send p))) : u = .send p := by
+  generalize hS : (Proc.val u) = S at h
+  generalize hT : (Proc.val (Network.Val.send p)) = T at h
+  induction h generalizing u with
+  | send Γ' p' t' _ _ => cases hS; cases hT; rfl
+  | sub Γ' A B τ₁ τ₂ ē₁ ē₂ _ _ _ ih => exact ih hS hT
+  | step Γ' τ' ē' A A₁ A' hA hRed _ ih =>
+      subst hS
+      obtain ⟨-, rfl⟩ := ProphecyRed.from_val hRed
+      exact absurd (ih rfl hT) (by simp)
+  | _ => exfalso; simp at hT
+
+theorem ParRed.val_target_recv {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
+    {u : Network.Val} {p : PName}
+    (h : ParRed FSig D Θ Γ τ ē (.val u) (.val (.recv p))) : u = .recv p := by
+  generalize hS : (Proc.val u) = S at h
+  generalize hT : (Proc.val (Network.Val.recv p)) = T at h
+  induction h generalizing u with
+  | recv Γ' p' t' _ _ => cases hS; cases hT; rfl
+  | sub Γ' A B τ₁ τ₂ ē₁ ē₂ _ _ _ ih => exact ih hS hT
+  | step Γ' τ' ē' A A₁ A' hA hRed _ ih =>
+      subst hS
+      obtain ⟨-, rfl⟩ := ProphecyRed.from_val hRed
+      exact absurd (ih rfl hT) (by simp)
+  | _ => exfalso; simp at hT
+
+/-- `val_arrow_domain_swap` across a parallel step: re-index a value's parallel
+step at the domain its *target* can take.  Needed when the argument of an
+application is the `recv` redex itself and the received constant fixes the
+domain. -/
+theorem ParRed.val_domain_swap (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {v v' : Network.Val} {A A' B B' : Ty} {ē ē' : List Effect}
+    (h : ParRed FSig D Θ [] (.arrow A ē B) [] (.val v) (.val v'))
+    (h2 : TypedN FSig D Θ [] (.val v') (.arrow A' ē' B') []) :
+    ParRed FSig D Θ [] (.arrow A' ē B) [] (.val v) (.val v') := by
+  have h1 := h.typed_left hWFF hWFD
+  cases v' with
+  | var i => exact absurd h2 (fun hv => var_not_typed hv (by simp))
+  | const c => exact absurd (TySub.base_left (lem_inv_const h2) rfl) (by simp)
+  | lam t b' =>
+      obtain ⟨b, τb, ēb, rfl, hBody, hSub1⟩ := ParRed.val_target_lam h
+      obtain ⟨_τ2, _ē2, hPn2, -, hSub2⟩ := lem_inv_lam_pn h2
+      obtain ⟨_a1, _b1, _c1, hEq1, -, hCod1, hEff1⟩ := Network.lem_TySub_inv_arrow_left hSub1
+      obtain ⟨_a2, _b2, _c2, hEq2, hDom2, -, -⟩ := Network.lem_TySub_inv_arrow_left hSub2
+      obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq1
+      obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq2
+      have hPnB := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ (hBody.typed_left hWFF hWFD)
+      have hPnT : Network.pnTy t ⊆ Θ := fun x hx => hPn2 (by
+        simp only [Network.pnTy, Finset.mem_union]; tauto)
+      have hPn : Network.pnTy (.arrow t ēb τb) ⊆ Θ :=
+        Finset.union_subset (Finset.union_subset hPnT hPnB.1) hPnB.2
+      exact .sub _ _ _ (.arrow t ēb τb) _ [] [] (.abs [] t τb ēb b b' hBody hPn)
+        (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1) ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+  | fix tf t b' =>
+      obtain ⟨b, τb, ēb, rfl, rfl, -, hFix, hSub1⟩ := ParRed.val_target_fix h
+      obtain ⟨_τ2, _ē2, _hEq, -, -, hSub2⟩ := lem_inv_fix_pn h2
+      obtain ⟨_a1, _b1, _c1, hEq1, -, hCod1, hEff1⟩ := Network.lem_TySub_inv_arrow_left hSub1
+      obtain ⟨_a2, _b2, _c2, hEq2, hDom2, -, -⟩ := Network.lem_TySub_inv_arrow_left hSub2
+      obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq1
+      obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq2
+      exact .sub _ _ _ _ _ [] [] hFix (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1)
+        ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+  | send p =>
+      obtain rfl := ParRed.val_target_send h
+      exact ParRed.refl (val_arrow_domain_swap hWFF hWFD h1 h2)
+  | recv p =>
+      obtain rfl := ParRed.val_target_recv h
+      exact ParRed.refl (val_arrow_domain_swap hWFF hWFD h1 h2)
+  | bot =>
+      -- the target's domain is `⊥`, and so is the source's
+      have hA' : A' = .bot := TySub.bot_right
+        (Network.lem_TySub_bot_domain A' B' ē' (Network.lem_inv_bot FSig D Θ [] _ _ h2) rfl) rfl
+      have hA : A = .bot := by
+        rcases ParRed.val_target_bot h with rfl | rfl
+        · exact TySub.bot_right
+            (Network.lem_TySub_bot_domain A B ē (Network.lem_inv_bot FSig D Θ [] _ _ h1) rfl) rfl
+        · obtain ⟨_τ1, _ē1, -, -, hSub1⟩ := lem_inv_lam_pn h1
+          obtain ⟨_a, _b, _c, hEq, hDom, -, -⟩ := Network.lem_TySub_inv_arrow_left hSub1
+          obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
+          exact TySub.bot_right hDom rfl
+      subst hA; subst hA'
+      exact h
+
+-- ─── Lemma R, labelled ──────────────────────────────────────────────────────
+
+theorem ProcStep.select_red {p : PName} {l : BrLabel} {A X : Proc} {μ : Network.PLabel}
+    (h : Network.ProcStep FSig D (.select p l A) μ X) :
+    Network.ProcRed FSig D (.select p l A) μ X := by
+  generalize hS : (Proc.select p l A) = S at h
+  cases h with
+  | step R R' ctx lbl hRed =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, f, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hS ⊢; subst hS; exact hRed
+      · rw [Network.EvalCtx.fill_snoc] at hS
+        cases f <;> simp [Network.Frame.fill] at hS
+
+theorem ProcStep.offer_red {p : PName} {brs : List (BrLabel × Proc)} {X : Proc}
+    {μ : Network.PLabel} (h : Network.ProcStep FSig D (.offer p brs) μ X) :
+    Network.ProcRed FSig D (.offer p brs) μ X := by
+  generalize hS : (Proc.offer p brs) = S at h
+  cases h with
+  | step R R' ctx lbl hRed =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, f, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hS ⊢; subst hS; exact hRed
+      · rw [Network.EvalCtx.fill_snoc] at hS
+        cases f <;> simp [Network.Frame.fill] at hS
+
+/-- A root prophecy rule followed by a labelled real step: the real step can go
+first.  Unlike `ncStep_postpone` the result must be *typed* by hand, since
+typing is not preserved by a `recv` step; `hY₁` supplies what is needed. -/
+theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P P₁ Y₁ : Proc} {μ : Network.PLabel}
+    (hμ : μ ≠ .silent)
+    (hP : TypedN FSig D Θ [] P τ ē)
+    (hNC : ProphecyRedNC FSig D Θ [] ē P P₁)
+    (hStep : Network.ProcStep FSig D P₁ μ Y₁)
+    (hY₁ : TypedN FSig D Θ [] Y₁ τ ē) :
+    ∃ Y, Network.ProcStep FSig D P μ Y ∧ TypedN FSig D Θ [] Y τ ē ∧
+      (Y = Y₁ ∨ ProphecyRedNC FSig D Θ [] ē Y Y₁) := by
+  cases hNC with
+  | prune q brs brs' hSub hNe =>
+      have hRed := ProcStep.offer_red hStep
+      cases hRed
+      rename_i l hmem
+      exact ⟨Y₁, .step _ _ [] _ (.offer q l brs Y₁ (hSub hmem)), hY₁, Or.inl rfl⟩
+  | botLam => exact absurd hStep (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
+  | bottom Q =>
+      rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hRed, -, -⟩
+      · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
+      · refine ⟨.app (.val .bot) Q₁, ?_, ?_, Or.inr (.bottom Q₁)⟩
+        · simpa [Network.Frame.fill] using
+            Network.ProcStep.under_frame (Network.Frame.appR .bot) hQ₁
+        · -- `⊥` keeps its typing from the source; the argument's from `Y₁`
+          obtain ⟨t, hFun, -⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hP
+          have ht : t = .bot := TySub.bot_right
+            (Network.lem_TySub_bot_domain t τ ē (Network.lem_inv_bot FSig D Θ [] _ _ hFun) rfl) rfl
+          subst ht
+          obtain ⟨t', hFun', hArg'⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hY₁
+          obtain ⟨_ē1, _τ1, hSubL, -⟩ := Network.lem_inv_lam FSig D Θ [] _ _ _ _ hFun'
+          obtain ⟨_a, _b, _c, hEq, hDom, -, -⟩ := Network.lem_TySub_inv_arrow_left hSubL
+          obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
+          have ht' : t' = .bot := TySub.bot_right hDom rfl
+          subst ht'
+          exact .app Θ [] _ _ .bot τ ē hFun hArg'
+      · cases hRed <;> exact absurd rfl hμ
+  | commute F B R₀ hSide =>
+      cases B with
+      | select q l =>
+          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount,
+            Network.shiftFrame_zero] at hStep ⊢
+          have hRed := ProcStep.select_red hStep
+          cases hRed
+          exact ⟨_, Network.ProcStep.under_frame F (.step _ _ [] _ (.choice q l R₀)), hY₁,
+            Or.inl rfl⟩
+      | offer q l =>
+          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount,
+            Network.shiftFrame_zero] at hStep ⊢
+          have hRed := ProcStep.offer_red hStep
+          cases hRed
+          rename_i l' hmem
+          simp only [List.mem_singleton, Prod.mk.injEq] at hmem
+          obtain ⟨rfl, rfl⟩ := hmem
+          exact ⟨_, Network.ProcStep.under_frame F
+            (.step _ _ [] _ (.offer q l' [(l', R₀)] R₀ (by simp))), hY₁, Or.inl rfl⟩
+      | lamapp t Q =>
+          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount] at hStep ⊢
+          rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hRed, -, -⟩
+          · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
+          · -- the step is in the argument: fire it under `ℱ[(λ x:t. R₀) •]`
+            -- first, then `commute` again
+            -- typing facts about `Q₁`, from `Y₁`
+            obtain ⟨t'', hFun'', hArg''⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hY₁
+            obtain ⟨_ē3, _τ3, hSubL, -⟩ := Network.lem_inv_lam FSig D Θ [] _ _ _ _ hFun''
+            obtain ⟨_a, _b, _c, hEq, hDomT, -, -⟩ := Network.lem_TySub_inv_arrow_left hSubL
+            obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
+            -- `Q₁` at `t` and any row covering its own
+            have hQ₁t : ∀ (ρ : List Effect) (s : Ty), Network.TySub Θ s t →
+                TypedN FSig D Θ [] Q s ρ → TypedN FSig D Θ [] Q₁ s ρ := by
+              intro ρ s hst hQs
+              rcases step_result_typed hWFF hWFD hQs hQ₁ hArg'' with hOk | ⟨q, c, rfl, rfl⟩
+              · exact hOk
+              · -- `Q` is the `recv` redex itself: the constant fixes the domain
+                have hc := TySub.base_left (lem_inv_const hArg'') rfl
+                subst hc
+                have htb := TySub.base_left hDomT rfl
+                subst htb
+                have hsb := TySub.base_right hst rfl
+                subst hsb
+                have hPnρ := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hQs).2
+                exact .sub Θ [] _ _ _ [] ρ (.const Θ [] c) (Network.TySub.base _)
+                  ⟨List.nil_subset _, hPnρ⟩
+            refine ⟨F.fill (.app (.val (.lam t R₀)) Q₁), ?_, ?_, Or.inr ?_⟩
+            · exact Network.ProcStep.under_frame F
+                (by simpa [Network.Frame.fill] using
+                  Network.ProcStep.under_frame (Network.Frame.appR (.lam t R₀)) hQ₁)
+            · -- retype the source with the new argument, through `ℱ`
+              obtain ⟨σ, ρ, hEC, hIn⟩ :=
+                Network.lem_effectsToContexts FSig D hWFF hWFD Θ [] [F] τ ē _
+                  (by simpa [Network.EvalCtx.fill] using hP)
+              obtain ⟨s, hLam, hArg⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hIn
+              obtain ⟨_ē4, _τ4, hSubL', -⟩ := Network.lem_inv_lam FSig D Θ [] _ _ _ _ hLam
+              obtain ⟨_a', _b', _c', hEq', hDomS, -, -⟩ := Network.lem_TySub_inv_arrow_left hSubL'
+              obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq'
+              have hT := Network.lem_contextSub FSig D hWFF hWFD Θ [] [F] σ τ ρ ē hEC _
+                (.app Θ [] _ _ s σ ρ hLam (hQ₁t ρ s hDomS hArg))
+              simpa [Network.EvalCtx.fill] using hT
+            · refine .commute F (.lamapp t Q₁) R₀ ?_
+              rintro h hF t' Q' hB
+              simp only [DegenerateFrame.lamapp.injEq] at hB
+              obtain ⟨rfl, rfl⟩ := hB
+              obtain ⟨ē'', hSub'', hNotIn, hQty⟩ := hSide h hF t Q rfl
+              exact ⟨ē'', hSub'', hNotIn,
+                hQ₁t ē'' t (Network.TySub.refl Θ t (by
+                  have := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hQty).1
+                  exact this)) hQty⟩
+          · cases hRed <;> exact absurd rfl hμ
+
 end Prophecy
 
 end Choreff
