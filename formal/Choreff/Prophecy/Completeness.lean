@@ -916,6 +916,51 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
       · obtain rfl := ParRedInt.recv_redex_source hWFF hWFD hInt rfl
         exact ⟨_, hStep, ParRed.refl hR⟩
 
+-- ═══ Completeness, single process ═══════════════════════════════════════════
+
+/-- Push an internal chain past one real step, one internal step at a time
+(splitting off the step nearest the real one).  Each postponement leaves a
+single parallel step AFTER the real step, where it never needs pushing again —
+that is why this induction terminates where the naive one does not. -/
+theorem ParIntStar.push (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {S P₁ : Proc}
+    (h : ParIntStar FSig D Θ [] τ ē S P₁) :
+    ∀ {μ : Network.PLabel} {P₂ : Proc}, Network.ProcStep FSig D P₁ μ P₂ →
+      TypedN FSig D Θ [] P₂ τ ē →
+      ∃ P₃, Network.ProcStep FSig D S μ P₃ ∧ ParStar FSig D Θ [] τ ē P₃ P₂ := by
+  induction h with
+  | refl =>
+      intro μ P₂ hStep hP₂
+      exact ⟨P₂, hStep, .refl⟩
+  | @tail X P₁ _ hInt ih =>
+      intro μ P₂ hStep hP₂
+      -- postpone the last internal step
+      have hYP₂ : ∃ Y, Network.ProcStep FSig D X μ Y ∧ ParRed FSig D Θ [] τ ē Y P₂ := by
+        by_cases hμ : μ = .silent
+        · subst hμ; exact hInt.postpone hWFF hWFD hStep
+        · exact hInt.postpone_label hWFF hWFD hμ hStep hP₂
+      obtain ⟨Y, hXY, hParY⟩ := hYP₂
+      obtain ⟨P₃, hS₃, hPar₃⟩ := ih hXY (hParY.typed_left hWFF hWFD)
+      exact ⟨P₃, hS₃, hPar₃.tail hParY⟩
+
+/-- **Completeness, single process** (`lem:completeness-step`, generalised to a
+whole `⇝*` chain).  If `P ⇝* P₁` and `P₁` takes a real step `μ` to a `P₂` typed
+at the chain's type, then `P` takes silent steps and then `μ`, reaching a
+process that `⇝*`-reduces to `P₂`.
+
+The typing premise on `P₂` is Gap 1: after a `recv` step it does not follow
+from `P₁`'s typing, since `recv p : ⊥ → τ` for any τ. -/
+theorem proc_completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P P₁ P₂ : Proc} {μ : Network.PLabel}
+    (hChain : ProphecyProcRedStar FSig D Θ [] τ ē P P₁)
+    (hStep : Network.ProcStep FSig D P₁ μ P₂)
+    (hP₂ : TypedN FSig D Θ [] P₂ τ ē) :
+    ∃ S P₃, SilentStar FSig D P S ∧ Network.ProcStep FSig D S μ P₃ ∧
+      ProphecyProcRedStar FSig D Θ [] τ ē P₃ P₂ := by
+  obtain ⟨S, hPS, hIntStar⟩ := (ParStar.ofProphecyStar hWFF hWFD hChain).bifurcate hWFF hWFD
+  obtain ⟨P₃, hS₃, hPar₃⟩ := hIntStar.push hWFF hWFD hStep hP₂
+  exact ⟨S, P₃, hPS, hS₃, hPar₃.toStar hWFF hWFD⟩
+
 end Prophecy
 
 end Choreff
