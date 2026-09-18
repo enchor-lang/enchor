@@ -334,6 +334,22 @@ The shift is not optional: the evaluation context binds nothing, but the continu
 does. Generalising to an arbitrary filler under an arbitrary weakening is the same proof
 with `shiftEvalCtx 0 Δ.length`.
 
+### Par.lean (prototype)
+
+`ParRed` — typed *parallel* prophecy reduction, the relation the network-level
+completeness theorem needs (see Gap 2 in the file header).  Congruence rules mirror
+`TypedN`'s; there is no parallel version of each notion of reduction, just one `step`
+constructor (a top-level `ProphecyRed`, then a parallel step), which lets `commute`,
+`prune`, `bottom` and `botLam` be reused unchanged.
+
+Proved and `sorry`-free: `refl`, `typed_left`/`typed_right`, `toStar` (`⇛ ⊆ ⇝*`, with
+`toStar_brs` for the `offer` branch walk), `shift`, and **`subst`** — Crary's Lemma 1,
+the one the typed `commute` side condition had to survive.
+
+Not yet written: internal parallel reduction `⇛ᵢₙₜ`, strong parallel reduction and
+Crary's Lemmas 2–7, bifurcation (Lemma 9), and `ofProphecy` (`⇝ ⊆ ⇛`, an induction on
+`TypedDegenerateCtx` with `refl` on the siblings).
+
 ### Projection.lean
 
 `projection_normal_step` / `projection_normal` — the bridge from `ChoreoNormRed` to

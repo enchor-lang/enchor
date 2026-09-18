@@ -50,11 +50,13 @@ Choreff/
     Substitution.lean         -- prophecy_sub, sub_prophecy, prophecy_closed, raise_* lemmas
     ProjSubst.lean            -- RedStarAt toolkit + the ⇝* half of projection-vs-substitution
     Projection.lean           -- projection_normal_step / projection_normal
+    Par.lean                  -- PROTOTYPE: typed parallel prophecy reduction (ParRed)
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
 ```
 
 Import order inside `Prophecy/`: `Defs → Ctx → Preservation → Substitution → Projection`
-(`Substitution` needs `preservation_prophecy` for `sub_prophecy`).
+(`Substitution` needs `preservation_prophecy` for `sub_prophecy`).  `Par.lean` (prototype,
+parallel prophecy reduction) sits after `ProjSubst`.
 
 ## Proof Status
 
@@ -92,6 +94,7 @@ end of this section.
 | `sub_prophecy` | `Prophecy/Substitution.lean` | substituting a reducing value gives a reduction sequence |
 | `raise_prophecy` / `raise_prophecy_converse` | `Prophecy/Substitution.lean` | a prophecy step maps an unhandled-raise configuration to another (and back) |
 | `prophecy_closed`, `raise_in_effRow` | `Prophecy/Substitution.lean` | auxiliary facts (see file) |
+| `ParRed.subst` / `.toStar` / `.shift` | `Prophecy/Par.lean` | parallel prophecy reduction: Crary's Lemma 1, soundness for `⇝*`, weakening |
 | `lem_existenceCommuteNF` / `lem_existenceNormalForm` | `Steps.lean` | every choreography reduces to a normal form |
 | `lem_chorNextStepEff` / `lem_chorNextStep` | `Steps.lean` | case-complete "what can `M` do next at `p`" analysis |
 | `lem_proj_redex_to_redex` | `Steps.lean` | a redex's projection can itself take a step |
