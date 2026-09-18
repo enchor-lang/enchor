@@ -1557,6 +1557,224 @@ theorem ProcStep.call_decomp {f : ProcName} {ps : List PName} {R : Proc} {l : Ne
       · rw [Network.EvalCtx.fill_snoc] at hS
         cases f' <;> simp [Network.Frame.fill] at hS
 
+-- ─── The parallel raise inversion ───────────────────────────────────────────
+--
+-- `raise_prophecy_converse` (Prophecy/Substitution) run at `ParRedInt` instead
+-- of a single prophecy step.  Postponement needs it in this form because its
+-- conclusion must be ONE parallel step: the existing lemma's continuation clause
+-- produces `⇝*`, which would reintroduce the unbounded chain bifurcation exists
+-- to avoid.
+--
+-- Reading: if an internal parallel step lands on a raise configuration whose
+-- effect is not caught on the way out, the source was already such a
+-- configuration, with a parallel step relating the two raised values and another
+-- relating the two contexts (stated at the filler `#0` that `ProcRed.pHandle`
+-- builds its continuation from).
+
+private theorem EvalCtx.fill_raise_ite_shape {ctx : Network.EvalCtx} {eff : Effect}
+    {v : Network.Val} {C A B : Proc}
+    (hEq : ctx.fill (.raise eff (.val v)) = .ite C A B) :
+    ∃ ctx₀ : Network.EvalCtx, ctx = ctx₀ ++ [.ite A B] ∧
+      C = ctx₀.fill (.raise eff (.val v)) := by
+  rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [Network.EvalCtx.fill_nil] at hEq; simp at hEq
+  · rw [Network.EvalCtx.fill_snoc] at hEq
+    cases g <;> simp only [Network.Frame.fill, Proc.ite.injEq, reduceCtorEq] at hEq
+    exact ⟨ctx₀, by rw [hEq.2.1, hEq.2.2], hEq.1.symm⟩
+
+/-- Signatures are identified by name (`WFEffSigs` keeps the names distinct). -/
+private theorem effSig_unique (hWFF : WFEffSigs FSig) {s1 s2 : Network.EffSig}
+    (h1 : s1 ∈ FSig) (h2 : s2 ∈ FSig) (hn : s1.name = s2.name) : s1 = s2 := by
+  obtain ⟨hNodup, -⟩ := hWFF
+  have := List.inj_on_of_nodup_map hNodup h1 h2 hn
+  exact this
+
+def RaiseInvConcl (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : Network.PCtx)
+    (sig : Network.EffSig) (eff : Effect) (τ : Ty) (ē : List Effect)
+    (A : Proc) (ctx : Network.EvalCtx) (v : Network.Val) : Prop :=
+  ∃ (ctx₀ : Network.EvalCtx) (v₀ : Network.Val),
+    A = ctx₀.fill (.raise eff (.val v₀)) ∧
+    eff ∉ ctx₀.boundHandlers ∧
+    ParRed FSig D Θ [] (Network.substPNamesTy sig.params eff.params sig.argType) []
+      (.val v₀) (.val v) ∧
+    ∀ (τret : Ty),
+      (∀ (τh : Ty) (ēh : List Effect),
+        Network.TypedN FSig D Θ [] (.raise eff (.val v₀)) τh ēh →
+        Network.TypedN FSig D Θ (τret :: []) (.val (.var 0)) τh []) →
+      ParRed FSig D Θ (τret :: []) τ ē
+        ((Network.shiftEvalCtx 0 1 ctx₀).fill (.val (.var 0)))
+        ((Network.shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
+
+theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {sig : Network.EffSig} (hSig : sig ∈ FSig) {eff : Effect} (hName : sig.name = eff.name)
+    {τ : Ty} {ē : List Effect} {A B : Proc}
+    (h : ParRedInt FSig D Θ [] τ ē A B) :
+    ∀ {ctx : Network.EvalCtx} {v : Network.Val},
+      B = ctx.fill (.raise eff (.val v)) →
+      eff ∉ ctx.boundHandlers →
+      RaiseInvConcl FSig D Θ sig eff τ ē A ctx v := by
+  induction h with
+  | val τ' ē' u u' _ =>
+      intro ctx v hEq _
+      exact absurd hEq.symm (Network.EvalCtx.fill_raise_ne_val ctx _ _ _)
+  | choose p l A A' τ' ē' hp hPar =>
+      intro ctx v hEq _
+      exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_select
+  | offer p brs brs' τ' ē' hp hNe hLbl hBrs =>
+      intro ctx v hEq _
+      exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_offer
+  | call f ps qs τ' ē' body hD hLen hNodup hΘ =>
+      intro ctx v hEq _
+      exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_call
+  | sub A' B' τ₁ τ₂ ē₁ ē₂ _ hT hE ih =>
+      intro ctx v hEq hNB
+      obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ih hEq hNB
+      exact ⟨ctx₀, v₀, hA, hNB₀, hval,
+        fun τret hFill => .sub _ _ _ τ₁ τ₂ ē₁ ē₂ (hcont τret hFill) hT hE⟩
+  | appL P1 P1' P2 P2' τ' τ'' ē' hNV hInt hPar2 ih =>
+      intro ctx v hEq hNB
+      have hNV' : ¬ IsVal P1' := fun hv => hNV (hInt.isVal_iff.mpr hv)
+      obtain ⟨ctx₁, rfl, hP1'⟩ := Network.EvalCtx.fill_raise_frame_shape
+        (Fr := Network.Frame.appL P2') (X := P1')
+        (fun w hw => hNV' (by rw [hw]; simp [IsVal])) (by simpa [Network.Frame.fill] using hEq.symm)
+      have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+        hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+      obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ih hP1' hNB₁
+      refine ⟨ctx₀ ++ [.appL P2], v₀, by rw [Network.EvalCtx.fill_snoc, ← hA]; rfl, ?_, hval, ?_⟩
+      · intro hm
+        rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+        · exact hNB₀ h1
+        · simp [Network.EvalCtx.boundHandlers] at h2
+      · intro τret hFill
+        rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+          Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+        simp only [Network.shiftFrame, Network.Frame.fill]
+        exact .app _ _ _ _ _ τ' τ'' ē' (hcont τret hFill)
+          (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hPar2)
+  | appR P1 P1' P2 P2' τ' τ'' ē' hInt1 hInt2 ih1 ih2 =>
+      intro ctx v hEq hNB
+      by_cases hV : IsVal P1'
+      · -- the function is a value, so the raise sits in the argument
+        match P1', hV with
+        | .val u', _ =>
+            obtain ⟨ctx₁, rfl, hP2'⟩ := Network.EvalCtx.fill_raise_appR_shape hEq.symm
+            have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+              hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+            obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ih2 hP2' hNB₁
+            have hP1val : IsVal P1 := hInt1.isVal_iff.mpr (by simp [IsVal])
+            match P1, hP1val with
+            | .val u, _ =>
+                refine ⟨ctx₀ ++ [.appR u], v₀,
+                  by rw [Network.EvalCtx.fill_snoc, ← hA]; rfl, ?_, hval, ?_⟩
+                · intro hm
+                  rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+                  · exact hNB₀ h1
+                  · simp [Network.EvalCtx.boundHandlers] at h2
+                · intro τret hFill
+                  rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+                    Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+                  simp only [Network.shiftFrame, Network.Frame.fill]
+                  exact .app _ _ _ _ _ τ' τ'' ē'
+                    (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hInt1.toPar)
+                    (hcont τret hFill)
+      · -- the function is not a value: the raise is there
+        obtain ⟨ctx₁, rfl, hP1'⟩ := Network.EvalCtx.fill_raise_frame_shape
+          (Fr := Network.Frame.appL P2') (X := P1')
+          (fun w hw => hV (by rw [hw]; simp [IsVal])) (by simpa [Network.Frame.fill] using hEq.symm)
+        have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+          hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+        obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ih1 hP1' hNB₁
+        refine ⟨ctx₀ ++ [.appL P2], v₀, by rw [Network.EvalCtx.fill_snoc, ← hA]; rfl, ?_, hval, ?_⟩
+        · intro hm
+          rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+          · exact hNB₀ h1
+          · simp [Network.EvalCtx.boundHandlers] at h2
+        · intro τret hFill
+          rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+            Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+          simp only [Network.shiftFrame, Network.Frame.fill]
+          exact .app _ _ _ _ _ τ' τ'' ē' (hcont τret hFill)
+            (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hInt2.toPar)
+  | ite Pc Pc' P1 P1' P2 P2' τ' ē' hIntC hPar1 hPar2 ihc =>
+      intro ctx v hEq hNB
+      obtain ⟨ctx₁, rfl, hPc'⟩ := EvalCtx.fill_raise_ite_shape hEq.symm
+      have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+        hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+      obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ihc hPc' hNB₁
+      refine ⟨ctx₀ ++ [.ite P1 P2], v₀, by rw [Network.EvalCtx.fill_snoc, ← hA]; rfl, ?_, hval, ?_⟩
+      · intro hm
+        rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+        · exact hNB₀ h1
+        · simp [Network.EvalCtx.boundHandlers] at h2
+      · intro τret hFill
+        rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+          Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+        simp only [Network.shiftFrame, Network.Frame.fill]
+        exact .ite _ _ _ _ _ _ _ τ' ē' (hcont τret hFill)
+          (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hPar1)
+          (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hPar2)
+  | handle qs A' B' eff' tx tk tr eb eb' rb rb' τ' ē' sig' hSig' hName' hPs hLen hNodup
+      hTx hTk hΘ hEff hRet hIntBody ihBody =>
+      intro ctx v hEq hNB
+      obtain ⟨ctx₁, rfl, hB'⟩ := Network.EvalCtx.fill_raise_handle_shape hEq.symm
+      have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+        hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+      obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ihBody hB' hNB₁
+      refine ⟨ctx₀ ++ [.handle (.mk eff' tx tk eb tr rb)], v₀,
+        by rw [Network.EvalCtx.fill_snoc, ← hA]; rfl, ?_, hval, ?_⟩
+      · intro hm
+        rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+        · exact hNB₀ h1
+        · -- the handler's own effect is not `eff`, since it is not caught in `ctx`
+          refine hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inr ?_))
+          simpa [Network.EvalCtx.boundHandlers, Network.Handler.eff] using h2
+      · intro τret hFill
+        rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+          Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+        simp only [Network.shiftFrame, Network.Frame.fill, Network.shiftHandler]
+        exact .handle _ qs _ _ eff' tx tk tr _ _ _ _ τ' ē' sig'
+          hSig' hName' hPs hLen hNodup hTx hTk hΘ
+          (by simpa using ParRed.shift (Γ₁ := [tk, tx]) (Δ := [τret]) hWFD hEff)
+          (by simpa using ParRed.shift (Γ₁ := [tr]) (Δ := [τret]) hWFD hRet)
+          (hcont τret hFill)
+  | raise sig' eff' A' B' hSig' hName' hLen hNodup hPs hInt ih =>
+      intro ctx v hEq hNB
+      rcases Network.EvalCtx.fill_raise_raise_shape hEq.symm with ⟨rfl, rfl, hB'⟩ | ⟨ctx₁, rfl, hB'⟩
+      · -- the tracked raise IS this one
+        have hAval : IsVal A' := hInt.isVal_iff.mpr (by rw [hB']; simp [IsVal])
+        match A', hAval with
+        | .val v₀, _ =>
+            have hsig : sig' = sig := effSig_unique hWFF hSig' hSig (hName'.trans hName.symm)
+            subst hsig
+            refine ⟨[], v₀, rfl, by simp [Network.EvalCtx.boundHandlers], ?_, ?_⟩
+            · exact hB' ▸ hInt.toPar
+            · intro τret hFill
+              -- both contexts are empty: the filler relates to itself
+              have hParA := ParRed.raise (FSig := FSig) (D := D) (Θ := Θ) []
+                sig' eff' (.val v₀) B' hSig' hName' hLen hNodup hPs hInt.toPar
+              have hVar := hFill _ _ (hParA.typed_left hWFF hWFD)
+              simp only [Network.shiftEvalCtx, List.map_nil, Network.EvalCtx.fill_nil]
+              refine .sub _ _ _ _ _ [] _ (ParRed.refl hVar)
+                (Network.TySub.refl Θ _ ?_) ⟨List.nil_subset _, ?_⟩
+              · exact (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ hVar).1
+              · simpa [Network.pnEffRow, Network.pnEff] using hPs
+      · -- the tracked raise is inside this raise's argument
+        have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+          hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+        obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ih hB' hNB₁
+        refine ⟨ctx₀ ++ [.raise eff'], v₀,
+          by rw [Network.EvalCtx.fill_snoc, ← hA]; rfl, ?_, hval, ?_⟩
+        · intro hm
+          rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+          · exact hNB₀ h1
+          · simp [Network.EvalCtx.boundHandlers] at h2
+        · intro τret hFill
+          rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+            Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+          simp only [Network.shiftFrame, Network.Frame.fill]
+          exact .raise _ sig' eff' _ _ hSig' hName' hLen hNodup hPs (hcont τret hFill)
+  | step τ' ē' X X₁ X' hX hNC hRest ih => sorry
+
 -- ─── Lemma 7: postponement ──────────────────────────────────────────────────
 --
 -- If an internal parallel step is followed by a real step, the real step can be
@@ -1747,9 +1965,21 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             Network.ProcStep.under_frame (Network.Frame.handle (.mk eff tx tk eb tr rb)) hY
         · exact .handle [] qs Y A₁ eff tx tk tr eb eb' rb rb' τ' ē' sig
             hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hParY
-      · -- REMAINING: (p-return) needs the value inversion; (p-handle) needs a
-        -- `ParRed` version of `raise_prophecy_converse` (see the note above).
-        sorry
+      · cases hRed with
+        | pReturn hd v =>
+            -- (p-return): the handled body is a value on both ends
+            have hAval : IsVal A := hIntBody.isVal_iff.mpr (by simp [IsVal])
+            match A, hAval with
+            | .val v₀, _ =>
+                have hvv : ParRed FSig D Θ [] tr [] (.val v₀) (.val v) :=
+                  ParRed.effRow_nil_of_isVal hWFF hWFD hIntBody.toPar (by simp [IsVal])
+                have hv : Network.TypedN FSig D Θ [] (.val v₀) tr [] := hvv.typed_left hWFF hWFD
+                refine ⟨Network.substProc 0 v₀ rb, .step _ _ [] .silent (.pReturn _ v₀), ?_⟩
+                exact ParRed.subst (Γ₁ := []) hWFD hv hvv hRet
+        | pHandle ctx hd v sigR hNotBound hSigR hNameR =>
+            -- (p-handle): REMAINING — needs the `ParRed` version of
+            -- `raise_prophecy_converse` (see the note above).
+            sorry
   | raise sig eff A A' hSig hName hLen hNodup hPs hInt ih =>
       obtain ⟨A₁, rfl, hA₁⟩ := ProcStep.raise_decomp hStep
       obtain ⟨Y, hY, hParY⟩ := ih hA₁
