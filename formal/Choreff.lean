@@ -32,3 +32,4 @@ import Choreff.Prophecy.Projection
 import Choreff.Steps
 
 import Choreff.BotSlack
+import Choreff.Prophecy.Par
