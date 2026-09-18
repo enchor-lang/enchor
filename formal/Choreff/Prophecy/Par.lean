@@ -1344,6 +1344,307 @@ theorem ParRed.toStrong (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             ncStep_postpone_star hWFF hWFD hQ (.commute Fr B A hSide) hStar
           exact ⟨Y, hPY, ncTail hWFF hWFD hQ hPY hYcase hInt⟩
 
+/-- Inversion into a constant.  A `ParRed` out of a value can only contract at
+the root by `botLam` (`ProphecyRed.from_val`), and that lands on `⊥`, so a
+constant target forces the same constant at the source. -/
+theorem ParRed.val_target_const {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
+    {u : Network.Val} {c : Const}
+    (h : ParRed FSig D Θ Γ τ ē (.val u) (.val (.const c))) : u = .const c := by
+  generalize hS : (Proc.val u) = S at h
+  generalize hT : (Proc.val (Network.Val.const c)) = T at h
+  induction h generalizing u with
+  | const Γ' c' => cases hS; cases hT; rfl
+  | sub Γ' A A' τ₁ τ₂ ē₁ ē₂ _ _ _ ih => exact ih hS hT
+  | step Γ' τ' ē' A A₁ A' hA hRed _ ih =>
+      subst hS
+      obtain ⟨-, rfl⟩ := ProphecyRed.from_val hRed
+      exact absurd (ih rfl hT) (by simp)
+  | _ => exfalso; simp at hT
+
+
+-- ─── Where a step of a compound term can happen ─────────────────────────────
+
+theorem ProcStep.app_decomp {A B R : Proc} {l : Network.PLabel}
+    (h : Network.ProcStep FSig D (.app A B) l R) :
+    (∃ A₁, R = .app A₁ B ∧ Network.ProcStep FSig D A l A₁) ∨
+    (∃ B₁, R = .app A B₁ ∧ Network.ProcStep FSig D B l B₁ ∧ IsVal A) ∨
+    (Network.ProcRed FSig D (.app A B) l R ∧ IsVal A ∧ IsVal B) := by
+  generalize hS : (Proc.app A B) = S at h
+  cases h with
+  | step X X' ctx lbl hRed =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, f, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hS ⊢
+        subst hS
+        exact Or.inr (Or.inr ⟨hRed, by cases hRed <;> simp [IsVal], by cases hRed <;> simp [IsVal]⟩)
+      · rw [Network.EvalCtx.fill_snoc] at hS ⊢
+        cases f with
+        | appL Q =>
+            simp only [Network.Frame.fill, Proc.app.injEq] at hS
+            obtain ⟨hA, hB⟩ := hS
+            exact Or.inl ⟨rest.fill X', by simp [Network.Frame.fill, hB], hA ▸ .step X X' rest l hRed⟩
+        | appR u =>
+            simp only [Network.Frame.fill, Proc.app.injEq] at hS
+            obtain ⟨hA, hB⟩ := hS
+            exact Or.inr (Or.inl ⟨rest.fill X', by simp [Network.Frame.fill, hA],
+              hB ▸ .step X X' rest l hRed, by rw [hA]; simp [IsVal]⟩)
+        | ite _ _ => simp [Network.Frame.fill] at hS
+        | handle _ => simp [Network.Frame.fill] at hS
+        | raise _ => simp [Network.Frame.fill] at hS
+
+theorem ProcStep.ite_decomp {C A B R : Proc} {l : Network.PLabel}
+    (h : Network.ProcStep FSig D (.ite C A B) l R) :
+    (∃ C₁, R = .ite C₁ A B ∧ Network.ProcStep FSig D C l C₁) ∨
+    (Network.ProcRed FSig D (.ite C A B) l R ∧ IsVal C) := by
+  generalize hS : (Proc.ite C A B) = S at h
+  cases h with
+  | step X X' ctx lbl hRed =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, f, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hS ⊢
+        subst hS
+        exact Or.inr ⟨hRed, by cases hRed <;> simp [IsVal]⟩
+      · rw [Network.EvalCtx.fill_snoc] at hS ⊢
+        cases f with
+        | ite Pt Pe =>
+            simp only [Network.Frame.fill, Proc.ite.injEq] at hS
+            obtain ⟨hC, hA, hB⟩ := hS
+            exact Or.inl ⟨rest.fill X', by simp [Network.Frame.fill, hA, hB],
+              hC ▸ .step X X' rest l hRed⟩
+        | appL _ => simp [Network.Frame.fill] at hS
+        | appR _ => simp [Network.Frame.fill] at hS
+        | handle _ => simp [Network.Frame.fill] at hS
+        | raise _ => simp [Network.Frame.fill] at hS
+
+theorem ProcStep.handle_decomp {A R : Proc} {hd : Network.Handler} {l : Network.PLabel}
+    (h : Network.ProcStep FSig D (.handle A hd) l R) :
+    (∃ A₁, R = .handle A₁ hd ∧ Network.ProcStep FSig D A l A₁) ∨
+    Network.ProcRed FSig D (.handle A hd) l R := by
+  generalize hS : (Proc.handle A hd) = S at h
+  cases h with
+  | step X X' ctx lbl hRed =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, f, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hS ⊢; subst hS; exact Or.inr hRed
+      · rw [Network.EvalCtx.fill_snoc] at hS ⊢
+        cases f with
+        | handle h' =>
+            simp only [Network.Frame.fill, Proc.handle.injEq] at hS
+            obtain ⟨hA, hh⟩ := hS
+            exact Or.inl ⟨rest.fill X', by simp [Network.Frame.fill, hh],
+              hA ▸ .step X X' rest l hRed⟩
+        | appL _ => simp [Network.Frame.fill] at hS
+        | appR _ => simp [Network.Frame.fill] at hS
+        | ite _ _ => simp [Network.Frame.fill] at hS
+        | raise _ => simp [Network.Frame.fill] at hS
+
+theorem ProcStep.raise_decomp {e : Effect} {A R : Proc} {l : Network.PLabel}
+    (h : Network.ProcStep FSig D (.raise e A) l R) :
+    ∃ A₁, R = .raise e A₁ ∧ Network.ProcStep FSig D A l A₁ := by
+  generalize hS : (Proc.raise e A) = S at h
+  cases h with
+  | step X X' ctx lbl hRed =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, f, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hS; subst hS; cases hRed
+      · rw [Network.EvalCtx.fill_snoc] at hS ⊢
+        cases f with
+        | raise e' =>
+            simp only [Network.Frame.fill, Proc.raise.injEq] at hS
+            obtain ⟨he, hA⟩ := hS
+            exact ⟨rest.fill X', by simp [Network.Frame.fill, he], hA ▸ .step X X' rest l hRed⟩
+        | appL _ => simp [Network.Frame.fill] at hS
+        | appR _ => simp [Network.Frame.fill] at hS
+        | ite _ _ => simp [Network.Frame.fill] at hS
+        | handle _ => simp [Network.Frame.fill] at hS
+
+theorem ProcStep.call_decomp {f : ProcName} {ps : List PName} {R : Proc} {l : Network.PLabel}
+    (h : Network.ProcStep FSig D (.call f ps) l R) :
+    Network.ProcRed FSig D (.call f ps) l R := by
+  generalize hS : (Proc.call f ps) = S at h
+  cases h with
+  | step X X' ctx lbl hRed =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, f', rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hS ⊢; subst hS; exact hRed
+      · rw [Network.EvalCtx.fill_snoc] at hS
+        cases f' <;> simp [Network.Frame.fill] at hS
+
+-- ─── Lemma 7: postponement ──────────────────────────────────────────────────
+--
+-- If an internal parallel step is followed by a real step, the real step can be
+-- done FIRST, and what is left is a single parallel step.  "A single one" is the
+-- whole point: it is what lets bifurcation (Lemma 9) induct on the length of a
+-- `⇛*` chain without the chain growing.
+--
+-- Stated for silent steps, which is what Corollary 8 and Lemma 9 consume.  The
+-- labelled version is what the final completeness argument will push through a
+-- `com`/`sel` step; it is the same case analysis, but its conclusion needs the
+-- target to be typable (Gap 1 — a `recv` may return a constant of any type), so
+-- it belongs with that argument rather than here.
+--
+-- Every congruence case is proved.  Two root-contraction cases remain, both
+-- needing machinery Crary's proof has no analogue of:
+--
+--  * `appR` with both sides already values — (p-app), (fix) and (p-bot).  Needs
+--    inversions for `ParRed` into a value, in the style of `val_target_const`
+--    below (if the target is `λ t. body'` the source is `λ t. body` with
+--    `body ⇛ body'`; `ProphecyRed.from_val` pins down the only root rule
+--    available on a value).  The β and fix sub-cases then close with
+--    `ParRed.subst`, which is what Crary's Lemma 5 is for, and (p-bot) with the
+--    `⊥`-typing argument `ncStep_postpone` already uses.
+--
+--  * `handle` whose body is a raise configuration, i.e. the (p-handle) step.
+--    Needs a parallel-step version of `raise_prophecy_converse`: from
+--    `A ⇛ᵢₙₜ ℰ[raise_F v]` recover `A = ℰ₀[raise_F v₀]` with `v₀ ⇛ v` and
+--    `ℰ₀[y] ⇛ ℰ[y]`.  The single-step version is proved (Prophecy/Substitution),
+--    but its continuation clause produces `⇝*`, and postponement needs ONE
+--    parallel step, so it has to be redone at `ParRed`.  This is the largest
+--    remaining piece of the bifurcation argument.  (p-return) in the same case
+--    needs only the value inversion.
+
+theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P Q R : Proc}
+    (h : ParRedInt FSig D Θ [] τ ē P Q)
+    (hStep : SilentStep FSig D Q R) :
+    ∃ Y, SilentStep FSig D P Y ∧ ParRed FSig D Θ [] τ ē Y R := by
+  induction h generalizing R with
+  | step τ' ē' A A₁ A' hA hNC _ ih =>
+      -- the root rule commutes with the real step (Lemma R), and what is left of
+      -- it is again a root rule
+      obtain ⟨Y₁, hA₁Y₁, hPar⟩ := ih hStep
+      obtain ⟨Y, hAY, hcase⟩ := ncStep_postpone hWFF hWFD hA hNC hA₁Y₁
+      refine ⟨Y, hAY, ?_⟩
+      rcases hcase with rfl | hNC'
+      · exact hPar
+      · exact .step [] τ' ē' Y Y₁ R
+          (Network.procStep_preservation FSig D hWFF hWFD Θ [] A Y τ' ē' hA hAY)
+          hNC'.toRed hPar
+  | val τ' ē' v v' _ =>
+      exact absurd hStep (fun hs => ProcStep.source_not_isVal hs (by simp [IsVal]))
+  | appL P1 P1' P2 P2' τ' τ'' ē' hNV hInt hPar2 ih =>
+      rcases ProcStep.app_decomp hStep with ⟨A₁, rfl, hA₁⟩ | ⟨B₁, rfl, hB₁, hVal⟩ |
+        ⟨hRed, hVal, -⟩
+      · obtain ⟨Y1, hY1, hParY⟩ := ih hA₁
+        refine ⟨.app Y1 P2, ?_, .app [] Y1 A₁ P2 P2' τ' τ'' ē' hParY hPar2⟩
+        simpa [Network.Frame.fill] using
+          Network.ProcStep.under_frame (Network.Frame.appL P2) hY1
+      · exact absurd (hInt.isVal_iff.mpr hVal) hNV
+      · exact absurd (hInt.isVal_iff.mpr hVal) hNV
+  | appR P1 P1' P2 P2' τ' τ'' ē' hInt1 hInt2 ih1 ih2 =>
+      rcases ProcStep.app_decomp hStep with ⟨A₁, rfl, hA₁⟩ | ⟨B₁, rfl, hB₁, hVal⟩ |
+        ⟨hRed, hVal1, hVal2⟩
+      · obtain ⟨Y1, hY1, hParY⟩ := ih1 hA₁
+        refine ⟨.app Y1 P2, ?_, .app [] Y1 A₁ P2 P2' τ' τ'' ē' hParY hInt2.toPar⟩
+        simpa [Network.Frame.fill] using
+          Network.ProcStep.under_frame (Network.Frame.appL P2) hY1
+      · -- the function side is a value on both ends, so the step is in the argument
+        obtain ⟨Y2, hY2, hParY⟩ := ih2 hB₁
+        have hP1val : IsVal P1 := hInt1.isVal_iff.mpr hVal
+        match P1, hP1val with
+        | .val u, _ =>
+            refine ⟨.app (.val u) Y2, ?_, .app [] _ _ Y2 B₁ τ' τ'' ē' hInt1.toPar hParY⟩
+            simpa [Network.Frame.fill] using
+              Network.ProcStep.under_frame (Network.Frame.appR u) hY2
+      · -- REMAINING: the root contraction (β, fix, ⊥).  Needs the `ParRed`
+        -- inversions into a value, then `ParRed.subst` — Crary's Lemma 5.
+        sorry
+  | ite Pc Pc' P1 P1' P2 P2' τ' ē' hIntC hPar1 hPar2 ihc =>
+      rcases ProcStep.ite_decomp hStep with ⟨C₁, rfl, hC₁⟩ | ⟨hRed, hVal⟩
+      · obtain ⟨Yc, hYc, hParY⟩ := ihc hC₁
+        refine ⟨.ite Yc P1 P2, ?_, .ite [] Yc C₁ P1 P1' P2 P2' τ' ē' hParY hPar1 hPar2⟩
+        simpa [Network.Frame.fill] using
+          Network.ProcStep.under_frame (Network.Frame.ite P1 P2) hYc
+      · -- the condition is already a boolean constant on both ends
+        have hPcVal : IsVal Pc := hIntC.isVal_iff.mpr hVal
+        match Pc, hPcVal with
+        | .val u, _ =>
+            cases hRed with
+            | pIfTrue Pt Pe =>
+                have : u = .const (.bool true) := ParRed.val_target_const hIntC.toPar
+                subst this
+                exact ⟨P1, .step _ _ [] .silent (.pIfTrue P1 P2), hPar1⟩
+            | pIfFalse Pt Pe =>
+                have : u = .const (.bool false) := ParRed.val_target_const hIntC.toPar
+                subst this
+                exact ⟨P2, .step _ _ [] .silent (.pIfFalse P1 P2), hPar2⟩
+  | choose p l A A' τ' ē' hp hPar =>
+      exact absurd hStep (fun hs => ProcStep.select_silent_absurd hs)
+  | offer p brs brs' τ' ē' hp hNe hLbl hBrs =>
+      exact absurd hStep (fun hs => ProcStep.offer_silent_absurd hs)
+  | call f ps qs τ' ē' body hD hLen hNodup hΘ =>
+      refine ⟨R, hStep, ParRed.refl ?_⟩
+      exact Network.procStep_preservation FSig D hWFF hWFD Θ [] _ R _ _
+        (.call Θ [] f ps qs τ' ē' body hD hLen hNodup hΘ) hStep
+  | handle qs A A' eff tx tk tr eb eb' rb rb' τ' ē' sig
+      hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hIntBody ihBody =>
+      rcases ProcStep.handle_decomp hStep with ⟨A₁, rfl, hA₁⟩ | hRed
+      · obtain ⟨Y, hY, hParY⟩ := ihBody hA₁
+        refine ⟨.handle Y (.mk eff tx tk eb tr rb), ?_, ?_⟩
+        · simpa [Network.Frame.fill] using
+            Network.ProcStep.under_frame (Network.Frame.handle (.mk eff tx tk eb tr rb)) hY
+        · exact .handle [] qs Y A₁ eff tx tk tr eb eb' rb rb' τ' ē' sig
+            hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hParY
+      · -- REMAINING: (p-return) needs the value inversion; (p-handle) needs a
+        -- `ParRed` version of `raise_prophecy_converse` (see the note above).
+        sorry
+  | raise sig eff A A' hSig hName hLen hNodup hPs hInt ih =>
+      obtain ⟨A₁, rfl, hA₁⟩ := ProcStep.raise_decomp hStep
+      obtain ⟨Y, hY, hParY⟩ := ih hA₁
+      refine ⟨.raise eff Y, ?_, .raise [] sig eff Y A₁ hSig hName hLen hNodup hPs hParY⟩
+      simpa [Network.Frame.fill] using
+        Network.ProcStep.under_frame (Network.Frame.raise eff) hY
+  | sub A A' τ₁ τ₂ ē₁ ē₂ _ hT hE ih =>
+      obtain ⟨Y, hY, hParY⟩ := ih hStep
+      exact ⟨Y, hY, .sub [] Y R τ₁ τ₂ ē₁ ē₂ hParY hT hE⟩
+
+-- ─── Corollary 8 and Lemma 9 (bifurcation) ──────────────────────────────────
+
+/-- Postponement, with the leftover put back into internal form by Lemma 6. -/
+theorem ParRedInt.postpone_int (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P Q R : Proc}
+    (h : ParRedInt FSig D Θ [] τ ē P Q)
+    (hStep : SilentStep FSig D Q R) :
+    ∃ Y, SilentStar FSig D P Y ∧ ParRedInt FSig D Θ [] τ ē Y R := by
+  obtain ⟨Y₀, hPY₀, hPar⟩ := h.postpone hWFF hWFD hStep
+  obtain ⟨-, S, hStar, hInt⟩ := hPar.toStrong hWFF hWFD rfl
+  exact ⟨S, (Relation.ReflTransGen.single hPY₀).trans hStar, hInt⟩
+
+/-- …along a whole evaluation sequence. -/
+theorem ParRedInt.postpone_star (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P Q R : Proc}
+    (h : ParRedInt FSig D Θ [] τ ē P Q)
+    (hStar : SilentStar FSig D Q R) :
+    ∃ Y, SilentStar FSig D P Y ∧ ParRedInt FSig D Θ [] τ ē Y R := by
+  induction hStar generalizing P with
+  | refl => exact ⟨P, .refl, h⟩
+  | @tail B C _ hstep ih =>
+      obtain ⟨Y, hPY, hInt⟩ := ih h
+      obtain ⟨Z, hYZ, hIntZ⟩ := hInt.postpone_int hWFF hWFD hstep
+      exact ⟨Z, hPY.trans hYZ, hIntZ⟩
+
+abbrev ParStar (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : Network.PCtx)
+    (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect) : Proc → Proc → Prop :=
+  Relation.ReflTransGen (ParRed FSig D Θ Γ τ ē)
+
+abbrev ParIntStar (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : Network.PCtx)
+    (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect) : Proc → Proc → Prop :=
+  Relation.ReflTransGen (ParRedInt FSig D Θ Γ τ ē)
+
+/-- **Lemma 9 (Bifurcation).**  A parallel-reduction sequence can be rearranged
+into real evaluation steps followed by internal steps only.  This is what the
+network-level completeness argument runs on: once the chain `𝒩 ⇝* ⟦M⟧` is in
+this shape, pushing it past a real step never turns a prophecy step into a real
+one, so the induction on chain length terminates. -/
+theorem ParStar.bifurcate (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P Q : Proc}
+    (h : ParStar FSig D Θ [] τ ē P Q) :
+    ∃ S, SilentStar FSig D P S ∧ ParIntStar FSig D Θ [] τ ē S Q := by
+  induction h using Relation.ReflTransGen.head_induction_on with
+  | refl => exact ⟨Q, .refl, .refl⟩
+  | @head A B hAB _ ih =>
+      -- `A ⇛ B ⇛* Q`: split the first step by Lemma 6, then push its internal
+      -- remainder past the evaluation steps the tail starts with
+      obtain ⟨S, hBS, hIntStar⟩ := ih
+      obtain ⟨-, S₀, hAS₀, hInt₀⟩ := hAB.toStrong hWFF hWFD rfl
+      obtain ⟨S₁, hS₀S₁, hIntS₁⟩ := hInt₀.postpone_star hWFF hWFD hBS
+      exact ⟨S₁, hAS₀.trans hS₀S₁, .head hIntS₁ hIntStar⟩
+
 end Prophecy
 
 end Choreff

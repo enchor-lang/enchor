@@ -95,6 +95,7 @@ end of this section.
 | `raise_prophecy` / `raise_prophecy_converse` | `Prophecy/Substitution.lean` | a prophecy step maps an unhandled-raise configuration to another (and back) |
 | `prophecy_closed`, `raise_in_effRow` | `Prophecy/Substitution.lean` | auxiliary facts (see file) |
 | `ParRed.subst` / `.toStar` / `.shift` | `Prophecy/Par.lean` | parallel prophecy reduction: Crary's Lemma 1, soundness for `⇝*`, weakening |
+| `ncStep_postpone` / `ParRed.toStrong` | `Prophecy/Par.lean` | root rules commute with evaluation steps (Lemma R); every parallel step is real-steps-then-internal (Crary's Lemma 6) |
 | `lem_existenceCommuteNF` / `lem_existenceNormalForm` | `Steps.lean` | every choreography reduces to a normal form |
 | `lem_chorNextStepEff` / `lem_chorNextStep` | `Steps.lean` | case-complete "what can `M` do next at `p`" analysis |
 | `lem_proj_redex_to_redex` | `Steps.lean` | a redex's projection can itself take a step |
@@ -108,6 +109,11 @@ term substitution" family (`lem_proj_subst` et al.) has been **deleted** — see
 `proj_choreo_subst_total` (+ `proj_val_subst_total` and the two handler variants), which
 says the substituted term still *has* a projection and that projection keeps any `offer`
 head (`SameOffer`).  The equational half is now a `⇝*` statement and is the next job.
+
+- `Prophecy/Par.lean` — two root-contraction cases of `ParRedInt.postpone` (Crary's
+  Lemma 7): the application of two values, and `handle` on a raise configuration.  Every
+  congruence case is proved, and Corollary 8 / bifurcation (`ParStar.bifurcate`) are
+  proved on top of the statement, so they currently depend on `sorryAx`.
 
 - `Prophecy/Projection.lean` — `projection_normal`'s `step` case (one of its two).
   **`projection_normal_step` is fully proved.**  The `step` case needs two things.

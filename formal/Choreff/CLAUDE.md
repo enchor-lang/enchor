@@ -336,19 +336,37 @@ with `shiftEvalCtx 0 Δ.length`.
 
 ### Par.lean (prototype)
 
-`ParRed` — typed *parallel* prophecy reduction, the relation the network-level
-completeness theorem needs (see Gap 2 in the file header).  Congruence rules mirror
-`TypedN`'s; there is no parallel version of each notion of reduction, just one `step`
-constructor (a top-level `ProphecyRed`, then a parallel step), which lets `commute`,
-`prune`, `bottom` and `botLam` be reused unchanged.
+`ParRed` — typed *parallel* prophecy reduction, plus Crary's standardization
+development (CMU-CS-09-137, after Takahashi), which is what makes the network-level
+completeness induction terminate (see the file header for the counterexample it avoids).
 
-Proved and `sorry`-free: `refl`, `typed_left`/`typed_right`, `toStar` (`⇛ ⊆ ⇝*`, with
-`toStar_brs` for the `offer` branch walk), `shift`, and **`subst`** — Crary's Lemma 1,
-the one the typed `commute` side condition had to survive.
+Congruence rules mirror `TypedN`'s.  There is no parallel version of each notion of
+reduction, just one `step` constructor (a top-level `ProphecyRed`, then a parallel step),
+so `commute`, `prune`, `bottom` and `botLam` are reused unchanged.  `ParRedInt` is the
+internal relation (no contraction at the active position); unlike Crary's it keeps a root
+constructor, since those four rules fire at the root yet are never real steps
+(`ProphecyRedNC` collects them).
 
-Not yet written: internal parallel reduction `⇛ᵢₙₜ`, strong parallel reduction and
-Crary's Lemmas 2–7, bifurcation (Lemma 9), and `ofProphecy` (`⇝ ⊆ ⇛`, an induction on
-`TypedDegenerateCtx` with `refl` on the siblings).
+Proved: `refl`, `typed_left`/`typed_right`, `toStar` (`⇛ ⊆ ⇝*`), `shift`, **`subst`**
+(Crary's Lemma 1), `ParRedInt.toPar`/`refl`/`isVal_iff`, the `⇓` congruences
+(`StrongPar.appL`/`app`/`ite`/`raise`/`handle` — Lemmas 2 and 3), **`ncStep_postpone`**
+(Lemma R, see below), **`ParRed.toStrong`** (Lemma 6), `postpone_int`/`postpone_star`
+(Corollary 8) and **`ParStar.bifurcate`** (Lemma 9).  Step-decomposition lemmas
+(`ProcStep.app_decomp` etc.) and `ParRed.val_target_const` support them.
+
+**Lemma R** (`ncStep_postpone`) has no analogue in Crary: his `int⇛` cannot contract at
+the root at all, so a root rule must be shown to commute with the evaluation steps that
+follow it, coming back as a root rule.  It needs typing *and* closedness — `⊥ Q` steps
+only when `Q` is literally `⊥`, which follows from `Q : ⊥` only for closed `Q`.  Hence
+Lemma 6 and everything above it are stated at `Γ = []`; that costs nothing, because every
+recursive call sits at an evaluation position and those never bind.
+
+`sorry`: two root-contraction cases of `ParRedInt.postpone` (Lemma 7) — the application of
+two values ((p-app)/(fix)/(p-bot)), and `handle` on a raise configuration ((p-handle)).
+Every congruence case is proved.  The second needs a `ParRed` version of
+`raise_prophecy_converse` (the existing one's continuation clause yields `⇝*`, but
+postponement needs ONE parallel step) and is the largest piece left.  `ParStar.bifurcate`
+therefore depends on `sorryAx` for now.
 
 ### Projection.lean
 
