@@ -1158,7 +1158,7 @@ private theorem Network.Frame.subst_shift_self (c : Nat) (w : Network.Val) (f : 
 
 /-- A variable whose slot is absent from the context is not typeable; with
 `Γ = []` that rules out every variable. -/
-private theorem var_not_typed {Γ : Network.TyCtx} {i : Nat} {τ : Ty} {ē : List Effect}
+theorem var_not_typed {Γ : Network.TyCtx} {i : Nat} {τ : Ty} {ē : List Effect}
     (h : Network.TypedN FSig D Θ Γ (.val (.var i)) τ ē) (hΓ : Γ[i]? = none) : False := by
   generalize hP : (Proc.val (Network.Val.var i)) = P at h
   induction h with
@@ -1583,7 +1583,7 @@ private theorem EvalCtx.fill_raise_ite_shape {ctx : Network.EvalCtx} {eff : Effe
     exact ⟨ctx₀, by rw [hEq.2.1, hEq.2.2], hEq.1.symm⟩
 
 /-- Signatures are identified by name (`WFEffSigs` keeps the names distinct). -/
-private theorem effSig_unique (hWFF : WFEffSigs FSig) {s1 s2 : Network.EffSig}
+theorem effSig_unique (hWFF : WFEffSigs FSig) {s1 s2 : Network.EffSig}
     (h1 : s1 ∈ FSig) (h2 : s2 ∈ FSig) (hn : s1.name = s2.name) : s1 = s2 := by
   obtain ⟨hNodup, -⟩ := hWFF
   have := List.inj_on_of_nodup_map hNodup h1 h2 hn
