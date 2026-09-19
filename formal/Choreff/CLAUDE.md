@@ -10,7 +10,7 @@ Common
   └─ Network/Syntax ─── Network/Subst ─── Network/Typing ─── Network/Semantics
                                           Projection/Defs  (needs Choreo/Semantics + Network/Subst)
                                           Projection/Properties (needs all of the above + Choreo/Properties)
-                                          Prophecy/Defs → Ctx → Preservation → Substitution → Projection
+                                          Prophecy/Defs → Ctx → Preservation → Substitution → ProjCtx → Projection
                                           Steps            (needs Choreo/Properties + Projection/Properties)
 ```
 
@@ -438,12 +438,39 @@ Supporting: `ParRed.offer_track` (`lem:prophecy-select` (1)), `val_source_{rigid
 `val_domain_swap_src`, `recv_redex_target`, `ProcStep.root_silent_det`,
 `ProcStep.raise_stuck`, `star_{app,ite,raise,handle}`.
 
+### ProjCtx.lean
+
+Congruence infrastructure for `projection_normal`, one Choreo context layer at a time.
+The indices are **pinned** to projections of Choreo typings rather than quantified as in
+`RedStarAt`: `commute`'s side condition is relative to the ambient row, and network
+inversion of a `handle` frame gives no lower bound on the hole's row.  (Choreo's
+`lem_inv_app`/`_ite`/`_letIn`/`_sel` return sub-terms at exactly the outer `T | ē`,
+which is what makes pinning workable.)
+
+- `proj_frame_pair_typed` (Lemma A): if `p ∈ pn(N)`, `⟦f[N]⟧ = nf[⟦N⟧]` with
+  `TypedEC [nf]` from the projected hole indices to the projected outer ones, and
+  `nf[⟦N'⟧] →τ* ⟦f[N']⟧` for the other side of the step.  It builds `nf` itself rather
+  than taking it from `lem_proj_frame`: `v v` fits both `v •` and `• v`.  The `handle`
+  case (`proj_handle_frame_typedEC`) reads the hole indices off the projected handler's
+  own annotations via `Network.lem_inv_handle`.
+- `proj_ansCtx_pair_typed` (Lemma B): if `p ∈ 𝒜.pn`, `𝒜` projects to a
+  `DegenerateFrame` typed with the hole at the outer indices.
+- `prophecyStar_unshiftBot` (Lemma C): the pinned-index `RedStarAt.unshiftBot`, for
+  dropped `let` layers.
+- `evalCtxToContext`, `proj_evalCtx_modularity` (Lemma D): `lem_proj_modularity`
+  through a Choreo `EvalCtx`.
+
+A single "global" `DegenerateCtx` for the whole `EvalCtx` is the wrong shape: dropped
+and kept `letA` layers interleave, so the hole's projection would be an interleaved
+shift of the context's hole.
+
 ### Projection.lean
 
 `projection_normal_step` / `projection_normal` — the bridge from `ChoreoNormRed` to
-`ProphecyProcRedStar` on projections.  `projection_normal_step` is fully proved;
-`projection_normal`'s `step` case is `sorry` (projection totality + a `DegenerateCtx`
-analogue of `lem_proj_evalCtx`).
+`ProphecyProcRedStar` on projections.  **Fully proved.**  `projection_normal_ctx` lifts
+`projection_normal_step` through an evaluation context by induction on it (frames via
+Lemma A, kept answering contexts via Lemma B, dropped ones via Lemma C) when `p` occurs
+in the redex; otherwise the two projections coincide (Lemma D).
 
 ## Steps.lean
 

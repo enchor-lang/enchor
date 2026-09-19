@@ -49,6 +49,7 @@ Choreff/
     Preservation.lean         -- prophecyRed_preservation, preservation_prophecy
     Substitution.lean         -- prophecy_sub, sub_prophecy, prophecy_closed, raise_* lemmas
     ProjSubst.lean            -- RedStarAt toolkit + the ⇝* half of projection-vs-substitution
+    ProjCtx.lean              -- projected Choreo context layers, typed at pinned indices
     Projection.lean           -- projection_normal_step / projection_normal
     Par.lean                  -- parallel prophecy reduction + Crary's standardization
     Completeness.lean         -- thm:prophecy-completeness (net_completeness), Gap 1 retyping
@@ -56,14 +57,13 @@ Choreff/
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
 ```
 
-Import order inside `Prophecy/`: `Defs → Ctx → Preservation → Substitution → Projection`
+Import order inside `Prophecy/`: `Defs → Ctx → Preservation → Substitution → ProjCtx → Projection`
 (`Substitution` needs `preservation_prophecy` for `sub_prophecy`).  `Par.lean` (parallel
 prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after it.
 
 ## Proof Status
 
-`lake build` succeeds (717 jobs). Everything is proved except the `sorry`s listed at the
-end of this section.
+`lake build` succeeds (718 jobs). Everything is proved: the development is `sorry`-free.
 
 | Theorem | File | What it says |
 |---|---|---|
@@ -91,6 +91,8 @@ end of this section.
 | `ProjChoreo.shift` (+ `ProjVal`/handler/`_nil` variants) | `Projection/Properties.lean` | projection commutes with shifting past a block of binders |
 | `lem_proj_frame_shift` / `lem_proj_frame_shift_bot` | `Projection/Properties.lean` | a Choreo frame and its shift project to a network frame and *its* shift |
 | `projection_normal_step` | `Prophecy/Projection.lean` | a `.norm` Choreo step is matched by prophecy steps on the projections |
+| `projection_normal_ctx` / `projection_normal` | `Prophecy/Projection.lean` | …under any evaluation context, and over a whole `ChoreoNormRed` chain |
+| `proj_frame_pair_typed` / `proj_ansCtx_pair_typed` | `Prophecy/ProjCtx.lean` | a projected context layer is typed at the projected Choreo hole indices |
 | `preservation_prophecy` | `Prophecy/Preservation.lean` | the prophecy relation preserves typing |
 | `prophecy_sub` | `Prophecy/Substitution.lean` | a prophecy step survives substitution |
 | `sub_prophecy` | `Prophecy/Substitution.lean` | substituting a reducing value gives a reduction sequence |
@@ -110,24 +112,8 @@ end of this section.
 | `lem_proj_redex_to_redex` | `Steps.lean` | a redex's projection can itself take a step |
 | `lem_normalForm_unique_decomp` | `Steps.lean` | in normal form, a two-participant redex decomposition is unique |
 
-**Outstanding `sorry`s** (all pre-existing or in-progress work, none regressions):
-
-`Projection/Properties.lean` is now `sorry`-free: the false "projection commutes with
-term substitution" family (`lem_proj_subst` et al.) has been **deleted** — see
-`Choreff/BotSlack.lean` for the closed, well-typed counterexample — and replaced by
-`proj_choreo_subst_total` (+ `proj_val_subst_total` and the two handler variants), which
-says the substituted term still *has* a projection and that projection keeps any `offer`
-head (`SameOffer`).  The equational half is now a `⇝*` statement and is the next job.
-
-- `Prophecy/Projection.lean` — `projection_normal`'s `step` case (one of its two).
-  **`projection_normal_step` is fully proved.**  The `step` case needs two things.
-  *Projection totality* for the intermediate term `ctx.fill m'`: the only real obstacle
-  there is `MergeProc` success for `ite` observers (`TypedC.ite` carries no
-  well-branchedness condition) — `letIn_obs`'s "index 0 is not free in the body's
-  projection" already follows from `fv_proj_choreo_fwd` + `lem_shift_subst_recover_proc`,
-  both `private` here.  And *congruence*: a `DegenerateCtx` analogue of
-  `lem_proj_evalCtx` (the existing one wants `Steppable`, which `ChoreoNormRed` does not
-  supply).  `Defs`, `Ctx`, `Preservation` and `Substitution` are all clean.
+**No outstanding `sorry`s.**  The last one, `projection_normal`'s `step` case, is closed by
+`projection_normal_ctx` (see `Choreff/CLAUDE.md`, Projection.lean / ProjCtx.lean).
 
 **Not yet started**: the EPP completeness/soundness theorems themselves.  Their use of
 `net_soundness` must discharge three premises (see `Choreff/CLAUDE.md`, Soundness.lean):
