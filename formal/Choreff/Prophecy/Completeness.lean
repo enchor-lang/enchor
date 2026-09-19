@@ -967,22 +967,24 @@ theorem proc_completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 
 -- ═══ Completeness, network level (thm:prophecy-completeness) ════════════════
 --
--- Networks are related pointwise, at a fixed per-process type assignment `T`
--- (for projected networks: the projections of the choreography's type, which
--- choreography preservation keeps fixed).  Pointwise is the natural form here:
--- prophecy steps on different processes commute trivially, and each real
--- network step touches at most two processes.
+-- Networks are related pointwise, at a fixed per-process process context `Θn`
+-- and type assignment `T` (for projected networks: `Θ \ {p}` and the projections
+-- of the choreography's type, which choreography preservation keeps fixed).
+-- Pointwise is the natural form here: prophecy steps on different processes
+-- commute trivially, and each real network step touches at most two processes.
 
-def NetProphecyStar (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : Network.PCtx)
+def NetProphecyStar (FSig : List Network.EffSig) (D : List Network.ProcDef)
+    (Θn : PName → Network.PCtx)
     (T : PName → Ty × List Effect) (N N' : Network.Network) : Prop :=
   ∀ p, (N.lookup p = none ∧ N'.lookup p = none) ∨
     ∃ P P', N.lookup p = some P ∧ N'.lookup p = some P' ∧
-      ProphecyProcRedStar FSig D Θ [] (T p).1 (T p).2 P P'
+      ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 P P'
 
-theorem NetProphecyStar.source {T : PName → Ty × List Effect} {N N₁ : Network.Network}
-    (h : NetProphecyStar FSig D Θ T N N₁) {p : PName} {X : Proc}
+theorem NetProphecyStar.source {Θn : PName → Network.PCtx}
+    {T : PName → Ty × List Effect} {N N₁ : Network.Network}
+    (h : NetProphecyStar FSig D Θn T N N₁) {p : PName} {X : Proc}
     (hX : N₁.lookup p = some X) :
-    ∃ P, N.lookup p = some P ∧ ProphecyProcRedStar FSig D Θ [] (T p).1 (T p).2 P X := by
+    ∃ P, N.lookup p = some P ∧ ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 P X := by
   rcases h p with ⟨-, hn⟩ | ⟨P, P', hP, hP', hc⟩
   · rw [hX] at hn; cases hn
   · rw [hX] at hP'; cases hP'; exact ⟨P, hP, hc⟩
@@ -1053,12 +1055,13 @@ theorem ProcRed.labelled_leaf {X X' : Proc} {μ : Network.PLabel} (hμ : μ ≠ 
         first | (rw [← hf.1]; simp [IsVal]) | (rw [← hf.2]; simp [IsVal]))
 
 theorem net_completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Θn : PName → Network.PCtx}
     {T : PName → Ty × List Effect} {N N₁ Ñ : Network.Network} {lbl : Network.NLabel}
-    (hRel : NetProphecyStar FSig D Θ T N N₁)
+    (hRel : NetProphecyStar FSig D Θn T N N₁)
     (hStep : Network.NetStep FSig D N₁ lbl Ñ)
-    (hTy : ∀ p P, Ñ.lookup p = some P → TypedN FSig D Θ [] P (T p).1 (T p).2) :
+    (hTy : ∀ p P, Ñ.lookup p = some P → TypedN FSig D (Θn p) [] P (T p).1 (T p).2) :
     ∃ N₂ N', Network.NetStepSilent_Star FSig D N N₂ ∧ Network.NetStep FSig D N₂ lbl N' ∧
-      NetProphecyStar FSig D Θ T N' Ñ := by
+      NetProphecyStar FSig D Θn T N' Ñ := by
   cases hStep with
   | tau p ctx P P' _ hLk hRed =>
       obtain ⟨Pn, hPn, hChain⟩ := hRel.source hLk
@@ -1170,10 +1173,10 @@ theorem ProphecyProcRedStar.source_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcD
       | step R R' O τ₁ ē₁ hCtx hR _ => exact TypedDegenerateCtx.fill_typed hWFF hWFD hCtx R hR
 
 theorem NetProphecyStar.typed_of_target (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {T : PName → Ty × List Effect} {N N' : Network.Network}
-    (h : NetProphecyStar FSig D Θ T N N')
-    (hTy : ∀ p P, N'.lookup p = some P → TypedN FSig D Θ [] P (T p).1 (T p).2) :
-    ∀ p P, N.lookup p = some P → TypedN FSig D Θ [] P (T p).1 (T p).2 := by
+    {Θn : PName → Network.PCtx} {T : PName → Ty × List Effect} {N N' : Network.Network}
+    (h : NetProphecyStar FSig D Θn T N N')
+    (hTy : ∀ p P, N'.lookup p = some P → TypedN FSig D (Θn p) [] P (T p).1 (T p).2) :
+    ∀ p P, N.lookup p = some P → TypedN FSig D (Θn p) [] P (T p).1 (T p).2 := by
   intro p P hP
   rcases h p with ⟨hn, -⟩ | ⟨P₀, P', hP₀, hP', hc⟩
   · rw [hP] at hn; cases hn

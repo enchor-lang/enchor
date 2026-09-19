@@ -1646,19 +1646,21 @@ def SelectCoherent (FSig : List Network.EffSig) (D : List Network.ProcDef)
     N₀.lookup p = some X → Network.ProcStep FSig D X (.selectL q l) Y →
     N₀.lookup q = some (Network.EvalCtx.fill ctx (.offer p brs)) → l ∈ brs.map Prod.fst
 
-theorem NetProphecyStar.target {T : PName → Ty × List Effect} {N N₀ : Network.Network}
-    (h : NetProphecyStar FSig D Θ T N N₀) {p : PName} {X : Proc}
+theorem NetProphecyStar.target {Θn : PName → Network.PCtx}
+    {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    (h : NetProphecyStar FSig D Θn T N N₀) {p : PName} {X : Proc}
     (hX : N.lookup p = some X) :
-    ∃ P₀, N₀.lookup p = some P₀ ∧ ProphecyProcRedStar FSig D Θ [] (T p).1 (T p).2 X P₀ := by
+    ∃ P₀, N₀.lookup p = some P₀ ∧ ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 X P₀ := by
   rcases h p with ⟨hn, -⟩ | ⟨P, P', hP, hP', hc⟩
   · rw [hX] at hn; cases hn
   · rw [hX] at hP; cases hP; exact ⟨P', hP', hc⟩
 
 /-- Updating one process on both sides of a pointwise chain. -/
-theorem NetProphecyStar.insert {T : PName → Ty × List Effect} {N N₀ : Network.Network}
-    (h : NetProphecyStar FSig D Θ T N N₀) (p : PName) {X X₀ : Proc}
-    (hX : ProphecyProcRedStar FSig D Θ [] (T p).1 (T p).2 X X₀) :
-    NetProphecyStar FSig D Θ T (N.insert p X) (N₀.insert p X₀) := by
+theorem NetProphecyStar.insert {Θn : PName → Network.PCtx}
+    {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    (h : NetProphecyStar FSig D Θn T N N₀) (p : PName) {X X₀ : Proc}
+    (hX : ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 X X₀) :
+    NetProphecyStar FSig D Θn T (N.insert p X) (N₀.insert p X₀) := by
   intro r
   by_cases hr : r = p
   · subst hr
@@ -1667,11 +1669,12 @@ theorem NetProphecyStar.insert {T : PName → Ty × List Effect} {N N₀ : Netwo
     exact h r
 
 /-- Updating one process on the source side only. -/
-theorem NetProphecyStar.update {T : PName → Ty × List Effect} {N N₀ : Network.Network}
-    (h : NetProphecyStar FSig D Θ T N N₀) (p : PName) {X X₀ : Proc}
+theorem NetProphecyStar.update {Θn : PName → Network.PCtx}
+    {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    (h : NetProphecyStar FSig D Θn T N N₀) (p : PName) {X X₀ : Proc}
     (hX₀ : N₀.lookup p = some X₀)
-    (hX : ProphecyProcRedStar FSig D Θ [] (T p).1 (T p).2 X X₀) :
-    NetProphecyStar FSig D Θ T (N.insert p X) N₀ := by
+    (hX : ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 X X₀) :
+    NetProphecyStar FSig D Θn T (N.insert p X) N₀ := by
   intro r
   by_cases hr : r = p
   · subst hr
@@ -1688,14 +1691,15 @@ Generalises the appendix's `⟦M⟧` to any `𝒩₀`; what the proof needs of i
 `hNodup` (offers in evaluation position have distinct labels) the repair for
 repeated labels. -/
 theorem net_soundness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Θn : PName → Network.PCtx}
     {T : PName → Ty × List Effect} {N N₀ N' : Network.Network} {lbl : Network.NLabel}
-    (hRel : NetProphecyStar FSig D Θ T N N₀)
+    (hRel : NetProphecyStar FSig D Θn T N N₀)
     (hStep : Network.NetStep FSig D N lbl N')
-    (hTy : ∀ p P, N'.lookup p = some P → TypedN FSig D Θ [] P (T p).1 (T p).2)
+    (hTy : ∀ p P, N'.lookup p = some P → TypedN FSig D (Θn p) [] P (T p).1 (T p).2)
     (hNodup : ∀ p P, N.lookup p = some P → OfferNodup P)
     (hCoh : SelectCoherent FSig D N₀) :
-    (lbl = .silent ∧ NetProphecyStar FSig D Θ T N' N₀) ∨
-      ∃ Ñ, Network.NetStep FSig D N₀ lbl Ñ ∧ NetProphecyStar FSig D Θ T N' Ñ := by
+    (lbl = .silent ∧ NetProphecyStar FSig D Θn T N' N₀) ∨
+      ∃ Ñ, Network.NetStep FSig D N₀ lbl Ñ ∧ NetProphecyStar FSig D Θn T N' Ñ := by
   cases hStep with
   | tau p ctx P P' _ hLk hRed =>
       obtain ⟨P₀, hP₀, hChain⟩ := hRel.target hLk
@@ -1803,9 +1807,9 @@ theorem ProcStep.select_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 offer only loses labels, and the select is still there at the end of `p`'s chain.
 So downstream it suffices to establish it for the projection of a normal form. -/
 theorem SelectCoherent.of_star (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {T : PName → Ty × List Effect} {N N₀ : Network.Network}
-    (hRel : NetProphecyStar FSig D Θ T N N₀)
-    (hTy₀ : ∀ p P, N₀.lookup p = some P → TypedN FSig D Θ [] P (T p).1 (T p).2)
+    {Θn : PName → Network.PCtx} {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    (hRel : NetProphecyStar FSig D Θn T N N₀)
+    (hTy₀ : ∀ p P, N₀.lookup p = some P → TypedN FSig D (Θn p) [] P (T p).1 (T p).2)
     (hCoh : SelectCoherent FSig D N₀) : SelectCoherent FSig D N := by
   intro p q l X Y ctx brs hX hStepX hQ
   obtain ⟨X₀, hX₀, hChainX⟩ := hRel.target hX
