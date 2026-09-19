@@ -1983,6 +1983,95 @@ theorem lem_procsub_in_proc
 -- only exists once paired with a matching send at the NetStep level), and
 -- sendL/selectL/offerL are properly about matching two processes across a
 -- network, not a single-process fact. See project discussion.
+/-- The typing facts the (p-handle) contractum is assembled from: the effect
+clause with `x := v` substituted, at the handler's own result indices `τ0 | ē0`
+(below the redex's), and the continuation `λ. handle ℰ[#0] with h`, at exactly
+the handler's continuation type. -/
+theorem lem_pHandle_typed
+    (F : List EffSig) (D : List ProcDef)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (h : Handler) (v : Val) (sig : EffSig)
+    (τ : Ty) (ē : List Effect)
+    (hP : TypedN F D Θ Γ (.handle (ctx.fill (.raise h.eff (.val v))) h) τ ē)
+    (hNotBound : h.eff ∉ ctx.boundHandlers) (hSigF : sig ∈ F) (hSigName : sig.name = h.eff.name) :
+    ∃ τ0 ē0, TySub Θ τ0 τ ∧ EffRow.sub Θ ē0 ē ∧
+      TypedN F D Θ (h.contVarTy :: Γ) (substProc 1 v h.effBody) τ0 ē0 ∧
+      TypedN F D Θ Γ (.val (.lam (substPNamesTy sig.params h.eff.params sig.retType)
+          ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)) |>.handle (shiftHandler 0 1 h))))
+        h.contVarTy [] := by
+  obtain ⟨τ0, ē0, qs, sig', hSub, hESub, hSig', hName', hSigPs, hLen, hNodup, hEffTy, hContTy,
+    hSubΘ, hEffBody, hRetBody, hM0⟩ :=
+    lem_inv_handle F D hWFF hWFD Θ Γ
+      (ctx.fill (.raise h.eff (.val v))) h τ ē hP
+  -- sig (from the reduction) and sig' (from the typing derivation) are both
+  -- the signature of h.eff in F, hence equal by uniqueness of effect names.
+  have hSigEq : sig' = sig :=
+    List.inj_on_of_nodup_map hWFF.1 hSig' hSigF (hName'.trans hSigName.symm)
+  rw [hSigEq] at hEffTy hContTy hSigPs
+  have hLen' : h.eff.params.length = sig.params.length := by rw [hSigPs]; exact hLen
+  rw [← hSigPs] at hEffTy hContTy
+  -- Decompose the redex `raise h.eff v` sitting in the hole of ctx.
+  obtain ⟨τ1, ē1, hCtxTy, hHole⟩ :=
+    lem_effectsToContexts F D hWFF hWFD Θ Γ ctx h.retVarTy (h.eff :: ē0)
+      (.raise h.eff (.val v)) hM0
+  obtain ⟨sig_r, hSigR, hNameR, hLenR, hNodupR, hPsΘ, hEffMem, hV, hT2Sub⟩ :=
+    lem_inv_raise F D hWFF Θ Γ h.eff (.val v) τ1 ē1 hHole
+  have hSigREq : sig_r = sig :=
+    List.inj_on_of_nodup_map hWFF.1 hSigR hSigF (hNameR.trans hSigName.symm)
+  rw [hSigREq] at hV hT2Sub
+  -- v : h.effVarTy | ē1  (the raise rule already types v at exactly that type)
+  have hV_eff : TypedN F D Θ Γ (.val v) h.effVarTy ē1 := by
+    have hPnV := (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ _ _ hV).1
+    have hPnē1 := (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ τ1 ē1 hHole).2
+    rw [hEffTy]
+    exact TypedN.sub Θ Γ (.val v) _ _ [] ē1 hV (TySub.refl Θ _ hPnV)
+      ⟨List.nil_subset _, hPnē1⟩
+  -- Substitute v for x (idx 1) in h.effBody, leaving h.contVarTy :: Γ.
+  have hStep1 := lem_varSub_proc_generalized F D Θ [h.contVarTy] Γ h.effBody v τ0 h.effVarTy
+    ē0 ē1 hEffBody hV_eff
+  -- Build the continuation `cont` and type it at exactly h.contVarTy.
+  set contParamTy := substPNamesTy sig.params h.eff.params sig.retType with hContParamTy
+  have hPnCont : pnTy h.contVarTy ⊆ Θ := by
+    have hWFsig := hWFF.2 sig hSigF
+    have hPnRet1 : pnTy contParamTy ⊆ Θ :=
+      (lem_procsub_in_ty sig.params h.eff.params sig.retType hLen' hWFsig.2.2).trans hSubΘ
+    have hPnτ0ē0 := lem_pn_in_pctx F D hWFF hWFD Θ (h.retVarTy :: Γ) h.retBody τ0 ē0 hRetBody
+    rw [hContTy]; simp only [pnTy]
+    exact Finset.union_subset (Finset.union_subset hPnRet1 hPnτ0ē0.1) hPnτ0ē0.2
+  have hVar0 : TypedN F D Θ (contParamTy :: Γ) (.val (.var 0)) contParamTy [] :=
+    TypedN.var Θ (contParamTy :: Γ) 0 contParamTy rfl
+      ((lem_procsub_in_ty sig.params h.eff.params sig.retType hLen'
+        (hWFF.2 sig hSigF).2.2).trans hSubΘ)
+  have hVar0' : TypedN F D Θ (contParamTy :: Γ) (.val (.var 0)) τ1 ē1 :=
+    TypedN.sub Θ (contParamTy :: Γ) (.val (.var 0)) contParamTy τ1 [] ē1 hVar0 hT2Sub
+      ⟨List.nil_subset _, (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ τ1 ē1 hHole).2⟩
+  have hCtxTy' := lem_weakening_TypedEC F D Θ Γ [contParamTy] ctx τ1 h.retVarTy ē1
+    (h.eff :: ē0) hCtxTy
+  have hHole' : TypedN F D Θ (contParamTy :: Γ)
+      (((shiftEvalCtx 0 1 ctx)).fill (.val (.var 0))) h.retVarTy (h.eff :: ē0) :=
+    lem_contextSub F D hWFF hWFD Θ (contParamTy :: Γ) (shiftEvalCtx 0 1 ctx) τ1 h.retVarTy
+      ē1 (h.eff :: ē0) (by simpa using hCtxTy') (.val (.var 0)) hVar0'
+  have hBodyCont : TypedN F D Θ (contParamTy :: Γ)
+      ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)) |>.handle (shiftHandler 0 1 h)) τ0 ē0 := by
+    cases h with
+    | mk eff tx tk body_eff tr body_ret =>
+      simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
+        Handler.effBody, Handler.retBody] at hEffTy hContTy hSubΘ hEffBody hRetBody hHole'
+      refine TypedN.handle Θ (contParamTy :: Γ) sig.params
+        ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
+        (.mk eff tx tk (shiftProc 2 1 body_eff) tr (shiftProc 1 1 body_ret)) τ0 ē0 sig
+        hSigF hSigName rfl hLen' hNodup hEffTy hContTy hSubΘ ?_ ?_ hHole'
+      · simpa using lem_weakening_general F D Θ Γ [contParamTy] [tk, tx] body_eff τ0 ē0
+          (by simpa using hEffBody)
+      · simpa using lem_weakening_general F D Θ Γ [contParamTy] [tr] body_ret τ0 ē0
+          (by simpa using hRetBody)
+  have hCont : TypedN F D Θ Γ (.val (.lam contParamTy
+      ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)) |>.handle (shiftHandler 0 1 h))))
+      h.contVarTy [] := by
+    rw [hContTy] at hPnCont ⊢
+    exact TypedN.abs Θ Γ contParamTy τ0 ē0 _ hBodyCont hPnCont
+  exact ⟨τ0, ē0, hSub, hESub, by simpa using hStep1, hCont⟩
+
 /-- Subject reduction for `.silent` `ProcRed`: a well-typed single process
 that takes a pure (silent) reduction step keeps the same type and effect row. -/
 theorem procRed_preservation
@@ -2069,79 +2158,10 @@ theorem procRed_preservation
       rw [hShiftFree] at h3
       exact TypedN.sub (F := F) (D := D) _ _ _ _ _ _ _ h3 hSub hESub
   | pHandle ctx h v sig hNotBound hSigF hSigName =>
-      obtain ⟨τ0, ē0, qs, sig', hSub, hESub, hSig', hName', hSigPs, hLen, hNodup, hEffTy, hContTy,
-        hSubΘ, hEffBody, hRetBody, hM0⟩ :=
-        lem_inv_handle F D hWFF hWFD Θ Γ
-          (ctx.fill (.raise h.eff (.val v))) h τ ē hP
-      -- sig (from the reduction) and sig' (from the typing derivation) are both
-      -- the signature of h.eff in F, hence equal by uniqueness of effect names.
-      have hSigEq : sig' = sig :=
-        List.inj_on_of_nodup_map hWFF.1 hSig' hSigF (hName'.trans hSigName.symm)
-      rw [hSigEq] at hEffTy hContTy hSigPs
-      have hLen' : h.eff.params.length = sig.params.length := by rw [hSigPs]; exact hLen
-      rw [← hSigPs] at hEffTy hContTy
-      -- Decompose the redex `raise h.eff v` sitting in the hole of ctx.
-      obtain ⟨τ1, ē1, hCtxTy, hHole⟩ :=
-        lem_effectsToContexts F D hWFF hWFD Θ Γ ctx h.retVarTy (h.eff :: ē0)
-          (.raise h.eff (.val v)) hM0
-      obtain ⟨sig_r, hSigR, hNameR, hLenR, hNodupR, hPsΘ, hEffMem, hV, hT2Sub⟩ :=
-        lem_inv_raise F D hWFF Θ Γ h.eff (.val v) τ1 ē1 hHole
-      have hSigREq : sig_r = sig :=
-        List.inj_on_of_nodup_map hWFF.1 hSigR hSigF (hNameR.trans hSigName.symm)
-      rw [hSigREq] at hV hT2Sub
-      -- v : h.effVarTy | ē1  (the raise rule already types v at exactly that type)
-      have hV_eff : TypedN F D Θ Γ (.val v) h.effVarTy ē1 := by
-        have hPnV := (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ _ _ hV).1
-        have hPnē1 := (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ τ1 ē1 hHole).2
-        rw [hEffTy]
-        exact TypedN.sub Θ Γ (.val v) _ _ [] ē1 hV (TySub.refl Θ _ hPnV)
-          ⟨List.nil_subset _, hPnē1⟩
-      -- Substitute v for x (idx 1) in h.effBody, leaving h.contVarTy :: Γ.
-      have hStep1 := lem_varSub_proc_generalized F D Θ [h.contVarTy] Γ h.effBody v τ0 h.effVarTy
-        ē0 ē1 hEffBody hV_eff
-      -- Build the continuation `cont` and type it at exactly h.contVarTy.
-      set contParamTy := substPNamesTy sig.params h.eff.params sig.retType with hContParamTy
-      have hPnCont : pnTy h.contVarTy ⊆ Θ := by
-        have hWFsig := hWFF.2 sig hSigF
-        have hPnRet1 : pnTy contParamTy ⊆ Θ :=
-          (lem_procsub_in_ty sig.params h.eff.params sig.retType hLen' hWFsig.2.2).trans hSubΘ
-        have hPnτ0ē0 := lem_pn_in_pctx F D hWFF hWFD Θ (h.retVarTy :: Γ) h.retBody τ0 ē0 hRetBody
-        rw [hContTy]; simp only [pnTy]
-        exact Finset.union_subset (Finset.union_subset hPnRet1 hPnτ0ē0.1) hPnτ0ē0.2
-      have hVar0 : TypedN F D Θ (contParamTy :: Γ) (.val (.var 0)) contParamTy [] :=
-        TypedN.var Θ (contParamTy :: Γ) 0 contParamTy rfl
-          ((lem_procsub_in_ty sig.params h.eff.params sig.retType hLen'
-            (hWFF.2 sig hSigF).2.2).trans hSubΘ)
-      have hVar0' : TypedN F D Θ (contParamTy :: Γ) (.val (.var 0)) τ1 ē1 :=
-        TypedN.sub Θ (contParamTy :: Γ) (.val (.var 0)) contParamTy τ1 [] ē1 hVar0 hT2Sub
-          ⟨List.nil_subset _, (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ τ1 ē1 hHole).2⟩
-      have hCtxTy' := lem_weakening_TypedEC F D Θ Γ [contParamTy] ctx τ1 h.retVarTy ē1
-        (h.eff :: ē0) hCtxTy
-      have hHole' : TypedN F D Θ (contParamTy :: Γ)
-          (((shiftEvalCtx 0 1 ctx)).fill (.val (.var 0))) h.retVarTy (h.eff :: ē0) :=
-        lem_contextSub F D hWFF hWFD Θ (contParamTy :: Γ) (shiftEvalCtx 0 1 ctx) τ1 h.retVarTy
-          ē1 (h.eff :: ē0) (by simpa using hCtxTy') (.val (.var 0)) hVar0'
-      have hBodyCont : TypedN F D Θ (contParamTy :: Γ)
-          ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)) |>.handle (shiftHandler 0 1 h)) τ0 ē0 := by
-        cases h with
-        | mk eff tx tk body_eff tr body_ret =>
-          simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
-            Handler.effBody, Handler.retBody] at hEffTy hContTy hSubΘ hEffBody hRetBody hHole'
-          refine TypedN.handle Θ (contParamTy :: Γ) sig.params
-            ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
-            (.mk eff tx tk (shiftProc 2 1 body_eff) tr (shiftProc 1 1 body_ret)) τ0 ē0 sig
-            hSigF hSigName rfl hLen' hNodup hEffTy hContTy hSubΘ ?_ ?_ hHole'
-          · simpa using lem_weakening_general F D Θ Γ [contParamTy] [tk, tx] body_eff τ0 ē0
-              (by simpa using hEffBody)
-          · simpa using lem_weakening_general F D Θ Γ [contParamTy] [tr] body_ret τ0 ē0
-              (by simpa using hRetBody)
-      have hCont : TypedN F D Θ Γ (.val (.lam contParamTy
-          ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)) |>.handle (shiftHandler 0 1 h))))
-          h.contVarTy [] := by
-        rw [hContTy] at hPnCont ⊢
-        exact TypedN.abs Θ Γ contParamTy τ0 ē0 _ hBodyCont hPnCont
+      obtain ⟨τ0, ē0, hSub, hESub, hStep1, hCont⟩ :=
+        lem_pHandle_typed F D hWFF hWFD Θ Γ ctx h v sig τ ē hP hNotBound hSigF hSigName
       have hStep2 := lem_varSub_proc F D Θ Γ (substProc 1 v h.effBody) _ τ0 h.contVarTy ē0
-        (by simpa using hStep1) hCont
+        hStep1 hCont
       exact TypedN.sub Θ Γ _ τ0 τ ē0 ē hStep2 hSub hESub
   | pReturn h v =>
       obtain ⟨τ0, ē0, qs, sig, hSub, hESub, hSig, hName, hSigPs, hLen, hNodup, hEffTy, hContTy,
