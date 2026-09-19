@@ -3248,7 +3248,7 @@ private lemma projTy_arrow_of_mem {r : PName} {t1 : Choreo.Ty} {ps : List PName}
 -- an effect in `ē2` repeating `r` in its params could survive projection and
 -- violate the "r excluded" property that `Network.EffRow.sub`'s pn side
 -- condition needs.
-private lemma lem_projEffRow_sub (Θ : PCtx) (r : PName) {ē1 ē2 : List Effect}
+lemma lem_projEffRow_sub (Θ : PCtx) (r : PName) {ē1 ē2 : List Effect}
     (h : Choreo.EffRow.sub Θ ē1 ē2) (hND : Choreo.EffRowNodup ē2) :
     Network.EffRow.sub (Θ \ {r}) (projEffRow ē1 r) (projEffRow ē2 r) := by
   simp only [Choreo.EffRow.sub] at h
@@ -3268,7 +3268,7 @@ private lemma lem_projEffRow_sub (Θ : PCtx) (r : PName) {ē1 ē2 : List Effect}
 --   | .baseat _ _      => True
 --   | .arrow t1 _ ē t2 => EffRowNodup ē ∧ TyEffNodup t1 ∧ TyEffNodup t2
 
-private lemma lem_projTy_TySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
+lemma lem_projTy_TySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
     Choreo.TySub Θ t t' → Choreo.TyEffNodup t → Choreo.TyEffNodup t' →
     Network.TySub (Θ \ {r}) (projTy t r) (projTy t' r)
   | _, _, .baseat α p hp, _, _ => by
