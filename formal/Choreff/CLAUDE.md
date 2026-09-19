@@ -245,9 +245,14 @@ also carrying the result type `τ`. This is not cosmetic — see "Why typed" bel
   at least one — sublist, not subset, so that distinct labels stay distinct; soundness
   needs it),
   `commute` (swap a `Frame` past a `DegenerateFrame`, shifting the frame past its
-  binders), `bottom` (unfold `⊥` in `⊥ P`), `botLam` (fold `λ x:⊥. ⊥` back to `⊥`).
-  `botLam` is the only rule with a value on the left — see `ProphecyRed.from_val`
-  in `Ctx.lean`, and `Choreff/BotSlack.lean` for why it has to exist.
+  binders), `bottom` (unfold `⊥` in `⊥ P`), `botLam` (fold `λ x:⊥. ⊥` back to `⊥`),
+  `botVar` (a variable bound at `⊥` in Γ becomes `⊥`).
+  `botLam` and `botVar` are the only rules with a value on the left — see
+  `ProphecyRed.from_val` in `Ctx.lean`; `Choreff/BotSlack.lean` for why `botLam` has
+  to exist.  `botVar` exists for projection completeness: the network's (p-handle)
+  continuation is `λ x:⊥. handle ℰ[x] with h`, while projecting the choreography's
+  continuation at a handler participant absent from the resumed type gives
+  `λ x:⊥. handle ℰ'[⊥] with h` (the variable projects to `⊥`, and `ℰ` collapses).
 - `ProphecyProcRed` / `ProphecyProcRedStar` / `ProphecyStep`.
 
 ### Why typed (do not "simplify" this away)
@@ -310,7 +315,9 @@ the target needs the argument at `ē`, and that is exactly the side condition.
 `substBrs_eq_map`/`shiftBrs_eq_map`; **`ProcRed_subst`** (mirror of `ProcRed_shift`;
 `pDef` uses `WFProcDefs` for closedness, `pHandle` needs `substEvalCtx_shift_comm`).
 
-Then the appendix lemmas, **all four proved**: `prophecy_sub` (`lem:prophecy-sub`),
+Then the appendix lemmas, **all four proved**: `prophecy_sub` (`lem:prophecy-sub`;
+because of `botVar` it is *step or equal* — substituting `⊥` into `x ⇝ ⊥` gives `⊥ = ⊥`,
+and so is `prophecyRed_subst`),
 `sub_prophecy` (`lem:sub-prophecy`), `raise_prophecy` and `raise_prophecy_converse`.
 Supporting: `prophecyRed_subst`, `typedDegCtx_subst`/`typedDegCtx_weaken`,
 `prophecyRed_shift`/`prophecyProcRed_shift`, `sub_prophecy_brs`, `raise_in_effRow`,
@@ -345,9 +352,9 @@ induction terminate (see the file header for the counterexample it avoids).  **N
 
 Congruence rules mirror `TypedN`'s.  There is no parallel version of each notion of
 reduction, just one `step` constructor (a top-level `ProphecyRed`, then a parallel step),
-so `commute`, `prune`, `bottom` and `botLam` are reused unchanged.  `ParRedInt` is the
-internal relation (no contraction at the active position); unlike Crary's it keeps a root
-constructor, since those four rules fire at the root yet are never real steps
+so `commute`, `prune`, `bottom`, `botLam` and `botVar` are reused unchanged.  `ParRedInt`
+is the internal relation (no contraction at the active position); unlike Crary's it keeps a
+root constructor, since those five rules fire at the root yet are never real steps
 (`ProphecyRedNC` collects them).
 
 | Crary | here |

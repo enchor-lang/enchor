@@ -412,7 +412,10 @@ theorem prophecy_sub_star (hWFD : WFProcDefs FSig D)
       (Network.substProc Γ₁.length w P) (Network.substProc Γ₁.length w P') := by
   induction h with
   | refl A => exact .refl _
-  | trans A B C hStep _ ih => exact .trans _ _ _ (prophecy_sub hWFD hv hStep) ih
+  | trans A B C hStep _ ih =>
+      rcases prophecy_sub hWFD hv hStep with h | h
+      · exact .trans _ _ _ h ih
+      · rw [h]; exact ih
 
 theorem prophecyProcRedStar_shift (hWFD : WFProcDefs FSig D)
     {Γ₁ Δ Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}

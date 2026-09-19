@@ -12,6 +12,22 @@ open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx TypedDegenerateCtx
 
 variable {FSig : List EffSig} {D : List ProcDef} {Θ : Network.PCtx}
 
+-- A `⊥`-typed variable can be retyped as `⊥` itself: its derivation is `var`
+-- (at exactly `⊥`) followed by `sub`s, and `bot` starts from the same `⊥ | []`.
+theorem lem_var_bot_retype {Γ : Network.TyCtx} {i : Nat} {τ : Ty} {ē : List Effect}
+    (hΓ : Γ[i]? = some .bot) (h : TypedN FSig D Θ Γ (.val (.var i)) τ ē) :
+    TypedN FSig D Θ Γ (.val .bot) τ ē := by
+  generalize hS : (Proc.val (.var i)) = S at h
+  induction h with
+  | var Γ' x τ' hx _ =>
+      simp only [Proc.val.injEq, Network.Val.var.injEq] at hS
+      subst hS
+      have : τ' = .bot := Option.some.inj (hx.symm.trans hΓ)
+      subst this
+      exact .bot _ _
+  | sub _ _ _ _ _ _ _ hTy hE ih => exact .sub _ _ _ _ _ _ _ (ih hΓ hS) hTy hE
+  | _ => simp at hS
+
 -- One notion of reduction preserves typing.  `compute` is `procRed_preservation`;
 -- `prune` and `bottom` are the appendix's short arguments; `commute` is the case
 -- the effect-based side condition exists for.
@@ -45,6 +61,7 @@ theorem prophecyRed_preservation
       exact .sub Θ Γ _ _ _ [] ē hLam
         (.arrow t .bot .bot τ [] ē hDom hCod ⟨List.nil_subset _, hPn.2⟩)
         ⟨List.nil_subset _, hPn.2⟩
+  | botVar i hΓ => exact lem_var_bot_retype hΓ hR
   | botLam =>
       -- λ x:⊥. ⊥ : τ | ē  ⟹  ⊥ : τ | ē.  Inversion pins τ to an arrow whose
       -- domain is below ⊥ and whose codomain is above ⊥, which is exactly what

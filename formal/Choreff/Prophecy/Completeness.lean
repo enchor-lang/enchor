@@ -572,13 +572,14 @@ theorem ParRed.val_domain_swap (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D
       have hA' : A' = .bot := TySub.bot_right
         (Network.lem_TySub_bot_domain A' B' ē' (Network.lem_inv_bot FSig D Θ [] _ _ h2) rfl) rfl
       have hA : A = .bot := by
-        rcases ParRed.val_target_bot h with rfl | rfl
+        rcases ParRed.val_target_bot h with rfl | rfl | ⟨i, -, hi⟩
         · exact TySub.bot_right
             (Network.lem_TySub_bot_domain A B ē (Network.lem_inv_bot FSig D Θ [] _ _ h1) rfl) rfl
         · obtain ⟨_τ1, _ē1, -, -, hSub1⟩ := lem_inv_lam_pn h1
           obtain ⟨_a, _b, _c, hEq, hDom, -, -⟩ := Network.lem_TySub_inv_arrow_left hSub1
           obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
           exact TySub.bot_right hDom rfl
+        · simp at hi
       subst hA; subst hA'
       exact h
 
@@ -625,6 +626,7 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       rename_i l hmem
       exact ⟨Y₁, .step _ _ [] _ (.offer q l brs Y₁ (hSub.subset hmem)), hY₁, Or.inl rfl⟩
   | botLam => exact absurd hStep (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
+  | botVar i hΓ => simp at hΓ
   | bottom Q =>
       rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hRed, -, -⟩
       · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
@@ -744,8 +746,10 @@ theorem ParRedInt.recv_redex_source (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs F
       match P1, hV1, P2, hV2 with
       | .val u, _, .val w, _ =>
           obtain rfl := ParRed.val_target_recv hInt1.toPar
-          rcases ParRed.val_target_bot hInt2.toPar with rfl | rfl
+          rcases ParRed.val_target_bot hInt2.toPar with rfl | rfl | ⟨i, -, hi⟩
           · rfl
+          rotate_left
+          · simp at hi
           · -- `recv`'s domain is `⊥`, which `λ x:⊥. ⊥` does not inhabit
             exfalso
             have hTy1 := hInt1.toPar.typed_left hWFF hWFD

@@ -288,6 +288,7 @@ theorem ProphecyRed.offer_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : 
         exact ⟨[], b', rfl, hSub.map _⟩
       · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
   | botLam => exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_offer_not_isVal
+  | botVar _ _ => exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_offer_not_isVal
   | bottom P0 =>
       obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_offer_appR hP.symm
       exact ⟨rest ++ [.appR (.lam .bot (.val .bot))], brs,
@@ -548,6 +549,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   cases hRed with
   | compute R R' hRed => exact Or.inl (ProcStep.root_silent_det hWFF hWFD hRed hStep)
   | botLam => exact absurd hStep (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
+  | botVar _ _ => exact absurd hStep (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
   | prune q brs brs' hSub hNe =>
       have hR := ProcStep.offer_red hStep
       cases hR with
@@ -638,29 +640,32 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 
 -- ═══ Inversions of `⇛` out of a value ═══════════════════════════════════════
 
-/-- Out of a value other than an abstraction, a parallel step is the identity. -/
+/-- Out of a value other than an abstraction or a variable, a parallel step is
+the identity. -/
 theorem ParRed.val_source_rigid {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
     {u : Network.Val} {P' : Proc} (h : ParRed FSig D Θ Γ τ ē (.val u) P')
-    (hLam : ∀ t b, u ≠ .lam t b) (hFix : ∀ tf t b, u ≠ .fix tf t b) : P' = .val u := by
+    (hLam : ∀ t b, u ≠ .lam t b) (hFix : ∀ tf t b, u ≠ .fix tf t b)
+    (hVar : ∀ i, u ≠ .var i) : P' = .val u := by
   generalize hS : (Proc.val u) = S at h
   induction h generalizing u with
   | bot => cases hS; rfl
-  | var => cases hS; rfl
+  | var => cases hS; exact absurd rfl (hVar _)
   | const => cases hS; rfl
   | send => cases hS; rfl
   | recv => cases hS; rfl
   | abs => cases hS; exact absurd rfl (hLam _ _)
   | fix => cases hS; exact absurd rfl (hFix _ _ _)
-  | sub _ _ _ _ _ _ _ _ _ _ ih => exact ih hLam hFix hS
+  | sub _ _ _ _ _ _ _ _ _ _ ih => exact ih hLam hFix hVar hS
   | step Γ' τ' ē' A A₁ A' hA hRed _ ih =>
       subst hS
-      obtain ⟨rfl, -⟩ := ProphecyRed.from_val hRed
-      exact absurd rfl (hLam _ _)
+      obtain ⟨rfl | ⟨i, rfl, -⟩, -⟩ := ProphecyRed.from_val hRed
+      · exact absurd rfl (hLam _ _)
+      · exact absurd rfl (hVar _)
   | _ => simp at hS
 
 theorem ParRed.val_source_bot {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P' : Proc}
     (h : ParRed FSig D Θ Γ τ ē (.val .bot) P') : P' = .val .bot :=
-  h.val_source_rigid (by simp) (by simp)
+  h.val_source_rigid (by simp) (by simp) (by simp)
 
 /-- Out of an abstraction: the body steps, or `botLam` folds `λ x:⊥. ⊥` to `⊥`. -/
 theorem ParRed.val_source_lam {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
@@ -680,10 +685,11 @@ theorem ParRed.val_source_lam {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
       · exact Or.inr hBot
   | step Γ' τ' ē' A A₁ A' hA hRed hRest ih =>
       subst hS
-      obtain ⟨hu, rfl⟩ := ProphecyRed.from_val hRed
-      simp only [Network.Val.lam.injEq] at hu
-      obtain ⟨rfl, rfl⟩ := hu
-      exact Or.inr ⟨rfl, rfl, hRest.val_source_bot⟩
+      obtain ⟨hu | ⟨i, hu, -⟩, rfl⟩ := ProphecyRed.from_val hRed
+      · simp only [Network.Val.lam.injEq] at hu
+        obtain ⟨rfl, rfl⟩ := hu
+        exact Or.inr ⟨rfl, rfl, hRest.val_source_bot⟩
+      · cases hu
   | _ => simp at hS
 
 /-- Out of a `fix`: only the body steps (`botLam` needs a `λ`). -/
@@ -704,8 +710,7 @@ theorem ParRed.val_source_fix {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
       exact ⟨body', τb, ēb, h1, rfl, hBody, hFix, Network.TySub.trans _ _ _ hSub hT2⟩
   | step Γ' τ' ē' A A₁ A' hA hRed _ ih =>
       subst hS
-      obtain ⟨hu, -⟩ := ProphecyRed.from_val hRed
-      simp at hu
+      obtain ⟨hu | ⟨i, hu, -⟩, -⟩ := ProphecyRed.from_val hRed <;> simp at hu
   | _ => simp at hS
 
 /-- A bare `recv` redex is left alone by a parallel step: no root rule applies to
@@ -718,7 +723,7 @@ theorem ParRed.recv_redex_target {Γ : Network.TyCtx} {τ : Ty} {ē : List Effec
   | app Γ' P1 P1' P2 P2' t τ' ē' h1 h2 _ _ =>
       simp only [Proc.app.injEq] at hS
       obtain ⟨rfl, rfl⟩ := hS
-      rw [h1.val_source_rigid (by simp) (by simp), h2.val_source_bot]
+      rw [h1.val_source_rigid (by simp) (by simp) (by simp), h2.val_source_bot]
   | sub _ _ _ _ _ _ _ _ _ _ ih => exact ih hS
   | step Γ' τ' ē' A A₁ A' hA hRed _ ih =>
       exfalso
@@ -908,6 +913,7 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       | compute _ _ hR => exact absurd (hEq ▸ hR) (Network.raise_not_redex hNB)
       | prune q brs brs' _ _ => exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_offer
       | botLam => exact absurd hEq.symm (Network.EvalCtx.fill_raise_ne_val ctx _ _ _)
+      | botVar _ _ => exact absurd hEq.symm (Network.EvalCtx.fill_raise_ne_val ctx _ _ _)
       | bottom Q =>
           obtain ⟨ctx₂, rfl, hQ⟩ := Network.EvalCtx.fill_raise_appR_shape hEq.symm
           have hNB₂ : eff ∉ ctx₂.boundHandlers := fun hm =>
@@ -1071,17 +1077,17 @@ theorem ParRed.val_domain_swap_src (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FS
       exact .sub _ _ _ _ _ [] [] hFix (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1)
         ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
   | send p =>
-      have e := h.val_source_rigid (by simp) (by simp)
+      have e := h.val_source_rigid (by simp) (by simp) (by simp)
       simp only [Proc.val.injEq] at e
       subst e
       exact ParRed.refl (val_arrow_domain_swap hWFF hWFD h1 h2)
   | recv p =>
-      have e := h.val_source_rigid (by simp) (by simp)
+      have e := h.val_source_rigid (by simp) (by simp) (by simp)
       simp only [Proc.val.injEq] at e
       subst e
       exact ParRed.refl (val_arrow_domain_swap hWFF hWFD h1 h2)
   | bot =>
-      have e := h.val_source_rigid (by simp) (by simp)
+      have e := h.val_source_rigid (by simp) (by simp) (by simp)
       simp only [Proc.val.injEq] at e
       subst e
       exact ParRed.refl (val_arrow_domain_swap hWFF hWFD h1 h2)
@@ -1415,10 +1421,10 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               rw [h1.val_source_bot, h2.val_source_bot]
               exact Or.inr (Or.inl ⟨_, .step _ _ [] _ .pBot, .refl _⟩)
           | send p c =>
-              rw [h1.val_source_rigid (by simp) (by simp), h2.val_source_rigid (by simp) (by simp)]
+              rw [h1.val_source_rigid (by simp) (by simp) (by simp), h2.val_source_rigid (by simp) (by simp) (by simp)]
               exact Or.inr (Or.inl ⟨_, .step _ _ [] _ (.send p c), .refl _⟩)
           | recv p c =>
-              rw [h1.val_source_rigid (by simp) (by simp), h2.val_source_bot]
+              rw [h1.val_source_rigid (by simp) (by simp) (by simp), h2.val_source_bot]
               exact Or.inr (Or.inl ⟨_, .step _ _ [] _ (.recv p c), .refl _⟩)
   | ite Γ' Pc Pc' P1 P1' P2 P2' t ē' hc h1 h2 ihc =>
       subst hΓ
@@ -1433,10 +1439,10 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         | .val u, _ =>
           cases hR with
           | pIfTrue =>
-              rw [hc.val_source_rigid (by simp) (by simp)]
+              rw [hc.val_source_rigid (by simp) (by simp) (by simp)]
               exact Or.inr (Or.inl ⟨P1', .step _ _ [] _ (.pIfTrue _ _), h1.toStar hWFF hWFD⟩)
           | pIfFalse =>
-              rw [hc.val_source_rigid (by simp) (by simp)]
+              rw [hc.val_source_rigid (by simp) (by simp) (by simp)]
               exact Or.inr (Or.inl ⟨P2', .step _ _ [] _ (.pIfFalse _ _), h2.toStar hWFF hWFD⟩)
   | choose Γ' p l A A' t ē' hp hA ih =>
       subst hΓ

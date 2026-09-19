@@ -399,8 +399,9 @@ theorem prophecyStar_unshiftBot {FSig : List Network.EffSig} {D : List ProcDef}
     induction hAB with
     | refl A => exact .refl _
     | trans A B C hStep _ ih =>
-        exact .trans _ _ _
-          (prophecy_sub (Γ₁ := []) hWFD (TypedN.bot Θ Γ) (by simpa using hStep)) ih
+        rcases prophecy_sub (Γ₁ := []) hWFD (TypedN.bot Θ Γ) (by simpa using hStep) with h | h
+        · exact .trans _ _ _ h ih
+        · simp only [List.nil_append, List.length_nil] at h; rw [h]; exact ih
   simpa [Network.lem_subst_shift_cancel] using key h
 
 -- ─── Lemma D: modularity through an evaluation context ──────────────────────

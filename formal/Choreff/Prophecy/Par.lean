@@ -699,9 +699,11 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
         exact ih i l b.2 b'.2 (by rw [hb, ← hbl]) (by rw [hb', ← hbl']) rfl
   | step Γ' t ē P P₁ P' hP hStep _ ih =>
       subst hΓ
-      refine .step _ t ē _ _ _ ?_ ?_ (ih rfl)
-      · exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P v t τ₂ ē [] hP hv
-      · exact prophecyRed_subst hWFD hv hStep
+      -- `botVar` on the substituted slot collapses to an identity (`v = ⊥`)
+      rcases prophecyRed_subst hWFD hv hStep with hS | hEq
+      · refine .step _ t ē _ _ _ ?_ hS (ih rfl)
+        exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P v t τ₂ ē [] hP hv
+      · rw [hEq]; exact ih rfl
 
 
 -- ═══ Internal parallel reduction ═════════════════════════════════════════════
@@ -714,9 +716,9 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
 -- an application).
 --
 -- Difference from Crary.  There, `int⇛` simply omits the β rule, since β is the
--- only notion of reduction.  Here `prune`, `commute`, `bottom` and `botLam` all
+-- only notion of reduction.  Here `prune`, `commute`, `bottom`, `botLam`, `botVar` all
 -- fire at the root yet are never *real* steps, so they stay available to an
--- internal step: `ProphecyRedNC` collects exactly those four.
+-- internal step: `ProphecyRedNC` collects exactly those (and `botVar`).
 
 inductive ProphecyRedNC (FSig : List Network.EffSig) (D : List Network.ProcDef)
     (Θ : Network.PCtx) (Γ : Network.TyCtx) (ē : List Effect) : Proc → Proc → Prop where
@@ -735,6 +737,8 @@ inductive ProphecyRedNC (FSig : List Network.EffSig) (D : List Network.ProcDef)
       ProphecyRedNC FSig D Θ Γ ē (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
   | botLam :
       ProphecyRedNC FSig D Θ Γ ē (.val (.lam .bot (.val .bot))) (.val .bot)
+  | botVar (i : Nat) (hΓ : Γ[i]? = some .bot) :
+      ProphecyRedNC FSig D Θ Γ ē (.val (.var i)) (.val .bot)
 
 theorem ProphecyRedNC.toRed {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc}
     (h : ProphecyRedNC FSig D Θ Γ ē P P') : ProphecyRed FSig D Θ Γ ē P P' := by
@@ -743,6 +747,7 @@ theorem ProphecyRedNC.toRed {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc
   | commute F B P hSide => exact .commute F B P hSide
   | bottom P => exact .bottom P
   | botLam => exact .botLam
+  | botVar i hΓ => exact .botVar i hΓ
 
 /-- Syntactic values, for the "is the left of an application already a value"
 side conditions (Crary's `M value` / `M nonvalue`). -/
@@ -984,6 +989,7 @@ theorem ParRedInt.isVal_iff {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P
             simp [IsVal, Network.Frame.fill, DegenerateFrame.fill]
       | bottom P => simp [IsVal]
       | botLam => simp [IsVal]
+      | botVar _ _ => simp [IsVal]
   | val τ ē v v' h => simp [IsVal]
   | appL P1 P1' P2 P2' τ τ' ē _ _ _ _ => simp [IsVal]
   | appR P1 P1' P2 P2' τ τ' ē _ _ _ _ => simp [IsVal]
@@ -1175,6 +1181,7 @@ theorem ncStep_postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   cases hNC with
   | prune q brs brs' hSub hNe => exact absurd hStep (fun h => ProcStep.offer_silent_absurd h)
   | botLam => exact absurd hStep (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
+  | botVar i hΓ => simp at hΓ
   | bottom Q =>
       by_cases hQ : IsVal Q
       · -- `Q` is a value, so the step is the β at the root, giving `⊥`
@@ -1339,6 +1346,9 @@ theorem ParRed.toStrong (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       | botLam =>
           obtain ⟨Y, hPY, hYcase⟩ := ncStep_postpone_star hWFF hWFD hQ .botLam hStar
           exact ⟨Y, hPY, ncTail hWFF hWFD hQ hPY hYcase hInt⟩
+      | botVar i hi =>
+          obtain ⟨Y, hPY, hYcase⟩ := ncStep_postpone_star hWFF hWFD hQ (.botVar i hi) hStar
+          exact ⟨Y, hPY, ncTail hWFF hWFD hQ hPY hYcase hInt⟩
       | commute Fr B A hSide =>
           obtain ⟨Y, hPY, hYcase⟩ :=
             ncStep_postpone_star hWFF hWFD hQ (.commute Fr B A hSide) hStar
@@ -1382,9 +1392,13 @@ theorem ParRed.effRow_nil_of_isVal {Γ : Network.TyCtx} {τ : Ty} {ē : List Eff
       -- `ProphecyRed.from_val`: the only root rule on a value is `botLam`
       match X, hA with
       | .val v, _ =>
-          obtain ⟨rfl, rfl⟩ := ProphecyRed.from_val hRed
-          exact .step _ τ' [] _ _ _
-            (Network.lem_val_EffectFree FSig D Θ _ _ τ' ē' hX) .botLam (ih (by simp [IsVal]))
+          obtain ⟨hv | ⟨i, rfl, hi⟩, rfl⟩ := ProphecyRed.from_val hRed
+          · subst hv
+            exact .step _ τ' [] _ _ _
+              (Network.lem_val_EffectFree FSig D Θ _ _ τ' ē' hX) .botLam (ih (by simp [IsVal]))
+          · exact .step _ τ' [] _ _ _
+              (Network.lem_val_EffectFree FSig D Θ _ _ τ' ē' hX) (.botVar i hi)
+              (ih (by simp [IsVal]))
   | _ => exact absurd hA (by simp [IsVal])
 
 /-- Inversion into a `λ`: the domain annotation is carried through unchanged. -/
@@ -1437,10 +1451,10 @@ theorem ParRed.val_target_fix {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
       simp at hEq
   | _ => exfalso; first | simp at hT | simp at hS
 
-/-- Inversion into `⊥`: either it was `⊥` already, or `botLam` fired. -/
+/-- Inversion into `⊥`: either it was `⊥` already, or `botLam`/`botVar` fired. -/
 theorem ParRed.val_target_bot {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {u : Network.Val}
     (h : ParRed FSig D Θ Γ τ ē (.val u) (.val .bot)) :
-    u = .bot ∨ u = .lam .bot (.val .bot) := by
+    u = .bot ∨ u = .lam .bot (.val .bot) ∨ ∃ i, u = .var i ∧ Γ[i]? = some .bot := by
   generalize hS : (Proc.val u) = S at h
   generalize hT : (Proc.val Network.Val.bot) = T at h
   induction h generalizing u with
@@ -1450,7 +1464,7 @@ theorem ParRed.val_target_bot {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} 
       subst hS
       obtain ⟨hu, -⟩ := ProphecyRed.from_val hRed
       -- the goal still mentions the generalized target; `hT` puts `⊥` back
-      exact Or.inr (by rw [← hT]; exact hu)
+      rw [← hT]; exact Or.inr hu
   | _ => exfalso; first | simp at hT | simp at hS
 
 
@@ -1779,6 +1793,7 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       cases hNC with
       | prune q brs brs' hSub hNe => exact absurd hX₁.symm Network.EvalCtx.fill_raise_ne_offer
       | botLam => exact absurd hX₁.symm (Network.EvalCtx.fill_raise_ne_val ctx₁ _ _ _)
+      | botVar _ _ => exact absurd hX₁.symm (Network.EvalCtx.fill_raise_ne_val ctx₁ _ _ _)
       | bottom Q =>
           obtain ⟨ctx₂, rfl, hQ⟩ := Network.EvalCtx.fill_raise_appR_shape hX₁.symm
           refine ⟨ctx₂ ++ [.appR .bot], v₁,
@@ -2017,7 +2032,7 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               -- both sides are `⊥` on the right; typing forces the argument to be
               -- `⊥` on the left too, and the function is `⊥` or `λ x:⊥. ⊥`
               have hDomBot : Network.TySub Θ τ' .bot := by
-                rcases ParRed.val_target_bot hInt1.toPar with rfl | rfl
+                rcases ParRed.val_target_bot hInt1.toPar with rfl | rfl | ⟨i, -, hi⟩
                 · exact Network.lem_TySub_bot_domain τ' τ'' ē'
                     (Network.lem_inv_bot FSig D Θ [] _ _ hTy1) rfl
                 · obtain ⟨ēx, τx, hSubArr, -⟩ :=
@@ -2026,6 +2041,7 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                     Network.lem_TySub_inv_arrow_left hSubArr
                   obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
                   exact hDom
+                · simp at hi
               have hwBot : Network.TypedN FSig D Θ [] (.val w) .bot [] :=
                 Network.lem_val_EffectFree FSig D Θ [] w .bot ē'
                   (.sub Θ [] _ τ' .bot ē' ē' hTy2 hDomBot
@@ -2036,7 +2052,7 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 · rfl
               subst hw
               -- either way the source reduces to `⊥` in one real step
-              rcases ParRed.val_target_bot hInt1.toPar with rfl | rfl
+              rcases ParRed.val_target_bot hInt1.toPar with rfl | rfl | ⟨i, -, hi⟩
               · have hRty : Network.TypedN FSig D Θ [] (.val .bot) τ'' ē' :=
                   Network.procRed_preservation FSig D hWFF hWFD Θ [] _ _ τ'' ē'
                     (.app Θ [] _ _ τ' τ'' ē' hTy1 hTy2) .pBot
@@ -2049,6 +2065,7 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                   Network.procRed_preservation FSig D hWFF hWFD Θ [] _ _ τ'' ē'
                     (.app Θ [] _ _ τ' τ'' ē' hTy1 hTy2) hBeta
                 exact ⟨.val .bot, .step _ _ [] .silent hBeta, ParRed.refl hRty⟩
+              · simp at hi
   | ite Pc Pc' P1 P1' P2 P2' τ' ē' hIntC hPar1 hPar2 ihc =>
       rcases ProcStep.ite_decomp hStep with ⟨C₁, rfl, hC₁⟩ | ⟨hRed, hVal⟩
       · obtain ⟨Yc, hYc, hParY⟩ := ihc hC₁

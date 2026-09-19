@@ -328,6 +328,18 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
   | botLam :
       ProphecyRed FSig D Θ Γ ē (.val (.lam .bot (.val .bot))) (.val .bot)
 
+  -- (BotVar)  x  ⇝  ⊥   when  x : ⊥ ∈ Γ.
+  --
+  -- A `⊥`-typed variable can only ever be instantiated by `⊥` (or by another
+  -- `⊥`-typed variable), so replacing it by `⊥` is invisible to the real
+  -- semantics.  Needed by projection completeness: the network's (p-handle)
+  -- builds the continuation `λ x:⊥. handle ℰ[x] with h`, where projecting the
+  -- choreography's continuation at a participant absent from the resumed type
+  -- gives `λ x:⊥. handle ℰ'[⊥] with h` (the variable projects to `⊥`).  No
+  -- other rule rewrites a variable.
+  | botVar (i : Nat) (hΓ : Γ[i]? = some .bot) :
+      ProphecyRed FSig D Θ Γ ē (.val (.var i)) (.val .bot)
+
 -- A prophecy step under a well-typed degenerate context.  The context typing
 -- fixes the type and effect row at the hole, which is what the `commute` side
 -- condition is stated against; `hP` records that the redex itself is well-typed
