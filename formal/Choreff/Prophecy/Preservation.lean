@@ -28,7 +28,7 @@ theorem prophecyRed_preservation
       -- every branch already has type τ | ē, so dropping some is harmless —
       -- provided at least one survives (`NTOffer` needs a non-empty list).
       obtain ⟨hp, -, hBrs⟩ := Network.lem_inv_offer FSig D Θ Γ q brs τ ē hR
-      exact .offer Θ Γ q brs' τ ē hp hNe (fun l P hmem => hBrs l P (hSub hmem))
+      exact .offer Θ Γ q brs' τ ē hp hNe (fun l P hmem => hBrs l P (hSub.subset hmem))
   | bottom P0 =>
       -- ⊥ P₀ : τ | ē  ⟹  (λ x:⊥. ⊥) P₀ : τ | ē
       obtain ⟨t, hBot, hP0⟩ :=

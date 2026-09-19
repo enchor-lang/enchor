@@ -623,7 +623,7 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       have hRed := ProcStep.offer_red hStep
       cases hRed
       rename_i l hmem
-      exact ⟨Y₁, .step _ _ [] _ (.offer q l brs Y₁ (hSub hmem)), hY₁, Or.inl rfl⟩
+      exact ⟨Y₁, .step _ _ [] _ (.offer q l brs Y₁ (hSub.subset hmem)), hY₁, Or.inl rfl⟩
   | botLam => exact absurd hStep (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
   | bottom Q =>
       rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hRed, -, -⟩

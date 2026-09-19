@@ -721,7 +721,7 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
 inductive ProphecyRedNC (FSig : List Network.EffSig) (D : List Network.ProcDef)
     (Θ : Network.PCtx) (Γ : Network.TyCtx) (ē : List Effect) : Proc → Proc → Prop where
   | prune (q : PName) (branches branches' : List (BrLabel × Proc))
-      (hSub : branches' ⊆ branches) (hNonempty : branches' ≠ []) :
+      (hSub : branches'.Sublist branches) (hNonempty : branches' ≠ []) :
       ProphecyRedNC FSig D Θ Γ ē (Proc.offer q branches) (Proc.offer q branches')
   | commute (F : Network.Frame) (B : DegenerateFrame) (P : Proc)
       (hSide : ∀ (h : Network.Handler), F = Network.Frame.handle h →

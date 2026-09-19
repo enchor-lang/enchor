@@ -268,8 +268,16 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
   -- τ, ē unconstrained), so `&_q {}` is untypeable and pruning to it would break
   -- preservation.  The appendix's "dropping branches preserves typing" tacitly
   -- assumes this.
+  --
+  -- The kept branches form a *sublist* (order-preserving, no duplication), not
+  -- merely a subset.  Soundness needs this: with repeated labels,
+  -- `&{(l,A),(l,B)} ⇝ &{(l,B)}` would let the real step pick `A` while the
+  -- pruned process can only pick `B`.  A sublist keeps "labels are distinct"
+  -- invariant, which is what `ParRed.strip` assumes of the offer it fires.
+  -- (The intended use — cutting a merged `ite`-observer offer back to one
+  -- side — is a prefix or suffix, hence a sublist.)
   | prune (q : PName) (branches : List (BrLabel × Proc)) (branches' : List (BrLabel × Proc))
-      (hSub : branches' ⊆ branches) (hNonempty : branches' ≠ []) :
+      (hSub : branches'.Sublist branches) (hNonempty : branches' ≠ []) :
       ProphecyRed FSig D Θ Γ ē (Proc.offer q branches) (Proc.offer q branches')
 
   -- (Commute2)   ℱ[ℬ[P]]  ⇝  ℬ[(shift ℱ)[P]]

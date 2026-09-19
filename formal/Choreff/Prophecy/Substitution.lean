@@ -184,7 +184,7 @@ theorem prophecyRed_subst
       simp only [substProc]
       refine .prune q _ _ ?_ ?_
       · rw [Network.substBrs_eq_map, Network.substBrs_eq_map]
-        exact List.map_subset _ hSub
+        exact hSub.map _
       · cases brs' with
         | nil => exact absurd rfl hNe
         | cons b rest => simp [Network.substBrs]
@@ -441,7 +441,7 @@ theorem prophecyRed_shift
       simp only [Network.shiftProc]
       refine .prune q _ _ ?_ ?_
       · rw [Network.shiftBrs_eq_map, Network.shiftBrs_eq_map]
-        exact List.map_subset _ hSub
+        exact hSub.map _
       · cases brs' with
         | nil => exact absurd rfl hNe
         | cons b rest => simp [Network.shiftBrs]
