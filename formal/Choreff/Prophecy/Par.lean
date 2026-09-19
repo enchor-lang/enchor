@@ -1143,7 +1143,7 @@ theorem StrongPar.handle {Γ : Network.TyCtx} {qs : List PName} {P P' : Proc}
 -- Typing is needed, and closedness with it: for `bottom`, `⊥ Q` steps only when
 -- `Q` is literally `⊥`, which follows from `Q : ⊥` only for a closed `Q`.
 
-private theorem Network.Frame.subst_shift_self (c : Nat) (w : Network.Val) (f : Network.Frame) :
+theorem Network.Frame.subst_shift_self (c : Nat) (w : Network.Val) (f : Network.Frame) :
     Network.Frame.subst c w (Network.shiftFrame c 1 f) = f := by
   cases f with
   | appL Q => simp [Network.Frame.subst, Network.shiftFrame, Network.lem_subst_shift_cancel]
@@ -1571,7 +1571,7 @@ theorem ProcStep.call_decomp {f : ProcName} {ps : List PName} {R : Proc} {l : Ne
 -- relating the two contexts (stated at the filler `#0` that `ProcRed.pHandle`
 -- builds its continuation from).
 
-private theorem EvalCtx.fill_raise_ite_shape {ctx : Network.EvalCtx} {eff : Effect}
+theorem EvalCtx.fill_raise_ite_shape {ctx : Network.EvalCtx} {eff : Effect}
     {v : Network.Val} {C A B : Proc}
     (hEq : ctx.fill (.raise eff (.val v)) = .ite C A B) :
     ∃ ctx₀ : Network.EvalCtx, ctx = ctx₀ ++ [.ite A B] ∧

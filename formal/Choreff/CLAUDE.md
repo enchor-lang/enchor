@@ -241,7 +241,9 @@ also carrying the result type `τ`. This is not cosmetic — see "Why typed" bel
   two `DegenerateHdlCtx` shapes appear as `handleEff`/`handleRet`) because Lean's
   `induction` tactic does not support mutual inductives. Reuses `Network.TypedEC` for the
   pure-`Frame` layer.
-- `ProphecyRed` — `compute` (silent `ProcRed`), `prune` (drop branches, must leave one),
+- `ProphecyRed` — `compute` (silent `ProcRed`), `prune` (keep a *sublist* of the branches,
+  at least one — sublist, not subset, so that distinct labels stay distinct; soundness
+  needs it),
   `commute` (swap a `Frame` past a `DegenerateFrame`, shifting the frame past its
   binders), `bottom` (unfold `⊥` in `⊥ P`), `botLam` (fold `λ x:⊥. ⊥` back to `⊥`).
   `botLam` is the only rule with a value on the left — see `ProphecyRed.from_val`
@@ -400,6 +402,41 @@ Lemma R for `send`/`recv`/`select`/`offer`.
 **Network relation.**  `NetProphecyStar` (pointwise, fixed `T`) is used rather than chains
 of `ProphecyStep` (Defs.lean), whose `∃ τ ē` per step would not fix the types a chain is
 bifurcated at.  `EvalCtx.leaf_unique` rules out a process communicating with itself.
+
+### Soundness.lean
+
+`thm:prophecy-soundness` — **fully proved, no `sorry`s**.  Unlike completeness, no
+standardization is needed: pushing one prophecy step past one real step leaves at most
+one real step, and the `⇝*` residue lands on the *result* side, where it is only composed.
+So the chain is consumed one step at a time (a strip-lemma induction).
+
+- **`ParRed.strip`** (`lem:soundness-step`, generalised to `⇛`): `P ⇛ P₂`, `P →μ P₁` gives
+  `StripConcl`: `μ = τ ∧ P₁ ⇝* P₂`, or `P₂ →μ P₃ ∧ P₁ ⇝* P₃`, or `OfferFail` (the prophecy
+  side pruned the fired label).  Induction on the `ParRed` derivation at `Γ = []`; root
+  rules via `root_strip` (forward Lemma R); (p-handle) via **`ParRed.raise_fwd`** (forward
+  mirror of `ParRedInt.raise_inv`, needed because `raise_prophecy`'s value clause is at an
+  arbitrary `τarg`, which `sub_prophecy` cannot use).  `soundness_step` is the `⇝` instance.
+- **`proc_soundness`**: over a whole `⇝*` chain.
+- **`net_soundness`**: pointwise at `T`, mirroring `net_completeness`.
+
+Three repairs relative to the appendix, each a premise:
+- *recv typing* (`hP₁` / `hTy`): the real step's result must be typed at `T`.  Without it
+  the lemma is false: `(λz:Bool. M)(recv ⊥)` receiving `()` gives an untypable `P₁`, from
+  which no typed `⇝` step starts.
+- *distinct labels* (`OfferNodup` / `hNodup`): with `&{(l,A),(l,B)} ⇝ &{(l,B)}` and the real
+  step picking `A`, nothing relates `A` to `B`.  Pruning keeps a sublist, so this persists.
+- *Prune position*: the appendix states the Prune hypothesis only for a root offer.
+  Here it is an outcome (`OfferFail`), refuted at network level by **`SelectCoherent 𝒩₀`**
+  (if `p` can select `l` towards `q` and `q` offers from `p`, the offer has `l`).
+  `SelectCoherent.of_star` transports it backwards along `⇝*` (the appendix's step (i)),
+  so for `⟦M⟧` it suffices to prove it for the projection of a normal form — the
+  appendix's steps (ii)–(viii).  Beware its step (v): `redexAt.ite` lets `q`'s redex be an
+  `ite` observed by `q` (a merged offer), not a select; unique decomposition still gives
+  `Δ = Δ'` since that `ite` is a redex at its owner `p`.
+
+Supporting: `ParRed.offer_track` (`lem:prophecy-select` (1)), `val_source_{rigid,bot,lam,fix}`,
+`val_domain_swap_src`, `recv_redex_target`, `ProcStep.root_silent_det`,
+`ProcStep.raise_stuck`, `star_{app,ite,raise,handle}`.
 
 ### Projection.lean
 

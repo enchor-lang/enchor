@@ -34,3 +34,4 @@ import Choreff.Steps
 import Choreff.BotSlack
 import Choreff.Prophecy.Par
 import Choreff.Prophecy.Completeness
+import Choreff.Prophecy.Soundness

@@ -457,20 +457,6 @@ theorem OfferNodup.par {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' :
 
 -- ═══ Root rules against a real step ═════════════════════════════════════════
 
-/-- `subst` undoes the shift a frame picks up when it moves under a binder. -/
-theorem Frame.subst_shift_self' (c : Nat) (w : Network.Val) (f : Network.Frame) :
-    Network.Frame.subst c w (Network.shiftFrame c 1 f) = f := by
-  cases f with
-  | appL Q => simp [Network.Frame.subst, Network.shiftFrame, Network.lem_subst_shift_cancel]
-  | appR u => simp [Network.Frame.subst, Network.shiftFrame, Network.lem_subst_shift_cancel_val]
-  | ite Pt Pe => simp [Network.Frame.subst, Network.shiftFrame, Network.lem_subst_shift_cancel]
-  | handle h =>
-      cases h with
-      | mk e tx tk be tr br =>
-          simp [Network.Frame.subst, Network.shiftFrame, Network.shiftHandler,
-            Network.substHandler, Network.lem_subst_shift_cancel]
-  | raise e => simp [Network.Frame.subst, Network.shiftFrame]
-
 /-- A step of `f[X]`, `X` not a value: inside `X`, or a root contraction. -/
 theorem ProcStep.frame_decomp {f : Network.Frame} {X Y : Proc} {μ : Network.PLabel}
     (h : Network.ProcStep FSig D (f.fill X) μ Y) (hX : ¬ IsVal X) :
@@ -640,7 +626,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                   cases hRX with
                   | pApp =>
                       refine Or.inr (Or.inl ⟨_, .step _ _ [] _ (.pApp t _ w), Or.inl ?_⟩)
-                      rw [Network.substProc_frame_fill, Frame.subst_shift_self']; rfl
+                      rw [Network.substProc_frame_fill, Network.Frame.subst_shift_self]; rfl
           · -- a handler catching a raise in `(λ x:t. R) Q`: the raise is in `Q`,
             -- which the side condition types without the handled effect
             obtain ⟨hd, ctx, v, rfl, hX, hNB⟩ := ProcRed.frame_root hR (by simp [IsVal])
@@ -754,17 +740,6 @@ theorem ParRed.recv_redex_target {Γ : Network.TyCtx} {τ : Ty} {ē : List Effec
 -- the `⇝*` clause of `raise_prophecy` (stated at an arbitrary `τarg`) does not.
 -- Mirror image of `ParRedInt.raise_inv`.
 
-theorem EvalCtx.fill_raise_ite_shape' {ctx : Network.EvalCtx} {eff : Effect}
-    {v : Network.Val} {C A B : Proc}
-    (hEq : ctx.fill (.raise eff (.val v)) = .ite C A B) :
-    ∃ ctx₀ : Network.EvalCtx, ctx = ctx₀ ++ [.ite A B] ∧
-      C = ctx₀.fill (.raise eff (.val v)) := by
-  rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
-  · rw [Network.EvalCtx.fill_nil] at hEq; simp at hEq
-  · rw [Network.EvalCtx.fill_snoc] at hEq
-    cases g <;> simp only [Network.Frame.fill, Proc.ite.injEq, reduceCtorEq] at hEq
-    exact ⟨ctx₀, by rw [hEq.2.1, hEq.2.2], hEq.1.symm⟩
-
 def RaiseFwdConcl (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : Network.PCtx)
     (sig : Network.EffSig) (eff : Effect) (τ : Ty) (ē : List Effect)
     (B : Proc) (ctx : Network.EvalCtx) (v : Network.Val) : Prop :=
@@ -852,7 +827,7 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | ite Γ' Pc Pc' P1 P1' P2 P2' τ' ē' hc h1 h2 ihc =>
       subst hΓ
       intro ctx v hEq hNB
-      obtain ⟨ctx₁, rfl, hPc⟩ := EvalCtx.fill_raise_ite_shape' hEq.symm
+      obtain ⟨ctx₁, rfl, hPc⟩ := EvalCtx.fill_raise_ite_shape hEq.symm
       have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
         hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
       obtain ⟨ctx', v', hB, hNB', hval, hcont⟩ := ihc rfl hPc hNB₁
@@ -1601,6 +1576,241 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 simpa using this
             exact (ParRed.subst (Γ₁ := []) hWFD (hvvCont.typed_left hWFF hWFD) hvvCont
               hInner).toStar hWFF hWFD
+
+/-- `lem:soundness-step` as stated in the appendix: one prophecy step against one
+real step (with the three repairs; see the file header). -/
+theorem soundness_step (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P P₁ P₂ : Proc} {μ : Network.PLabel}
+    (hRed : ProphecyProcRed FSig D Θ [] τ ē P P₂)
+    (hStep : Network.ProcStep FSig D P μ P₁)
+    (hP₁ : TypedN FSig D Θ [] P₁ τ ē)
+    (hNodup : ∀ q l, μ = .offerL q l → OfferNodup P) :
+    StripConcl FSig D Θ τ ē μ P₁ P₂ :=
+  ParRed.strip hWFF hWFD rfl (ParRed.ofProphecy hWFF hWFD hRed) hStep hP₁ hNodup
+
+theorem OfferFail.star (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {μ : Network.PLabel} {P P' : Proc}
+    (hF : OfferFail μ P) (h : ProphecyProcRedStar FSig D Θ Γ τ ē P P') : OfferFail μ P' := by
+  induction h with
+  | refl => exact hF
+  | trans A B C hAB _ ih => exact ih (hF.par (ParRed.ofProphecy hWFF hWFD hAB))
+
+-- ═══ Soundness, single process ══════════════════════════════════════════════
+
+/-- **Soundness, single process**, over a whole `⇝*` chain.  A strip-lemma
+induction: each prophecy step of the chain turns the real step into at most one
+real step further along, and the `⇝*` residue lands on the result side, where it
+is only composed. -/
+theorem proc_soundness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {τ : Ty} {ē : List Effect} {P P₀ : Proc}
+    (hChain : ProphecyProcRedStar FSig D Θ [] τ ē P P₀) :
+    ∀ {μ : Network.PLabel} {P₁ : Proc}, Network.ProcStep FSig D P μ P₁ →
+      TypedN FSig D Θ [] P₁ τ ē →
+      (∀ q l, μ = .offerL q l → OfferNodup P) →
+      StripConcl FSig D Θ τ ē μ P₁ P₀ := by
+  induction hChain with
+  | refl A =>
+      intro μ P₁ hStep _ _
+      exact Or.inr (Or.inl ⟨P₁, hStep, .refl _⟩)
+  | trans A B C hAB hBC ih =>
+      intro μ P₁ hStep hP₁ hNd
+      have hPar := ParRed.ofProphecy hWFF hWFD hAB
+      rcases ParRed.strip hWFF hWFD rfl hPar hStep hP₁ hNd with
+        ⟨hμ, hS⟩ | ⟨P₃, hStep₃, hS⟩ | hF
+      · exact Or.inl ⟨hμ, hS.append hBC⟩
+      · have hP₃ := preservation_prophecy_star hWFF hWFD hS hP₁
+        have hNd' : ∀ q l, μ = .offerL q l → OfferNodup B := by
+          intro q l hμ
+          subst hμ
+          obtain ⟨ctx, brs, hAeq⟩ := ProcStep.offer_shape hStep
+          exact OfferNodup.par (hNd q l rfl) hAeq hPar
+        exact (ih hStep₃ hP₃ hNd').prepend hS
+      · exact Or.inr (Or.inr (hF.star hWFF hWFD hBC))
+
+-- ═══ Soundness, network level (thm:prophecy-soundness) ══════════════════════
+
+/-- The coherence the target network must have for a prune to be harmless: when
+`p` can select `l` towards `q` and `q` offers from `p` in evaluation position, the
+offer contains `l`.  For `⟦M⟧` this is the choreography argument of the
+appendix's `thm:prophecy-soundness` (steps i–viii); it is a hypothesis here. -/
+def SelectCoherent (FSig : List Network.EffSig) (D : List Network.ProcDef)
+    (N₀ : Network.Network) : Prop :=
+  ∀ (p q : PName) (l : BrLabel) (X Y : Proc) (ctx : Network.EvalCtx)
+    (brs : List (BrLabel × Proc)),
+    N₀.lookup p = some X → Network.ProcStep FSig D X (.selectL q l) Y →
+    N₀.lookup q = some (Network.EvalCtx.fill ctx (.offer p brs)) → l ∈ brs.map Prod.fst
+
+theorem NetProphecyStar.target {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    (h : NetProphecyStar FSig D Θ T N N₀) {p : PName} {X : Proc}
+    (hX : N.lookup p = some X) :
+    ∃ P₀, N₀.lookup p = some P₀ ∧ ProphecyProcRedStar FSig D Θ [] (T p).1 (T p).2 X P₀ := by
+  rcases h p with ⟨hn, -⟩ | ⟨P, P', hP, hP', hc⟩
+  · rw [hX] at hn; cases hn
+  · rw [hX] at hP; cases hP; exact ⟨P', hP', hc⟩
+
+/-- Updating one process on both sides of a pointwise chain. -/
+theorem NetProphecyStar.insert {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    (h : NetProphecyStar FSig D Θ T N N₀) (p : PName) {X X₀ : Proc}
+    (hX : ProphecyProcRedStar FSig D Θ [] (T p).1 (T p).2 X X₀) :
+    NetProphecyStar FSig D Θ T (N.insert p X) (N₀.insert p X₀) := by
+  intro r
+  by_cases hr : r = p
+  · subst hr
+    exact Or.inr ⟨_, _, Finmap.lookup_insert _, Finmap.lookup_insert _, hX⟩
+  · rw [Finmap.lookup_insert_of_ne _ hr, Finmap.lookup_insert_of_ne _ hr]
+    exact h r
+
+/-- Updating one process on the source side only. -/
+theorem NetProphecyStar.update {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    (h : NetProphecyStar FSig D Θ T N N₀) (p : PName) {X X₀ : Proc}
+    (hX₀ : N₀.lookup p = some X₀)
+    (hX : ProphecyProcRedStar FSig D Θ [] (T p).1 (T p).2 X X₀) :
+    NetProphecyStar FSig D Θ T (N.insert p X) N₀ := by
+  intro r
+  by_cases hr : r = p
+  · subst hr
+    exact Or.inr ⟨_, _, Finmap.lookup_insert _, hX₀, hX⟩
+  · rw [Finmap.lookup_insert_of_ne _ hr]
+    exact h r
+
+/-- **`thm:prophecy-soundness`**.  If `𝒩 ⇝* 𝒩₀` (pointwise at `T`) and `𝒩 →lbl 𝒩'`,
+then `𝒩₀` matches the step and `𝒩'` catches up by `⇝*` — or, for a silent step,
+the step was absorbed and `𝒩' ⇝* 𝒩₀` already.
+
+Generalises the appendix's `⟦M⟧` to any `𝒩₀`; what the proof needs of it is
+`SelectCoherent`.  `hTy` (the result is typed at `T`) is the `recv` repair, and
+`hNodup` (offers in evaluation position have distinct labels) the repair for
+repeated labels. -/
+theorem net_soundness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {T : PName → Ty × List Effect} {N N₀ N' : Network.Network} {lbl : Network.NLabel}
+    (hRel : NetProphecyStar FSig D Θ T N N₀)
+    (hStep : Network.NetStep FSig D N lbl N')
+    (hTy : ∀ p P, N'.lookup p = some P → TypedN FSig D Θ [] P (T p).1 (T p).2)
+    (hNodup : ∀ p P, N.lookup p = some P → OfferNodup P)
+    (hCoh : SelectCoherent FSig D N₀) :
+    (lbl = .silent ∧ NetProphecyStar FSig D Θ T N' N₀) ∨
+      ∃ Ñ, Network.NetStep FSig D N₀ lbl Ñ ∧ NetProphecyStar FSig D Θ T N' Ñ := by
+  cases hStep with
+  | tau p ctx P P' _ hLk hRed =>
+      obtain ⟨P₀, hP₀, hChain⟩ := hRel.target hLk
+      rcases proc_soundness hWFF hWFD hChain (.step P P' ctx .silent hRed)
+          (hTy p _ (Finmap.lookup_insert _)) (fun q l h => by cases h) with
+        ⟨-, hS⟩ | ⟨P₃, hS₃, hS⟩ | ⟨q, l, -, -, h, -, -⟩
+      · exact Or.inl ⟨rfl, hRel.update p hP₀ hS⟩
+      · cases hS₃ with
+        | step R R' ctx' _ hRed' =>
+            exact Or.inr ⟨_, .tau p ctx' R R' N₀ hP₀ hRed', hRel.insert p hS⟩
+      · cases h
+  | com p q ctx1 ctx2 P1 P1' P2 P2' _ c h1 h2 hRed1 hRed2 =>
+      by_cases hpq : p = q
+      · -- a process cannot expose both a `send` and a `recv` redex
+        subst hpq
+        have heq : ctx1.fill P1 = ctx2.fill P2 := by
+          rw [h1] at h2; exact Option.some.inj h2
+        obtain ⟨hL1, hNV1⟩ := ProcRed.labelled_leaf (by simp) hRed1
+        obtain ⟨hL2, hNV2⟩ := ProcRed.labelled_leaf (by simp) hRed2
+        have hP := EvalCtx.leaf_unique hL1 hL2 hNV1 hNV2 ctx1 heq
+        subst hP
+        cases hRed1; cases hRed2
+      · obtain ⟨Pp, hPp, hChainP⟩ := hRel.target h1
+        obtain ⟨Pq, hPq, hChainQ⟩ := hRel.target h2
+        rcases proc_soundness hWFF hWFD hChainP (.step P1 P1' ctx1 _ hRed1)
+            (hTy p _ (by rw [Finmap.lookup_insert_of_ne _ hpq, Finmap.lookup_insert]))
+            (fun q l h => by cases h) with
+          ⟨h, -⟩ | ⟨Sp, hSp, hSP⟩ | ⟨_, _, _, _, h, -, -⟩
+        · cases h
+        · rcases proc_soundness hWFF hWFD hChainQ (.step P2 P2' ctx2 _ hRed2)
+              (hTy q _ (Finmap.lookup_insert _)) (fun q l h => by cases h) with
+            ⟨h, -⟩ | ⟨Sq, hSq, hSQ⟩ | ⟨_, _, _, _, h, -, -⟩
+          · cases h
+          · cases hSp with
+            | step R1 R1' c1 _ hR1 =>
+            cases hSq with
+            | step R2 R2' c2 _ hR2 =>
+              refine Or.inr ⟨_, .com p q c1 c2 R1 R1' R2 R2' N₀ c hPp hPq hR1 hR2, ?_⟩
+              exact (hRel.insert p hSP).insert q hSQ
+          · cases h
+        · cases h
+  | select p q ctx1 ctx2 P1 P1' P2 P2' _ l h1 h2 hRed1 hRed2 =>
+      by_cases hpq : p = q
+      · subst hpq
+        have heq : ctx1.fill P1 = ctx2.fill P2 := by
+          rw [h1] at h2; exact Option.some.inj h2
+        obtain ⟨hL1, hNV1⟩ := ProcRed.labelled_leaf (by simp) hRed1
+        obtain ⟨hL2, hNV2⟩ := ProcRed.labelled_leaf (by simp) hRed2
+        have hP := EvalCtx.leaf_unique hL1 hL2 hNV1 hNV2 ctx1 heq
+        subst hP
+        cases hRed1; cases hRed2
+      · obtain ⟨Pp, hPp, hChainP⟩ := hRel.target h1
+        obtain ⟨Pq, hPq, hChainQ⟩ := hRel.target h2
+        rcases proc_soundness hWFF hWFD hChainP (.step P1 P1' ctx1 _ hRed1)
+            (hTy p _ (by rw [Finmap.lookup_insert_of_ne _ hpq, Finmap.lookup_insert]))
+            (fun q l h => by cases h) with
+          ⟨h, -⟩ | ⟨Sp, hSp, hSP⟩ | ⟨_, _, _, _, h, -, -⟩
+        · cases h
+        · rcases proc_soundness hWFF hWFD hChainQ (.step P2 P2' ctx2 _ hRed2)
+              (hTy q _ (Finmap.lookup_insert _))
+              (fun _ _ _ => hNodup q _ h2) with
+            ⟨h, -⟩ | ⟨Sq, hSq, hSQ⟩ | ⟨q', l', ctx₀, brs₀, hμ, hPq₀, hl⟩
+          · cases h
+          · cases hSp with
+            | step R1 R1' c1 _ hR1 =>
+            cases hSq with
+            | step R2 R2' c2 _ hR2 =>
+              refine Or.inr ⟨_, .select p q c1 c2 R1 R1' R2 R2' N₀ l hPp hPq hR1 hR2, ?_⟩
+              exact (hRel.insert p hSP).insert q hSQ
+          · -- the prophecy chain pruned `l` from `q`'s offer, but `p` still selects it
+            simp only [Network.PLabel.offerL.injEq] at hμ
+            obtain ⟨rfl, rfl⟩ := hμ
+            exact absurd (hCoh p q l Pp Sp ctx₀ brs₀ hPp hSp (hPq₀ ▸ hPq)) hl
+        · cases h
+
+/-- Offer tracking along a whole chain. -/
+theorem ProphecyProcRedStar.offer_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (h : ProphecyProcRedStar FSig D Θ Γ τ ē P P') :
+    ∀ ctx q brs, P = Network.EvalCtx.fill ctx (.offer q brs) →
+      ∃ ctx' brs', P' = Network.EvalCtx.fill ctx' (.offer q brs') ∧
+        (brs'.map Prod.fst).Sublist (brs.map Prod.fst) := by
+  induction h with
+  | refl => intro ctx q brs hP; exact ⟨ctx, brs, hP, List.Sublist.refl _⟩
+  | trans A B C hAB _ ih =>
+      intro ctx q brs hP
+      obtain ⟨ctx₁, brs₁, hB, hs₁⟩ := (ParRed.ofProphecy hWFF hWFD hAB).offer_track ctx q brs hP
+      obtain ⟨ctx₂, brs₂, hC, hs₂⟩ := ih ctx₁ q brs₁ hB
+      exact ⟨ctx₂, brs₂, hC, hs₂.trans hs₁⟩
+
+/-- A select step keeps the source's type. -/
+theorem ProcStep.select_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {X Y : Proc} {q : PName} {l : BrLabel} {τ : Ty} {ē : List Effect}
+    (hX : TypedN FSig D Θ [] X τ ē) (h : Network.ProcStep FSig D X (.selectL q l) Y) :
+    TypedN FSig D Θ [] Y τ ē := by
+  cases h with
+  | step R R' ctx _ hRed =>
+      obtain ⟨σ, ρ, hEC, hR⟩ := Network.lem_effectsToContexts FSig D hWFF hWFD Θ [] ctx τ ē R hX
+      cases hRed with
+      | choice =>
+          exact Network.lem_contextSub FSig D hWFF hWFD Θ [] ctx σ τ ρ ē hEC _
+            (Network.lem_inv_choose Θ [] _ _ _ σ ρ hR).2
+
+/-- `SelectCoherent` transfers backwards along `⇝*` (the appendix's step (i)): the
+offer only loses labels, and the select is still there at the end of `p`'s chain.
+So downstream it suffices to establish it for the projection of a normal form. -/
+theorem SelectCoherent.of_star (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    (hRel : NetProphecyStar FSig D Θ T N N₀)
+    (hTy₀ : ∀ p P, N₀.lookup p = some P → TypedN FSig D Θ [] P (T p).1 (T p).2)
+    (hCoh : SelectCoherent FSig D N₀) : SelectCoherent FSig D N := by
+  intro p q l X Y ctx brs hX hStepX hQ
+  obtain ⟨X₀, hX₀, hChainX⟩ := hRel.target hX
+  obtain ⟨Q₀, hQ₀, hChainQ⟩ := hRel.target hQ
+  have hXty := hChainX.source_typed hWFF hWFD (hTy₀ p X₀ hX₀)
+  rcases proc_soundness hWFF hWFD hChainX hStepX (ProcStep.select_typed hWFF hWFD hXty hStepX)
+      (fun _ _ h => by cases h) with ⟨h, -⟩ | ⟨Y₀, hY₀, -⟩ | ⟨_, _, _, _, h, -, -⟩
+  · cases h
+  · obtain ⟨ctx₀, brs₀, rfl, hs⟩ := hChainQ.offer_track hWFF hWFD ctx p brs rfl
+    exact hs.subset (hCoh p q l X₀ Y₀ ctx₀ brs₀ hX₀ hY₀ hQ₀)
+  · cases h
 
 end Prophecy
 

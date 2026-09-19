@@ -52,16 +52,17 @@ Choreff/
     Projection.lean           -- projection_normal_step / projection_normal
     Par.lean                  -- parallel prophecy reduction + Crary's standardization
     Completeness.lean         -- thm:prophecy-completeness (net_completeness), Gap 1 retyping
+    Soundness.lean            -- thm:prophecy-soundness (net_soundness), strip lemma
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
 ```
 
 Import order inside `Prophecy/`: `Defs → Ctx → Preservation → Substitution → Projection`
 (`Substitution` needs `preservation_prophecy` for `sub_prophecy`).  `Par.lean` (parallel
-prophecy reduction) sits after `ProjSubst`.
+prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after it.
 
 ## Proof Status
 
-`lake build` succeeds (708 jobs). Everything is proved except the `sorry`s listed at the
+`lake build` succeeds (717 jobs). Everything is proved except the `sorry`s listed at the
 end of this section.
 
 | Theorem | File | What it says |
@@ -101,6 +102,9 @@ end of this section.
 | `ParStar.bifurcate` | `Prophecy/Par.lean` | **bifurcation**: `⇝*` is real steps then internal steps only (Crary's Lemma 9) |
 | `proc_completeness` | `Prophecy/Completeness.lean` | completeness for one process, over a whole `⇝*` chain (`lem:completeness-step`) |
 | `net_completeness` | `Prophecy/Completeness.lean` | **`thm:prophecy-completeness`**: `𝒩 ⇝* 𝒩₁ →μ Ñ` gives `𝒩 →τ* →μ 𝒩' ⇝* Ñ` |
+| `ParRed.strip` / `soundness_step` | `Prophecy/Soundness.lean` | `lem:soundness-step`: a prophecy step and a real step close to a square (or the prune removed the fired label) |
+| `proc_soundness` | `Prophecy/Soundness.lean` | soundness for one process, over a whole `⇝*` chain (strip-lemma induction) |
+| `net_soundness` | `Prophecy/Soundness.lean` | **`thm:prophecy-soundness`**: `𝒩 ⇝* 𝒩₀`, `𝒩 →μ 𝒩'` gives `𝒩₀ →μ Ñ` with `𝒩' ⇝* Ñ` (or, for τ, `𝒩' ⇝* 𝒩₀`) |
 | `lem_existenceCommuteNF` / `lem_existenceNormalForm` | `Steps.lean` | every choreography reduces to a normal form |
 | `lem_chorNextStepEff` / `lem_chorNextStep` | `Steps.lean` | case-complete "what can `M` do next at `p`" analysis |
 | `lem_proj_redex_to_redex` | `Steps.lean` | a redex's projection can itself take a step |
@@ -125,8 +129,10 @@ head (`SameOffer`).  The equational half is now a `⇝*` statement and is the ne
   `lem_proj_evalCtx` (the existing one wants `Steppable`, which `ChoreoNormRed` does not
   supply).  `Defs`, `Ctx`, `Preservation` and `Substitution` are all clean.
 
-**Not yet started**: prophecy *soundness* (`thm:prophecy-soundness`) and the EPP
-completeness/soundness theorems themselves.
+**Not yet started**: the EPP completeness/soundness theorems themselves.  Their use of
+`net_soundness` must discharge three premises (see `Choreff/CLAUDE.md`, Soundness.lean):
+`N'` typed at `T`, distinct labels at offers in evaluation position, and
+`SelectCoherent` of the projected network.
 
 ## Key Conventions
 
