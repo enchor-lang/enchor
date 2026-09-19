@@ -453,6 +453,9 @@ inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProc
                               merged) :
        ProjHandlerOutOfScope F D hWFF hWFD p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
+         -- DEFERRED (see `DEFERRED.md` §1): the dummy continuation's annotation should be
+         -- `.bot` (the projected resumed type); `projTy effVarTy p` is only equal to it
+         -- because `p ∉ eff.params` and `WFEffSig`.
          (.fix (projTy contVarTy p) (projTy retVarTy p)
                  (.app (.val (.lam (projTy contVarTy p) merged))
                        (.val (.lam (projTy effVarTy p) (.app (.val (.var 2)) (.val .bot))))))

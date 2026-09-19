@@ -128,6 +128,8 @@ ProjCompleteness.lean).  It needed a new prophecy rule, `botVar` (a `⊥`-typed 
 `N'` typed at `T`, distinct labels at offers in evaluation position, and
 `SelectCoherent` of the projected network.
 
+**Deferred clean-ups** (to do after the main theorems): see `DEFERRED.md`.
+
 ## Key Conventions
 
 - **Term variables**: de Bruijn indices (`Nat`). Index 0 = innermost binder. Substitution helpers in `*/Subst.lean`.
