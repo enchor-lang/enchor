@@ -61,15 +61,24 @@ theorem shiftBrs_eq_map (c d : Nat) :
   | []             => rfl
   | (l, b) :: rest => by simp [shiftBrs, shiftBrs_eq_map c d rest]
 
--- ─── ProcRed is preserved under substProc (silent steps only) ────────────────
+-- ─── ProcRed is preserved under substProc ─────────────────────────────────────
 --
 -- The `substProc` counterpart of `ProcRed_shift` (Network/Properties.lean).
--- Like it, `pDef` needs `WFProcDefs` to know the called body is closed.
+-- Like it, `pDef` needs `WFProcDefs` to know the called body is closed.  Any
+-- label: the labelled rules only move subterms around.
 theorem ProcRed_subst {F : List EffSig} {D : List ProcDef} (hWFD : WFProcDefs F D)
-    (i : Nat) (v : Val) {P Q : Proc}
-    (h : ProcRed F D P .silent Q) :
-    ProcRed F D (substProc i v P) .silent (substProc i v Q) := by
+    (i : Nat) (v : Val) {P Q : Proc} {lbl : PLabel}
+    (h : ProcRed F D P lbl Q) :
+    ProcRed F D (substProc i v P) lbl (substProc i v Q) := by
   cases h with
+  | send p c => simp only [substProc, substVal]; exact ProcRed.send p c
+  | recv p c => simp only [substProc, substVal]; exact ProcRed.recv p c
+  | choice p l body => simp only [substProc]; exact ProcRed.choice p l _
+  | offer p l brs body hmem =>
+      simp only [substProc]
+      refine ProcRed.offer p l _ _ ?_
+      rw [substBrs_eq_map]
+      exact List.mem_map.mpr ⟨_, hmem, rfl⟩
   | pApp ty body v0 =>
       simp only [substProc, substVal]
       have hc := substProc_comp 0 i v v0 body

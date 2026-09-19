@@ -389,4 +389,49 @@ theorem evalCtx_fill_pn (Γ : TyCtx) (ctx : EvalCtx) (m : Choreo) :
              fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto,
              fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto⟩
 
+
+-- ─── Which contexts a notion of reduction may fire under ────────────────────
+--
+-- `StepOK Γ lbl ctx`: every process that `ChoreoStep` needs to be steppable for
+-- a redex with label `lbl` is steppable in `ctx` (for `.parts ps` it picks one
+-- member).  It survives descending into the context, so a step at the hole of
+-- `ctx` stays a `ChoreoStep` at the hole of every sub-context.
+
+def StepOK (Γ : TyCtx) : CLabel → EvalCtx → Prop
+  | .norm,      _   => True
+  | .parts ps,  ctx => ∃ p ∈ ps, Steppable p Γ ctx
+  | .com p q,   ctx => Steppable p Γ ctx ∧ Steppable q Γ ctx
+  | .sel p q _, ctx => Steppable p Γ ctx ∧ Steppable q Γ ctx
+
+theorem StepOK.frame {Γ : TyCtx} {lbl : CLabel} {f : Frame} {rest : EvalCtx}
+    (h : StepOK Γ lbl (.frame f rest)) : StepOK Γ lbl rest := by
+  have hs : ∀ {p}, Steppable p Γ (.frame f rest) → Steppable p Γ rest := by
+    intro p hp; cases hp with | frame _ _ _ h => exact h
+  cases lbl with
+  | norm => trivial
+  | parts ps => obtain ⟨p, hp, h⟩ := h; exact ⟨p, hp, hs h⟩
+  | com p q => exact ⟨hs h.1, hs h.2⟩
+  | sel p q l => exact ⟨hs h.1, hs h.2⟩
+
+theorem StepOK.ans {Γ : TyCtx} {lbl : CLabel} {a : AnsCtx} {rest : EvalCtx}
+    (h : StepOK Γ lbl (.ans a rest)) : StepOK (a.binders ++ Γ) lbl rest := by
+  have hs : ∀ {p}, Steppable p Γ (.ans a rest) → Steppable p (a.binders ++ Γ) rest := by
+    intro p hp; cases hp with | ans _ _ _ _ h => exact h
+  cases lbl with
+  | norm => trivial
+  | parts ps => obtain ⟨p, hp, h⟩ := h; exact ⟨p, hp, hs h⟩
+  | com p q => exact ⟨hs h.1, hs h.2⟩
+  | sel p q l => exact ⟨hs h.1, hs h.2⟩
+
+/-- A notion of reduction at a `StepOK` hole is an evaluation step. -/
+theorem ChoreoStep.of_stepOK {F : List CEffSig} {D : List CProcDef} {Γ : TyCtx}
+    {ctx : EvalCtx} {m m' : Choreo} {lbl : CLabel}
+    (hRed : ChoreoRed F D (ctx.boundVariables ++ Γ) m lbl m') (hOK : StepOK Γ lbl ctx) :
+    ∃ elbl, ChoreoStep F D Γ (ctx.fill m) elbl (ctx.fill m') := by
+  cases lbl with
+  | norm => exact ⟨_, .tau_norm "" ctx m m' hRed⟩
+  | parts ps => obtain ⟨p, hp, h⟩ := hOK; exact ⟨_, .tau p ps ctx m m' hRed hp h⟩
+  | com p q => exact ⟨_, .com p q ctx m m' hRed hOK.1 hOK.2⟩
+  | sel p q l => exact ⟨_, .sel p q l ctx m m' hRed hOK.1 hOK.2⟩
+
 end Choreff.Choreo
