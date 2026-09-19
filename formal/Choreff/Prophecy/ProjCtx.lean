@@ -294,4 +294,158 @@ theorem proj_frame_pair_typed
           | handle_handler _ _ _ _ _ hps' _ _ _ => exact absurd hpH hps'
           | handle_bot _ _ _ hps' _ => exact absurd hpH hps'
 
+-- ─── Lemma B: a kept answering context projects to a typed degenerate frame ─
+
+/-- **Lemma B.**  If `p ∈ 𝒜.pn`, the answering context survives projection as a
+`DegenerateFrame` `B` on both sides of the step, typed with the hole at the
+*outer* projected indices (Choreo's inversions give the body at the outer
+`T | ē` exactly). -/
+theorem proj_ansCtx_pair_typed
+    {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
+    {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
+    {p : PName} {Γ : Choreo.TyCtx} {Θ : Choreo.PCtx} {D_n : List ProcDef}
+    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : WFEffSigs (projCEffSigs F))
+    {a : Choreo.AnsCtx} {N N' : Choreo} {T : Choreo.Ty} {ē : List Effect}
+    {P P' nN nN' : Proc}
+    (hT : Choreo.TypedC F D Θ Γ (a.fill N) T ē)
+    (hpa : p ∈ a.pn Γ)
+    (hProj : ProjChoreo F D hWFF hWFD p Γ (a.fill N) P)
+    (hProj' : ProjChoreo F D hWFF hWFD p Γ (a.fill N') P')
+    (hN : ProjChoreo F D hWFF hWFD p (a.binders ++ Γ) N nN)
+    (hN' : ProjChoreo F D hWFF hWFD p (a.binders ++ Γ) N' nN') :
+    ∃ B : DegenerateFrame,
+      Choreo.TypedC F D Θ (a.binders ++ Γ) N T ē ∧
+      (∀ t ∈ a.binders, Choreo.TyEffNodup t) ∧
+      Prophecy.TypedDegenerateCtx (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
+        (.degFrame B .hole) (projTy T p) (projEffRow ē p) (projTy T p) (projEffRow ē p) ∧
+      (DegenerateCtx.degFrame B .hole).tyCtx ++ projCtx Γ p = projCtx (a.binders ++ Γ) p ∧
+      P = B.fill nN ∧ P' = B.fill nN' := by
+  have hWFDn := proj_WFDef_preservation hWFD hDn
+  have hPT := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT p P hProj
+  have hPnOut := Network.lem_pn_in_pctx _ _ hWFFn hWFDn _ _ _ _ _ hPT
+  cases a with
+  | letA t m1 =>
+      simp only [Choreo.AnsCtx.fill, Choreo.AnsCtx.binders, Choreo.AnsCtx.pn,
+        List.singleton_append] at hT hpa hProj hProj' hN hN' ⊢
+      obtain ⟨-, hNdt, hm1, hNt⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hT
+      cases hProj with
+      | letIn_obs _ _ _ _ _ hp _ => exact absurd (Finset.mem_union.mp hpa) hp
+      | letIn_in _ _ _ _ P1 P2 _ h1 h2 =>
+          obtain rfl : P2 = nN := ProjChoreo.inj_eq h2 hN
+          cases hProj' with
+          | letIn_obs _ _ _ _ _ hp _ => exact absurd (Finset.mem_union.mp hpa) hp
+          | letIn_in _ _ _ _ P1' P2' _ h1' h2' =>
+              obtain rfl : P1 = P1' := ProjChoreo.inj_eq h1 h1'
+              obtain rfl : P2' = nN' := ProjChoreo.inj_eq h2' hN'
+              have hP1T := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hm1 p P1 h1
+              have hPn1 := Network.lem_pn_in_pctx _ _ hWFFn hWFDn _ _ _ _ _ hP1T
+              refine ⟨.lamapp (projTy t p) P1, hNt, by simpa using hNdt, ?_,
+                by simp [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx, projCtx], rfl, rfl⟩
+              exact .dfLamapp _ _ _ .hole _ _ _ _ (.hole _ _ _) hP1T
+                (by simp only [Network.pnTy]
+                    exact Finset.union_subset (Finset.union_subset hPn1.1 hPnOut.1) hPn1.2)
+  | selA q r l =>
+      simp only [Choreo.AnsCtx.fill, Choreo.AnsCtx.binders, Choreo.AnsCtx.pn,
+        List.nil_append] at hT hpa hProj hProj' hN hN' ⊢
+      obtain ⟨hqΘ, hrΘ, hNt⟩ := Choreo.lem_inv_sel hT
+      have hmemΘ : ∀ x, x ∈ Θ → p ≠ x → x ∈ Θ \ {p} := fun x hx hne => by
+        simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hx, fun h => hne h.symm⟩
+      cases hProj with
+      | select_sender _ _ _ _ PM hpr hM =>
+          obtain rfl : PM = nN := ProjChoreo.inj_eq hM hN
+          refine ⟨.select r l, hNt, by simp,
+            .dfSelect _ r l .hole _ _ _ _ (hmemΘ r hrΘ hpr) (.hole _ _ _),
+            by simp [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx], rfl, ?_⟩
+          cases hProj' with
+          | select_sender _ _ _ _ PM' _ hM' =>
+              obtain rfl := ProjChoreo.inj_eq hN' hM'
+              rfl
+          | select_receiver _ _ _ _ _ hpq _ => exact absurd rfl hpq
+          | select_obs _ _ _ _ _ _ hpq _ _ => exact absurd rfl hpq
+      | select_receiver _ _ _ _ PM hpq hM =>
+          obtain rfl : PM = nN := ProjChoreo.inj_eq hM hN
+          refine ⟨.offer q l, hNt, by simp,
+            .dfOffer _ q l .hole _ _ _ _ (hmemΘ q hqΘ hpq) (.hole _ _ _),
+            by simp [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx], rfl, ?_⟩
+          cases hProj' with
+          | select_receiver _ _ _ _ PM' _ hM' =>
+              obtain rfl := ProjChoreo.inj_eq hN' hM'
+              rfl
+          | select_sender _ _ _ _ _ hpq' _ => exact absurd rfl hpq'
+          | select_obs _ _ _ _ _ _ _ hpr _ => exact absurd rfl hpr
+      | select_obs _ _ _ _ _ _ hpq hpr _ =>
+          simp only [Finset.mem_insert, Finset.mem_singleton] at hpa
+          rcases hpa with rfl | rfl
+          · exact absurd rfl hpq
+          · exact absurd rfl hpr
+
+-- ─── Lemma C: reading a pinned reduction back from under a `⊥` binder ───────
+
+/-- A dropped `let` layer puts the hole's projection under a `⊥`-typed binder
+it does not use.  Substituting `⊥` for that binder undoes the shift and keeps
+the (term-variable-free) indices. -/
+theorem prophecyStar_unshiftBot {FSig : List Network.EffSig} {D : List ProcDef}
+    {Θ : Network.PCtx} (hWFD : WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {X X' : Proc}
+    (h : ProphecyProcRedStar FSig D Θ (.bot :: Γ) τ ē
+      (Network.shiftProc 0 1 X) (Network.shiftProc 0 1 X')) :
+    ProphecyProcRedStar FSig D Θ Γ τ ē X X' := by
+  have key : ∀ {A B : Proc}, ProphecyProcRedStar FSig D Θ (.bot :: Γ) τ ē A B →
+      ProphecyProcRedStar FSig D Θ Γ τ ē
+        (Network.substProc 0 .bot A) (Network.substProc 0 .bot B) := by
+    intro A B hAB
+    induction hAB with
+    | refl A => exact .refl _
+    | trans A B C hStep _ ih =>
+        exact .trans _ _ _
+          (prophecy_sub (Γ₁ := []) hWFD (TypedN.bot Θ Γ) (by simpa using hStep)) ih
+  simpa [Network.lem_subst_shift_cancel] using key h
+
+-- ─── Lemma D: modularity through an evaluation context ──────────────────────
+
+/-- A Choreo evaluation context as a modularity `Context`. -/
+def evalCtxToContext : Choreo.EvalCtx → Context
+  | .nil => .nil
+  | .frame (.appR V) rest => .appR V (evalCtxToContext rest)
+  | .frame (.ite q mt me) rest => .ite q (evalCtxToContext rest) mt me
+  | .frame (.letL t m) rest => .letL t (evalCtxToContext rest) m
+  | .frame (.handle H) rest => .handle (evalCtxToContext rest) H
+  | .ans (.letA t m) rest => .letR t m (evalCtxToContext rest)
+  | .ans (.selA q r l) rest => .sel q r l (evalCtxToContext rest)
+
+theorem evalCtxToContext_fill (ctx : Choreo.EvalCtx) (M : Choreo) :
+    (evalCtxToContext ctx).fill M = ctx.fill M := by
+  induction ctx with
+  | nil => simp [evalCtxToContext, Context.fill, Choreo.EvalCtx.fill]
+  | frame f rest ih =>
+      cases f <;> simp [evalCtxToContext, Context.fill, Choreo.EvalCtx.fill, ih]
+  | ans a rest ih =>
+      cases a <;> simp [evalCtxToContext, Context.fill, Choreo.EvalCtx.fill, ih]
+
+theorem evalCtxToContext_binders (ctx : Choreo.EvalCtx) :
+    (evalCtxToContext ctx).binders = ctx.boundVariables := by
+  induction ctx with
+  | nil => simp [evalCtxToContext, Context.binders, Choreo.EvalCtx.boundVariables]
+  | frame f rest ih =>
+      cases f <;> simp [evalCtxToContext, Context.binders, Choreo.EvalCtx.boundVariables, ih]
+  | ans a rest ih =>
+      cases a <;> simp [evalCtxToContext, Context.binders, Choreo.EvalCtx.boundVariables, ih]
+
+/-- **Lemma D.**  If `p` occurs in neither hole filler, the two filled contexts
+project identically. -/
+theorem proj_evalCtx_modularity
+    {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
+    {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
+    {p : PName} {Γ : Choreo.TyCtx} (ctx : Choreo.EvalCtx) {M M' : Choreo} {P P' : Proc}
+    (hM : p ∉ pnChoreo (ctx.boundVariables ++ Γ) M)
+    (hM' : p ∉ pnChoreo (ctx.boundVariables ++ Γ) M')
+    (hP : ProjChoreo F D hWFF hWFD p Γ (ctx.fill M) P)
+    (hP' : ProjChoreo F D hWFF hWFD p Γ (ctx.fill M') P') :
+    P = P' := by
+  rw [← evalCtxToContext_fill] at hP hP'
+  rw [← evalCtxToContext_binders] at hM hM'
+  exact lem_proj_modularity F D hWFF hWFD Γ _ M M' p hM hM' hP hP'
+
 end Choreff
