@@ -33,6 +33,7 @@ import Choreff.Prophecy.Projection
 import Choreff.Steps
 
 import Choreff.BotSlack
+import Choreff.SlackSoundness
 import Choreff.Prophecy.Par
 import Choreff.Prophecy.Completeness
 import Choreff.Prophecy.Soundness
