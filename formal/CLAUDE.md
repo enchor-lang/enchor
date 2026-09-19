@@ -43,6 +43,7 @@ Choreff/
     Rename.lean               -- projection under process-name renaming (proj_substPNames)
     Preservation.lean         -- projectability preserved by every ChoreoStep
   BotSlack.lean               -- counterexample to `lem_proj_subst`, and what repairs it
+  SlackSoundness.lean         -- counterexamples to projection soundness (let slack, early return)
   Prophecy/                   -- auxiliary reduction used by the completeness argument
     Defs.lean                 -- DegenerateCtx, TypedDegenerateCtx, ProphecyRed/ProcRed/Star/Step
     Ctx.lean                  -- context algebra (comp/depth/tyCtx/subst/shift) + Network-level helpers
@@ -122,6 +123,11 @@ prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after i
 **Projection completeness is proved** (`projection_completeness`, see `Choreff/CLAUDE.md`,
 ProjCompleteness.lean).  It needed a new prophecy rule, `botVar` (a `⊥`-typed variable
 `⇝ ⊥`), for the network (p-handle) continuation.
+
+**Projection soundness is false as currently defined**: `Choreff/SlackSoundness.lean`
+machine-checks two counterexamples (a `let` whose annotation mentions `p` only as slack;
+a handler whose return clause runs early at processes with no part left in the body).
+A design change to the Choreo semantics and/or EPP is needed first.
 
 **Not yet started**: projection soundness.  Its use of
 `net_soundness` must discharge three premises (see `Choreff/CLAUDE.md`, Soundness.lean):
