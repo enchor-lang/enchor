@@ -54,6 +54,7 @@ Choreff/
     Par.lean                  -- parallel prophecy reduction + Crary's standardization
     Completeness.lean         -- thm:prophecy-completeness (net_completeness), Gap 1 retyping
     Soundness.lean            -- thm:prophecy-soundness (net_soundness), strip lemma
+    ProjCompleteness.lean     -- thm:projection-completeness (projection_completeness)
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
 ```
 
@@ -107,6 +108,9 @@ prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after i
 | `ParRed.strip` / `soundness_step` | `Prophecy/Soundness.lean` | `lem:soundness-step`: a prophecy step and a real step close to a square (or the prune removed the fired label) |
 | `proc_soundness` | `Prophecy/Soundness.lean` | soundness for one process, over a whole `⇝*` chain (strip-lemma induction) |
 | `net_soundness` | `Prophecy/Soundness.lean` | **`thm:prophecy-soundness`**: `𝒩 ⇝* 𝒩₀`, `𝒩 →μ 𝒩'` gives `𝒩₀ →μ Ñ` with `𝒩' ⇝* Ñ` (or, for τ, `𝒩' ⇝* 𝒩₀`) |
+| `proj_ctx_lift_star` / `proj_ctx_lift_step` | `Prophecy/Projection.lean` / `ProjCompleteness.lean` | lift a hole-level `⇝*` / real step through a Choreo evaluation context, at pinned indices, for any label |
+| `proj_parts_redex`, `proj_handle_redex`, `proj_com_redex`, `proj_sel_redex` | `Prophecy/ProjCompleteness.lean` | redex level: acting processes take a real root step then `⇝*`; others `⇝*` |
+| `projection_completeness_red` / `projection_completeness` | `Prophecy/ProjCompleteness.lean` | **`thm:projection-completeness`**: a non-`.norm` step gives `⟦M₁⟧ →μ 𝒩' ⇝* ⟦M₂⟧`; a `.norm` step gives `⟦M₁⟧ ⇝* ⟦M₂⟧` |
 | `lem_existenceCommuteNF` / `lem_existenceNormalForm` | `Steps.lean` | every choreography reduces to a normal form |
 | `lem_chorNextStepEff` / `lem_chorNextStep` | `Steps.lean` | case-complete "what can `M` do next at `p`" analysis |
 | `lem_proj_redex_to_redex` | `Steps.lean` | a redex's projection can itself take a step |
@@ -115,7 +119,11 @@ prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after i
 **No outstanding `sorry`s.**  The last one, `projection_normal`'s `step` case, is closed by
 `projection_normal_ctx` (see `Choreff/CLAUDE.md`, Projection.lean / ProjCtx.lean).
 
-**Not yet started**: the EPP completeness/soundness theorems themselves.  Their use of
+**Projection completeness is proved** (`projection_completeness`, see `Choreff/CLAUDE.md`,
+ProjCompleteness.lean).  It needed a new prophecy rule, `botVar` (a `⊥`-typed variable
+`⇝ ⊥`), for the network (p-handle) continuation.
+
+**Not yet started**: projection soundness.  Its use of
 `net_soundness` must discharge three premises (see `Choreff/CLAUDE.md`, Soundness.lean):
 `N'` typed at `T`, distinct labels at offers in evaluation position, and
 `SelectCoherent` of the projected network.

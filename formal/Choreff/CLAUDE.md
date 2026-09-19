@@ -479,6 +479,45 @@ shift of the context's hole.
 Lemma A, kept answering contexts via Lemma B, dropped ones via Lemma C) when `p` occurs
 in the redex; otherwise the two projections coincide (Lemma D).
 
+`projection_normal_ctx` is now the `.norm` instance of **`proj_ctx_lift_star`**, the same
+induction for any label: the redex-level chain is a hypothesis (`hBase`, at the hole's
+pinned indices), and `Choreo.StepOK` (the steppability the label needs, in
+`Choreo/Semantics.lean`) is what lets `thm_preservation` type the after-step term.
+
+### ProjCompleteness.lean
+
+`thm:projection-completeness` — **fully proved, no `sorry`s**.
+
+- **`projection_completeness_red`**: a step by `ChoreoRed … m lbl m'` with `lbl ≠ .norm`
+  at the hole of a `StepOK` context gives `⟦M₁⟧ →lbl 𝒩' ⇝* ⟦M₂⟧` (`NetStep` then
+  `NetProphecyStar` at `Θ \ {r}` per process — `NetProphecyStar` takes a per-process `Θn`).
+  For `.parts` one real step, at the process `ChoreoStep.tau` picks.
+- **`projection_completeness`**: over any `ChoreoStep`; a `tau_norm` step gives
+  `⟦M₁⟧ ⇝* ⟦M₂⟧` instead (via `projection_normal`).
+- Context level: `proj_ctx_lift_step` lifts a real step through a context the acting
+  process is steppable in (frames via Lemma A; every answering context is dropped, and a
+  dropped `let` is undone by substituting `⊥` into the step, `Network.ProcStep_subst`);
+  `proj_proc_passive` is `proj_ctx_lift_star` or modularity.
+- Redex level: `proj_letVal_redex`, `proj_ite_redex` (observers `prune` the merge),
+  `proj_def_redex` (`proj_substPNames` + closedness), `proj_return_redex`,
+  `proj_handle_redex`, dispatched by `proj_parts_redex`; `proj_com_redex`,
+  `proj_sel_redex`.  Stated with `RedStarAt` except `handle`, which is pinned:
+  substituting the continuation into a chain needs the binder's type.
+- `outScope_handler_chain`: an out-of-scope handler projection `fix …` applied to `w`
+  unrolls (`pFix`, `pApp`) and `prune`s to either clause (`outScopeKont` is the dummy
+  continuation, and equals `⟦cont⟧_r` out of scope).  No unique decomposition needed:
+  the handled body is typed at `Θ = params`, so its projection outside is `⊥`.
+- **`proj_handle_cont_in`** — the gap: the network continuation is
+  `K = λτ. handle (shift ℰ)[#0] (shift h)`, but if `r ∉ pn(T')` (resumed type) the
+  choreography's continuation projects with the variable collapsed to `⊥` and the
+  frames around it collapsed.  `botVar` rewrites `#0`, `lem_proj_evalCtx`'s silent-steps
+  clause collapses the frames; then `sub_prophecy_star` substitutes the chain.  The
+  shifted context's projection is the shifted projection by `EvalCtx.fill_raise_inj`.
+- Helpers: `Network.lem_pHandle_typed` (factored out of `procRed_preservation`: the
+  (p-handle) continuation typed at `contVarTy`), `ProjHandlerInScope.inv`,
+  `Choreo.Steppable.shift`, `prophecy_of_rootRed_under`, `RedStarAt.lam_of`,
+  `Projection.lookup_some`/`lookup_none_iff`/`exists_lookup`/`exists`.
+
 ## Steps.lean
 
 Namespace `Choreff`. Top-level results connecting all three components. Fully proved,
