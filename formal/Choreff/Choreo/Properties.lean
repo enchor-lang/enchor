@@ -4140,4 +4140,109 @@ theorem lem_val_baseat
   | call _ _ _ _ _ _ _ _ _ _ _ _ | handle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     cases hmv
 
+-- ─── Sharp effect erasure: erase from the row only, keeping the type ─────────
+--
+-- `lem_effectErase_strong` erases `eff` from the type as well as from the row,
+-- so its users pay an extra `pnTy τ ⊊ eff.params` hypothesis to rewrite
+-- `eraseEffTy eff τ` back to `τ` (`lem_typeEffectErase`).  That hypothesis is
+-- not available where it matters (a handler whose body type has slack at a
+-- participant absent from the body).
+--
+-- It is not needed.  `eff` can only occur in *covariant* positions of `τ`: a
+-- contravariant position is a domain, and `lem_pnTy_dom_sub_pnChoreo` bounds
+-- the domains by `pn(M) ⊊ eff.params`, so erasure is the identity there
+-- (`lem_typeEffectErase`) and the erased type is a *subtype* of the original.
+-- One `TypedC.sub` then recovers `τ`.
+
+-- `eraseEffTy eff τ ≤ τ` whenever erasure leaves every domain of `τ` alone.
+theorem lem_eraseEffTy_sub {Θ : PCtx} (eff : Effect) :
+    ∀ (τ : Ty), pnTy_dom τ ⊆ eff.params.toFinset → pnTy_dom τ ≠ eff.params.toFinset →
+      pnTy τ ⊆ Θ → TyEffNodup τ → TySub Θ (eraseEffTy eff τ) τ := by
+  intro τ
+  induction τ with
+  | baseat α p =>
+    intro _ _ hΘ _
+    exact TySub.baseat α p (hΘ (by simp [pnTy]))
+  | arrow t1 ps ē t2 _ ih2 =>
+    intro hSub hNe hΘ hNd
+    simp only [pnTy_dom] at hSub hNe
+    have hΘ' := hΘ
+    simp only [pnTy, Finset.union_subset_iff] at hΘ'
+    obtain ⟨⟨⟨hPs, hPn1⟩, hPn2⟩, hPnē⟩ := hΘ'
+    obtain ⟨hNdē, hNd1, hNd2⟩ := hNd
+    -- every subset of `pnTy_dom (arrow …)` sits strictly inside `eff.params`
+    have hStrict : ∀ S : Finset PName, S ⊆ pnTy t1 ∪ pnTy_dom t2 →
+        S ⊆ eff.params.toFinset ∧ S ≠ eff.params.toFinset := fun S hS =>
+      ⟨Finset.Subset.trans hS hSub,
+       fun hEq => hNe (Finset.Subset.antisymm hSub (hEq ▸ hS))⟩
+    have hId1 : eraseEffTy eff t1 = t1 :=
+      lem_typeEffectErase eff t1 (hStrict _ Finset.subset_union_left)
+    have hdom2 := hStrict (pnTy_dom t2) Finset.subset_union_right
+    have hEq := lem_pnTy_eraseEffTy_eq eff (Ty.arrow t1 ps ē t2)
+    simp only [eraseEffTy] at hEq
+    simp only [eraseEffTy]
+    refine TySub.arrow _ _ _ _ _ _ _ _ ?_ (ih2 hdom2.1 hdom2.2 hPn2 hNd2) ?_ hΘ ?_
+    · rw [hId1]; exact TySub.refl t1 hPn1 hNd1
+    · exact le_of_eq hEq
+    · exact ⟨hPnē, fun x hx => (List.mem_filter.mp hx).1, hNdē⟩
+
+-- The sharp version of `lem_effectErase_strong`: the type is unchanged.
+theorem lem_effectErase_row
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hM : TypedC F D Θ Γ M τ ē)
+    (hPn : pnChoreo Γ M ⊆ eff.params.toFinset ∧ pnChoreo Γ M ≠ eff.params.toFinset) :
+    TypedC F D Θ Γ M τ (eraseEffRow eff ē) := by
+  have hErased := lem_effectErase_strong hWFF hWFD hΓ hM hPn
+  have hdom : pnTy_dom τ ⊆ pnChoreo Γ M :=
+    lem_pnTy_dom_sub_pnChoreo F D hWFF hWFD Θ Γ M τ ē hM
+  have hdomSub : pnTy_dom τ ⊆ eff.params.toFinset := Finset.Subset.trans hdom hPn.1
+  have hdomNe : pnTy_dom τ ≠ eff.params.toFinset := fun hEq =>
+    hPn.2 (Finset.Subset.antisymm hPn.1 (hEq ▸ hdom))
+  obtain ⟨-, hPnτ, hPnē⟩ := lem_pn_in_pctx hWFF hWFD hM
+  obtain ⟨hNdτ, hNdē⟩ := lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hM hΓ
+  exact TypedC.sub Θ Γ M _ τ _ _ hErased
+    (lem_eraseEffTy_sub eff τ hdomSub hdomNe hPnτ hNdτ)
+    ⟨Finset.Subset.trans (lem_pnEffRow_eraseEffRow_subset eff ē) hPnē,
+     List.Subset.refl _, lem_EffRowNodup_eraseEffRow eff hNdē⟩
+
+-- ─── The proposed `return` normalizing step preserves typing ────────────────
+--
+--   handle M with H  ↦  let x : H.retVarTy = M in H.retBody      (`.norm`)
+--     when  ¬(H.eff.params ⊆ pn(M))
+--
+-- The side condition is `commute`'s, stated against `pn(M)` alone (no type
+-- annotation): `THandle` types the body at `Θ = H.eff.params`, so it says
+-- `pn(M) ⊊ H.eff.params`, which is exactly `lem_effectErase_row`'s hypothesis.
+-- Dropping the handler is therefore sound: `M` cannot raise the handled effect,
+-- so it can be re-typed without it.
+theorem lem_handle_to_let_typed
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hM : TypedC F D Θ Γ (.handle m h) τ ē)
+    (hNot : ¬(h.eff.params.toFinset ⊆ pnChoreo Γ m)) :
+    TypedC F D Θ Γ (.letIn h.retVarTy m h.retBody) τ ē := by
+  obtain ⟨t, ē₀, _, _, _, hTySub, hEffSub, -, hNdRet, -, -, -, -, -, -, -, -,
+    hSubCont, hContΘ, -, hRetBody, hBody⟩ := lem_inv_handle hWFF hWFD hΓ hM
+  obtain ⟨hPnM, hPnRetTy, -⟩ := lem_pn_in_pctx hWFF hWFD hBody
+  -- `pn(M) ⊊ H.eff.params`
+  have hStrict : pnChoreo Γ m ⊆ h.eff.params.toFinset ∧
+      pnChoreo Γ m ≠ h.eff.params.toFinset :=
+    ⟨hPnM, fun hEq => hNot (hEq ▸ Finset.Subset.refl _)⟩
+  have hΘsub : h.eff.params.toFinset ⊆ Θ := Finset.Subset.trans hSubCont hContΘ
+  have hRetTyΘ : pnTy h.retVarTy ⊆ Θ := Finset.Subset.trans hPnRetTy hΘsub
+  refine TypedC.letIn Θ Γ h.retVarTy τ m h.retBody ē hRetTyΘ ?_ ?_
+  · -- the body, re-typed without the handled effect
+    have hErased := lem_effectErase_row (eff := h.eff) hWFF hWFD hΓ hBody hStrict
+    refine TypedC.sub Θ Γ m h.retVarTy h.retVarTy _ ē
+      (lem_pctx_extend F D _ Θ Γ m _ _ hErased hΘsub)
+      (TySub.refl h.retVarTy hRetTyΘ hNdRet)
+      ⟨hEffSub.1, ?_, hEffSub.2.2⟩
+    intro x hx
+    have hx' : x ∈ h.eff :: ē₀ := List.mem_of_mem_filter hx
+    rcases List.mem_cons.mp hx' with rfl | hx''
+    · exact absurd hx (by simp [eraseEffRow])
+    · exact hEffSub.2.1 hx''
+  · -- the return clause, weakened from `pnTy H.contVarTy` to `Θ`
+    exact TypedC.sub Θ (h.retVarTy :: Γ) h.retBody t τ ē₀ ē
+      (lem_pctx_extend F D _ Θ _ _ _ _ hRetBody hContΘ) hTySub hEffSub
+
 end Choreff.Choreo
