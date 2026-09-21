@@ -136,6 +136,10 @@ A design change to the Choreo semantics and/or EPP is needed first.
 
 **Deferred clean-ups** (to do after the main theorems): see `DEFERRED.md`.
 
+**Paper-style writeup of the prophecy argument** (why the pen-and-paper
+small-step induction fails, and how Crary's standardization replaces it):
+see `STANDARDIZATION.md`.
+
 ## Key Conventions
 
 - **Term variables**: de Bruijn indices (`Nat`). Index 0 = innermost binder. Substitution helpers in `*/Subst.lean`.
