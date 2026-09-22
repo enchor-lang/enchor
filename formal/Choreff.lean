@@ -53,6 +53,8 @@ import Choreff.Deriv.SlackResolved
 import Choreff.Bisim.Tighten
 import Choreff.Bisim.Collapse
 import Choreff.Bisim.Transport
+import Choreff.Bisim.NoHandle
+import Choreff.Bisim.Simulation
 import Choreff.DF.Determinism
 import Choreff.DF.Nodup
 import Choreff.DF.Diamond
