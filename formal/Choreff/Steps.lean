@@ -47,8 +47,9 @@ inductive redexAt (F: List CEffSig) (D: List CProcDef) (Γ : TyCtx) (p : PName) 
     : redexAt F D Γ p Δ
   -- | recv (q : PName) (M: Choreo) (hpq: p ≠ q)
   --   : redexAt F D Γ p (.app (.val (.com q p)) M)
-  | letIn (t : Ty) (M1 M2: Choreo) (hp : p ∈ pnTy t \ (pnChoreo Γ M1))
-    : redexAt F D Γ p (.letIn t M1 M2)
+  -- (No `letIn` case any more: it was the *slack* β of a `let` whose annotation
+  --  mentions `p` while `M₁` does not.  With annotation-free blocking and views tight
+  --  at `p` (`Choreo.TightC`), that β does not exist.)
   | ite (p' : PName) (M M1 M2: Choreo) (hp : p ∈ (pnChoreo Γ M1 ∪ pnChoreo Γ M2) \ pnChoreo Γ M)
     : redexAt F D Γ p (.ite p' M M1 M2)
   | handle (M: Choreo) (H: CHandler) (hp : p ∈ pnCHandler Γ H \ pnChoreo Γ M)
@@ -613,12 +614,12 @@ private lemma lem_raise_ctx_decomp
       h.eff ∉ ctx.boundHandlers →
       SteppableAll h.eff.params Γ ctx ∨
       (∃ (a : AnsCtx) (rest : EvalCtx),
-        ctx = .ans a rest ∧ ¬(h.eff.params.toFinset ⊆ a.pn Γ)) ∨
+        ctx = .ans a rest ∧ ¬(h.eff.params.toFinset ⊆ a.blk Γ)) ∨
       (∃ (outer : EvalCtx) (f : Frame) (a : AnsCtx) (inner : Choreo),
         OnlyFrames outer ∧
         outer.fill (f.fill (a.fill inner)) =
           ctx.fill (.raise h.eff w) ∧
-        ¬(∃ H, f = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ)) := by
+        ¬(∃ H, f = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ)) := by
   intro ctx
   induction ctx with
   | nil =>
@@ -676,7 +677,7 @@ private lemma lem_raise_ctx_decomp
              by simp [EvalCtx.fill, hDecomp'], hCond'⟩
   | ans a rest _ =>
     intro _ Γ _ _ _ _ hSteppable _
-    have hPnA : p ∉ a.pn Γ := by
+    have hPnA : p ∉ a.blk Γ := by
       cases hSteppable with | ans _ _ _ hPn => exact hPn
     right; left
     exact ⟨a, rest, rfl, fun hSub => hPnA (hSub hp)⟩
@@ -700,7 +701,7 @@ theorem lem_chorNextStepEff
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ :∀ t ∈ Γ, Choreo.TyEffNodup t)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : List Effect) (p: PName)
     (hM : TypedC F D Θ Γ M τ ē)
-    (hp : p ∈ pnChoreo Γ M) :
+    (hp : p ∈ pnChoreo Γ M) (hTight : Choreo.TightC p Γ M) :
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
     (∃ (ctx : EvalCtx) (Δ : Choreo),
         Steppable p Γ ctx ∧
@@ -761,25 +762,25 @@ theorem lem_chorNextStepEff
       obtain ⟨hq, hr, hm⟩ := Choreo.lem_inv_sel hM
       rw [not_or] at hpr
       simp [hpr] at hp
-      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m τ ē p hm hp
+      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m τ ē p hm hp (by simp only [Choreo.TightC] at hTight; exact hTight)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
-        exact Or.inl ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, Δ, Steppable.ans _ _ _ _ (by simp [AnsCtx.pn, hpr]) hSteppable, hRedex, by simp [EvalCtx.fill, hDecomp]⟩
+        exact Or.inl ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, Δ, Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpr]) hSteppable, hRedex, by simp [EvalCtx.fill, hDecomp]⟩
       | .inr (.inl ⟨ansCtxs, v, hPn, hDecomp⟩) =>
         exact Or.inr (Or.inl ⟨(AnsCtx.selA q r l) :: ansCtxs, v, ⟨by simp [AnsCtx.pn, hpr], hPn⟩, by simp [hDecomp]⟩)
       | .inr (.inr (.inl ⟨ctx, eff, v, hSteppable, hEff, hBh, hDecomp⟩)) =>
-        exact Or.inr (Or.inr (Or.inl ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, eff, v, Steppable.ans _ _ _ _ (by simp [AnsCtx.pn, hpr]) hSteppable, hEff, hBh,
+        exact Or.inr (Or.inr (Or.inl ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, eff, v, Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpr]) hSteppable, hEff, hBh,
           by simp [EvalCtx.fill, hDecomp]⟩))
       | .inr (.inr (.inr ⟨ctx, i, hSteppable, hIdx, hPnVal, hDecomp⟩)) =>
         exact Or.inr (Or.inr (Or.inr ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, i,
-          Steppable.ans _ _ _ _ (by simp [AnsCtx.pn, hpr]) hSteppable,
+          Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpr]) hSteppable,
           hIdx, by simp [EvalCtx.boundVariables]; exact hPnVal,
           by simp [EvalCtx.fill, EvalCtx.boundVariables, hDecomp]⟩))
   | letIn t m1 m2 =>
     obtain ⟨_, hWFt, hm1ty, hm2ty⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hM
     -- simp only [semiANF] at hSANF
     by_cases hpm1 : p ∈ pnChoreo Γ m1
-    · have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m1 t ē p hm1ty hpm1
+    · have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m1 t ē p hm1ty hpm1 (by simp only [Choreo.TightC] at hTight; exact hTight.2.1)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         exact Or.inl ⟨EvalCtx.frame (Frame.letL t m2) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex,
@@ -794,7 +795,7 @@ theorem lem_chorNextStepEff
         · obtain ⟨a, rest, rfl⟩ := List.exists_cons_of_ne_nil ha
           simp only [List.foldr] at hDecomp
           have hPnA : p ∉ a.pn Γ := hPn.1
-          have hNonHandle : ¬(∃ H, Frame.letL t m2 = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) :=
+          have hNonHandle : ¬(∃ H, Frame.letL t m2 = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) :=
             fun ⟨H, hh, _⟩ => by simp at hh
           exact Or.inl ⟨EvalCtx.nil, .letIn t m1 m2, Steppable.hole _ _,
                         hDecomp ▸ redexAt.norm _ _ (ChoreoRed.commute (Frame.letL t m2) a _ hNonHandle),
@@ -810,71 +811,70 @@ theorem lem_chorNextStepEff
           hIdx, by simp [EvalCtx.boundVariables]; exact hPnVal,
           by simp [EvalCtx.fill, Frame.fill, EvalCtx.boundVariables, hDecomp]⟩))
     · simp [pnChoreo, hpm1] at hp
-      have hInd := lem_chorNextStepEff F D hWFF hWFD (by simp; exact ⟨hWFt, hΓ⟩) Θ m2 τ ē p hm2ty
+      have hT2 : Choreo.TightC p (t :: Γ) m2 := by
+        simp only [Choreo.TightC] at hTight; exact hTight.2.2
+      have hInd := fun h => lem_chorNextStepEff F D hWFF hWFD (by simp; exact ⟨hWFt, hΓ⟩) Θ m2 τ ē p hm2ty h hT2
       -- hp : p ∈ pnTy t ∪ pnChoreo (t :: Γ) m2
       -- hInd : p ∈ pnChoreo (t :: Γ) m2 → (4 IH cases for m2 at context t :: Γ)
-      by_cases hpt : p ∈ pnTy t
-      · -- p ∈ pnTy t
-        exact Or.inl ⟨EvalCtx.nil, .letIn t m1 m2, Steppable.hole _ _,
-          redexAt.letIn t m1 m2 (by simp [EvalCtx.boundVariables, hpt, hpm1]),
-          by simp [EvalCtx.fill]⟩
-      · -- p ∉ pnTy t → p ∈ pnChoreo (t :: Γ) m2 (from hp)
-        simp only [hpt, false_or] at hp
-        match hInd hp with
-        | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
-          -- simp [EvalCtx.boundVariables] at hSteppable
-          exact Or.inl ⟨EvalCtx.ans (AnsCtx.letA t m1) ctx, Δ,
-            Steppable.ans _ _ _ _ (by simp [AnsCtx.pn, hpt, hpm1]) hSteppable,
-            by simp [EvalCtx.boundVariables]; exact hRedex,
-            by simp [EvalCtx.fill, hDecomp]⟩
-        | .inr (.inl ⟨ansCtxs, v, hPn, hDecomp⟩) =>
-          -- m2 = foldr fill (val v) ansCtxs with AnsCtxsOK p (t :: Γ) ansCtxs
-          -- p ∉ pnTy t ✓ and p ∉ pnChoreo Γ m1 ✓ → p ∉ (letA t m1).pn Γ → AnsCtxsOK p Γ (letA t m1 :: ansCtxs)
-          exact Or.inr (Or.inl ⟨(AnsCtx.letA t m1) :: ansCtxs, v,
-            ⟨by simp only [AnsCtx.pn, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩, hPn⟩,
-            by simp [AnsCtx.fill, hDecomp]⟩)
-        | .inr (.inr (.inl ⟨ctx, eff, v, hStep, hEff, hBH, hFill⟩)) =>
-          -- m2 = ctx.fill (raise eff v); wrap with (.ans (.letA t m1) ctx)
-          -- p ∉ pnTy t ✓ and p ∉ pnChoreo Γ m1 ✓ → p ∉ (letA t m1).pn Γ → Steppable.ans OK
-          exact Or.inr (Or.inr (Or.inl ⟨.ans (.letA t m1) ctx, eff, v,
-            Steppable.ans _ _ _ _ (by simp only [AnsCtx.pn, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩)
+      have hpt : p ∉ pnTy t := by
+        simp only [Choreo.TightC] at hTight; exact hTight.1 hpm1
+      -- p ∉ pnTy t (tightness) → p ∈ pnChoreo (t :: Γ) m2 (from hp)
+      simp only [hpt, false_or] at hp
+      match hInd hp with
+      | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
+        -- simp [EvalCtx.boundVariables] at hSteppable
+        exact Or.inl ⟨EvalCtx.ans (AnsCtx.letA t m1) ctx, Δ,
+          Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpt, hpm1]) hSteppable,
+          by simp [EvalCtx.boundVariables]; exact hRedex,
+          by simp [EvalCtx.fill, hDecomp]⟩
+      | .inr (.inl ⟨ansCtxs, v, hPn, hDecomp⟩) =>
+        -- m2 = foldr fill (val v) ansCtxs with AnsCtxsOK p (t :: Γ) ansCtxs
+        -- p ∉ pnTy t ✓ and p ∉ pnChoreo Γ m1 ✓ → p ∉ (letA t m1).pn Γ → AnsCtxsOK p Γ (letA t m1 :: ansCtxs)
+        exact Or.inr (Or.inl ⟨(AnsCtx.letA t m1) :: ansCtxs, v,
+          ⟨by simp only [AnsCtx.pn, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩, hPn⟩,
+          by simp [AnsCtx.fill, hDecomp]⟩)
+      | .inr (.inr (.inl ⟨ctx, eff, v, hStep, hEff, hBH, hFill⟩)) =>
+        -- m2 = ctx.fill (raise eff v); wrap with (.ans (.letA t m1) ctx)
+        -- p ∉ pnTy t ✓ and p ∉ pnChoreo Γ m1 ✓ → p ∉ (letA t m1).pn Γ → Steppable.ans OK
+        exact Or.inr (Or.inr (Or.inl ⟨.ans (.letA t m1) ctx, eff, v,
+          Steppable.ans _ _ _ _ (by simp only [AnsCtx.blk]; exact hpm1)
+            hStep,
+          hEff,
+          by simp only [EvalCtx.boundHandlers]; exact hBH,
+          by simp [EvalCtx.fill, AnsCtx.fill, hFill]⟩))
+      | .inr (.inr (.inr ⟨ctx, j, hStep, hj, hPnVal, hFill⟩)) =>
+        cases j with
+        | zero =>
+          -- j = 0: var at ctx.bv.length in (t :: Γ) has type t, so hPnVal : p ∈ pnTy t
+          -- contradicts hpt : p ∉ pnTy t
+          simp only [Nat.add_zero, pnVal,
+            show (ctx.boundVariables ++ t :: Γ)[ctx.boundVariables.length]? = some t from by simp] at hPnVal
+          exact absurd hPnVal hpt
+        | succ j' =>
+          -- j = j'+1 < (t :: Γ).length = Γ.length+1, so j' < Γ.length ✓
+          have hj' : j' < Γ.length := by simp only [List.length_cons] at hj; omega
+          -- Convert inner pnVal at (t :: Γ, j'+1) to outer pnVal at (Γ, j')
+          have hPnVal' : p ∈ pnVal ((EvalCtx.ans (.letA t m1) ctx).boundVariables ++ Γ)
+                                    (.var ((EvalCtx.ans (.letA t m1) ctx).boundVariables.length + j')) := by
+            simp only [EvalCtx.boundVariables, List.singleton_append,
+                       List.append_assoc, List.length_append, List.length_singleton]
+            rwa [show ctx.boundVariables.length + 1 + j' = ctx.boundVariables.length + (j' + 1) from by omega]
+          exact Or.inr (Or.inr (Or.inr ⟨.ans (.letA t m1) ctx, j',
+            Steppable.ans _ _ _ _ (by simp only [AnsCtx.blk]; exact hpm1)
               hStep,
-            hEff,
-            by simp only [EvalCtx.boundHandlers]; exact hBH,
-            by simp [EvalCtx.fill, AnsCtx.fill, hFill]⟩))
-        | .inr (.inr (.inr ⟨ctx, j, hStep, hj, hPnVal, hFill⟩)) =>
-          cases j with
-          | zero =>
-            -- j = 0: var at ctx.bv.length in (t :: Γ) has type t, so hPnVal : p ∈ pnTy t
-            -- contradicts hpt : p ∉ pnTy t
-            simp only [Nat.add_zero, pnVal,
-              show (ctx.boundVariables ++ t :: Γ)[ctx.boundVariables.length]? = some t from by simp] at hPnVal
-            exact absurd hPnVal hpt
-          | succ j' =>
-            -- j = j'+1 < (t :: Γ).length = Γ.length+1, so j' < Γ.length ✓
-            have hj' : j' < Γ.length := by simp only [List.length_cons] at hj; omega
-            -- Convert inner pnVal at (t :: Γ, j'+1) to outer pnVal at (Γ, j')
-            have hPnVal' : p ∈ pnVal ((EvalCtx.ans (.letA t m1) ctx).boundVariables ++ Γ)
-                                      (.var ((EvalCtx.ans (.letA t m1) ctx).boundVariables.length + j')) := by
-              simp only [EvalCtx.boundVariables, List.singleton_append,
-                         List.append_assoc, List.length_append, List.length_singleton]
-              rwa [show ctx.boundVariables.length + 1 + j' = ctx.boundVariables.length + (j' + 1) from by omega]
-            exact Or.inr (Or.inr (Or.inr ⟨.ans (.letA t m1) ctx, j',
-              Steppable.ans _ _ _ _ (by simp only [AnsCtx.pn, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩)
-                hStep,
-              hj', hPnVal',
-              by simp only [EvalCtx.fill, AnsCtx.fill, EvalCtx.boundVariables,
-                             List.length_append, List.length_singleton]
-                 have heq : ctx.boundVariables.length + 1 + j' =
-                             ctx.boundVariables.length + (j' + 1) := by omega
-                 rw [heq]
-                 match hFill with | .inl h | .inr h => simp [h]⟩))
+            hj', hPnVal',
+            by simp only [EvalCtx.fill, AnsCtx.fill, EvalCtx.boundVariables,
+                           List.length_append, List.length_singleton]
+               have heq : ctx.boundVariables.length + 1 + j' =
+                           ctx.boundVariables.length + (j' + 1) := by omega
+               rw [heq]
+               match hFill with | .inl h | .inr h => simp [h]⟩))
   | ite q m1 m2 m_else =>
     obtain ⟨_, hcond, _, _⟩ := Choreo.lem_inv_ite hM
     -- simp only [semiANF] at hSANF
     by_cases hpm1 : p ∈ pnChoreo Γ m1
     · -- p ∈ pn(condition): apply IH to condition
-      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m1 (.baseat "Bool" q) ē p hcond hpm1
+      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m1 (.baseat "Bool" q) ē p hcond hpm1 (by simp only [Choreo.TightC] at hTight; exact hTight.1)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         exact Or.inl ⟨EvalCtx.frame (Frame.ite q m2 m_else) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex,
@@ -909,7 +909,7 @@ theorem lem_chorNextStepEff
         · obtain ⟨a, rest, rfl⟩ := List.exists_cons_of_ne_nil ha
           simp only [List.foldr] at hDecomp
           have hPnA : p ∉ a.pn Γ := hPn.1
-          have hNonHandle : ¬(∃ H, Frame.ite q m2 m_else = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) :=
+          have hNonHandle : ¬(∃ H, Frame.ite q m2 m_else = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) :=
             fun ⟨H, hh, _⟩ => by simp at hh
           exact Or.inl ⟨EvalCtx.nil, .ite q m1 m2 m_else, Steppable.hole _ _,
                         hDecomp ▸ redexAt.norm _ _ (ChoreoRed.commute (Frame.ite q m2 m_else) a _ hNonHandle),
@@ -962,7 +962,7 @@ theorem lem_chorNextStepEff
       | com p' q =>
         simp [pnChoreo, pnVal] at hp hpm1
         by_cases hpm2 : p ∈ pnChoreo Γ m
-        · have hInd2 := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m _ _ _ hm hpm2
+        · have hInd2 := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m _ _ _ hm hpm2 (by simp only [Choreo.TightC] at hTight; exact hTight.2)
           match hInd2 with
           | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
             exact Or.inl ⟨EvalCtx.frame (Frame.appR (.com p' q)) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex,
@@ -1019,7 +1019,7 @@ theorem lem_chorNextStepEff
             contradiction
     · simp only [pnChoreo] at hpm1
       simp [hpm1] at hp
-      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m _ _ _ hm hp
+      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m _ _ _ hm hp (by simp only [Choreo.TightC] at hTight; exact hTight.2)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         exact Or.inl ⟨EvalCtx.frame (Frame.appR v) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex,
@@ -1036,7 +1036,7 @@ theorem lem_chorNextStepEff
         · obtain ⟨a, rest, rfl⟩ := List.exists_cons_of_ne_nil ha
           simp only [List.foldr] at hDecomp
           have hPnA : p ∉ a.pn Γ := hPn.1
-          have hNonHandle : ¬(∃ H, Frame.appR v = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) :=
+          have hNonHandle : ¬(∃ H, Frame.appR v = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) :=
             fun ⟨H, hh, _⟩ => by simp at hh
           exact Or.inl ⟨EvalCtx.nil, .app v m, Steppable.hole _ _,
                         hDecomp ▸ redexAt.norm _ _ (ChoreoRed.commute (Frame.appR v) a _ hNonHandle),
@@ -1056,7 +1056,7 @@ theorem lem_chorNextStepEff
   | handle m h =>
     by_cases hPnM : p ∈ pnChoreo Γ m
     · obtain ⟨t, ē', qs, rs, sig, hTySub, hEffSub, _, _, _, hSigF, hSigName, _, _, _, _, _, _, _, _, _, hMInner⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hM
-      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ _ m _ _ p hMInner hPnM
+      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ _ m _ _ p hMInner hPnM (by simp only [Choreo.TightC] at hTight; exact hTight.1)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         exact Or.inl ⟨EvalCtx.frame (Frame.handle h) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex, by simp [EvalCtx.fill, hDecomp]⟩
@@ -1068,10 +1068,10 @@ theorem lem_chorNextStepEff
         · obtain ⟨a, rest, rfl⟩ := List.exists_cons_of_ne_nil ha
           simp only [List.foldr] at hDecomp
           have hPnA : p ∉ a.pn Γ := hPn.1
-          have hNonHandle : ¬(∃ H, Frame.handle h = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) := by
+          have hNonHandle : ¬(∃ H, Frame.handle h = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) := by
             intro ⟨H, hhH, hSub⟩
             simp only [Frame.handle.injEq] at hhH
-            exact hPnA (hSub (hhH ▸ hpEffPs))
+            exact hPnA (AnsCtx.blk_sub_pn _ a (hSub (hhH ▸ hpEffPs)))
           exact Or.inl ⟨EvalCtx.nil, .handle m h, Steppable.hole _ _,
             hDecomp ▸ redexAt.norm _ _ (ChoreoRed.commute (Frame.handle h) a _ hNonHandle),
             by simp [EvalCtx.fill]⟩
@@ -1094,7 +1094,7 @@ theorem lem_chorNextStepEff
                 (show p ∈ pnLbl (.parts h.eff.params.toFinset) from hpEffPs'),
               by simp [EvalCtx.fill]⟩
           · -- Case B: ctx = .ans a rest_ctx → commute Frame.handle h past a fires on M
-            have hNH : ¬(∃ H, Frame.handle h = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) := by
+            have hNH : ¬(∃ H, Frame.handle h = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) := by
               rintro ⟨H, hhH, hHSub⟩
               simp only [Frame.handle.injEq] at hhH
               exact hNotSub (hhH ▸ hHSub)
@@ -1151,7 +1151,7 @@ theorem lem_chorNextStep
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (p: PName)
     (hM : TypedC F D Θ [] M τ [])
-    (hp : p ∈ pnChoreo [] M) :
+    (hp : p ∈ pnChoreo [] M) (hTight : Choreo.TightC p [] M) :
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
      (∃ (ctx : EvalCtx) (Δ : Choreo),
         Steppable p [] ctx ∧
@@ -1162,7 +1162,7 @@ theorem lem_chorNextStep
         AnsCtxsOK p [] ansCtxs ∧
         ansCtxs.foldr (fun a acc => a.fill acc) (.val v) = M) := by
     -- Apply lem_chorNextStepEff and rule out the third case since ē = [].
-  have h := lem_chorNextStepEff F D hWFF hWFD (by simp) Θ M τ [] p hM hp
+  have h := lem_chorNextStepEff F D hWFF hWFD (by simp) Θ M τ [] p hM hp hTight
   rcases h with h1 | h2 | ⟨_, eff, _, _, hEffMem, _, _⟩ | ⟨_, _, _, hIdx, _, _⟩
   · simp only [List.append_nil] at h1; exact Or.inl h1
   · exact Or.inr h2
@@ -1332,25 +1332,12 @@ theorem lem_proj_redex_to_redex
             | letIn_obs _ _ _ _ _ hp h2 =>
               simp [pnChoreo] at hp
               simp [pnLbl] at hr
-              rw [←not_or] at hp
-              contradiction
+              tauto
           | _ => contradiction
         | norm _ _ hRed =>
           subst hLet
           absurd hNotNorm
           exact ⟨_, hRed⟩
-        | letIn t m1 m2 hp =>
-          obtain ⟨rfl, rfl, rfl⟩ := hLet
-          simp at hp
-          cases hPδ with
-          | letIn_in _ _ _ _ P1 P2 hp' h1 h2 =>
-            obtain ⟨rfl⟩ := (lem_proj_bot h1).mpr hp.2
-            -- obtain ⟨rfl⟩ := (lem_proj_bot h2).mpr hp.2.2
-            exact ⟨_, _, Network.ProcRed.pApp _ _ _ ⟩
-          | letIn_obs _ _ _ _ _ hp' h2 =>
-            simp at hp'
-            absurd hp.1
-            exact hp'.1
         | _ => contradiction
     | ite p m m1 m2 =>
       cases hPδ with
@@ -1452,12 +1439,13 @@ theorem lem_proj_redex_to_redex
               Choreo.lem_inv_handle hWFF hWFD hΓ hTypedΔ
             obtain ⟨Θ', ⟨t', ē', hCtx, hRaise, hWFCtxbv⟩⟩ :=
               Choreo.lem_effectsToContexts hWFF hWFD hΓ hBody
-            have hCtxProj := lem_proj_evalCtx (projCEffSigs F) D_n (proj_WFDef_preservation hWFD hD) hΓ hBody (hSteppable r hps) hM
+            have hbv0 := Choreo.lem_steppable_ctx_empty_binders F D_c hWFF hWFD _ _ _ _ _ _ _ _ hCtx hSteppable
+            have hCtxProj := lem_proj_evalCtx (projCEffSigs F) D_n (proj_WFDef_preservation hWFD hD) hΓ hBody (Choreo.Steppable.toA_of_bv_nil hbv0 (hSteppable r hps)) hM
             rcases hCtxProj with ⟨PCtx, hBh, hProj⟩
             rcases hProj _ _ _ _ _ hBody hM with ⟨PRaise, hRaiseProj, hPM⟩
             have hCtxDepth : ctx.depth = 0 := by
               simp [Choreo.EvalCtx.depth_eq_boundVariables_length]
-              exact Choreo.lem_steppable_ctx_empty_binders F D_c _ _ _ _ _ _ _ _ hCtx hSteppable
+              exact Choreo.lem_steppable_ctx_empty_binders F D_c hWFF hWFD _ _ _ _ _ _ _ _ hCtx hSteppable
             rw [hCtxDepth] at hPM
             simp [Network.shiftProc_zero] at hPM
             have hPM : PM = PCtx.fill PRaise := by
@@ -1679,7 +1667,6 @@ private lemma choreoRed_mem_of_label {F : List CEffSig} {D : List CProcDef} {Γ 
   | letVal ty v m =>
       simp only [pnLbl] at hp
       simp only [pnChoreo, Finset.mem_union]
-      simp at hp
       tauto
   | ifTrue p' mt me =>
       simp only [pnLbl, Finset.mem_singleton] at hp
@@ -1713,14 +1700,6 @@ private lemma redexAt_nonnorm_mem {Γ : TyCtx} {Δ : Choreo} {p : PName} {Δ' : 
     (hStep : ChoreoRed F D Γ Δ lbl Δ') (hp : p ∈ pnLbl lbl) : p ∈ pnChoreo Γ Δ :=
   choreoRed_mem_of_label hStep hp
 
-private lemma redexAt_letIn_mem {Γ : TyCtx}
-    {t : Ty} {M1 : Choreo} {p : PName}
-    (hp : p ∈ pnTy t \ (pnChoreo Γ M1)) (M2 : Choreo) :
-    p ∈ pnChoreo Γ (Choreo.letIn t M1 M2) := by
-  simp only [Finset.mem_sdiff] at hp
-  simp only [pnChoreo, Finset.mem_union]
-  tauto
-
 private lemma redexAt_ite_mem {Γ : TyCtx}
     {r : PName} {M M1 M2 : Choreo} {p : PName}
     (hp : p ∈ (pnChoreo Γ M1 ∪ pnChoreo Γ M2) \ pnChoreo Γ M) :
@@ -1745,7 +1724,6 @@ private lemma redexAt_mem_or_norm {F : List CEffSig} {D : List CProcDef} {Γ : T
   cases h with
   | norm _ Δ' hRed => exact Or.inr ⟨Δ', hRed⟩
   | step _ _ _ hRed hp => exact Or.inl (redexAt_nonnorm_mem hRed hp)
-  | letIn _ _ M2 hp => exact Or.inl (redexAt_letIn_mem hp M2)
   | ite _ _ _ _ hp => exact Or.inl (redexAt_ite_mem hp)
   | handle _ _ hp => exact Or.inl (redexAt_handle_mem hp)
   | app_com_recv q m2 hp => exact Or.inl (by simp [pnChoreo, pnVal])
@@ -1921,8 +1899,8 @@ private lemma raise_vs_raise_absurd
             h2 ▸ lem_pn_raise_sub_pnChoreo Γ ctx0_smaller H.eff v hpMem
           cases hSteppableAll' p (List.mem_toFinset.mp hpMem') with
           | ans _ _ _ hPn _ =>
-            simp only [AnsCtx.pn, Finset.mem_union, not_or] at hPn
-            exact hPn.2 hpInM'
+            simp only [AnsCtx.blk] at hPn
+            exact hPn hpInM'
         | selA _ _ _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
       | _ =>
         cases a' with
@@ -1960,8 +1938,8 @@ private lemma raise_vs_raise_absurd
             rw [h2]; exact lem_pn_raise_sub_pnChoreo Γ ctx0'_smaller H'.eff v' hpMem'
           cases hSteppableAll p (List.mem_toFinset.mp hpMem) with
           | ans _ _ _ hPn _ =>
-            simp only [AnsCtx.pn, Finset.mem_union, not_or] at hPn
-            exact hPn.2 hpInM
+            simp only [AnsCtx.blk] at hPn
+            exact hPn hpInM
         | _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
       | ans a' ctx0'_smaller =>
         cases a' with
@@ -2042,9 +2020,6 @@ private lemma raise_frame_direct_absurd {F : List CEffSig} {D : List CProcDef} {
     | norm _ _ hRed => exact absurd ⟨_, hRed⟩ (hNormSub .nil _ rfl)
     | step _ Δ' lbl hRed hp =>
       exact choreoRed_letIn_step_false hRed hp (fun _ => raise_ctx_not_val)
-    | letIn _ _ _ hp =>
-      exact (Finset.mem_sdiff.mp hp).2 (lem_pn_raise_sub_pnChoreo Γ ctx0' H.eff v0 hpMem)
-        -- (Finset.mem_union_left _ (lem_pn_raise_sub_pnChoreo Γ ctx0' H.eff v hpMem))
   | handle H' =>
     have hHNe : H.eff ≠ H'.eff := by
       simp only [EvalCtx.boundHandlers, List.mem_append, List.mem_singleton, not_or] at hNotBound
@@ -2179,8 +2154,8 @@ private lemma raise_vs_ctx0_absurd
           injection hEq with h1 h2 h3
           cases hSteppable2 with
           | ans _ _ _ hPn _ =>
-            simp only [AnsCtx.pn, Finset.mem_union, not_or] at hPn
-            exact hPn.2 (by rw [h2]; exact lem_pn_raise_sub_pnChoreo Γ ctx0' H.eff varg hqMem)
+            simp only [AnsCtx.blk] at hPn
+            exact hPn (by rw [h2]; exact lem_pn_raise_sub_pnChoreo Γ ctx0' H.eff varg hqMem)
         | selA _ _ _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
       | _ =>
         cases a' with
@@ -2196,7 +2171,7 @@ private lemma raise_vs_ctx0_absurd
         cases hSteppableAll r' hr' with | ans _ _ _ _ h => simpa using h
       have hpNotRS : p ≠ r ∧ p ≠ s := by
         cases hSteppableAll p (List.mem_toFinset.mp hpMem) with
-        | ans _ _ _ hPn _ => simpa [AnsCtx.pn, not_or] using hPn
+        | ans _ _ _ hPn _ => simpa [AnsCtx.blk, not_or] using hPn
       cases rest2 with
       | nil =>
         simp only [EvalCtx.fill, AnsCtx.fill] at hEq
@@ -2230,12 +2205,12 @@ private lemma raise_vs_ctx0_absurd
       -- letA shifts Γ to t :: Γ for ctx0' (per Steppable.ans's own unfolding).
       have hSteppableAll' : SteppableAll H.eff.params (t :: Γ) ctx0' := fun r hr => by
         cases hSteppableAll r hr with | ans _ _ _ _ h => simpa using h
-      have hpqNotInM : (p ∉ pnTy t ∧ p ∉ pnChoreo Γ m) ∧ q ∉ pnChoreo Γ m := by
+      have hpqNotInM : p ∉ pnChoreo Γ m ∧ q ∉ pnChoreo Γ m := by
         refine ⟨?_, ?_⟩
         · cases hSteppableAll p (List.mem_toFinset.mp hpMem) with
-          | ans _ _ _ hPn _ => exact (by simpa [AnsCtx.pn, not_or] using hPn : _ ∧ _)
+          | ans _ _ _ hPn _ => simpa [AnsCtx.blk] using hPn
         · cases hSteppableAll q (List.mem_toFinset.mp hqMem) with
-          | ans _ _ _ hPn _ => exact (by simpa [AnsCtx.pn, not_or] using hPn : _ ∧ _).2
+          | ans _ _ _ hPn _ => simpa [AnsCtx.blk] using hPn
       cases rest2 with
       | nil =>
         simp only [EvalCtx.fill, AnsCtx.fill] at hEq
@@ -2252,18 +2227,10 @@ private lemma raise_vs_ctx0_absurd
           cases hRed with
           | letVal _ _ _ =>
             injection hEq2 with ht hm _
-            simp [pnLbl] at hp
-            absurd hpqNotInM.1
-            rw [hm, pnChoreo, not_and_or]; simp
-            simp [EvalCtx.boundVariables] at hp; rw [←ht] at hp
-            exact hp
+            simp [pnLbl, EvalCtx.boundVariables] at hp
+            exact hpqNotInM.1 (by rw [hm]; simpa [pnChoreo] using hp)
           | commute f a m _ => simp [pnLbl] at hp
           | _ => simp at hEq2
-        | letIn _ _ _ hp =>
-          have hp2 := (Finset.mem_sdiff.mp hp).2
-          simp [EvalCtx.boundVariables] at hp2
-          simp at hp
-          absurd hp.1; exact hpqNotInM.1.1
       | frame f2 rest2' =>
         cases f2 with
         | letL t' M2' =>
@@ -2369,7 +2336,7 @@ lemma lem_normalForm_unique_decomp
             simp [EvalCtx.fill, AnsCtx.fill] at *
             cases hSteppable2 with
             | ans _ _ _ hPn _ =>
-              simp [AnsCtx.pn] at hPn
+              simp [AnsCtx.blk] at hPn
               generalize hEq : Choreo.letIn T M2 (rest2.fill Δ2) = M0 at hRed1p
               cases hRed1p with
               | letVal ty v m =>
@@ -2379,7 +2346,7 @@ lemma lem_normalForm_unique_decomp
                 | letVal _ v' _ =>
                   obtain ⟨_, _, _⟩ := hEq'
                   simp [pnLbl] at hpLbl'
-                  rw [←not_or] at hPn
+                  simp only [pnChoreo] at hPn
                   exact hPn hpLbl'
                 | commute f a m _ => simp [pnLbl] at hpLbl'
                 | _ => contradiction
@@ -2389,7 +2356,7 @@ lemma lem_normalForm_unique_decomp
             simp [EvalCtx.fill, AnsCtx.fill] at *
             cases hSteppable2 with
             | ans _ _ _ hPn _ =>
-              simp [AnsCtx.pn] at hPn
+              simp [AnsCtx.blk] at hPn
               generalize hΔ'' : Choreo.select r s l (rest2.fill Δ2) = M0 at hRed1q
               cases hRed1q with
               | select _ _ _ _ =>
@@ -2398,33 +2365,6 @@ lemma lem_normalForm_unique_decomp
                 rw [←not_or] at hPn
                 contradiction
               | _ => contradiction
-      | letIn t m1 m2 hq =>
-        generalize hΔ'' : Choreo.letIn t m1 m2 = Δ'' at hRed1p
-        cases hRed1p with
-        | letVal _ _ _ =>
-          obtain ⟨rfl, rfl, rfl⟩ := hΔ''
-          cases ctx2 with
-          | nil => simp [EvalCtx.fill] at hM2; subst hM2; simp
-          | frame f2 rest =>
-            cases f2 with
-            | letL T' M2' =>
-              simp [EvalCtx.fill, Frame.fill] at hM2
-              obtain ⟨rfl, hEq, rfl⟩ := hM2
-              exact (evalCtx_fill_not_val hRed2p hEq.symm).elim
-            | _ => simp [EvalCtx.fill, Frame.fill] at hM2
-          | ans a2 rest =>
-            cases a2 with
-            | letA T' M2' =>
-              simp [EvalCtx.fill, AnsCtx.fill] at hM2
-              obtain ⟨rfl, hEq, rfl⟩ := hM2
-              rw [hEq] at hq
-              cases hSteppable2 with
-              | ans _ _ _ hPn hSteppableRest2 =>
-                simp [AnsCtx.pn] at hPn
-                simp at hq; absurd hPn.1; exact hq.1
-            | selA r s l => simp [EvalCtx.fill, AnsCtx.fill] at hM2
-        | commute => simp [pnLbl] at hpLbl
-        | _ => simp at hΔ''
       | ite p' m m1 m2 hp =>
         cases ctx2 with
         | nil => simp [EvalCtx.fill] at hM2; exact ⟨rfl, hM2⟩
@@ -2489,64 +2429,6 @@ lemma lem_normalForm_unique_decomp
               (normalForm_frame_sub (f := Frame.appR (Val.com r q)) hNorm) hRed2q) hq
           | _ => simp [EvalCtx.fill, Frame.fill] at hM2
         | ans a2 rest2 => cases a2 <;> simp [EvalCtx.fill, AnsCtx.fill] at hM2
-    | letIn t m1 m2 hp =>
-      cases hRed1q with
-      | norm _ _ hRed1q => exact absurd ⟨_, hRed1q⟩ (hNorm .nil _ rfl)
-      | step _ Δ' lbl' hRed1q hpLbl' =>
-        generalize hΔ'' : Choreo.letIn t m1 m2 = Δ'' at hRed1q
-        cases hRed1q with
-        | letVal _ _ _ =>
-          obtain ⟨rfl, rfl, rfl⟩ := hΔ''
-          cases ctx2 with
-          | nil => simp [EvalCtx.fill] at hM2; subst hM2; simp
-          | frame f2 rest =>
-            cases f2 with
-            | letL T' M2' =>
-              simp [EvalCtx.fill, Frame.fill] at hM2
-              obtain ⟨rfl, hEq, rfl⟩ := hM2
-              exact (evalCtx_fill_not_val hRed2p hEq.symm).elim
-            | _ => simp [EvalCtx.fill, Frame.fill] at hM2
-          | ans a2 rest =>
-            cases a2 with
-            | letA T' M2' =>
-              simp [EvalCtx.fill, AnsCtx.fill] at hM2
-              obtain ⟨rfl, hEq, rfl⟩ := hM2
-              subst hEq
-              simp [pnLbl] at hpLbl'
-              cases hSteppable2 with
-              | ans _ _ _ hPn hSteppableRest2 =>
-                simp [AnsCtx.pn] at hPn
-                rw [←not_or] at hPn
-                exact (hPn hpLbl').elim
-            | selA r s l => simp [EvalCtx.fill, AnsCtx.fill] at hM2
-        | commute => simp [pnLbl] at hpLbl'
-        | _ => simp at hΔ''
-      | letIn t' m1' m2' hq =>
-        cases ctx2 with
-        | nil => simp [EvalCtx.fill] at hM2; exact ⟨rfl, hM2⟩
-        | frame f2 rest =>
-          cases f2 with
-          | letL T' M2' =>
-            simp [EvalCtx.fill, Frame.fill] at hM2
-            obtain ⟨rfl, hEq, rfl⟩ := hM2
-            simp [EvalCtx.boundVariables] at hRed2p
-            subst hEq
-            -- Δ2 is a redex at p somewhere inside m1, but redexAt.letIn asserts p ∉ pn(m1)
-            exact absurd (redexAt_mem_fill (normalForm_frame_sub (f := Frame.letL t m2) hNorm) hRed2p)
-              (Finset.mem_sdiff.mp hp).2
-          | _ => simp [EvalCtx.fill, Frame.fill] at hM2
-        | ans a2 rest2 =>
-          cases a2 with
-          | letA T' M2' =>
-            simp [EvalCtx.fill, AnsCtx.fill] at hM2
-            obtain ⟨rfl, hEq, rfl⟩ := hM2
-            simp [EvalCtx.boundVariables] at hRed2p
-            cases hSteppable2 with
-            | ans _ _ _ hPn hSteppableRest2 =>
-              simp [AnsCtx.pn] at hPn
-              simp at hq
-              absurd hq.1; exact hPn.1
-          | selA r s l => simp [EvalCtx.fill, AnsCtx.fill] at hM2
     | ite p' m m1 m2 hp =>
       -- redexAt.ite asserts p ∉ pn(m), so ctx2 cannot descend into the condition m.
       cases ctx2 with
@@ -2734,9 +2616,6 @@ lemma lem_normalForm_unique_decomp
             injection hΔ with _ h2 _
             exact (evalCtx_fill_not_val hRed1p h2).elim
           | _ => contradiction
-        | letIn t' m1' m2' hp' =>
-          exact absurd (redexAt_mem_fill (normalForm_frame_sub (f := Frame.letL T M2) hNorm) hRed1p)
-            (Finset.mem_sdiff.mp hp').2
       | frame f2 rest2 =>
         cases f2 with
         | letL T' M2' =>
@@ -2758,11 +2637,11 @@ lemma lem_normalForm_unique_decomp
           obtain ⟨rfl, hEq, rfl⟩ := hM2
           cases hSteppable2 with
           | ans _ _ _ hPn _ =>
-            simp only [AnsCtx.pn, Finset.mem_union, not_or] at hPn
+            simp only [AnsCtx.blk, Finset.mem_union, not_or] at hPn
             -- Δ1 is a redex at q inside M2' = rest1.fill Δ1, but Steppable q forces
             -- q ∉ pn(M2') (the let's bound expression is frozen for q).
             exact absurd (hEq ▸ redexAt_mem_fill
-              (normalForm_frame_sub (f := Frame.letL T (rest2.fill Δ2)) hNorm) hRed1q) hPn.2
+              (normalForm_frame_sub (f := Frame.letL T (rest2.fill Δ2)) hNorm) hRed1q) hPn
         | selA r s l => simp [EvalCtx.fill, AnsCtx.fill] at hM2
     | handle H =>
       simp [EvalCtx.fill, Frame.fill] at hM1
@@ -2821,7 +2700,7 @@ lemma lem_normalForm_unique_decomp
       simp [EvalCtx.fill, AnsCtx.fill] at hM1
       cases hSteppable1 with
       | ans _ _ _ hPn hSteppableRest1 =>
-        simp [AnsCtx.pn] at hPn
+        simp [AnsCtx.blk] at hPn
         cases ctx2 with
         | nil =>
           simp [EvalCtx.fill] at hM2
@@ -2838,14 +2717,13 @@ lemma lem_normalForm_unique_decomp
               simp [pnChoreo, ←not_or] at hPn
               absurd hpLbl; exact hPn
             | _ => contradiction
-          | letIn t m1 m2 hp => simp at hp; absurd hp.1; exact hPn.1
         | frame f rest2 =>
           cases f with
           | letL T' M2' =>
             simp [EvalCtx.fill, Frame.fill] at hM2
             subst hM2
             obtain ⟨rfl⟩ := hM1
-            absurd hPn.2
+            absurd hPn
             simp [Choreo.lem_EvalCtx_fill_pnChoreo]
             rcases redexAt_mem_or_norm hRed2p with hMem | ⟨Δ2', hRedNorm⟩
             · simp [EvalCtx.boundVariables] at hMem
@@ -2885,7 +2763,7 @@ lemma lem_normalForm_unique_decomp
       simp [EvalCtx.fill, AnsCtx.fill] at hM1
       cases hSteppable1 with
       | ans _ _ _ hPn hSteppableRest1 =>
-        simp [AnsCtx.pn] at hPn
+        simp [AnsCtx.blk] at hPn
         cases ctx2 with
         | nil =>
           simp [EvalCtx.fill] at hM2; subst hM2

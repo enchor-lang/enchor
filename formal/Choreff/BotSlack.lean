@@ -48,7 +48,7 @@ theorem typed_let : TypedC F D Θ [] (.letIn T (.val V) U) (.arrow Iq [] [] T) [
 
 theorem steps :
     Choreo.ChoreoRed F D [] (.letIn T (.val V) U)
-      (.parts (Choreo.pnTy T ∪ Choreo.pnVal [] V)) (Choreo.substChoreo 0 V U) :=
+      (.parts (Choreo.pnVal [] V)) (Choreo.substChoreo 0 V U) :=
   .letVal T V U
 
 -- The `[r]` participant annotation on `T` is *not* what creates the slack:

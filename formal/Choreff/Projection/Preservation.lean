@@ -432,7 +432,7 @@ theorem proj_handle_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty
   subst hSigPs
   obtain ⟨Θ', τ', ē', hCtx, -, -⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hm
   have hbv : ctx.boundVariables = [] :=
-    Choreo.lem_steppable_ctx_empty_binders F D h.eff.params Θ' Γ ctx _ _ _ _ hCtx hStep
+    Choreo.lem_steppable_ctx_empty_binders F D hWFF hWFD h.eff.params Θ' Γ ctx _ _ _ _ hCtx hStep
   simp only [hbv, List.length_nil] at hk hT' ⊢
   set retTy := Choreo.substPNamesTy sig.params h.eff.params sig.retType with hretTy
   set cont : Choreo.Val := .lam retTy

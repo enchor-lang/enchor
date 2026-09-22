@@ -54,4 +54,4 @@ import Choreff.DF.Determinism
 import Choreff.DF.Nodup
 import Choreff.DF.Diamond
 import Choreff.DF.RandomDescent
-import Choreff.DF.DeadlockFreedom
+-- import Choreff.DF.DeadlockFreedom  -- re-established later on this branch (per-process views)

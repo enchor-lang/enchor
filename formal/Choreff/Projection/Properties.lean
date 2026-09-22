@@ -3095,7 +3095,7 @@ theorem lem_proj_evalCtx
     (hWFD_n : Network.WFProcDefs F_n D_n)
     (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
     (hTypedM : Choreo.TypedC F D_c Θ₀ Γ (ctx.fill M) T₀ ē₀)
-    (hSteppable : Steppable r Γ ctx)
+    (hSteppable : Choreo.SteppableA r Γ ctx)
     (hProj: ProjChoreo F D_c hWFF hWFD r Γ (ctx.fill M) PM) :
     ∃ (netCtx : Network.EvalCtx),
       netCtx.boundHandlers = projEffRow ctx.boundHandlers r ∧

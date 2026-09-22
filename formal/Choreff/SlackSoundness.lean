@@ -3,6 +3,9 @@ import Choreff.Projection.Properties
 /-!
 # A counterexample to projection soundness (type slack in a `let`)
 
+**Status on branch `derivation-bisim`: resolved** by annotation-free blocking
+(`com_first` below).  The second counterexample (early `return`) still stands.
+
     M  =  let x : (Bool@r →_{[p]} Bool@r) = M₁ in com_{p,s} (true@p)
     M₁ =  if_r (com_{q,r} (true@q)) then (λy:Bool@r. y) else (λy:Bool@r. y)
 
@@ -105,12 +108,19 @@ theorem s_recv :
     Network.ProcRed [] [] recvS (.recvL p (.bool true)) (.val (.const (.bool true))) :=
   .recv p _
 
--- ─── the choreography can only do `com_{q,r}` ───────────────────────────────
+-- ─── resolved (branch `derivation-bisim`): the choreography can do `com_{p,s}` ───
+--
+-- With annotation-free blocking (`AnsCtx.blk`), `let x:T = M₁ in •` no longer blocks
+-- `p ∈ pn(T) \ pn(M₁)`, so `com_{p,s}` fires first, as in the network.  (What used to
+-- be `only_step` — "every step of `M` is `com_{q,r}`" — is now false.)
 
-theorem not_steppable_p : ¬ Choreo.Steppable p [] (.ans (.letA Tt M₁) .nil) := by
-  intro h
-  cases h with
-  | ans _ _ _ hpa _ => exact hpa (by simp [Choreo.AnsCtx.pn, Choreo.pnTy, Choreo.pnEffRow])
+theorem com_first : ChoreoStep F D [] M (.com p s) (.letIn Tt M₁ (.val (.const (.bool true) s))) := by
+  have hp : p ∉ Choreo.AnsCtx.blk [] (.letA Tt M₁) := by
+    simp [Choreo.AnsCtx.blk, Choreo.pnChoreo, Choreo.pnVal, Choreo.pnTy]; decide
+  have hs : s ∉ Choreo.AnsCtx.blk [] (.letA Tt M₁) := by
+    simp [Choreo.AnsCtx.blk, Choreo.pnChoreo, Choreo.pnVal, Choreo.pnTy]; decide
+  exact .com p s (.ans (.letA Tt M₁) .nil) _ _ (.com p s _)
+    (.ans _ _ _ _ hp (.hole _ _)) (.ans _ _ _ _ hs (.hole _ _))
 
 theorem fill_eq_val {ctx : EvalCtx} {m : Choreo.Choreo} {v : Choreo.Val}
     (h : ctx.fill m = .val v) : ctx = .nil ∧ m = .val v := by
@@ -118,63 +128,6 @@ theorem fill_eq_val {ctx : EvalCtx} {m : Choreo.Choreo} {v : Choreo.Val}
   | nil => exact ⟨rfl, h⟩
   | frame f rest => cases f <;> simp [EvalCtx.fill, Choreo.Frame.fill] at h
   | ans a rest => cases a <;> simp [EvalCtx.fill, Choreo.AnsCtx.fill] at h
-
-/-- The holes of `M`'s evaluation contexts: `M`, `M₁`, `cond`, `true@q`, `Mb`,
-`true@p`, with the context around `Mb` being exactly the `let`. -/
-theorem decomp {ctx : EvalCtx} {m : Choreo.Choreo} (h : ctx.fill m = M) :
-    m = M ∨ m = M₁ ∨ m = cond ∨ m = .val (.const (.bool true) q) ∨
-      (m = Mb ∧ ctx = .ans (.letA Tt M₁) .nil) ∨ m = .val (.const (.bool true) p) := by
-  rcases ctx with _ | ⟨f, rest⟩ | ⟨a, rest⟩
-  · exact Or.inl h
-  · cases f <;> simp only [EvalCtx.fill, Choreo.Frame.fill, Choreo.Choreo.letIn.injEq,
-      reduceCtorEq] at h
-    obtain ⟨-, h1, -⟩ := h
-    rcases rest with _ | ⟨f', rest'⟩ | ⟨a', rest'⟩
-    · exact Or.inr (Or.inl h1)
-    · cases f' <;> simp only [EvalCtx.fill, Choreo.Frame.fill, Choreo.Choreo.ite.injEq,
-        reduceCtorEq] at h1
-      obtain ⟨-, h2, -, -⟩ := h1
-      rcases rest' with _ | ⟨f'', rest''⟩ | ⟨a'', rest''⟩
-      · exact Or.inr (Or.inr (Or.inl h2))
-      · cases f'' <;> simp only [EvalCtx.fill, Choreo.Frame.fill, Choreo.Choreo.app.injEq,
-          reduceCtorEq] at h2
-        exact Or.inr (Or.inr (Or.inr (Or.inl (fill_eq_val h2.2).2)))
-      · cases a'' <;> simp [EvalCtx.fill, Choreo.AnsCtx.fill] at h2
-    · cases a' <;> simp [EvalCtx.fill, Choreo.AnsCtx.fill] at h1
-  · cases a <;> simp only [EvalCtx.fill, Choreo.AnsCtx.fill, Choreo.Choreo.letIn.injEq,
-      reduceCtorEq] at h
-    obtain ⟨rfl, rfl, h1⟩ := h
-    rcases rest with _ | ⟨f', rest'⟩ | ⟨a', rest'⟩
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨h1, rfl⟩))))
-    · cases f' <;> simp only [EvalCtx.fill, Choreo.Frame.fill, Choreo.Choreo.app.injEq,
-        reduceCtorEq] at h1
-      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (fill_eq_val h1.2).2))))
-    · cases a' <;> simp [EvalCtx.fill, Choreo.AnsCtx.fill] at h1
-
-/-- **Every step of `M` is `com_{q,r}`.** -/
-theorem only_step {μ : Choreo.EvalLabel} {M₂ : Choreo.Choreo}
-    (h : ChoreoStep F D [] M μ M₂) : μ = .com q r := by
-  generalize hM : M = X at h
-  cases h with
-  | tau _ _ ctx m m' hRed _ _ =>
-      have hd := decomp hM.symm
-      cases hRed <;> rcases hd with h | h | h | h | ⟨h, -⟩ | h <;> simp at h
-  | tau_norm _ ctx m m' hRed =>
-      have hd := decomp hM.symm
-      cases hRed with
-      | commute f a m0 _ =>
-          cases f <;> cases a <;> rcases hd with h | h | h | h | ⟨h, -⟩ | h <;>
-            simp [Choreo.Frame.fill, Choreo.AnsCtx.fill] at h
-      | _ => rcases hd with h | h | h | h | ⟨h, -⟩ | h <;> simp at h
-  | com p' q' ctx m m' hRed hp' _ =>
-      have hd := decomp hM.symm
-      cases hRed
-      rcases hd with h | h | h | h | ⟨h, hctx⟩ | h <;> simp at h
-      · obtain ⟨⟨rfl, rfl⟩, -⟩ := h; rfl
-      · obtain ⟨⟨rfl, rfl⟩, -⟩ := h.1; subst hctx; exact absurd hp' not_steppable_p
-  | sel _ _ _ ctx m m' hRed _ _ =>
-      have hd := decomp hM.symm
-      cases hRed; rcases hd with h | h | h | h | ⟨h, -⟩ | h <;> simp at h
 
 
 -- ═══ A second counterexample, without slack: an early `return` ══════════════
