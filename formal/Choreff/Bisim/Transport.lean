@@ -421,3 +421,160 @@ theorem red_transport {F : List CEffSig} {D : List CProcDef} {Γ Γ' : TyCtx}
   | return_ h v => simp [NoHandle] at hnh
 
 end Choreff.Choreo
+
+namespace Choreff.Choreo
+
+-- ─── retightening at `q` does not disturb another process ──────────────────
+
+theorem pnTy_eraseP_lower (q : PName) : ∀ (T : Ty) {x : PName}, x ≠ q → x ∈ pnTy T →
+    x ∈ pnTy (eraseP q T)
+  | .baseat _ _, _, _, h => h
+  | .arrow t ps e t', x, hxq, h => by
+      simp only [pnTy, Finset.mem_union, List.mem_toFinset] at h
+      simp only [eraseP, pnTy, Finset.mem_union, List.mem_toFinset, List.mem_filter,
+        List.mem_append, decide_eq_true_eq, pnEffRow_eraseRow, mem_lostNames]
+      rcases h with ((hx | hx) | hx) | hx
+      · exact Or.inl (Or.inl (Or.inl ⟨Or.inl hx, hxq⟩))
+      · exact Or.inl (Or.inl (Or.inr hx))
+      · exact Or.inl (Or.inr (pnTy_eraseP_lower q t' hxq hx))
+      · obtain ⟨e₀, he₀, hx⟩ := (pnEffRow_mem_iff' e x).mp hx
+        simp only [pnEff, List.mem_toFinset] at hx
+        by_cases hq : q ∈ e₀.params
+        · exact Or.inl (Or.inl (Or.inl ⟨Or.inr ⟨e₀, he₀, hq, hx⟩, hxq⟩))
+        · exact Or.inr ⟨e₀, he₀, hq, hx⟩
+
+theorem mem_pnTy_eraseP_iff {q x : PName} (hxq : x ≠ q) (T : Ty) :
+    x ∈ pnTy (eraseP q T) ↔ x ∈ pnTy T :=
+  ⟨fun h => pnTy_eraseP_sub q T h, pnTy_eraseP_lower q T hxq⟩
+
+mutual
+  theorem retightV_pn_ne {p q : PName} (hpq : p ≠ q) : ∀ (V : Val) {Γ Γ' : TyCtx},
+      CtxAgree p Γ Γ' → (p ∈ pnVal Γ' (retightV q Γ' V) ↔ p ∈ pnVal Γ V)
+    | .var x, Γ, Γ', a => by
+        simp only [retightV]; rw [pnVal_var_eq, pnVal_var_eq]; exact (a.lookup x).symm
+    | .lam t b, _, _, a => by
+        simp only [retightV, pnVal, Finset.mem_union]
+        rw [retight_pn_ne hpq b (.cons Iff.rfl a)]
+    | .com _ _, _, _, _ => Iff.rfl
+    | .const _ _, _, _, _ => Iff.rfl
+
+  theorem retight_pn_ne {p q : PName} (hpq : p ≠ q) : ∀ (M : Choreo) {Γ Γ' : TyCtx},
+      CtxAgree p Γ Γ' → (p ∈ pnChoreo Γ' (retight q Γ' M) ↔ p ∈ pnChoreo Γ M)
+    | .val v, _, _, a => by simp only [retight, pnChoreo]; exact retightV_pn_ne hpq v a
+    | .app v m, _, _, a => by
+        simp only [retight, pnChoreo, Finset.mem_union]
+        rw [retightV_pn_ne hpq v a, retight_pn_ne hpq m a]
+    | .letIn t m1 m2, Γ, Γ', a => by
+        simp only [retight]
+        split
+        · simp only [pnChoreo, Finset.mem_union]
+          rw [retight_pn_ne hpq m1 a, retight_pn_ne hpq m2 (.cons Iff.rfl a)]
+        · simp only [pnChoreo, Finset.mem_union]
+          rw [mem_pnTy_eraseP_iff hpq, retight_pn_ne hpq m1 a,
+            retight_pn_ne hpq m2 (.cons (mem_pnTy_eraseP_iff hpq t).symm a)]
+    | .ite _ m m1 m2, _, _, a => by
+        simp only [retight, pnChoreo, Finset.mem_union]
+        rw [retight_pn_ne hpq m a, retight_pn_ne hpq m1 a, retight_pn_ne hpq m2 a]
+    | .select _ _ _ m, _, _, a => by
+        simp only [retight, pnChoreo, Finset.mem_union]; rw [retight_pn_ne hpq m a]
+    | .handle m h, _, _, a => by
+        simp only [retight, pnChoreo, Finset.mem_union]
+        rw [retight_pn_ne hpq m a, retightH_pn_ne hpq h a]
+    | .raise _ v, _, _, a => by
+        simp only [retight, pnChoreo, Finset.mem_union]; rw [retightV_pn_ne hpq v a]
+    | .call _ _, _, _, _ => Iff.rfl
+
+  theorem retightH_pn_ne {p q : PName} (hpq : p ≠ q) : ∀ (h : CHandler) {Γ Γ' : TyCtx},
+      CtxAgree p Γ Γ' → (p ∈ pnCHandler Γ' (retightH q Γ' h) ↔ p ∈ pnCHandler Γ h)
+    | .mk e tx tk be tr br, _, _, a => by
+        simp only [retightH, pnCHandler, Finset.mem_union]
+        rw [retight_pn_ne hpq be (.cons Iff.rfl (.cons Iff.rfl a)),
+          retight_pn_ne hpq br (.cons Iff.rfl a)]
+end
+
+mutual
+  theorem retightV_tight_ne {p q : PName} (hpq : p ≠ q) : ∀ (V : Val) {Γ Γ' : TyCtx},
+      CtxAgree p Γ Γ' → TightV p Γ V → TightV p Γ' (retightV q Γ' V)
+    | .var _, _, _, _, _ => trivial
+    | .lam t b, _, _, a, h => retight_tight_ne hpq b (.cons Iff.rfl a) h
+    | .com _ _, _, _, _, _ => trivial
+    | .const _ _, _, _, _, _ => trivial
+
+  theorem retight_tight_ne {p q : PName} (hpq : p ≠ q) : ∀ (M : Choreo) {Γ Γ' : TyCtx},
+      CtxAgree p Γ Γ' → TightC p Γ M → TightC p Γ' (retight q Γ' M)
+    | .val v, _, _, a, h => retightV_tight_ne hpq v a h
+    | .app v m, _, _, a, h => ⟨retightV_tight_ne hpq v a h.1, retight_tight_ne hpq m a h.2⟩
+    | .letIn t m1 m2, Γ, Γ', a, h => by
+        simp only [TightC] at h
+        simp only [retight]
+        split
+        · refine ⟨fun hm => h.1 (fun x => hm ((retight_pn_ne hpq m1 a).mpr x)),
+            retight_tight_ne hpq m1 a h.2.1, retight_tight_ne hpq m2 (.cons Iff.rfl a) h.2.2⟩
+        · refine ⟨fun hm x => h.1 (fun y => hm ((retight_pn_ne hpq m1 a).mpr y))
+              ((mem_pnTy_eraseP_iff hpq t).mp x),
+            retight_tight_ne hpq m1 a h.2.1,
+            retight_tight_ne hpq m2 (.cons (mem_pnTy_eraseP_iff hpq t).symm a) h.2.2⟩
+    | .ite _ m m1 m2, _, _, a, h =>
+        ⟨retight_tight_ne hpq m a h.1, retight_tight_ne hpq m1 a h.2.1,
+          retight_tight_ne hpq m2 a h.2.2⟩
+    | .select _ _ _ m, _, _, a, h => retight_tight_ne hpq m a h
+    | .handle m hd, _, _, a, h => ⟨retight_tight_ne hpq m a h.1, retightH_tight_ne hpq hd a h.2⟩
+    | .raise _ v, _, _, a, h => retightV_tight_ne hpq v a h
+    | .call _ _, _, _, _, _ => trivial
+
+  theorem retightH_tight_ne {p q : PName} (hpq : p ≠ q) : ∀ (hd : CHandler) {Γ Γ' : TyCtx},
+      CtxAgree p Γ Γ' → TightH p Γ hd → TightH p Γ' (retightH q Γ' hd)
+    | .mk e tx tk be tr br, _, _, a, h =>
+        ⟨retight_tight_ne hpq be (.cons Iff.rfl (.cons Iff.rfl a)) h.1,
+          retight_tight_ne hpq br (.cons Iff.rfl a) h.2⟩
+end
+
+/-- Retighten at every process of a list. -/
+def retightAll (ps : List PName) (M : Choreo) : Choreo := ps.foldr (fun p M => retight p [] M) M
+
+theorem retightAll_same : ∀ (ps : List PName) (M : Choreo), Same (retightAll ps M) M
+  | [], _ => rfl
+  | p :: ps, M => Same.trans (retight_same p [] _) (retightAll_same ps M)
+
+theorem retightAll_typed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) {Θ : PCtx} {T : Ty}
+    {ē : List Effect} : ∀ (ps : List PName) {M : Choreo}, TypedC F D Θ [] M T ē →
+      TypedC F D Θ [] (retightAll ps M) T ē
+  | [], _, h => h
+  | p :: ps, M, h => (retight_typed hWFF hWFD p (retightAll_typed hWFF hWFD ps h) (by simp)
+      (CtxSub.refl [])).1
+
+theorem retightAll_tight (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) {Θ : PCtx} {T : Ty}
+    {ē : List Effect} : ∀ (ps : List PName) {M : Choreo}, TypedC F D Θ [] M T ē →
+      ∀ p ∈ ps, TightC p [] (retightAll ps M)
+  | [], _, _, _, h => by simp at h
+  | q :: ps, M, hM, p, hp => by
+      simp only [retightAll, List.foldr_cons]
+      by_cases hpq : p = q
+      · subst hpq
+        exact (retight_typed hWFF hWFD p (retightAll_typed hWFF hWFD ps hM) (by simp)
+          (CtxSub.refl [])).2
+      · have hp' : p ∈ ps := by simpa [hpq] using hp
+        exact retight_tight_ne hpq _ (CtxAgree.refl p []) (retightAll_tight hWFF hWFD ps hM p hp')
+
+/-- A process outside `Θ` is never in an annotation: every view is tight at it. -/
+theorem tight_of_not_mem {p : PName} {Θ : PCtx} {Γ : TyCtx} {M : Choreo} {T : Ty}
+    {ē : List Effect} (hM : TypedC F D Θ Γ M T ē) (hp : p ∉ Θ) : TightC p Γ M := by
+  induction hM with
+  | com => trivial
+  | sel _ _ _ _ _ _ _ _ _ _ _ ih => exact ih hp
+  | var => trivial
+  | const => trivial
+  | abs Θ Γ t t' ps ē body hBody hNodup hPn ih => exact ih (fun h => hp (hPn h))
+  | app _ _ _ _ _ _ _ _ _ _ ihv ihm => exact ⟨ihv hp, ihm hp⟩
+  | ite _ _ _ _ _ _ _ _ _ _ _ _ ih ih1 ih2 => exact ⟨ih hp, ih1 hp, ih2 hp⟩
+  | letIn Θ Γ t1 t2 m1 m2 ē ht _ _ ih1 ih2 => exact ⟨fun _ h => hp (ht h), ih1 hp, ih2 hp⟩
+  | call => trivial
+  | handle Θ Γ m h t ē qs rs sig _ _ _ _ _ _ _ hIn hTkPn _ _ _ ihEff ihRet ihm =>
+      cases h with
+      | mk e tx tk be tr br =>
+          exact ⟨ihm (fun h => hp (hTkPn (hIn h))), ihEff (fun h => hp (hTkPn h)),
+            ihRet (fun h => hp (hTkPn h))⟩
+  | raise _ _ _ _ _ _ _ _ _ _ _ ih => exact ih hp
+  | sub _ _ _ _ _ _ _ _ _ _ ih => exact ih hp
+
+end Choreff.Choreo
