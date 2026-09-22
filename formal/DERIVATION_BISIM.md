@@ -58,3 +58,30 @@ runtime, this is harmless: the enclosing unfinished `let` blocks everyone in
 `Deriv/Semantics.lean`), a large refactor of `pnChoreo`.  For now the plan
 tolerates it: an *official* representative runs the semantics, and views follow
 by step transport (redex rules are shape-invariant in the handler-free fragment).
+
+## Stage 2 — views exist, and the network can follow a re-annotation (done)
+
+`Bisim/Tighten.lean` (typing side, all proved):
+* `strengthen`: `p ∉ pn(M)` ⟹ `M` typed at `Θ \ {p}`, at `eraseP p T`, `eraseRow p ē`.
+  `eraseP` drops `p` from participant lists and every effect mentioning `p` from rows,
+  moving the effect's *other* names into the participant list — so no other name is
+  lost.  This is exactly what `EraseSlack` forbids for a *single* derivation (it
+  changes `⟦T⟧_q`), and exactly what is harmless per process.
+* `retight p Γ M`: a function (no derivation needed — a `let`'s annotation is its bound
+  term's type) re-annotating every `let` whose bound term does not involve `p`.
+  `retight_typed`: typed, same type, `TightC p`; proved over pointwise-narrower
+  contexts (`CtxSub`), which is the narrowing of the bound variable.  `exists_tight`.
+
+`Bisim/Collapse.lean` (projection side, all proved, handler-free for now):
+* **`proj_retight`**: `⟦M⟧ₚ ⇝* ⟦retight p M⟧ₚ` (with offer heads kept).  This is the
+  whole cost of replacing ghost contexts.  At a slack `let` the network β-reduces
+  `(λx. P₂) ⊥`; the narrowing of `x` is `proj_choreo_subst_red` applied to a *fresh
+  variable* (`substChoreo_var_shift`: `M[x ↦ y]` after weakening is `M` itself), and
+  `Network.substProc_bot_shift` + `RedStarAt.unshiftBot` drop the binder.
+  Induction is on the *term* (the narrowed projection is not a subderivation).
+* `thm_preservation_red`: preservation needs no steppability, so the passive-process
+  lemmas no longer take `StepOK` (now `True`).
+
+**Comparison with ghosting** (the agreed fix): ghosting changes the projection
+relation and every projection lemma (`List (Option Ty)` contexts); re-annotation
+keeps `ProjChoreo` and all its lemmas, and adds ~900 lines (typing + collapse).

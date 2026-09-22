@@ -4189,6 +4189,23 @@ theorem thm_preservation
       have hM2 := lem_preservationSmall F D hWFF hWFD hWFTys M1 M2 (.norm) hHole hRed
       exact lem_contextSub hWFF hWFD hWFTys hCtx hM2
 
+/-- Preservation for a notion of reduction under *any* evaluation context: typing
+never needed the steppability premises of `ChoreoStep`. -/
+theorem thm_preservation_red
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (ctx : EvalCtx) {m m' : Choreo} {lbl : CLabel}
+    (hM : TypedC F D Θ Γ (ctx.fill m) τ ē)
+    (hRed : ChoreoRed F D (ctx.boundVariables ++ Γ) m lbl m') :
+    TypedC F D Θ Γ (ctx.fill m') τ ē := by
+  obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := lem_effectsToContexts hWFF hWFD hΓ hM
+  have hWFTys : ∀ t ∈ ctx.boundVariables ++ Γ, TyEffNodup t := by
+    intro t ht
+    cases List.mem_append.mp ht with
+    | inl hBound => exact hBv t hBound
+    | inr hΓ' => exact hΓ _ hΓ'
+  have hM2 := lem_preservationSmall F D hWFF hWFD hWFTys m m' lbl hHole hRed
+  exact lem_contextSub hWFF hWFD hWFTys hCtx hM2
+
 -- ─── Progress ────────────────────────────────────────────────────────────────
 
 

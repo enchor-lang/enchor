@@ -51,6 +51,7 @@ import Choreff.Deriv.SlackResolved
 
 -- Deadlock freedom via network confluence (branch derivation-epp)
 import Choreff.Bisim.Tighten
+import Choreff.Bisim.Collapse
 import Choreff.DF.Determinism
 import Choreff.DF.Nodup
 import Choreff.DF.Diamond

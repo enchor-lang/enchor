@@ -679,7 +679,7 @@ theorem proj_ctx_lift_star
       (∀ t ∈ Γ, Choreo.TyEffNodup t) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
       ChoreoRed F D (ctx.boundVariables ++ Γ) m0 lbl m0' →
-      Choreo.StepOK Γ lbl ctx →
+      True →  -- (was `StepOK`: only ever used for typing; see `thm_preservation_red`)
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
       (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
         (∀ t ∈ ctx.boundVariables ++ Γ, Choreo.TyEffNodup t) →
@@ -707,14 +707,13 @@ theorem proj_ctx_lift_star
         Choreo.lem_effectsToContexts (ctx := .frame f .nil) hWFF hWFD hΓ
           (by simpa [Choreo.EvalCtx.fill] using hT)
       simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTin
-      obtain ⟨_, hSt⟩ := Choreo.ChoreoStep.of_stepOK hRed hOK.frame
-      have hTin' := Choreo.thm_preservation hWFF hWFD hΓ _ _ _ hTin hSt
+      have hTin' := Choreo.thm_preservation_red hWFF hWFD hΓ rest hTin hRed
       obtain ⟨nN, hN⟩ := proj_frame_hole hΓ f hTin hP
       obtain ⟨nN', hN'⟩ := proj_frame_hole hΓ f hTin' hP'
       have hpN : p ∈ pnChoreo Γ (rest.fill m0) := (Choreo.evalCtx_fill_pn Γ rest m0).2.2 hpm
       obtain ⟨nf, T', ē', hTN, hEC, rfl, hSil⟩ :=
         proj_frame_pair_typed hΓ hDn hWFFn hT hpN hP hP' hN hN'
-      have hIn := ih hΓ hTN hRed hOK.frame hpm hBase hN hN'
+      have hIn := ih hΓ hTN hRed hOK hpm hBase hN hN'
       have hU := ProphecyProcRedStar.under hWFFn hWFDn (.frame nf .hole)
         (.frame _ nf .hole _ _ _ _ _ _ (.hole _ _ _) hEC)
         (by simpa [DegenerateCtx.tyCtx] using hIn)
@@ -729,7 +728,7 @@ theorem proj_ctx_lift_star
         cases a <;> simp [Choreo.EvalCtx.boundVariables, Choreo.AnsCtx.binders]
       simp only [Choreo.EvalCtx.fill] at hT hP hP'
       rw [hbv, List.append_assoc] at hRed hpm hBase
-      have hOK' := hOK.ans
+      have hOK' := hOK
       obtain ⟨nN, hN⟩ := proj_ans_body a hP
       obtain ⟨nN', hN'⟩ := proj_ans_body a hP'
       by_cases hpa : p ∈ a.pn Γ

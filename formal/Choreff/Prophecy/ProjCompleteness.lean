@@ -61,7 +61,7 @@ theorem proj_ctx_lift_step
       (∀ t ∈ Γ, Choreo.TyEffNodup t) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
       ChoreoRed F D (ctx.boundVariables ++ Γ) m0 lbl m0' →
-      Choreo.StepOK Γ lbl ctx →
+      True →  -- (was `StepOK`: only ever used for typing; see `thm_preservation_red`)
       Choreo.SteppableA p Γ ctx →
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
       (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
@@ -93,20 +93,19 @@ theorem proj_ctx_lift_step
         Choreo.lem_effectsToContexts (ctx := .frame f .nil) hWFF hWFD hΓ
           (by simpa [Choreo.EvalCtx.fill] using hT)
       simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTin
-      obtain ⟨_, hSt⟩ := Choreo.ChoreoStep.of_stepOK hRed hOK.frame
-      have hTin' := Choreo.thm_preservation hWFF hWFD hΓ _ _ _ hTin hSt
+      have hTin' := Choreo.thm_preservation_red hWFF hWFD hΓ rest hTin hRed
       obtain ⟨nN, hN⟩ := proj_frame_hole hΓ f hTin hP
       obtain ⟨nN', hN'⟩ := proj_frame_hole hΓ f hTin' hP'
       have hpN : p ∈ pnChoreo Γ (rest.fill m0) := (Choreo.evalCtx_fill_pn Γ rest m0).2.2 hpm
       obtain ⟨nf, T', ē', hTN, hEC, rfl, hSil⟩ :=
         proj_frame_pair_typed hΓ hDn hWFFn hT hpN hP hP' hN hN'
-      obtain ⟨X, hX, hStar⟩ := ih hΓ hTN hRed hOK.frame hStp' hpm hBase hN hN'
+      obtain ⟨X, hX, hStar⟩ := ih hΓ hTN hRed hOK hStp' hpm hBase hN hN'
       have hU := ProphecyProcRedStar.under hWFFn hWFDn (.frame nf .hole)
         (.frame _ nf .hole _ _ _ _ _ _ (.hole _ _ _) hEC)
         (by simpa [DegenerateCtx.tyCtx] using hStar)
       simp only [DegenerateCtx.fill] at hU
       -- the after-step hole, filled back into the frame, is typed at the outer indices
-      have hTN' := Choreo.thm_preservation hWFF hWFD hΓ _ _ _ hTN hSt
+      have hTN' := Choreo.thm_preservation_red hWFF hWFD hΓ rest hTN hRed
       have hnN' := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hTN' p _ hN'
       have hFill : TypedN (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p) (nf.fill nN')
           (projTy T p) (projEffRow ē p) := by
@@ -121,7 +120,7 @@ theorem proj_ctx_lift_step
         cases a <;> simp [Choreo.EvalCtx.boundVariables, Choreo.AnsCtx.binders]
       simp only [Choreo.EvalCtx.fill] at hT hP hP'
       rw [hbv, List.append_assoc] at hRed hpm hBase
-      have hOK' := hOK.ans
+      have hOK' := hOK
       obtain ⟨hpa, hStp'⟩ : p ∉ a.pn Γ ∧ Choreo.SteppableA p (a.binders ++ Γ) rest := by
         cases hStp with | ans _ _ _ h1 h2 => exact ⟨h1, h2⟩
       -- `p` is steppable, so 𝒜 projects away
@@ -1156,7 +1155,7 @@ theorem proj_proc_passive (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     {T : Choreo.Ty} {ē : List Effect} {ctx : Choreo.EvalCtx} {m m' : Choreo}
     {lbl : Choreo.CLabel} {r : PName} {P₁ P₂ : Proc}
     (hT : Choreo.TypedC F D Θ Γ (ctx.fill m) T ē)
-    (hRed : ChoreoRed F D (ctx.boundVariables ++ Γ) m lbl m') (hOK : Choreo.StepOK Γ lbl ctx)
+    (hRed : ChoreoRed F D (ctx.boundVariables ++ Γ) m lbl m') (hOK : True)
     (hHole : r ∈ pnChoreo (ctx.boundVariables ++ Γ) m →
       ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
         (∀ t ∈ ctx.boundVariables ++ Γ, Choreo.TyEffNodup t) →
@@ -1207,7 +1206,7 @@ theorem projection_completeness_red (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
         (fun r => (projTy T r, projEffRow ē r)) N' N₂ := by
   have hΓ : ∀ t ∈ ([] : Choreo.TyCtx), Choreo.TyEffNodup t := by simp
-  have hOK := hOKA.toStepOK
+  have hOK : True := trivial
   have proj₁ : ∀ {r P}, N₁.lookup r = some P → ProjChoreo F D hWFF hWFD r [] (ctx.fill m) P :=
     fun h => (hN₁.lookup_some h).2
   have proj₂ : ∀ {r P}, N₂.lookup r = some P → ProjChoreo F D hWFF hWFD r [] (ctx.fill m') P :=
@@ -1262,9 +1261,8 @@ theorem projection_completeness_red (hDn : IsProjProcDefs F D hWFF hWFD D_n)
               (proj_parts_redex hDn hWFFn hΓ' hT' hRed hrm hQ hQ').2)
   | com p q =>
       obtain ⟨hStpP, hStpQ⟩ := hOKA
-      have hOK' : Choreo.StepOK [] (.com p q) ctx := ⟨hStpP.toSteppable, hStpQ.toSteppable⟩
-      obtain ⟨_, hSt⟩ := Choreo.ChoreoStep.of_stepOK hRed hOK'
-      have hT' := Choreo.thm_preservation hWFF hWFD hΓ _ _ _ hT hSt
+      have hOK' : True := trivial
+      have hT' := Choreo.thm_preservation_red hWFF hWFD hΓ ctx hT hRed
       cases hRed with
       | com _ _ c =>
       have hpm : p ∈ pnChoreo (ctx.boundVariables ++ []) (.app (.com p q) (.val (.const c p))) := by
@@ -1301,9 +1299,8 @@ theorem projection_completeness_red (hDn : IsProjProcDefs F D hWFF hWFD D_n)
             rw [(proj_com_redex (D_n := D_n) hQ hQ').2.2 hrp hrq]; exact .refl _)
   | sel p q l =>
       obtain ⟨hStpP, hStpQ⟩ := hOKA
-      have hOK' : Choreo.StepOK [] (.sel p q l) ctx := ⟨hStpP.toSteppable, hStpQ.toSteppable⟩
-      obtain ⟨_, hSt⟩ := Choreo.ChoreoStep.of_stepOK hRed hOK'
-      have hT' := Choreo.thm_preservation hWFF hWFD hΓ _ _ _ hT hSt
+      have hOK' : True := trivial
+      have hT' := Choreo.thm_preservation_red hWFF hWFD hΓ ctx hT hRed
       cases hRed with
       | select _ _ _ _ =>
       have hpm : p ∈ pnChoreo (ctx.boundVariables ++ []) (.select p q l m') := by
