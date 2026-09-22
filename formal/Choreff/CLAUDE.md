@@ -548,3 +548,22 @@ future simulation argument):
 **Not yet present**: the actual `projection_completeness`/`projection_soundness` theorems,
 and anything consuming `Prophecy.lean`'s `ProphecyRed`/`ProphecyProcRed`/`ProphecyStep`
 relations (defined but currently unused) — this is the natural next work.
+
+## Deriv/ (experiment, branch `derivation-epp`)
+
+Self-contained fragment (no handlers) testing "drop the `let` annotation, define EPP
+by recursion on typing derivations".  Verdict and theorem list: `../DERIVATION_EPP.md`.
+
+- `Syntax`/`Typing`/`Semantics`: `Tm` with unannotated `letIn`; `Der … : Type`
+  (derivations as data), `Der.part`; annotation-free `Steppable` via footprints.
+- `Projection`: `Der.proj` (a function; `merge` is the only partiality), `Der.proj_bot`.
+- `Annots`: `OkP O` (all type annotations satisfy `O`) is preserved by every real
+  step and prophecy step when `O ⊥` (`OkP_evolve`) — annotations are never invented.
+- `Obstruction`: `forced`, `obs_needs_x`, **`no_move`** (a single derivation cannot
+  follow a shrinking `let`), `per_process` (per-process derivations can = ghosting).
+- `SlackResolved`: `SlackSoundness`'s first counterexample under the new semantics.
+
+Proof idiom used throughout: invert a `Der` of a fixed term with
+`generalize hm : <term> = m at d; induction d with | <ctor> => cases hm; … | sub … ih => …
+| _ => cases hm` (also `generalize` a concrete `Γ`).  After rewriting a sub-projection
+to `some _`, `dsimp only [bind, Option.bind] at h` exposes the `if`.

@@ -39,3 +39,12 @@ import Choreff.Prophecy.Par
 import Choreff.Prophecy.Completeness
 import Choreff.Prophecy.Soundness
 import Choreff.Prophecy.ProjCompleteness
+
+-- Experiment (branch derivation-epp): EPP by induction on typing derivations
+import Choreff.Deriv.Syntax
+import Choreff.Deriv.Typing
+import Choreff.Deriv.Semantics
+import Choreff.Deriv.Projection
+import Choreff.Deriv.Annots
+import Choreff.Deriv.Obstruction
+import Choreff.Deriv.SlackResolved
