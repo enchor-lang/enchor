@@ -85,3 +85,41 @@ by step transport (redex rules are shape-invariant in the handler-free fragment)
 **Comparison with ghosting** (the agreed fix): ghosting changes the projection
 relation and every projection lemma (`List (Option Ty)` contexts); re-annotation
 keeps `ProjChoreo` and all its lemmas, and adds ~900 lines (typing + collapse).
+
+## Stage 3 — weak simulation (done, handler-free)
+
+`Bisim/Transport.lean` (tail) + `Bisim/NoHandle.lean` + `Bisim/Simulation.lean`, all
+proved (standard axioms only).
+
+* **Global tightness is maintainable.**  `retight_tight_ne`: retightening at `q` keeps
+  a view tight at `p ≠ q` (retightening only drops `q`; `mem_pnTy_eraseP_iff`).
+  `retightAll ps M` is typed at the same type and tight at every `p ∈ ps`;
+  `tight_of_not_mem` covers `p ∉ Θ`.  So the *official* state is
+  `retightAll Θ (M')` after each step (`Official.step`), up to `Same`.
+* `NoHandle` is closed under steps given handler-free procedure bodies
+  (`NoHandleDefs`), and is `Same`-invariant.
+* **The relation.**  `ViewRel Θ T ē M N`: `N`'s keys are `Θ`, and each process `r`
+  `⇝*`-reaches `⟦V_r⟧_r` for some view `V_r` of `M` (`IsView`: `Same V_r M`, typed at
+  `Θ;[] ⊢ T | ē`, `TightC r`, handler-free).  `ViewRel.init`: the projection of an
+  official term (every view = the term).  `ViewRel.of_same`.
+* **`view_simulation` / `view_simulation_official`**: `Official M`, `ViewRel M N`,
+  `M →μ M'` ⟹ either `N →τ* →μ N'` with `ViewRel M' N'`, or (a `.norm` step)
+  `ViewRel M' N`.  The official successor is `retightAll Θ M'`.
+  Proof shape, per process `r`:
+  1. `view_decomp`: `V_r = ctx_r[n]` with `eraseCtx ctx_r = eraseCtx ctx`, and `n`
+     takes the same step (`red_transport`); the `letVal` label may differ, but for an
+     acting `r` tightness of both sides + `CtxAgree` (from `steppable_transport`)
+     gives `r ∈` both labels (`tightV_pn_iff`).
+  2. acting: `steppable_transport` → `Steppable r ctx_r` → `SteppableA` (tight view),
+     then `proj_ctx_lift_step` with the existing redex lemmas; passive:
+     `proj_proc_passive`; `.norm`: `projection_normal` on the view.
+  3. `view_retight`: the successor view `ctx_r[n']` need not be tight at `r`, so
+     retighten it; `proj_retight` gives the collapse chain.
+  4. network level: build the views' network `N₁` (`Network.build`), `N ⇝* N₁`,
+     assemble `N₁ →μ Ñ` by `Finmap.insert` exactly as `projection_completeness_red`
+     did, and `net_completeness` gives `N →τ* →μ N' ⇝* Ñ` (`view_finish`).
+* Nothing in the old completeness proof had to change: the per-process redex and
+  context lemmas are reused verbatim, applied at each process's own view.
+
+**Remaining for bisimulation**: the soundness half (a network step of a `ViewRel`
+network is matched by a choreography step), handlers (early `return`), then DF.
