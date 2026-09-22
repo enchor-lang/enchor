@@ -59,6 +59,8 @@ Choreff/
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
   Deriv/                      -- EXPERIMENT (branch derivation-epp): unannotated let, EPP on
                               --   typing derivations; see DERIVATION_EPP.md for the verdict
+  DF/                         -- deadlock freedom via network confluence (branch derivation-epp);
+                              --   see DF_EXPERIMENTS.md
 ```
 
 Import order inside `Prophecy/`: `Defs → Ctx → Preservation → Substitution → ProjCtx → Projection`
@@ -125,6 +127,11 @@ prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after i
 **Projection completeness is proved** (`projection_completeness`, see `Choreff/CLAUDE.md`,
 ProjCompleteness.lean).  It needed a new prophecy rule, `botVar` (a `⊥`-typed variable
 `⇝ ⊥`), for the network (p-handle) continuation.
+
+**Deadlock freedom is proved** (branch `derivation-epp`, `DF/DeadlockFreedom.lean`,
+`DF.deadlock_freedom`) *without* projection soundness: network processes are
+deterministic, so network steps have the diamond property (`DF.net_diamond`), and
+random descent plus projection completeness finish the job.  See `DF_EXPERIMENTS.md`.
 
 **Projection soundness is false as currently defined**: `Choreff/SlackSoundness.lean`
 machine-checks two counterexamples (a `let` whose annotation mentions `p` only as slack;

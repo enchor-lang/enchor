@@ -567,3 +567,21 @@ Proof idiom used throughout: invert a `Der` of a fixed term with
 `generalize hm : <term> = m at d; induction d with | <ctor> => cases hm; … | sub … ih => …
 | _ => cases hm` (also `generalize` a concrete `Γ`).  After rewriting a sub-projection
 to `some _`, `dsimp only [bind, Option.bind] at h` exposes the `if`.
+
+## DF/ (deadlock freedom, branch `derivation-epp`)
+
+`deadlock_freedom` for the full language, from projection completeness and network
+confluence — no soundness.  Write-up: `../DF_EXPERIMENTS.md` (Attempt 1).
+
+- `Determinism`: `SameAct`, `root_det`, `ProcStep.det` (needs `OfferNodup`, `WFEffSigs`,
+  `WFProcDefs`).
+- `Nodup`: `NdP`/`NdV`/`NdH`/`NdB` (deep distinct offer labels), preservation
+  (`NdP_procStep`), `ProjChoreo.nd`, `MergeProc.nd`, `NdP.offerNodup`.
+- `Diamond`: `Local`, `Shape`, `applyMoves`, `NetStep.toMoves`/`Shape.toNetStep`,
+  `applyMoves_comm`, `shared_eq`, **`net_diamond`**.
+- `RandomDescent`: `NSteps`, **`random_descent`** (abstract rewriting).
+- `DeadlockFreedom`: `NStep`, `AllVal`, `NetNd`, `to_values_net`, `silent_to_value`,
+  `NetProphecyStar.refl/trans`, `normRed_typed/proj`, **`deadlock_freedom`**.
+
+Gotcha: in `Diamond`, `hL _ (by simp)` for a list-of-moves hypothesis leaves the tuple
+unresolved — pass the tuple explicitly and ascribe the `Local …` type.
