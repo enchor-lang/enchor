@@ -217,16 +217,14 @@ theorem view_finish (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hRel : Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
       (fun r => (projTy T r, projEffRow ē r)) N N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ lbl Ñ)
-    (hPost : ∀ r X, Ñ.lookup r = some X → ∃ V Q, IsView F D r Θ T ē M' V ∧
-      ProjChoreo F D hWFF hWFD r [] V Q ∧
-      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffRow ē r) X Q) :
+    (hPost : ViewRel F D hWFF hWFD D_n Θ T ē M' Ñ) :
     ∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
       Network.NetStep (projCEffSigs F) D_n N₂ lbl N' ∧ ViewRel F D hWFF hWFD D_n Θ T ē M' N' := by
   have hWFDn := proj_WFDef_preservation hWFD hDn
   have hTy : ∀ r X, Ñ.lookup r = some X → TypedN (projCEffSigs F) D_n (Θ \ {r}) [] X
       (projTy T r) (projEffRow ē r) := by
     intro r X hX
-    obtain ⟨V, Q, hv, hQ, hc⟩ := hPost r X hX
+    obtain ⟨V, Q, hv, hQ, hc⟩ := hPost.2 r X hX
     exact hc.source_typed hWFFn hWFDn (by
       simpa [projCtx] using proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hv.typed r Q hQ)
   obtain ⟨N₂, N', h1, h2, h3⟩ := Prophecy.net_completeness hWFFn hWFDn hRel hStep hTy
@@ -238,7 +236,7 @@ theorem view_finish (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   · rcases h3 r with ⟨hn, -⟩ | ⟨P₀, X, hP₀, hX, hc⟩
     · rw [hP] at hn; cases hn
     · rw [hP] at hP₀; cases hP₀
-      obtain ⟨V, Q, hv, hQ, hc'⟩ := hPost r X hX
+      obtain ⟨V, Q, hv, hQ, hc'⟩ := hPost.2 r X hX
       exact ⟨V, Q, hv, hQ, hc.append hc'⟩
 
 variable (F D hWFF hWFD) in
@@ -253,32 +251,30 @@ def ViewData (r : PName) (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : List Effect)
         lbl = .parts (pnVal (ctx.boundVariables ++ []) v) ∧
         lbl' = .parts (pnVal (ctx'.boundVariables ++ []) v') ∧ eraseAnnV v = eraseAnnV v')
 
-/-- The network of the views' projections, with each view's version of the step. -/
-theorem views_gather (hDnh : Choreo.NoHandleDefs D)
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {ctx : Choreo.EvalCtx}
-    {m m' : Choreo} {lbl : Choreo.CLabel} {N : Network.Network}
-    (hnhM : NoHandle (ctx.fill m))
-    (hR : ViewRel F D hWFF hWFD D_n Θ T ē (ctx.fill m) N)
-    (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m lbl m') :
-    ∃ N₁ : Network.Network, (∀ r, N₁.lookup r = none ↔ r ∉ Θ) ∧
+variable (F D hWFF hWFD) in
+/-- A network whose processes are exactly the projections of views of `M`. -/
+def ViewNet (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : List Effect) (M : Choreo)
+    (N₁ : Network.Network) : Prop :=
+  (∀ r, N₁.lookup r = none ↔ r ∉ Θ) ∧
+  ∀ r Q, N₁.lookup r = some Q → ∃ V, IsView F D r Θ T ē M V ∧ ProjChoreo F D hWFF hWFD r [] V Q
+
+/-- A related network `⇝*`-reaches the network of the views. -/
+theorem ViewRel.toViewNet {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo}
+    {N : Network.Network} (hR : ViewRel F D hWFF hWFD D_n Θ T ē M N) :
+    ∃ N₁, ViewNet F D hWFF hWFD Θ T ē M N₁ ∧
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-        (fun r => (projTy T r, projEffRow ē r)) N N₁ ∧
-      ∀ r Q, N₁.lookup r = some Q → ViewData F D hWFF hWFD r Θ T ē ctx m m' lbl Q := by
+        (fun r => (projTy T r, projEffRow ē r)) N N₁ := by
   obtain ⟨hkeys, hviews⟩ := hR
-  have hnh' : NoHandle (ctx.fill m') := by
-    obtain ⟨h1, h2⟩ := Choreo.NoHandle.fill ctx hnhM
-    exact h2 _ (Choreo.NoHandle.red hDnh hRed h1)
   obtain ⟨N₁, hK, hN₁⟩ := Network.build Θ (fun r Q => ∃ P, N.lookup r = some P ∧
       ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffRow ē r) P Q ∧
-      ViewData F D hWFF hWFD r Θ T ē ctx m m' lbl Q) (by
+      ∃ V, IsView F D r Θ T ē M V ∧ ProjChoreo F D hWFF hWFD r [] V Q) (by
     intro r hr
     cases hP : N.lookup r with
     | none => exact absurd ((hkeys r).mp hP) (not_not.mpr hr)
     | some P =>
         obtain ⟨V, Q, hv, hQ, hc⟩ := hviews r P hP
-        obtain ⟨ctx', n, n', lbl', rfl, he, hs, hR', hS', hl⟩ := view_decomp hRed hnhM hv.same.symm
-        exact ⟨Q, P, hP, hc, ctx', n, n', lbl', hv, hQ, he, hs, hR', hS', hnh'.of_same hS', hl⟩)
-  refine ⟨N₁, hK, fun r => ?_, fun r Q hQ => by obtain ⟨_, _, _, h⟩ := hN₁ r Q hQ; exact h⟩
+        exact ⟨Q, P, hP, hc, V, hv, hQ⟩)
+  refine ⟨N₁, ⟨hK, fun r Q hQ => by obtain ⟨_, _, _, h⟩ := hN₁ r Q hQ; exact h⟩, fun r => ?_⟩
   cases hP : N.lookup r with
   | none => exact Or.inl ⟨rfl, (hK r).mpr ((hkeys r).mp hP)⟩
   | some P =>
@@ -289,19 +285,34 @@ theorem views_gather (hDnh : Choreo.NoHandleDefs D)
           rw [hP] at hP'; cases hP'
           exact Or.inr ⟨P, Q, rfl, rfl, hc⟩
 
-/-- **Weak simulation** for the derivation-directed EPP (handler-free fragment).
-A step of the official choreography is matched by `→τ* →μ` of the network (or by
-nothing, for a `.norm` step), and the view relation is re-established. -/
-theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+/-- Each view's version of a step of the official term. -/
+theorem views_data (hDnh : Choreo.NoHandleDefs D)
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {ctx : Choreo.EvalCtx}
+    {m m' : Choreo} {lbl : Choreo.CLabel} {N₁ : Network.Network}
+    (hnhM : NoHandle (ctx.fill m))
+    (hV : ViewNet F D hWFF hWFD Θ T ē (ctx.fill m) N₁)
+    (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m lbl m') :
+    ∀ r Q, N₁.lookup r = some Q → ViewData F D hWFF hWFD r Θ T ē ctx m m' lbl Q := by
+  have hnh' : NoHandle (ctx.fill m') := by
+    obtain ⟨h1, h2⟩ := Choreo.NoHandle.fill ctx hnhM
+    exact h2 _ (Choreo.NoHandle.red hDnh hRed h1)
+  intro r Q hQ
+  obtain ⟨V, hv, hQ⟩ := hV.2 r Q hQ
+  obtain ⟨ctx', n, n', lbl', rfl, he, hs, hR', hS', hl⟩ := view_decomp hRed hnhM hv.same.symm
+  exact ⟨ctx', n, n', lbl', hv, hQ, he, hs, hR', hS', hnh'.of_same hS', hl⟩
+
+/-- **Weak simulation at the level of the views' network**: the projections of the
+views take the matching step, and the result is again a network of views (up to
+`⇝*`).  The `.tau` case steps at the process the choreography step names. -/
+theorem viewnet_step (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (hDnh : Choreo.NoHandleDefs D)
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M M' : Choreo}
-    {μ : Choreo.EvalLabel} {N : Network.Network}
-    (hM : Official F D Θ T ē M) (hR : ViewRel F D hWFF hWFD D_n Θ T ē M N)
+    {μ : Choreo.EvalLabel} {N₁ : Network.Network}
+    (hM : Official F D Θ T ē M) (hR : ViewNet F D hWFF hWFD Θ T ē M N₁)
     (hStep : Choreo.ChoreoStep F D [] M μ M') :
-    (∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
-      Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
-      ViewRel F D hWFF hWFD D_n Θ T ē M' N') ∨
-    (μ = .tau ∧ ViewRel F D hWFF hWFD D_n Θ T ē M' N) := by
+    (∃ Ñ, Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel Ñ ∧
+      ViewRel F D hWFF hWFD D_n Θ T ē M' Ñ) ∨
+    (μ = .tau ∧ ViewRel F D hWFF hWFD D_n Θ T ē M' N₁) := by
   obtain ⟨hTM, hnhM, hTightM⟩ := hM
   -- an acting process has a view
   have inΘ : ∀ {ctx : Choreo.EvalCtx} {m : Choreo} {x : PName},
@@ -316,7 +327,9 @@ theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   cases hStep with
   | tau_norm p ctx m m' hRed =>
       refine Or.inr ⟨rfl, hR.1, fun r P hP => ?_⟩
-      obtain ⟨V, Q, hv, hQ, hc⟩ := hR.2 r P hP
+      obtain ⟨V, hv, hQ⟩ := hR.2 r P hP
+      have hc : ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) []
+        (projTy T r) (projEffRow ē r) P P := .refl _
       obtain ⟨ctx', n, n', lbl', rfl, he, hs, hR', hS', hl⟩ := view_decomp hRed hnhM hv.same.symm
       have hl' : lbl' = .norm := by
         rcases hl with h | ⟨_, _, _, _, _, _, -, -, h3, -⟩
@@ -335,7 +348,8 @@ theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         ((by simpa [projCtx] using h1 : ProphecyProcRedStar _ _ _ [] _ _ _ _).append h2)⟩
   | tau p qs ctx m m' hRed hp hStp =>
       left
-      obtain ⟨N₁, hK, hRel, hData⟩ := views_gather hDnh hnhM hR hRed
+      have hK := hR.1
+      have hData := views_data hDnh hnhM hR hRed
       obtain ⟨Qp, hQp⟩ := lookupOf hK (inΘ hTM (hRed.parts_sub_pn hp))
       obtain ⟨ctx', n, n', lbl', hv, hQ, he, hs, hR', hS', hnh', hl⟩ := hData p Qp hQp
       obtain ⟨hStp', hAg⟩ := Choreo.steppable_transport p ctx ctx' he (hTightM p) hv.tight
@@ -355,7 +369,8 @@ theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         hStpA hpn (fun hΓ' hT' hQ hQ' => (proj_parts_redex hDn hWFFn hΓ' hT' hR' hpn hQ hQ').1 hp') hQ
       cases hY with
       | step R R' ectx _ hRR =>
-      refine view_finish hDn hWFFn hK hRel (.tau p ectx R R' N₁ hQp hRR) (fun r X hX => ?_)
+      refine ⟨_, Network.NetStep.tau p ectx R R' N₁ hQp hRR, ⟨fun r => by
+        rw [Network.NetStep.lookup_none_iff (Network.NetStep.tau p ectx R R' N₁ hQp hRR) r, hK], fun r X hX => ?_⟩⟩
       by_cases hrp : r = p
       · subst hrp; rw [Finmap.lookup_insert] at hX; cases hX; exact ⟨V'', Q'', hv'', hQ'', hc⟩
       · rw [Finmap.lookup_insert_of_ne _ hrp] at hX
@@ -371,7 +386,8 @@ theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       left
       cases hRed with
       | com _ _ c =>
-      obtain ⟨N₁, hK, hRel, hData⟩ := views_gather hDnh hnhM hR (.com p q c)
+      have hK := hR.1
+      have hData := views_data hDnh hnhM hR (.com p q c)
       have hpm : p ∈ pnChoreo (ctx.boundVariables ++ []) (.app (.com p q) (.val (.const c p))) := by
         simp [pnChoreo, pnVal]
       have hqm : q ∈ pnChoreo (ctx.boundVariables ++ []) (.app (.com p q) (.val (.const c p))) := by
@@ -413,8 +429,8 @@ theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       | step A A' c1 _ hA =>
       cases hZ with
       | step B B' c2 _ hB =>
-      refine view_finish hDn hWFFn hK hRel (.com p q c1 c2 A A' B B' N₁ c hQp hQq hA hB)
-        (fun r X hX => ?_)
+      refine ⟨_, Network.NetStep.com p q c1 c2 A A' B B' N₁ c hQp hQq hA hB, ⟨fun r => by
+        rw [Network.NetStep.lookup_none_iff (Network.NetStep.com p q c1 c2 A A' B B' N₁ c hQp hQq hA hB) r, hK], fun r X hX => ?_⟩⟩
       by_cases hrq : r = q
       · subst hrq; rw [Finmap.lookup_insert] at hX; cases hX; exact ⟨Vq, Rq, hvq'', hRq'', hcq⟩
       · rw [Finmap.lookup_insert_of_ne _ hrq] at hX
@@ -429,7 +445,8 @@ theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       left
       cases hRed with
       | select _ _ _ _ =>
-      obtain ⟨N₁, hK, hRel, hData⟩ := views_gather hDnh hnhM hR (.select p q l m')
+      have hK := hR.1
+      have hData := views_data hDnh hnhM hR (.select p q l m')
       have hpm : p ∈ pnChoreo (ctx.boundVariables ++ []) (.select p q l m') := by simp [pnChoreo]
       have hqm : q ∈ pnChoreo (ctx.boundVariables ++ []) (.select p q l m') := by simp [pnChoreo]
       have viewSel : ∀ r Q, N₁.lookup r = some Q → ∃ ctx' n', IsView F D r Θ T ē
@@ -467,8 +484,8 @@ theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       | step A A' c1 _ hA =>
       cases hZ with
       | step B B' c2 _ hB =>
-      refine view_finish hDn hWFFn hK hRel (.select p q c1 c2 A A' B B' N₁ l hQp hQq hA hB)
-        (fun r X hX => ?_)
+      refine ⟨_, Network.NetStep.select p q c1 c2 A A' B B' N₁ l hQp hQq hA hB, ⟨fun r => by
+        rw [Network.NetStep.lookup_none_iff (Network.NetStep.select p q c1 c2 A A' B B' N₁ l hQp hQq hA hB) r, hK], fun r X hX => ?_⟩⟩
       by_cases hrq : r = q
       · subst hrq; rw [Finmap.lookup_insert] at hX; cases hX; exact ⟨Vq, Rq, hvq'', hRq'', hcq⟩
       · rw [Finmap.lookup_insert_of_ne _ hrq] at hX
@@ -479,6 +496,29 @@ theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
           exact view_passive hDn hWFFn hvr.typed hRr hnhr hSr.symm
             (fun _ {_ _ _ _ _} _ _ hQ hQ' => by rw [(proj_sel_redex (D_n := D_n) hQ hQ').2.2 hrp hrq]; exact .refl _)
             hQr
+
+/-- **Weak simulation** for the derivation-directed EPP (handler-free fragment).
+A step of the official choreography is matched by `→τ* →μ` of the network (or by
+nothing, for a `.norm` step), and the view relation is re-established. -/
+theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F)) (hDnh : Choreo.NoHandleDefs D)
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M M' : Choreo}
+    {μ : Choreo.EvalLabel} {N : Network.Network}
+    (hM : Official F D Θ T ē M) (hR : ViewRel F D hWFF hWFD D_n Θ T ē M N)
+    (hStep : Choreo.ChoreoStep F D [] M μ M') :
+    (∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
+      Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
+      ViewRel F D hWFF hWFD D_n Θ T ē M' N') ∨
+    (μ = .tau ∧ ViewRel F D hWFF hWFD D_n Θ T ē M' N) := by
+  obtain ⟨N₁, hV, hRel⟩ := hR.toViewNet
+  rcases viewnet_step hDn hWFFn hDnh hM hV hStep with ⟨Ñ, hNS, hPost⟩ | ⟨rfl, hPost⟩
+  · exact Or.inl (view_finish hDn hWFFn hV.1 hRel hNS hPost)
+  · refine Or.inr ⟨rfl, hR.1, fun r P hP => ?_⟩
+    rcases hRel r with ⟨hn, -⟩ | ⟨P₀, X, hP₀, hX, hc⟩
+    · rw [hP] at hn; cases hn
+    · rw [hP] at hP₀; cases hP₀
+      obtain ⟨V, Q, hv, hQ, hc'⟩ := hPost.2 r X hX
+      exact ⟨V, Q, hv, hQ, hc.append hc'⟩
 
 -- ─── the official state and the invariants ──────────────────────────────────
 
