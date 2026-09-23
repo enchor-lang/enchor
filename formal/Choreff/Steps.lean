@@ -684,7 +684,7 @@ private lemma lem_raise_ctx_decomp
 
 -- Condition for a stack of answering contexts: each a.pn is checked at the context
 -- accumulated by outer letA binders, going outermost-first.
-private def AnsCtxsOK (p : PName) (Γ : TyCtx) : List AnsCtx → Prop
+def AnsCtxsOK (p : PName) (Γ : TyCtx) : List AnsCtx → Prop
   | []         => True
   | a :: rest  => p ∉ a.pn Γ ∧ AnsCtxsOK p (a.binders ++ Γ) rest
 
