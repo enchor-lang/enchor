@@ -1,6 +1,7 @@
 import Choreff.Bisim.Simulation
 import Choreff.Steps
 import Choreff.DF.Determinism
+import Choreff.DF.Nodup
 
 /-!
 # Towards the soundness half (handler-free)
@@ -238,7 +239,8 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
     (hnh : NoHandle Δ) (hQ : ProjChoreo F D hWFF hWFD r Γ Δ Q)
     (hRed : Network.ProcRed (projCEffSigs F) D_n Q l Q₀) :
     (∀ q c, l = .sendL q c → Δ = .app (.com r q) (.val (.const c r))) ∧
-    (∀ q c, l = .recvL q c → ∃ m2, Δ = .app (.com q r) m2) ∧
+    (∀ q c, l = .recvL q c → ∃ m2, Δ = .app (.com q r) m2 ∧
+      ((∃ c', m2 = .val (.const c' q)) ∨ r ∉ pnChoreo Γ m2)) ∧
     (∀ q l₀, l = .selectL q l₀ → ∃ m, Δ = .select r q l₀ m) ∧
     (l = .silent → ∃ ps Δ', ChoreoRed F D Γ Δ (.parts ps) Δ' ∧ r ∈ ps) := by
   cases hRedex with
@@ -267,7 +269,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
                       | const_in => exact absurd rfl hne
                       | const_bot _ _ _ _ =>
                           cases hRed
-                          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩; exact ⟨_, rfl⟩),
+                          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩; exact ⟨_, rfl, Or.inl ⟨_, rfl⟩⟩),
                             (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
               | com_bot _ _ _ hq hr =>
                   rcases hp with rfl | rfl
@@ -375,8 +377,173 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
         | app_bot _ _ _ _ _ hpn _ _ =>
             exact absurd (Or.inl (by simp [pnVal])) hpn
       obtain ⟨c, rfl⟩ := this
-      exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩; exact ⟨m2, rfl⟩),
+      exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩; exact ⟨m2, rfl, Or.inr hpm⟩),
         (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+
+-- ─── from a network step to the official term's redex ───────────────────────
+
+theorem redexAt.mem_pn {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo}
+    (h : redexAt F D Γ r Δ) (hNotNorm : ¬∃ M, ChoreoRed F D Γ Δ .norm M) :
+    r ∈ pnChoreo Γ Δ := by
+  cases h with
+  | norm _ Δ' h => exact absurd ⟨Δ', h⟩ hNotNorm
+  | step _ Δ' lbl hRed hp =>
+      cases hRed with
+      | com p q c =>
+          simp only [pnLbl, Finset.mem_insert, Finset.mem_singleton] at hp
+          simp only [pnChoreo, pnVal, Finset.mem_union, Finset.mem_insert,
+            Finset.mem_singleton]
+          tauto
+      | select p q l m =>
+          simp only [pnLbl, Finset.mem_insert, Finset.mem_singleton] at hp
+          simp only [pnChoreo, Finset.mem_union, Finset.mem_insert, Finset.mem_singleton]
+          tauto
+      | app ty body m' => exact absurd ⟨_, .app ty body m'⟩ hNotNorm
+      | commute f a m hC => exact absurd ⟨_, .commute f a m hC⟩ hNotNorm
+      | letVal ty v m => simp only [pnLbl] at hp; simp only [pnChoreo, Finset.mem_union]; tauto
+      | ifTrue p mt me => simp only [pnLbl, Finset.mem_singleton] at hp; simp [pnChoreo, hp]
+      | ifFalse p mt me => simp only [pnLbl, Finset.mem_singleton] at hp; simp [pnChoreo, hp]
+      | def_ f ps qs t ē body _ _ _ => simpa [pnLbl, pnChoreo] using hp
+      | handle =>
+          simp only [pnLbl] at hp
+          simp only [pnChoreo, Finset.mem_union]
+          exact Or.inr (Choreo.pnEff_sub_pnCHandler Γ _ (by simpa [Choreo.pnEff] using hp))
+      | return_ =>
+          simp only [pnLbl] at hp
+          simp only [pnChoreo, Finset.mem_union]
+          exact Or.inr (Choreo.pnEff_sub_pnCHandler Γ _ (by simpa [Choreo.pnEff] using hp))
+  | ite p' m m1 m2 hp =>
+      simp only [Finset.mem_sdiff, Finset.mem_union] at hp
+      simp only [pnChoreo, Finset.mem_union]
+      tauto
+  | handle m H hp =>
+      simp only [Finset.mem_sdiff] at hp
+      simp only [pnChoreo, Finset.mem_union]
+      exact Or.inr hp.1
+  | app_com_recv q m2 hp => simp [pnChoreo, pnVal]
+
+/-- A filled context that is a value is the empty context. -/
+theorem EvalCtx.fill_val {ctx : EvalCtx} {Δ : Choreo} {v : Choreo.Val}
+    (h : ctx.fill Δ = .val v) : ctx = .nil ∧ Δ = .val v := by
+  cases ctx with
+  | nil => exact ⟨rfl, by simpa [EvalCtx.fill] using h⟩
+  | frame f rest => cases f <;> simp [EvalCtx.fill, Choreo.Frame.fill] at h
+  | ans a rest => cases a <;> simp [EvalCtx.fill, Choreo.AnsCtx.fill] at h
+
+/-- **The step of an active process is at a redex of the official term**, and the
+network label determines that redex. -/
+theorem view_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F)) {Θ : Choreo.PCtx} {T : Choreo.Ty}
+    {M V : Choreo} {r : PName} {P X : Proc} {l : Network.PLabel}
+    (hM : Official F D Θ T [] M) (hNF : normalForm F D [] M)
+    (hv : IsView F D r Θ T [] M V) (hQ : ProjChoreo F D hWFF hWFD r [] V P)
+    (hStep : Network.ProcStep (projCEffSigs F) D_n P l X) :
+    ∃ ctxM ΔM, M = ctxM.fill ΔM ∧ Steppable r [] ctxM ∧
+      (∀ q c, l = .sendL q c → ΔM = .app (.com r q) (.val (.const c r))) ∧
+      (∀ q c, l = .recvL q c → ∃ m2, ΔM = .app (.com q r) m2 ∧
+        ((∃ c', m2 = .val (.const c' q)) ∨ r ∉ pnChoreo (ctxM.boundVariables ++ []) m2)) ∧
+      (∀ q l₀, l = .selectL q l₀ → ∃ m, ΔM = .select r q l₀ m) ∧
+      (l = .silent → ∃ ps ΔM', ChoreoRed F D (ctxM.boundVariables ++ []) ΔM (.parts ps) ΔM' ∧
+        r ∈ ps) := by
+  have hWFDn := proj_WFDef_preservation hWFD hDn
+  obtain ⟨ctxV, ΔV, ctxM, ΔM, rfl, hMf, he, hsΔ, hStpV, hStpM, hRedexV, hRedexM, hAg⟩ :=
+    view_activity hM hNF hv hQ hStep
+  -- the view is in normal form too, so the redex is not a `.norm` redex
+  have hNFV : normalForm F D [] (ctxV.fill ΔV) := normalForm_of_same hM.2.1 hv.same.symm hNF
+  have hNotNorm : ¬∃ m, ChoreoRed F D (ctxV.boundVariables ++ []) ΔV .norm m := by
+    simpa [List.append_nil] using hNFV ctxV ΔV rfl
+  have hΓ : ∀ t ∈ ([] : Choreo.TyCtx), Choreo.TyEffNodup t := by simp
+  obtain ⟨Θ', T', ē', -, hTΔ, hbv⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hv.typed
+  have hΓ' : ∀ t ∈ ctxV.boundVariables ++ [], Choreo.TyEffNodup t := by
+    intro t ht; simp only [List.append_nil] at ht; exact hbv t ht
+  obtain ⟨Qδ, hQδ⟩ := proj_evalCtx_hole ctxV hΓ hv.typed hQ
+  have hrΔ : r ∈ pnChoreo (ctxV.boundVariables ++ []) ΔV := by
+    simpa [List.append_nil] using
+      hRedexV.mem_pn (by simpa [List.append_nil] using hNotNorm)
+  -- the projection decomposes as a network context around the redex's projection
+  obtain ⟨netCtx, -, hCtx⟩ := lem_proj_evalCtx (projCEffSigs F) D_n hWFDn hΓ hv.typed
+    (hStpV.toA (Choreo.TightC.fill r ctxV [] ΔV hv.tight).1) hQ
+  obtain ⟨nf, hnf, hIn, -⟩ := hCtx ΔV P Θ T [] hv.typed hQ
+  have hfill : P = netCtx.fill nf := by
+    have := hIn hrΔ
+    rwa [Network.ClosedProc.of_typed_nil
+      (by simpa [projCtx] using proj_type_preservation F D hWFF hWFD hΓ D_n hDn hv.typed r P hQ)
+      0 ctxV.depth] at this
+  rw [ProjChoreo.inj_eq hnf hQδ] at hfill
+  -- the redex itself can step
+  obtain ⟨l', δ', hδ⟩ := lem_proj_redex_to_redex hWFF hWFD hΓ' D_n hDn hTΔ
+    (by simpa [List.append_nil] using hRedexV) hNotNorm Qδ hQδ
+  have hStep' : Network.ProcStep (projCEffSigs F) D_n P l' (netCtx.fill δ') := by
+    rw [hfill]; exact .step Qδ δ' netCtx l' hδ
+  have hSame := (DF.ProcStep.det hWFFn hWFDn hStep hStep' (DF.ProjChoreo.nd hQ).offerNodup).1
+  obtain ⟨c1, c2, c3, c4⟩ := redex_label (by simpa [List.append_nil] using hRedexV) hNotNorm
+    (Choreo.NoHandle.fill ctxV hv.nh).1 hQδ hδ
+  refine ⟨ctxM, ΔM, hMf, hStpM, ?_, ?_, ?_, ?_⟩
+  · rintro q c rfl
+    cases l' <;> simp [DF.SameAct] at hSame
+    obtain ⟨rfl, rfl⟩ := hSame
+    have := c1 _ _ rfl
+    subst this
+    rcases ΔM with _ | ⟨v', m'⟩ | _ | _ | _ | _ | _ | _ <;>
+      simp [Same, Choreo.eraseAnn] at hsΔ
+    obtain ⟨hv1, hm1⟩ := hsΔ
+    cases v' <;> simp [Choreo.eraseAnnV] at hv1
+    rcases m' with ⟨w⟩ | _ | _ | _ | _ | _ | _ | _ <;> simp [Choreo.eraseAnn] at hm1
+    cases w <;> simp [Choreo.eraseAnnV] at hm1
+    obtain ⟨rfl, rfl⟩ := hv1
+    obtain ⟨rfl, rfl⟩ := hm1
+    rfl
+  · rintro q c rfl
+    cases l' <;> simp [DF.SameAct] at hSame
+    subst hSame
+    obtain ⟨m2, hΔ, hdisj⟩ := c2 _ _ rfl
+    subst hΔ
+    rcases ΔM with _ | ⟨v', m'⟩ | _ | _ | _ | _ | _ | _ <;>
+      simp [Same, Choreo.eraseAnn] at hsΔ
+    obtain ⟨hv1, hm1⟩ := hsΔ
+    cases v' <;> simp [Choreo.eraseAnnV] at hv1
+    obtain ⟨rfl, rfl⟩ := hv1
+    refine ⟨m', rfl, ?_⟩
+    rcases hdisj with ⟨c', rfl⟩ | hnot
+    · rcases m' with ⟨w⟩ | _ | _ | _ | _ | _ | _ | _ <;> simp [Choreo.eraseAnn] at hm1
+      cases w <;> simp [Choreo.eraseAnnV] at hm1
+      obtain ⟨rfl, rfl⟩ := hm1
+      exact Or.inl ⟨_, rfl⟩
+    · refine Or.inr (fun hc => hnot ?_)
+      have htV := (Choreo.TightC.fill r ctxV [] _ hv.tight).2
+      have htM := (Choreo.TightC.fill r ctxM [] _ (by rw [← hMf]; exact hM.2.2 r)).2
+      simp only [List.append_nil, TightC] at htV htM
+      exact by
+        simpa [List.append_nil] using
+          (Choreo.tight_pn_iff r m2 m' hm1 htV.2 htM.2 (by simpa using hAg)).mpr
+            (by simpa [List.append_nil] using hc)
+  · rintro q l₀ rfl
+    cases l' <;> simp [DF.SameAct] at hSame
+    obtain ⟨rfl, rfl⟩ := hSame
+    obtain ⟨m, hΔ⟩ := c3 _ _ rfl
+    subst hΔ
+    rcases ΔM with _ | _ | _ | _ | ⟨p'', q'', l'', m''⟩ | _ | _ | _ <;>
+      simp [Same, Choreo.eraseAnn] at hsΔ
+    obtain ⟨rfl, rfl, rfl, -⟩ := hsΔ
+    exact ⟨m'', rfl⟩
+  · rintro rfl
+    cases l' <;> simp [DF.SameAct] at hSame
+    obtain ⟨ps, ΔV', hRedV, hps⟩ := c4 rfl
+    have htV := (Choreo.TightC.fill r ctxV [] ΔV hv.tight).2
+    have htM := (Choreo.TightC.fill r ctxM [] ΔM (by rw [← hMf]; exact hM.2.2 r)).2
+    obtain ⟨lbl', ΔM', hRedM, -, hl⟩ := Choreo.red_transport
+      (Γ' := ctxM.boundVariables ++ []) hRedV (Choreo.NoHandle.fill ctxV hv.nh).1 hsΔ
+    rcases hl with rfl | ⟨t, v, m₀, t', v', m₀', hΔV, hΔM, h3, rfl, hev⟩
+    · exact ⟨ps, ΔM', hRedM, hps⟩
+    · refine ⟨_, ΔM', hRedM, ?_⟩
+      cases h3
+      rw [hΔV] at htV
+      rw [hΔM] at htM
+      simp only [List.append_nil, TightC] at htV htM
+      exact by
+        simpa [List.append_nil] using
+          (Choreo.tightV_pn_iff r v v' hev htV.2.1 htM.2.1 (by simpa using hAg)).mp
+            (by simpa [List.append_nil] using hps)
 
 end Sound
 
