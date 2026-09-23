@@ -301,6 +301,33 @@ theorem views_data (hDnh : Choreo.NoHandleDefs D)
   obtain ⟨ctx', n, n', lbl', rfl, he, hs, hR', hS', hl⟩ := view_decomp hRed hnhM hv.same.symm
   exact ⟨ctx', n, n', lbl', hv, hQ, he, hs, hR', hS', hnh'.of_same hS', hl⟩
 
+/-- A `.norm` step is invisible to the network: the views absorb it. -/
+theorem viewnet_norm (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F)) (hDnh : Choreo.NoHandleDefs D)
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {ctx : Choreo.EvalCtx}
+    {m m' : Choreo} {N₁ : Network.Network}
+    (hnhM : NoHandle (ctx.fill m)) (hR : ViewNet F D hWFF hWFD Θ T ē (ctx.fill m) N₁)
+    (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m .norm m') :
+    ViewRel F D hWFF hWFD D_n Θ T ē (ctx.fill m') N₁ := by
+  refine ⟨hR.1, fun r P hP => ?_⟩
+  obtain ⟨V, hv, hQ⟩ := hR.2 r P hP
+  obtain ⟨ctx', n, n', lbl', rfl, he, hs, hR', hS', hl⟩ := view_decomp hRed hnhM hv.same.symm
+  have hl' : lbl' = .norm := by
+    rcases hl with h | ⟨_, _, _, _, _, _, -, -, h3, -⟩
+    · exact h
+    · cases h3
+  subst hl'
+  obtain ⟨Q', hQ'⟩ := proj_succ_exists hDn hv.typed hR' hQ
+  have h1 := projection_normal (by simp) hv.typed (.step [] ctx' n n' _ hR' (.base _ _)) hQ hQ'
+    hDn hWFFn
+  have hnh' : NoHandle (ctx.fill m') := by
+    obtain ⟨h1, h2⟩ := Choreo.NoHandle.fill ctx hnhM
+    exact h2 _ (Choreo.NoHandle.red hDnh hRed h1)
+  obtain ⟨V'', Q'', hv'', hQ'', h2⟩ := view_retight hDn hWFFn hS'.symm
+    (Choreo.thm_preservation_red hWFF hWFD (by simp) ctx' hv.typed hR') (hnh'.of_same hS') hQ'
+  exact ⟨V'', Q'', hv'', hQ'',
+    (by simpa [projCtx] using h1 : ProphecyProcRedStar _ _ _ [] _ _ _ _).append h2⟩
+
 /-- **Weak simulation at the level of the views' network**: the projections of the
 views take the matching step, and the result is again a network of views (up to
 `⇝*`).  The `.tau` case steps at the process the choreography step names. -/
@@ -326,26 +353,7 @@ theorem viewnet_step (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     | some Q => exact ⟨Q, rfl⟩
   cases hStep with
   | tau_norm p ctx m m' hRed =>
-      refine Or.inr ⟨rfl, hR.1, fun r P hP => ?_⟩
-      obtain ⟨V, hv, hQ⟩ := hR.2 r P hP
-      have hc : ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) []
-        (projTy T r) (projEffRow ē r) P P := .refl _
-      obtain ⟨ctx', n, n', lbl', rfl, he, hs, hR', hS', hl⟩ := view_decomp hRed hnhM hv.same.symm
-      have hl' : lbl' = .norm := by
-        rcases hl with h | ⟨_, _, _, _, _, _, -, -, h3, -⟩
-        · exact h
-        · cases h3
-      subst hl'
-      obtain ⟨Q', hQ'⟩ := proj_succ_exists hDn hv.typed hR' hQ
-      have h1 := projection_normal (by simp) hv.typed (.step [] ctx' n n' _ hR' (.base _ _)) hQ hQ'
-        hDn hWFFn
-      have hnh' : NoHandle (ctx.fill m') := by
-        obtain ⟨h1, h2⟩ := Choreo.NoHandle.fill ctx hnhM
-        exact h2 _ (Choreo.NoHandle.red hDnh hRed h1)
-      obtain ⟨V'', Q'', hv'', hQ'', h2⟩ := view_retight hDn hWFFn hS'.symm
-        (Choreo.thm_preservation_red hWFF hWFD (by simp) ctx' hv.typed hR') (hnh'.of_same hS') hQ'
-      exact ⟨V'', Q'', hv'', hQ'', hc.append
-        ((by simpa [projCtx] using h1 : ProphecyProcRedStar _ _ _ [] _ _ _ _).append h2)⟩
+      exact Or.inr ⟨rfl, viewnet_norm hDn hWFFn hDnh hnhM hR hRed⟩
   | tau p qs ctx m m' hRed hp hStp =>
       left
       have hK := hR.1

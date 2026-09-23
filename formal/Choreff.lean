@@ -57,6 +57,7 @@ import Choreff.Bisim.NoHandle
 import Choreff.Bisim.Simulation
 import Choreff.Bisim.OfferNe
 import Choreff.Bisim.Soundness
+import Choreff.Bisim.Bisimulation
 import Choreff.DF.Determinism
 import Choreff.DF.Nodup
 import Choreff.DF.Diamond

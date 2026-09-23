@@ -123,3 +123,63 @@ proved (standard axioms only).
 
 **Remaining for bisimulation**: the soundness half (a network step of a `ViewRel`
 network is matched by a choreography step), handlers (early `return`), then DF.
+
+## Stage 4 — the soundness half, and a bisimulation (done, handler-free)
+
+`Bisim/OfferNe.lean`, `Bisim/Soundness.lean`, `Bisim/Bisimulation.lean`.  All proved,
+standard axioms only.  This is the result the branch was opened for: **projection
+soundness, which is false for the old EPP, holds for the view-based one.**
+
+### What made soundness work
+
+* **Views remove the let-slack counterexample** — a `let` annotation mentioning `p`
+  only as slack does not exist in `p`'s view, so `p`'s projection has no spurious β.
+* **Redexes and normal forms are shape-invariant** (handler-free): `normalForm_of_same`,
+  `redexAt_transport`.  The `commute` side condition only looks at `handle` frames, so
+  a normal form of the official term is a normal form of every view.
+* **An active process has a redex**: `view_activity`.  If `p`'s projection can step,
+  `p ∈ pn(V_p)` (else the projection is `⊥`), so `lem_chorNextStep` applies; the
+  "value stack" alternative is impossible because such a stack projects to a *value*
+  at `p` (`proj_ansStack_isVal`).
+* **The label determines the redex**: `redex_label`, and `view_redex_label` which
+  transports the classification to the official term.  The step is read *at* the redex:
+  for a labelled step, `EvalCtx.leaf_unique` identifies the fired redex with the
+  projection of the choreographic one, so no `SameAct` slack is left; for `τ`,
+  determinism (`DF.ProcStep.det`) gives it.
+* **Pairing two processes**: `decomp_shared`.  Two steppable decompositions of the same
+  term, each of whose redex mentions the other's process, coincide or nest.  The only
+  branching of evaluation positions is a `let` (bound term vs. body), and there the
+  answering context blocks the process whose redex sits in the bound term.  The nested
+  cases are killed by the redex shapes (`com`, `select`) or by `pn`.
+* **Knowledge of choice, formally**: `proj_offer_partner` — if a projection is
+  `offer q' …` then `q'` occurs *syntactically* in the choreography (`pnCore`, an
+  annotation-free `pn`; `pnCore_same`, `pnCore_sub`).  This is what rules out an
+  observer's merged offer being mis-paired with an unrelated `select` — the classic
+  "the offer's partner must be inside the blocking `let`" argument.
+* **`SelectCoherent` is now a theorem** for a views network (`viewnet_selectCoherent`),
+  discharging one of `net_soundness`'s three premises.  It needs offers to be non-empty
+  (`Bisim/OfferNe.lean`, mirroring `DF.NdP`).
+
+### The theorems
+
+| name | statement |
+|---|---|
+| `view_soundness_tau/com/sel` | a network step of the *views' network* is matched by a choreography step with the same label, and the relation is re-established (determinism identifies the two network steps) |
+| `view_soundness` | the three cases, by label |
+| `viewnet_selectCoherent` | the views network is `SelectCoherent` |
+| `view_soundness_rel` | soundness for any related network, via `net_soundness`; silent steps may be *absorbed* (the network was catching up with the prophecy) |
+| `bisim_complete` / `bisim_sound` | the two halves, packaged with `Official` |
+| `bisim_normalize` | `.norm` steps are invisible to the network; every related state normalises, keeping the relation |
+| `bisim_init` | the projection of an official choreography is related to it |
+
+### Remaining premises and limits
+
+* `bisim_sound` inherits `net_soundness`'s two repairs as hypotheses: the result of the
+  real step is typed (`recv` can receive anything in isolation), and offers in evaluation
+  position have distinct labels.  Both are about the *network* side, not the views.
+* Handler-free: `NoHandle` on the choreography and on the procedure definitions.
+  Handlers need the early-`return` rule (`SlackSoundness`'s second counterexample) and
+  `proj_retight`'s handler cases.
+* Soundness needs the official state in normal form; `bisim_normalize` supplies it, so
+  the bisimulation is *up to* the choreography's `.norm` steps (β and commute, which the
+  network cannot see) and up to re-annotation (`Same`).
