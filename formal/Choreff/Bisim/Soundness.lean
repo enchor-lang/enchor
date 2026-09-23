@@ -18,8 +18,9 @@ This file builds the pieces:
 
 namespace Choreff
 
-open Choreo (Choreo ChoreoRed pnChoreo pnVal pnTy Same NoHandle TightC eraseCtx eraseAnnV
+open Choreo (ChoreoRed pnChoreo pnVal pnTy Same NoHandle TightC eraseCtx eraseAnnV
   EvalCtx AnsCtx TypedC Steppable)
+open Choreo (Choreo)
 open Network (Proc Ty TypedN ProcDef)
 open Prophecy (ProphecyProcRedStar)
 
@@ -174,19 +175,19 @@ redex lies in the bound term. -/
 theorem decomp_shared : ∀ (ctx1 ctx2 : EvalCtx) {Γ : Choreo.TyCtx} {Δ1 Δ2 : Choreo}
     {p q : PName}, ctx1.fill Δ1 = ctx2.fill Δ2 → Steppable p Γ ctx1 → Steppable q Γ ctx2 →
     q ∈ pnChoreo (ctx1.boundVariables ++ Γ) Δ1 → p ∈ pnChoreo (ctx2.boundVariables ++ Γ) Δ2 →
-    (ctx1 = ctx2 ∧ Δ1 = Δ2) ∨ (∃ c : EvalCtx, c ≠ .nil ∧ Δ1 = c.fill Δ2) ∨
-      (∃ c : EvalCtx, c ≠ .nil ∧ Δ2 = c.fill Δ1)
+    (ctx1 = ctx2 ∧ Δ1 = Δ2) ∨ (∃ c : EvalCtx, c ≠ .nil ∧ Δ1 = c.fill Δ2 ∧ ctx2 = ctx1.comp c) ∨
+      (∃ c : EvalCtx, c ≠ .nil ∧ Δ2 = c.fill Δ1 ∧ ctx1 = ctx2.comp c)
   | .nil, ctx2, _, _, _, _, _, hEq, _, _, _, _ => by
       cases ctx2 with
       | nil => exact Or.inl ⟨rfl, by simpa [EvalCtx.fill] using hEq⟩
       | frame f rest =>
-          exact Or.inr (Or.inl ⟨.frame f rest, by simp, by simpa [EvalCtx.fill] using hEq⟩)
+          exact Or.inr (Or.inl ⟨.frame f rest, by simp, by simpa [EvalCtx.fill] using hEq, rfl⟩)
       | ans a rest =>
-          exact Or.inr (Or.inl ⟨.ans a rest, by simp, by simpa [EvalCtx.fill] using hEq⟩)
+          exact Or.inr (Or.inl ⟨.ans a rest, by simp, by simpa [EvalCtx.fill] using hEq, rfl⟩)
   | .frame f rest, .nil, _, _, _, _, _, hEq, _, _, _, _ =>
-      Or.inr (Or.inr ⟨.frame f rest, by simp, by simpa [EvalCtx.fill] using hEq.symm⟩)
+      Or.inr (Or.inr ⟨.frame f rest, by simp, by simpa [EvalCtx.fill] using hEq.symm, rfl⟩)
   | .ans a rest, .nil, _, _, _, _, _, hEq, _, _, _, _ =>
-      Or.inr (Or.inr ⟨.ans a rest, by simp, by simpa [EvalCtx.fill] using hEq.symm⟩)
+      Or.inr (Or.inr ⟨.ans a rest, by simp, by simpa [EvalCtx.fill] using hEq.symm, rfl⟩)
   | .frame f1 rest1, .frame f2 rest2, Γ, Δ1, Δ2, p, q, hEq, hs1, hs2, hq1, hp2 => by
       obtain ⟨rfl, hEq'⟩ := Choreo.Frame.fill_inj (by simpa [EvalCtx.fill] using hEq)
       cases hs1 with | frame _ _ _ hs1 =>
@@ -194,10 +195,10 @@ theorem decomp_shared : ∀ (ctx1 ctx2 : EvalCtx) {Γ : Choreo.TyCtx} {Δ1 Δ2 :
       rcases decomp_shared rest1 rest2 hEq' hs1 hs2
           (by simpa [EvalCtx.boundVariables] using hq1)
           (by simpa [EvalCtx.boundVariables] using hp2) with
-        ⟨rfl, rfl⟩ | h | h
+        ⟨rfl, rfl⟩ | ⟨c, hc, hf, hcomp⟩ | ⟨c, hc, hf, hcomp⟩
       · exact Or.inl ⟨rfl, rfl⟩
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr h)
+      · exact Or.inr (Or.inl ⟨c, hc, hf, by simp [EvalCtx.comp, hcomp]⟩)
+      · exact Or.inr (Or.inr ⟨c, hc, hf, by simp [EvalCtx.comp, hcomp]⟩)
   | .ans a1 rest1, .ans a2 rest2, Γ, Δ1, Δ2, p, q, hEq, hs1, hs2, hq1, hp2 => by
       obtain ⟨rfl, hEq'⟩ := Choreo.AnsCtx.fill_inj (by simpa [EvalCtx.fill] using hEq)
       cases hs1 with | ans _ _ _ hb1 hs1 =>
@@ -209,10 +210,11 @@ theorem decomp_shared : ∀ (ctx1 ctx2 : EvalCtx) {Γ : Choreo.TyCtx} {Δ1 Δ2 :
         cases a1 <;> simp [EvalCtx.boundVariables, AnsCtx.binders]
       rw [hbv rest1 Δ1] at hq1
       rw [hbv rest2 Δ2] at hp2
-      rcases decomp_shared rest1 rest2 hEq' hs1 hs2 hq1 hp2 with ⟨rfl, rfl⟩ | h | h
+      rcases decomp_shared rest1 rest2 hEq' hs1 hs2 hq1 hp2 with
+        ⟨rfl, rfl⟩ | ⟨c, hc, hf, hcomp⟩ | ⟨c, hc, hf, hcomp⟩
       · exact Or.inl ⟨rfl, rfl⟩
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr h)
+      · exact Or.inr (Or.inl ⟨c, hc, hf, by simp [EvalCtx.comp, hcomp]⟩)
+      · exact Or.inr (Or.inr ⟨c, hc, hf, by simp [EvalCtx.comp, hcomp]⟩)
   | .frame f1 rest1, .ans a2 rest2, Γ, Δ1, Δ2, p, q, hEq, hs1, hs2, hq1, hp2 => by
       exfalso
       obtain ⟨t, rfl, rfl⟩ := Choreo.frame_ans_fill (by simpa [EvalCtx.fill] using hEq)
@@ -230,6 +232,157 @@ theorem decomp_shared : ∀ (ctx1 ctx2 : EvalCtx) {Γ : Choreo.TyCtx} {Δ1 Δ2 :
       exact (Choreo.evalCtx_fill_pn Γ rest2 Δ2).2.2
         (by simpa [EvalCtx.boundVariables] using hp2)
 
+-- ─── the partner of an offer really occurs in the choreography ──────────────
+
+namespace Choreo
+
+-- Participants that occur *syntactically*, ignoring type annotations.
+mutual
+  def pnCoreV : Val → Finset PName
+    | .var _      => ∅
+    | .lam _ b    => pnCore b
+    | .com p q    => {p, q}
+    | .const _ p  => {p}
+
+  def pnCore : Choreo → Finset PName
+    | .val v           => pnCoreV v
+    | .app v m         => pnCoreV v ∪ pnCore m
+    | .letIn _ m1 m2   => pnCore m1 ∪ pnCore m2
+    | .ite p m m1 m2   => {p} ∪ pnCore m ∪ pnCore m1 ∪ pnCore m2
+    | .select p q _ m  => {p, q} ∪ pnCore m
+    | .handle m h      => pnCore m ∪ pnCoreH h
+    | .raise eff v     => pnEff eff ∪ pnCoreV v
+    | .call _ ps       => ps.toFinset
+
+  def pnCoreH : CHandler → Finset PName
+    | .mk eff _ _ be _ br => pnEff eff ∪ pnCore be ∪ pnCore br
+end
+
+mutual
+  theorem pnCoreV_sub : ∀ (V : Val) (Γ : TyCtx), pnCoreV V ⊆ pnVal Γ V
+    | .var _, _ => by simp [pnCoreV]
+    | .lam t b, Γ => by
+        simp only [pnCoreV, pnVal]
+        exact fun x hx => Finset.mem_union_right _ (pnCore_sub b (t :: Γ) hx)
+    | .com _ _, _ => by simp [pnCoreV, pnVal]
+    | .const _ _, _ => by simp [pnCoreV, pnVal]
+
+  theorem pnCore_sub : ∀ (M : Choreo) (Γ : TyCtx), pnCore M ⊆ pnChoreo Γ M
+    | .val v, Γ => by simp only [pnCore, pnChoreo]; exact pnCoreV_sub v Γ
+    | .app v m, Γ => by
+        intro x hx
+        simp only [pnCore, Finset.mem_union] at hx
+        simp only [pnChoreo, Finset.mem_union]
+        rcases hx with h | h
+        exacts [Or.inl (pnCoreV_sub v Γ h), Or.inr (pnCore_sub m Γ h)]
+    | .letIn t m1 m2, Γ => by
+        intro x hx
+        simp only [pnCore, Finset.mem_union] at hx
+        simp only [pnChoreo, Finset.mem_union]
+        rcases hx with h | h
+        exacts [Or.inl (Or.inr (pnCore_sub m1 Γ h)), Or.inr (pnCore_sub m2 (t :: Γ) h)]
+    | .ite p m m1 m2, Γ => by
+        intro x hx
+        simp only [pnCore, Finset.mem_union] at hx
+        simp only [pnChoreo, Finset.mem_union]
+        rcases hx with ((h | h) | h) | h
+        exacts [Or.inl (Or.inl (Or.inl h)), Or.inl (Or.inl (Or.inr (pnCore_sub m Γ h))),
+          Or.inl (Or.inr (pnCore_sub m1 Γ h)), Or.inr (pnCore_sub m2 Γ h)]
+    | .select p q l m, Γ => by
+        intro x hx
+        simp only [pnCore, Finset.mem_union] at hx
+        simp only [pnChoreo, Finset.mem_union]
+        rcases hx with h | h
+        exacts [Or.inl h, Or.inr (pnCore_sub m Γ h)]
+    | .handle m h, Γ => by
+        intro x hx
+        simp only [pnCore, Finset.mem_union] at hx
+        simp only [pnChoreo, Finset.mem_union]
+        rcases hx with h' | h'
+        exacts [Or.inl (pnCore_sub m Γ h'), Or.inr (pnCoreH_sub h Γ h')]
+    | .raise eff v, Γ => by
+        intro x hx
+        simp only [pnCore, Finset.mem_union] at hx
+        simp only [pnChoreo, Finset.mem_union]
+        rcases hx with h | h
+        exacts [Or.inl h, Or.inr (pnCoreV_sub v Γ h)]
+    | .call f ps, Γ => by simp [pnCore, pnChoreo]
+
+  theorem pnCoreH_sub : ∀ (h : CHandler) (Γ : TyCtx), pnCoreH h ⊆ pnCHandler Γ h
+    | .mk eff tx tk be tr br, Γ => by
+        intro x hx
+        simp only [pnCoreH, Finset.mem_union] at hx
+        simp only [pnCHandler, Finset.mem_union]
+        rcases hx with (h | h) | h
+        exacts [Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h)))),
+          Or.inl (Or.inl (Or.inr (pnCore_sub be (tk :: tx :: Γ) h))),
+          Or.inr (pnCore_sub br (tr :: Γ) h)]
+end
+
+mutual
+  theorem pnCoreV_eraseAnn : ∀ (V : Val), pnCoreV (eraseAnnV V) = pnCoreV V
+    | .var _ => rfl
+    | .lam _ b => by simp only [eraseAnnV, pnCoreV]; exact pnCore_eraseAnn b
+    | .com _ _ => rfl
+    | .const _ _ => rfl
+
+  theorem pnCore_eraseAnn : ∀ (M : Choreo), pnCore (eraseAnn M) = pnCore M
+    | .val v => by simp only [eraseAnn, pnCore]; exact pnCoreV_eraseAnn v
+    | .app v m => by simp only [eraseAnn, pnCore, pnCoreV_eraseAnn, pnCore_eraseAnn]
+    | .letIn _ m1 m2 => by simp only [eraseAnn, pnCore, pnCore_eraseAnn]
+    | .ite _ m m1 m2 => by simp only [eraseAnn, pnCore, pnCore_eraseAnn]
+    | .select _ _ _ m => by simp only [eraseAnn, pnCore, pnCore_eraseAnn]
+    | .handle m h => by simp only [eraseAnn, pnCore, pnCore_eraseAnn, pnCoreH_eraseAnn]
+    | .raise _ v => by simp only [eraseAnn, pnCore, pnCoreV_eraseAnn]
+    | .call _ _ => rfl
+
+  theorem pnCoreH_eraseAnn : ∀ (h : CHandler), pnCoreH (eraseAnnH h) = pnCoreH h
+    | .mk _ _ _ be _ br => by simp only [eraseAnnH, pnCoreH, pnCore_eraseAnn]
+end
+
+theorem pnCore_same {M M' : Choreo} (h : Same M M') : pnCore M = pnCore M' := by
+  rw [← pnCore_eraseAnn M, ← pnCore_eraseAnn M', h]
+
+end Choreo
+
+/-- The partner of an `offer` in a projection is a participant of the choreography. -/
+theorem proj_offer_partner {r : PName} : ∀ {Γ : Choreo.TyCtx} {M : Choreo} {P : Proc}
+    {q' : PName} {brs : List (BrLabel × Proc)},
+    ProjChoreo F D hWFF hWFD r Γ M P → P = .offer q' brs → q' ∈ Choreff.Choreo.pnCore M
+  | _, _, _, _, _, .val _ _ _ _, h => by cases h
+  | _, _, _, _, _, .app_in _ _ _ _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .app_bot _ _ _ _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .letIn_in _ _ _ _ _ _ _ _ _, h => by cases h
+  | _, _, _, q', brs, .letIn_obs _ _ _ _ _ _ h2, h => by
+      subst h
+      have := proj_offer_partner h2 (q' := q') (brs := Network.shiftBrs 0 1 brs) rfl
+      simp only [Choreff.Choreo.pnCore, Finset.mem_union]
+      exact Or.inr this
+  | _, _, _, _, _, .ite_owner _ _ _ _ _ _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .ite_obs_in _ _ _ _ _ _ _ _ _ _ _ _ _ _ _, h => by cases h
+  | _, _, _, q', _, .ite_obs_out _ _ _ _ _ _ _ _ _ _ h1 _ hMerge, h => by
+      subst h
+      cases hMerge with
+      | merge_offer bs1 bs2 =>
+          have := proj_offer_partner h1 (q' := q') (brs := bs1) rfl
+          simp only [Choreff.Choreo.pnCore, Finset.mem_union]
+          exact Or.inl (Or.inr this)
+  | _, _, _, _, _, .select_sender _ _ _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .select_receiver _ _ _ _ _ _ _, h => by
+      cases h
+      simp [Choreff.Choreo.pnCore]
+  | _, _, _, _, _, .select_obs _ _ _ _ _ _ _ _ hM, h => by
+      have := proj_offer_partner hM h
+      simp only [Choreff.Choreo.pnCore, Finset.mem_union]
+      exact Or.inr this
+  | _, _, _, _, _, .handle_in _ _ _ _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .handle_handler _ _ _ _ _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .handle_bot _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .raise_in _ _ _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .raise_bot _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .call_in _ _ _ _ _, h => by cases h
+  | _, _, _, _, _, .call_bot _ _ _ _, h => by cases h
+
 -- ─── what a redex's projection can do ───────────────────────────────────────
 
 /-- The label of a network step of a projected redex determines the redex. -/
@@ -242,6 +395,9 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
     (∀ q c, l = .recvL q c → ∃ m2, Δ = .app (.com q r) m2 ∧
       ((∃ c', m2 = .val (.const c' q)) ∨ r ∉ pnChoreo Γ m2)) ∧
     (∀ q l₀, l = .selectL q l₀ → ∃ m, Δ = .select r q l₀ m) ∧
+    (∀ q' l₀, l = .offerL q' l₀ → (∃ m, Δ = .select q' r l₀ m) ∨
+      (∃ p'' m0 m1 m2, Δ = .ite p'' m0 m1 m2 ∧ r ∉ pnChoreo Γ m0 ∧
+        q' ∈ Choreff.Choreo.pnCore Δ)) ∧
     (l = .silent → ∃ ps Δ', ChoreoRed F D Γ Δ (.parts ps) Δ' ∧ r ∈ ps) := by
   cases hRedex with
   | norm _ Δ' h => exact absurd ⟨Δ', h⟩ hNotNorm
@@ -260,7 +416,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
                       | const_in =>
                           cases hRed
                           exact ⟨(by rintro _ _ ⟨⟩; rfl), (by rintro _ _ ⟨⟩),
-                            (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+                            (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
                       | const_bot _ _ _ hne2 => exact absurd rfl hne2
               | com_recv _ _ hne =>
                   cases h2 with
@@ -269,8 +425,9 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
                       | const_in => exact absurd rfl hne
                       | const_bot _ _ _ _ =>
                           cases hRed
-                          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩; exact ⟨_, rfl, Or.inl ⟨_, rfl⟩⟩),
-                            (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+                          exact ⟨(by rintro _ _ ⟨⟩),
+                            (by rintro _ _ ⟨⟩; exact ⟨_, rfl, Or.inl ⟨_, rfl⟩⟩),
+                            (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
               | com_bot _ _ _ hq hr =>
                   rcases hp with rfl | rfl
                   exacts [absurd rfl hq, absurd rfl hr]
@@ -283,11 +440,14 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
           | select_sender _ _ _ _ _ hne h =>
               cases hRed
               exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
-                (by rintro _ _ ⟨⟩; exact ⟨_, rfl⟩), (by rintro ⟨⟩)⟩
+                (by rintro _ _ ⟨⟩; exact ⟨_, rfl⟩), (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
           | select_receiver _ _ _ _ _ hne h =>
-              cases hRed
-              exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
-                (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+              cases hRed with
+              | offer _ _ _ _ hmem =>
+                  simp only [List.mem_singleton, Prod.mk.injEq] at hmem
+                  obtain ⟨rfl, -⟩ := hmem
+                  exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+                    (by rintro _ _ ⟨⟩; exact Or.inl ⟨_, rfl⟩), (by rintro ⟨⟩)⟩
           | select_obs _ _ _ _ _ _ hq hr h =>
               rcases hp with rfl | rfl
               exacts [absurd rfl hq, absurd rfl hr]
@@ -303,7 +463,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
             | letIn_obs _ _ _ _ _ hpn _ =>
                 exact absurd (Or.inr (by simpa [pnChoreo] using hp)) hpn
           obtain ⟨rfl, hv⟩ := hsil
-          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
             fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
       | ifTrue p mt me =>
           simp only [pnLbl, Finset.mem_singleton] at hp
@@ -319,7 +479,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
             | ite_obs_in _ _ _ _ _ _ _ _ _ _ hne _ _ _ _ => exact absurd rfl hne
             | ite_obs_out _ _ _ _ _ _ _ _ _ hne _ _ _ => exact absurd rfl hne
           subst this
-          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
             fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
       | ifFalse p mt me =>
           simp only [pnLbl, Finset.mem_singleton] at hp
@@ -335,7 +495,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
             | ite_obs_in _ _ _ _ _ _ _ _ _ _ hne _ _ _ _ => exact absurd rfl hne
             | ite_obs_out _ _ _ _ _ _ _ _ _ hne _ _ _ => exact absurd rfl hne
           subst this
-          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
             fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
       | def_ f ps qs t ē body hmem hlen hnd =>
           have : l = .silent := by
@@ -344,13 +504,13 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
             | call_bot _ _ _ hfind =>
                 exact absurd hRed (by intro h; cases h)
           subst this
-          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
             fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
       | handle => simp [NoHandle] at hnh
       | return_ => simp [NoHandle] at hnh
   | ite p' m m1 m2 hp =>
       simp only [Finset.mem_sdiff, Finset.mem_union] at hp
-      have : ∃ q l₀, l = .offerL q l₀ := by
+      have : ∃ q l₀ brs, l = .offerL q l₀ ∧ Q = .offer q brs := by
         cases hQ with
         | ite_owner _ _ _ _ _ _ _ h0 h1 h2 =>
             rw [(lem_proj_bot h0).mpr hp.2] at hRed
@@ -359,10 +519,12 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
         | ite_obs_out _ _ _ _ _ _ _ _ _ _ _ _ hMerge =>
             cases hMerge with
             | merge_bot => exact absurd hRed (by intro h; cases h)
-            | merge_offer _ _ _ _ _ _ => cases hRed; exact ⟨_, _, rfl⟩
-      obtain ⟨q, l₀, rfl⟩ := this
-      exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
-        (by rintro ⟨⟩)⟩
+            | merge_offer _ _ _ _ _ _ => cases hRed; exact ⟨_, _, _, rfl, rfl⟩
+      obtain ⟨q, l₀, brs, hoff, hQoff⟩ := this
+      subst hoff
+      refine ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), ?_, (by rintro ⟨⟩)⟩
+      rintro q'' l'' ⟨⟩
+      exact Or.inr ⟨p', m, m1, m2, rfl, hp.2, proj_offer_partner hQ hQoff⟩
   | handle => simp [NoHandle] at hnh
   | app_com_recv q m2 hpm =>
       have : ∃ c, l = .recvL q c := by
@@ -378,7 +540,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
             exact absurd (Or.inl (by simp [pnVal])) hpn
       obtain ⟨c, rfl⟩ := this
       exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩; exact ⟨m2, rfl, Or.inr hpm⟩),
-        (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+        (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
 
 -- ─── from a network step to the official term's redex ───────────────────────
 
@@ -443,12 +605,14 @@ theorem view_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       (∀ q c, l = .recvL q c → ∃ m2, ΔM = .app (.com q r) m2 ∧
         ((∃ c', m2 = .val (.const c' q)) ∨ r ∉ pnChoreo (ctxM.boundVariables ++ []) m2)) ∧
       (∀ q l₀, l = .selectL q l₀ → ∃ m, ΔM = .select r q l₀ m) ∧
+      (∀ q' l₀, l = .offerL q' l₀ → (∃ m, ΔM = .select q' r l₀ m) ∨
+        (∃ p'' m0 m1 m2, ΔM = .ite p'' m0 m1 m2 ∧
+          r ∉ pnChoreo (ctxM.boundVariables ++ []) m0 ∧ q' ∈ Choreff.Choreo.pnCore ΔM)) ∧
       (l = .silent → ∃ ps ΔM', ChoreoRed F D (ctxM.boundVariables ++ []) ΔM (.parts ps) ΔM' ∧
         r ∈ ps) := by
   have hWFDn := proj_WFDef_preservation hWFD hDn
   obtain ⟨ctxV, ΔV, ctxM, ΔM, rfl, hMf, he, hsΔ, hStpV, hStpM, hRedexV, hRedexM, hAg⟩ :=
     view_activity hM hNF hv hQ hStep
-  -- the view is in normal form too, so the redex is not a `.norm` redex
   have hNFV : normalForm F D [] (ctxV.fill ΔV) := normalForm_of_same hM.2.1 hv.same.symm hNF
   have hNotNorm : ¬∃ m, ChoreoRed F D (ctxV.boundVariables ++ []) ΔV .norm m := by
     simpa [List.append_nil] using hNFV ctxV ΔV rfl
@@ -460,7 +624,6 @@ theorem view_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   have hrΔ : r ∈ pnChoreo (ctxV.boundVariables ++ []) ΔV := by
     simpa [List.append_nil] using
       hRedexV.mem_pn (by simpa [List.append_nil] using hNotNorm)
-  -- the projection decomposes as a network context around the redex's projection
   obtain ⟨netCtx, -, hCtx⟩ := lem_proj_evalCtx (projCEffSigs F) D_n hWFDn hΓ hv.typed
     (hStpV.toA (Choreo.TightC.fill r ctxV [] ΔV hv.tight).1) hQ
   obtain ⟨nf, hnf, hIn, -⟩ := hCtx ΔV P Θ T [] hv.typed hQ
@@ -470,18 +633,42 @@ theorem view_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       (by simpa [projCtx] using proj_type_preservation F D hWFF hWFD hΓ D_n hDn hv.typed r P hQ)
       0 ctxV.depth] at this
   rw [ProjChoreo.inj_eq hnf hQδ] at hfill
-  -- the redex itself can step
   obtain ⟨l', δ', hδ⟩ := lem_proj_redex_to_redex hWFF hWFD hΓ' D_n hDn hTΔ
     (by simpa [List.append_nil] using hRedexV) hNotNorm Qδ hQδ
   have hStep' : Network.ProcStep (projCEffSigs F) D_n P l' (netCtx.fill δ') := by
     rw [hfill]; exact .step Qδ δ' netCtx l' hδ
   have hSame := (DF.ProcStep.det hWFFn hWFDn hStep hStep' (DF.ProjChoreo.nd hQ).offerNodup).1
-  obtain ⟨c1, c2, c3, c4⟩ := redex_label (by simpa [List.append_nil] using hRedexV) hNotNorm
-    (Choreo.NoHandle.fill ctxV hv.nh).1 hQδ hδ
-  refine ⟨ctxM, ΔM, hMf, hStpM, ?_, ?_, ?_, ?_⟩
+  -- the classification, at the label that was actually fired
+  have hcl : (∀ q c, l = .sendL q c → ΔV = .app (.com r q) (.val (.const c r))) ∧
+      (∀ q c, l = .recvL q c → ∃ m2, ΔV = .app (.com q r) m2 ∧
+        ((∃ c', m2 = .val (.const c' q)) ∨ r ∉ pnChoreo (ctxV.boundVariables ++ []) m2)) ∧
+      (∀ q l₀, l = .selectL q l₀ → ∃ m, ΔV = .select r q l₀ m) ∧
+      (∀ q' l₀, l = .offerL q' l₀ → (∃ m, ΔV = .select q' r l₀ m) ∨
+        (∃ p'' m0 m1 m2, ΔV = .ite p'' m0 m1 m2 ∧
+          r ∉ pnChoreo (ctxV.boundVariables ++ []) m0 ∧ q' ∈ Choreff.Choreo.pnCore ΔV)) ∧
+      (l = .silent → ∃ ps ΔV', ChoreoRed F D (ctxV.boundVariables ++ []) ΔV (.parts ps) ΔV' ∧
+        r ∈ ps) := by
+    by_cases hsil : l = .silent
+    · subst hsil
+      have : l' = .silent := by cases l' <;> simp [DF.SameAct] at hSame ⊢
+      subst this
+      exact redex_label (by simpa [List.append_nil] using hRedexV) hNotNorm
+        (Choreo.NoHandle.fill ctxV hv.nh).1 hQδ hδ
+    · cases hStep with
+      | step R R' ctx'' _ hRedR =>
+          have hl'ne : l' ≠ .silent := by
+            cases l <;> cases l' <;> simp_all [DF.SameAct]
+          obtain ⟨hL1, hNV1⟩ := Prophecy.ProcRed.labelled_leaf hsil hRedR
+          obtain ⟨hL2, hNV2⟩ := Prophecy.ProcRed.labelled_leaf hl'ne hδ
+          have hR : R = Qδ := Prophecy.EvalCtx.leaf_unique hL1 hL2 hNV1 hNV2 ctx'' hfill
+          subst hR
+          exact redex_label (by simpa [List.append_nil] using hRedexV) hNotNorm
+            (Choreo.NoHandle.fill ctxV hv.nh).1 hQδ hRedR
+  obtain ⟨c1, c2, c3, c5, c4⟩ := hcl
+  have htV := (Choreo.TightC.fill r ctxV [] ΔV hv.tight).2
+  have htM := (Choreo.TightC.fill r ctxM [] ΔM (by rw [← hMf]; exact hM.2.2 r)).2
+  refine ⟨ctxM, ΔM, hMf, hStpM, ?_, ?_, ?_, ?_, ?_⟩
   · rintro q c rfl
-    cases l' <;> simp [DF.SameAct] at hSame
-    obtain ⟨rfl, rfl⟩ := hSame
     have := c1 _ _ rfl
     subst this
     rcases ΔM with _ | ⟨v', m'⟩ | _ | _ | _ | _ | _ | _ <;>
@@ -494,8 +681,6 @@ theorem view_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     obtain ⟨rfl, rfl⟩ := hm1
     rfl
   · rintro q c rfl
-    cases l' <;> simp [DF.SameAct] at hSame
-    subst hSame
     obtain ⟨m2, hΔ, hdisj⟩ := c2 _ _ rfl
     subst hΔ
     rcases ΔM with _ | ⟨v', m'⟩ | _ | _ | _ | _ | _ | _ <;>
@@ -510,27 +695,40 @@ theorem view_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       obtain ⟨rfl, rfl⟩ := hm1
       exact Or.inl ⟨_, rfl⟩
     · refine Or.inr (fun hc => hnot ?_)
-      have htV := (Choreo.TightC.fill r ctxV [] _ hv.tight).2
-      have htM := (Choreo.TightC.fill r ctxM [] _ (by rw [← hMf]; exact hM.2.2 r)).2
       simp only [List.append_nil, TightC] at htV htM
       exact by
         simpa [List.append_nil] using
           (Choreo.tight_pn_iff r m2 m' hm1 htV.2 htM.2 (by simpa using hAg)).mpr
             (by simpa [List.append_nil] using hc)
   · rintro q l₀ rfl
-    cases l' <;> simp [DF.SameAct] at hSame
-    obtain ⟨rfl, rfl⟩ := hSame
     obtain ⟨m, hΔ⟩ := c3 _ _ rfl
     subst hΔ
     rcases ΔM with _ | _ | _ | _ | ⟨p'', q'', l'', m''⟩ | _ | _ | _ <;>
       simp [Same, Choreo.eraseAnn] at hsΔ
     obtain ⟨rfl, rfl, rfl, -⟩ := hsΔ
     exact ⟨m'', rfl⟩
+  · rintro q' l₀ rfl
+    rcases c5 _ _ rfl with ⟨m, hΔ⟩ | ⟨p'', m0, m1, m2, hΔ, hnot, hcore⟩
+    · subst hΔ
+      rcases ΔM with _ | _ | _ | _ | ⟨a, b, c, d⟩ | _ | _ | _ <;>
+        simp [Same, Choreo.eraseAnn] at hsΔ
+      obtain ⟨rfl, rfl, rfl, -⟩ := hsΔ
+      exact Or.inl ⟨d, rfl⟩
+    · subst hΔ
+      rcases ΔM with _ | _ | _ | ⟨a, b0, b1, b2⟩ | _ | _ | _ | _ <;>
+        simp [Same, Choreo.eraseAnn] at hsΔ
+      obtain ⟨rfl, h0, h1, h2⟩ := hsΔ
+      simp only [TightC] at htV htM
+      refine Or.inr ⟨_, b0, b1, b2, rfl, fun hc => hnot ?_, ?_⟩
+      · exact by
+          simpa [List.append_nil] using
+            (Choreo.tight_pn_iff r m0 b0 h0 htV.1 htM.1 (by simpa using hAg)).mpr
+              (by simpa [List.append_nil] using hc)
+      · rw [← Choreff.Choreo.pnCore_same (M := Choreo.ite p'' m0 m1 m2)
+          (M' := Choreo.ite p'' b0 b1 b2) (by simp [Same, Choreo.eraseAnn, h0, h1, h2])]
+        exact hcore
   · rintro rfl
-    cases l' <;> simp [DF.SameAct] at hSame
     obtain ⟨ps, ΔV', hRedV, hps⟩ := c4 rfl
-    have htV := (Choreo.TightC.fill r ctxV [] ΔV hv.tight).2
-    have htM := (Choreo.TightC.fill r ctxM [] ΔM (by rw [← hMf]; exact hM.2.2 r)).2
     obtain ⟨lbl', ΔM', hRedM, -, hl⟩ := Choreo.red_transport
       (Γ' := ctxM.boundVariables ++ []) hRedV (Choreo.NoHandle.fill ctxV hv.nh).1 hsΔ
     rcases hl with rfl | ⟨t, v, m₀, t', v', m₀', hΔV, hΔM, h3, rfl, hev⟩
@@ -544,6 +742,208 @@ theorem view_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         simpa [List.append_nil] using
           (Choreo.tightV_pn_iff r v v' hev htV.2.1 htM.2.1 (by simpa using hAg)).mp
             (by simpa [List.append_nil] using hps)
+
+-- ─── soundness: a silent network step ───────────────────────────────────────
+
+/-- **Soundness for `τ`**: a silent step of the views' network is matched by a
+`.tau` step of the official choreography, and the relation is re-established. -/
+theorem view_soundness_tau (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F)) (hDnh : Choreo.NoHandleDefs D)
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network}
+    (hM : Official F D Θ T [] M) (hNF : normalForm F D [] M)
+    (hV : ViewNet F D hWFF hWFD Θ T [] M N₁)
+    (hStep : Network.NetStep (projCEffSigs F) D_n N₁ .silent Ñ) :
+    ∃ M', Choreo.ChoreoStep F D [] M .tau M' ∧ ViewRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
+  have hWFDn := proj_WFDef_preservation hWFD hDn
+  cases hStep with
+  | tau r netCtx P P' _ hLk hRed =>
+      obtain ⟨V, hv, hQ⟩ := hV.2 r _ hLk
+      have hPS : Network.ProcStep (projCEffSigs F) D_n (netCtx.fill P) .silent (netCtx.fill P') :=
+        .step P P' netCtx .silent hRed
+      obtain ⟨ctxM, ΔM, hMeq, hStp, -, -, -, -, c4⟩ :=
+        view_redex_label hDn hWFFn hM hNF hv hQ hPS
+      obtain ⟨ps, ΔM', hRedM, hps⟩ := c4 rfl
+      subst hMeq
+      have hnh' : NoHandle (ctxM.fill ΔM') := by
+        obtain ⟨h1, h2⟩ := Choreo.NoHandle.fill ctxM hM.2.1
+        exact h2 _ (Choreo.NoHandle.red hDnh hRedM h1)
+      refine ⟨ctxM.fill ΔM', .tau r ps ctxM ΔM ΔM' hRedM hps hStp, fun s => by
+        rw [Network.NetStep.lookup_none_iff
+          (Network.NetStep.tau r netCtx P P' N₁ hLk hRed) s, hV.1], fun s Y hY => ?_⟩
+      by_cases hsr : s = r
+      · subst hsr
+        rw [Finmap.lookup_insert] at hY
+        cases hY
+        -- the acting process: its own view takes the same step
+        obtain ⟨ctxV, n, n', lbl', rfl, he, hsn, hRn, hSn, hl⟩ :=
+          view_decomp hRedM hM.2.1 hv.same.symm
+        obtain ⟨hStpV, hAg⟩ := Choreo.steppable_transport s ctxM ctxV he
+          (hM.2.2 s) hv.tight (Choreo.CtxAgree.refl s []) hStp
+        have hStpA := hStpV.toA (Choreo.TightC.fill s ctxV [] n hv.tight).1
+        have hpartsl : ∃ qs', lbl' = .parts qs' ∧ s ∈ qs' := by
+          rcases hl with rfl | ⟨t, v, m₀, t', v', m₀', hΔM, hn, h3, rfl, hev⟩
+          · exact ⟨ps, rfl, hps⟩
+          · cases h3
+            refine ⟨_, rfl, ?_⟩
+            have htM := (Choreo.TightC.fill s ctxM [] _ (hM.2.2 s)).2
+            have htV := (Choreo.TightC.fill s ctxV [] _ hv.tight).2
+            rw [hΔM] at htM
+            rw [hn] at htV
+            simp only [List.append_nil, TightC] at htM htV
+            exact by
+              simpa using (Choreo.tightV_pn_iff s v v' hev htM.2.1 htV.2.1
+                (by simpa using hAg)).mp (by simpa using hps)
+        obtain ⟨qs', rfl, hs'⟩ := hpartsl
+        have hpn := hRn.parts_sub_pn hs'
+        obtain ⟨Y', V'', Q'', hY', hv'', hQ'', hc⟩ := view_active hDn hWFFn hv.typed hRn
+          (hnh'.of_same hSn) hSn.symm hStpA hpn
+          (fun hΓ' hT' hQa hQb => (proj_parts_redex hDn hWFFn hΓ' hT' hRn hpn hQa hQb).1 hs') hQ
+        have hdet := (DF.ProcStep.det hWFFn hWFDn hPS hY' (DF.ProjChoreo.nd hQ).offerNodup).2 rfl
+        exact ⟨V'', Q'', hv'', hQ'', hdet ▸ hc⟩
+      · rw [Finmap.lookup_insert_of_ne _ hsr] at hY
+        obtain ⟨Vs, hvs, hQs⟩ := hV.2 s Y hY
+        obtain ⟨ctxV, n, n', lbl', rfl, he, hsn, hRn, hSn, hl⟩ :=
+          view_decomp hRedM hM.2.1 hvs.same.symm
+        obtain ⟨qs', rfl⟩ : ∃ qs', lbl' = .parts qs' := by
+          rcases hl with rfl | ⟨_, _, _, _, _, _, -, -, -, rfl, -⟩
+          · exact ⟨ps, rfl⟩
+          · exact ⟨_, rfl⟩
+        exact view_passive hDn hWFFn hvs.typed hRn (hnh'.of_same hSn) hSn.symm
+          (fun hrm {_ _ _ _ _} hΓ' hT' hQa hQb =>
+            (proj_parts_redex hDn hWFFn hΓ' hT' hRn hrm hQa hQb).2) hQs
+
+-- ─── soundness: a communication step ────────────────────────────────────────
+
+/-- **Soundness for `com`**: a `com p q` step of the views' network is matched by
+a `com p q` step of the official choreography. -/
+theorem view_soundness_com (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F)) (hDnh : Choreo.NoHandleDefs D)
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network} {p q : PName}
+    (hM : Official F D Θ T [] M) (hNF : normalForm F D [] M)
+    (hV : ViewNet F D hWFF hWFD Θ T [] M N₁)
+    (hStep : Network.NetStep (projCEffSigs F) D_n N₁ (.com p q) Ñ) :
+    ∃ M', Choreo.ChoreoStep F D [] M (.com p q) M' ∧
+      ViewRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
+  have hWFDn := proj_WFDef_preservation hWFD hDn
+  cases hStep with
+  | com p q ctx1 ctx2 P1 P1' P2 P2' _ c h1 h2 hRed1 hRed2 =>
+      obtain ⟨Vp, hvp, hQp⟩ := hV.2 p _ h1
+      obtain ⟨Vq, hvq, hQq⟩ := hV.2 q _ h2
+      have hPS1 : Network.ProcStep (projCEffSigs F) D_n (ctx1.fill P1) (.sendL q c)
+          (ctx1.fill P1') := .step _ _ _ _ hRed1
+      have hPS2 : Network.ProcStep (projCEffSigs F) D_n (ctx2.fill P2) (.recvL p c)
+          (ctx2.fill P2') := .step _ _ _ _ hRed2
+      obtain ⟨ctxP, ΔP, hMeqP, hStpP, cs1, -, -, -, -⟩ :=
+        view_redex_label hDn hWFFn hM hNF hvp hQp hPS1
+      obtain ⟨ctxQ, ΔQ, hMeqQ, hStpQ, -, cs2, -, -, -⟩ :=
+        view_redex_label hDn hWFFn hM hNF hvq hQq hPS2
+      have hΔP := cs1 q c rfl
+      obtain ⟨m2, hΔQ, hdisj⟩ := cs2 p c rfl
+      subst hΔP
+      subst hΔQ
+      have hEqM : ctxP.fill (.app (.com p q) (.val (.const c p)))
+          = ctxQ.fill (.app (.com p q) m2) := by rw [← hMeqP, ← hMeqQ]
+      have hmain : ctxP = ctxQ ∧ m2 = .val (.const c p) := by
+        rcases decomp_shared ctxP ctxQ hEqM hStpP hStpQ
+            (by simp [pnChoreo, pnVal]) (by simp [pnChoreo, pnVal]) with
+          ⟨rfl, hΔ⟩ | ⟨cc, hcc, hfill, hcomp⟩ | ⟨cc, hcc, hfill, hcomp⟩
+        · simp only [Choreo.app.injEq] at hΔ
+          exact ⟨rfl, hΔ.2.symm⟩
+        · -- the `q`-redex strictly inside the `p`-redex: only a value is there
+          exfalso
+          cases cc with
+          | nil => exact hcc rfl
+          | frame f rest =>
+              cases f <;> simp only [EvalCtx.fill, Choreo.Frame.fill, Choreo.app.injEq,
+                reduceCtorEq] at hfill
+              obtain ⟨-, hval⟩ := hfill
+              obtain ⟨-, hΔ⟩ := EvalCtx.fill_val hval.symm
+              cases hΔ
+          | ans a rest =>
+              cases a <;> simp only [EvalCtx.fill, Choreo.AnsCtx.fill, reduceCtorEq] at hfill
+        · -- the `p`-redex strictly inside the `q`-redex: it puts `q` into `m2`
+          exfalso
+          cases cc with
+          | nil => exact hcc rfl
+          | frame f rest =>
+              cases f <;> simp only [EvalCtx.fill, Choreo.Frame.fill, Choreo.app.injEq,
+                reduceCtorEq] at hfill
+              obtain ⟨-, hm2⟩ := hfill
+              subst hm2
+              rcases hdisj with ⟨c', hval⟩ | hnot
+              · obtain ⟨-, hΔ⟩ := EvalCtx.fill_val hval
+                cases hΔ
+              · refine hnot ?_
+                have hsub := (Choreo.evalCtx_fill_pn (ctxQ.boundVariables ++ []) rest
+                  (.app (.com p q) (.val (.const c p)))).2.2
+                exact hsub (by simp [pnChoreo, pnVal])
+          | ans a rest =>
+              cases a <;> simp only [EvalCtx.fill, Choreo.AnsCtx.fill, reduceCtorEq] at hfill
+      obtain ⟨rfl, rfl⟩ := hmain
+      subst hMeqP
+      have hStpQ' : Steppable q [] ctxP := hStpQ
+      have hRedM : ChoreoRed F D (ctxP.boundVariables ++ []) (.app (.com p q) (.val (.const c p)))
+          (.com p q) (.val (.const c q)) := .com p q c
+      have hnh' : NoHandle (ctxP.fill (.val (.const c q))) := by
+        obtain ⟨hh1, hh2⟩ := Choreo.NoHandle.fill ctxP hM.2.1
+        exact hh2 _ (Choreo.NoHandle.red hDnh hRedM hh1)
+      refine ⟨ctxP.fill (.val (.const c q)),
+        .com p q ctxP _ _ hRedM hStpP hStpQ', fun s => by
+          rw [Network.NetStep.lookup_none_iff
+            (Network.NetStep.com p q ctx1 ctx2 P1 P1' P2 P2' N₁ c h1 h2 hRed1 hRed2) s,
+            hV.1], fun s Y hY => ?_⟩
+      -- each process's view takes the same `com` step
+      have viewStep : ∀ (s : PName) (Vs : Choreo) (Qs : Proc),
+          IsView F D s Θ T [] (ctxP.fill (.app (.com p q) (.val (.const c p)))) Vs →
+          ProjChoreo F D hWFF hWFD s [] Vs Qs →
+          ∃ ctxV, Vs = ctxV.fill (.app (.com p q) (.val (.const c p))) ∧
+            eraseCtx ctxV = eraseCtx ctxP ∧
+            Same (ctxP.fill (.val (.const c q))) (ctxV.fill (.val (.const c q))) := by
+        intro s Vs Qs hvs _
+        obtain ⟨ctxV, n, n', lbl', rfl, he, hsn, hRn, hSn, hl⟩ :=
+          view_decomp hRedM hM.2.1 hvs.same.symm
+        have : lbl' = .com p q := by
+          rcases hl with h | ⟨_, _, _, _, _, _, -, -, h3, -⟩
+          · exact h
+          · cases h3
+        subst this
+        obtain ⟨rfl, rfl⟩ := com_view hsn hRn
+        exact ⟨ctxV, rfl, he, hSn⟩
+      by_cases hsq : s = q
+      · subst hsq
+        rw [Finmap.lookup_insert] at hY
+        cases hY
+        obtain ⟨ctxV, rfl, he, hSn⟩ := viewStep s Vq _ hvq hQq
+        obtain ⟨hStpV, -⟩ := Choreo.steppable_transport s ctxP ctxV he (hM.2.2 s) hvq.tight
+          (Choreo.CtxAgree.refl s []) hStpQ'
+        obtain ⟨Y', V'', Q'', hY', hv'', hQ'', hc⟩ := view_active (μ := .recvL p c) hDn hWFFn
+          hvq.typed (.com p s c) (hnh'.of_same hSn) hSn.symm
+          (hStpV.toA (Choreo.TightC.fill s ctxV [] _ hvq.tight).1) (by simp [pnChoreo, pnVal])
+          (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_com_redex hQa hQb).2.1 rfl), .refl _⟩) hQq
+        have hdet := (DF.ProcStep.det hWFFn hWFDn hPS2 hY' (DF.ProjChoreo.nd hQq).offerNodup).2 rfl
+        exact ⟨V'', Q'', hv'', hQ'', hdet ▸ hc⟩
+      · rw [Finmap.lookup_insert_of_ne _ hsq] at hY
+        by_cases hsp : s = p
+        · subst hsp
+          rw [Finmap.lookup_insert] at hY
+          cases hY
+          obtain ⟨ctxV, rfl, he, hSn⟩ := viewStep s Vp _ hvp hQp
+          obtain ⟨hStpV, -⟩ := Choreo.steppable_transport s ctxP ctxV he (hM.2.2 s) hvp.tight
+            (Choreo.CtxAgree.refl s []) hStpP
+          obtain ⟨Y', V'', Q'', hY', hv'', hQ'', hc⟩ := view_active (μ := .sendL q c) hDn hWFFn
+            hvp.typed (.com s q c) (hnh'.of_same hSn) hSn.symm
+            (hStpV.toA (Choreo.TightC.fill s ctxV [] _ hvp.tight).1) (by simp [pnChoreo, pnVal])
+            (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_com_redex hQa hQb).1 rfl).2, .refl _⟩) hQp
+          have hdet := (DF.ProcStep.det hWFFn hWFDn hPS1 hY'
+            (DF.ProjChoreo.nd hQp).offerNodup).2 rfl
+          exact ⟨V'', Q'', hv'', hQ'', hdet ▸ hc⟩
+        · rw [Finmap.lookup_insert_of_ne _ hsp] at hY
+          obtain ⟨Vs, hvs, hQs⟩ := hV.2 s Y hY
+          obtain ⟨ctxV, rfl, he, hSn⟩ := viewStep s Vs Y hvs hQs
+          exact view_passive hDn hWFFn hvs.typed (.com p q c) (hnh'.of_same hSn) hSn.symm
+            (fun _ {_ _ _ _ _} _ _ hQa hQb => by
+              rw [(proj_com_redex (D_n := D_n) hQa hQb).2.2 hsp hsq]; exact .refl _) hQs
+
 
 end Sound
 
