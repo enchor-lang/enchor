@@ -146,6 +146,238 @@ theorem view_activity {Θ : Choreo.PCtx} {T : Choreo.Ty} {M V : Choreo} {r : PNa
   · subst hStack
     exact absurd (proj_ansStack_isVal r as hOK hQ) (Prophecy.ProcStep.source_not_isVal hStep)
 
+-- ─── comparing two decompositions of the same term ──────────────────────────
+
+theorem Choreo.Frame.fill_inj {f1 f2 : Choreo.Frame} {X Y : Choreo}
+    (h : f1.fill X = f2.fill Y) : f1 = f2 ∧ X = Y := by
+  cases f1 <;> cases f2 <;> simp_all [Choreo.Frame.fill]
+
+theorem Choreo.AnsCtx.fill_inj {a1 a2 : AnsCtx} {X Y : Choreo}
+    (h : a1.fill X = a2.fill Y) : a1 = a2 ∧ X = Y := by
+  cases a1 <;> cases a2 <;> simp_all [AnsCtx.fill]
+
+/-- A frame and an answering context can only meet at a `let`: the frame's hole is
+the bound term, the answering context's hole is the body. -/
+theorem Choreo.frame_ans_fill {f : Choreo.Frame} {a : AnsCtx} {X Y : Choreo}
+    (h : f.fill X = a.fill Y) : ∃ t, f = .letL t Y ∧ a = .letA t X := by
+  cases f <;> cases a <;> simp only [Choreo.Frame.fill, AnsCtx.fill, reduceCtorEq,
+    Choreo.letIn.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  exact ⟨_, rfl, rfl⟩
+
+/-- Two steppable decompositions of the same choreography, each of whose redexes
+mentions the *other* decomposition's process, sit at the same position or one
+inside the other.  The only way two evaluation positions diverge is a `let`
+(bound term vs. body), and there the answering context blocks the process whose
+redex lies in the bound term. -/
+theorem decomp_shared : ∀ (ctx1 ctx2 : EvalCtx) {Γ : Choreo.TyCtx} {Δ1 Δ2 : Choreo}
+    {p q : PName}, ctx1.fill Δ1 = ctx2.fill Δ2 → Steppable p Γ ctx1 → Steppable q Γ ctx2 →
+    q ∈ pnChoreo (ctx1.boundVariables ++ Γ) Δ1 → p ∈ pnChoreo (ctx2.boundVariables ++ Γ) Δ2 →
+    (ctx1 = ctx2 ∧ Δ1 = Δ2) ∨ (∃ c : EvalCtx, c ≠ .nil ∧ Δ1 = c.fill Δ2) ∨
+      (∃ c : EvalCtx, c ≠ .nil ∧ Δ2 = c.fill Δ1)
+  | .nil, ctx2, _, _, _, _, _, hEq, _, _, _, _ => by
+      cases ctx2 with
+      | nil => exact Or.inl ⟨rfl, by simpa [EvalCtx.fill] using hEq⟩
+      | frame f rest =>
+          exact Or.inr (Or.inl ⟨.frame f rest, by simp, by simpa [EvalCtx.fill] using hEq⟩)
+      | ans a rest =>
+          exact Or.inr (Or.inl ⟨.ans a rest, by simp, by simpa [EvalCtx.fill] using hEq⟩)
+  | .frame f rest, .nil, _, _, _, _, _, hEq, _, _, _, _ =>
+      Or.inr (Or.inr ⟨.frame f rest, by simp, by simpa [EvalCtx.fill] using hEq.symm⟩)
+  | .ans a rest, .nil, _, _, _, _, _, hEq, _, _, _, _ =>
+      Or.inr (Or.inr ⟨.ans a rest, by simp, by simpa [EvalCtx.fill] using hEq.symm⟩)
+  | .frame f1 rest1, .frame f2 rest2, Γ, Δ1, Δ2, p, q, hEq, hs1, hs2, hq1, hp2 => by
+      obtain ⟨rfl, hEq'⟩ := Choreo.Frame.fill_inj (by simpa [EvalCtx.fill] using hEq)
+      cases hs1 with | frame _ _ _ hs1 =>
+      cases hs2 with | frame _ _ _ hs2 =>
+      rcases decomp_shared rest1 rest2 hEq' hs1 hs2
+          (by simpa [EvalCtx.boundVariables] using hq1)
+          (by simpa [EvalCtx.boundVariables] using hp2) with
+        ⟨rfl, rfl⟩ | h | h
+      · exact Or.inl ⟨rfl, rfl⟩
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr h)
+  | .ans a1 rest1, .ans a2 rest2, Γ, Δ1, Δ2, p, q, hEq, hs1, hs2, hq1, hp2 => by
+      obtain ⟨rfl, hEq'⟩ := Choreo.AnsCtx.fill_inj (by simpa [EvalCtx.fill] using hEq)
+      cases hs1 with | ans _ _ _ hb1 hs1 =>
+      cases hs2 with | ans _ _ _ hb2 hs2 =>
+      have hbv : ∀ (rest : EvalCtx) (Δ : Choreo),
+          pnChoreo ((EvalCtx.ans a1 rest).boundVariables ++ Γ) Δ
+            = pnChoreo (rest.boundVariables ++ (a1.binders ++ Γ)) Δ := by
+        intro rest Δ
+        cases a1 <;> simp [EvalCtx.boundVariables, AnsCtx.binders]
+      rw [hbv rest1 Δ1] at hq1
+      rw [hbv rest2 Δ2] at hp2
+      rcases decomp_shared rest1 rest2 hEq' hs1 hs2 hq1 hp2 with ⟨rfl, rfl⟩ | h | h
+      · exact Or.inl ⟨rfl, rfl⟩
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr h)
+  | .frame f1 rest1, .ans a2 rest2, Γ, Δ1, Δ2, p, q, hEq, hs1, hs2, hq1, hp2 => by
+      exfalso
+      obtain ⟨t, rfl, rfl⟩ := Choreo.frame_ans_fill (by simpa [EvalCtx.fill] using hEq)
+      cases hs2 with | ans _ _ _ hb2 _ =>
+      refine hb2 ?_
+      simp only [AnsCtx.blk]
+      exact (Choreo.evalCtx_fill_pn Γ rest1 Δ1).2.2
+        (by simpa [EvalCtx.boundVariables] using hq1)
+  | .ans a1 rest1, .frame f2 rest2, Γ, Δ1, Δ2, p, q, hEq, hs1, hs2, hq1, hp2 => by
+      exfalso
+      obtain ⟨t, rfl, rfl⟩ := Choreo.frame_ans_fill (by simpa [EvalCtx.fill] using hEq.symm)
+      cases hs1 with | ans _ _ _ hb1 _ =>
+      refine hb1 ?_
+      simp only [AnsCtx.blk]
+      exact (Choreo.evalCtx_fill_pn Γ rest2 Δ2).2.2
+        (by simpa [EvalCtx.boundVariables] using hp2)
+
+-- ─── what a redex's projection can do ───────────────────────────────────────
+
+/-- The label of a network step of a projected redex determines the redex. -/
+theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc}
+    {l : Network.PLabel}
+    (hRedex : redexAt F D Γ r Δ) (hNotNorm : ¬∃ M, ChoreoRed F D Γ Δ .norm M)
+    (hnh : NoHandle Δ) (hQ : ProjChoreo F D hWFF hWFD r Γ Δ Q)
+    (hRed : Network.ProcRed (projCEffSigs F) D_n Q l Q₀) :
+    (∀ q c, l = .sendL q c → Δ = .app (.com r q) (.val (.const c r))) ∧
+    (∀ q c, l = .recvL q c → ∃ m2, Δ = .app (.com q r) m2) ∧
+    (∀ q l₀, l = .selectL q l₀ → ∃ m, Δ = .select r q l₀ m) ∧
+    (l = .silent → ∃ ps Δ', ChoreoRed F D Γ Δ (.parts ps) Δ' ∧ r ∈ ps) := by
+  cases hRedex with
+  | norm _ Δ' h => exact absurd ⟨Δ', h⟩ hNotNorm
+  | step _ Δ' lbl hRedC hp =>
+      have hOrig := hRedC
+      cases hRedC with
+      | com p q c =>
+          simp only [pnLbl, Finset.mem_insert, Finset.mem_singleton] at hp
+          cases hQ with
+          | app_in _ _ _ _ _ _ h1 h2 =>
+              cases h1 with
+              | com_send _ _ hne =>
+                  cases h2 with
+                  | val _ _ _ hv =>
+                      cases hv with
+                      | const_in =>
+                          cases hRed
+                          exact ⟨(by rintro _ _ ⟨⟩; rfl), (by rintro _ _ ⟨⟩),
+                            (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+                      | const_bot _ _ _ hne2 => exact absurd rfl hne2
+              | com_recv _ _ hne =>
+                  cases h2 with
+                  | val _ _ _ hv =>
+                      cases hv with
+                      | const_in => exact absurd rfl hne
+                      | const_bot _ _ _ _ =>
+                          cases hRed
+                          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩; exact ⟨_, rfl⟩),
+                            (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+              | com_bot _ _ _ hq hr =>
+                  rcases hp with rfl | rfl
+                  exacts [absurd rfl hq, absurd rfl hr]
+          | app_bot _ _ _ _ _ hpn _ _ =>
+              exact absurd (by simp only [pnChoreo, pnVal, Finset.mem_union,
+                Finset.mem_insert, Finset.mem_singleton]; tauto) hpn
+      | select p q l₀ m =>
+          simp only [pnLbl, Finset.mem_insert, Finset.mem_singleton] at hp
+          cases hQ with
+          | select_sender _ _ _ _ _ hne h =>
+              cases hRed
+              exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+                (by rintro _ _ ⟨⟩; exact ⟨_, rfl⟩), (by rintro ⟨⟩)⟩
+          | select_receiver _ _ _ _ _ hne h =>
+              cases hRed
+              exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+                (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+          | select_obs _ _ _ _ _ _ hq hr h =>
+              rcases hp with rfl | rfl
+              exacts [absurd rfl hq, absurd rfl hr]
+      | app ty body m' => exact absurd ⟨_, .app ty body m'⟩ hNotNorm
+      | commute f a m hCond => exact absurd ⟨_, .commute f a m hCond⟩ hNotNorm
+      | letVal ty v m =>
+          have hsil : l = .silent ∧ r ∈ pnVal Γ v := by
+            simp only [pnLbl] at hp
+            cases hQ with
+            | letIn_in _ _ _ _ _ _ _ h1 h2 =>
+                cases h1 with
+                | val _ _ _ _ => cases hRed; exact ⟨rfl, hp⟩
+            | letIn_obs _ _ _ _ _ hpn _ =>
+                exact absurd (Or.inr (by simpa [pnChoreo] using hp)) hpn
+          obtain ⟨rfl, hv⟩ := hsil
+          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+            fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
+      | ifTrue p mt me =>
+          simp only [pnLbl, Finset.mem_singleton] at hp
+          subst hp
+          have : l = .silent := by
+            cases hQ with
+            | ite_owner _ _ _ _ _ _ _ h0 _ _ =>
+                cases h0 with
+                | val _ _ _ hv =>
+                    cases hv with
+                    | const_in => cases hRed; rfl
+                    | const_bot _ _ _ hne => exact absurd rfl hne
+            | ite_obs_in _ _ _ _ _ _ _ _ _ _ hne _ _ _ _ => exact absurd rfl hne
+            | ite_obs_out _ _ _ _ _ _ _ _ _ hne _ _ _ => exact absurd rfl hne
+          subst this
+          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+            fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
+      | ifFalse p mt me =>
+          simp only [pnLbl, Finset.mem_singleton] at hp
+          subst hp
+          have : l = .silent := by
+            cases hQ with
+            | ite_owner _ _ _ _ _ _ _ h0 _ _ =>
+                cases h0 with
+                | val _ _ _ hv =>
+                    cases hv with
+                    | const_in => cases hRed; rfl
+                    | const_bot _ _ _ hne => exact absurd rfl hne
+            | ite_obs_in _ _ _ _ _ _ _ _ _ _ hne _ _ _ _ => exact absurd rfl hne
+            | ite_obs_out _ _ _ _ _ _ _ _ _ hne _ _ _ => exact absurd rfl hne
+          subst this
+          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+            fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
+      | def_ f ps qs t ē body hmem hlen hnd =>
+          have : l = .silent := by
+            cases hQ with
+            | call_in _ _ _ _ _ => cases hRed; rfl
+            | call_bot _ _ _ hfind =>
+                exact absurd hRed (by intro h; cases h)
+          subst this
+          exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+            fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
+      | handle => simp [NoHandle] at hnh
+      | return_ => simp [NoHandle] at hnh
+  | ite p' m m1 m2 hp =>
+      simp only [Finset.mem_sdiff, Finset.mem_union] at hp
+      have : ∃ q l₀, l = .offerL q l₀ := by
+        cases hQ with
+        | ite_owner _ _ _ _ _ _ _ h0 h1 h2 =>
+            rw [(lem_proj_bot h0).mpr hp.2] at hRed
+            cases hRed
+        | ite_obs_in _ _ _ _ _ _ _ _ hpM _ _ _ _ _ _ => exact absurd hpM hp.2
+        | ite_obs_out _ _ _ _ _ _ _ _ _ _ _ _ hMerge =>
+            cases hMerge with
+            | merge_bot => exact absurd hRed (by intro h; cases h)
+            | merge_offer _ _ _ _ _ _ => cases hRed; exact ⟨_, _, rfl⟩
+      obtain ⟨q, l₀, rfl⟩ := this
+      exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+        (by rintro ⟨⟩)⟩
+  | handle => simp [NoHandle] at hnh
+  | app_com_recv q m2 hpm =>
+      have : ∃ c, l = .recvL q c := by
+        cases hQ with
+        | app_in _ _ _ _ _ _ h1 h2 =>
+            cases h1 with
+            | com_send _ _ hne => exact absurd rfl hne
+            | com_recv _ _ hne =>
+                rw [(lem_proj_bot h2).mpr hpm] at hRed
+                cases hRed; exact ⟨_, rfl⟩
+            | com_bot _ _ _ _ hr => exact absurd rfl hr
+        | app_bot _ _ _ _ _ hpn _ _ =>
+            exact absurd (Or.inl (by simp [pnVal])) hpn
+      obtain ⟨c, rfl⟩ := this
+      exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩; exact ⟨m2, rfl⟩),
+        (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+
 end Sound
 
 end Choreff
