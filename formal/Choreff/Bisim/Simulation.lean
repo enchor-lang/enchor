@@ -134,7 +134,7 @@ theorem view_retight (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffRow ē r) Q' Q'' := by
   have hWFDn := proj_WFDef_preservation hWFD hDn
   obtain ⟨Q'', hQ'', hr, -⟩ := proj_retight (FSig := projCEffSigs F) (D := D_n) (Θn := Θ \ {r})
-    hWFFn hWFDn r V' hnh hT (by simp) hQ'
+    hWFFn hWFDn r V' hT (by simp) hQ'
   obtain ⟨ht, htt⟩ := Choreo.retight_typed hWFF hWFD r hT (by simp) (Choreo.CtxSub.refl [])
   have hsame := Choreo.retight_same r [] V'
   refine ⟨_, _, ⟨hsame.trans hS, ht, htt, hnh.of_same hsame.symm⟩, hQ'', hr _ _ _ ?_⟩

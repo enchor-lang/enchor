@@ -240,7 +240,7 @@ end Choreff.Network
 namespace Choreff
 
 open Network (Proc WFProcDefs WFEffSigs)
-open Choreo (pnTy pnChoreo pnVal retight retightV NoHandle NoHandleV)
+open Choreo (pnTy pnChoreo pnVal retight retightV retightH NoHandle NoHandleV)
 
 section Collapse
 
@@ -283,6 +283,24 @@ theorem merge_red (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D)
           obtain ⟨rfl, rfl⟩ := hx
           exact ⟨bs1' ++ bs2', rfl, BranchSim.append hS1 hS2⟩
 
+theorem retightH_pn_self (p : PName) (Γ : Choreo.TyCtx) (hd : Choreo.CHandler) :
+    Choreo.pnCHandler Γ (retightH p Γ hd) ⊆ Choreo.pnCHandler Γ hd :=
+  Choreo.retightH_pn p hd (Choreo.CtxPnSub.refl Γ)
+
+theorem shiftProc_bot_iff {c d : Nat} {P : Proc} :
+    Network.shiftProc c d P = .val .bot ↔ P = .val .bot := by
+  cases P with
+  | val v => cases v <;> simp [Network.shiftProc, Network.shiftVal]
+  | _ => simp [Network.shiftProc]
+
+theorem OfferSim.shift (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (n : Nat)
+    {A B : Proc} (h : OfferSim FSig D Θn A B) :
+    OfferSim FSig D Θn (Network.shiftProc n 1 A) (Network.shiftProc n 1 B) := by
+  intro q bs hx
+  obtain ⟨bs₀, rfl, rfl⟩ := Network.shiftProc_eq_offer_iff.mp hx
+  obtain ⟨bs', hB, hS⟩ := h q bs₀ rfl
+  exact ⟨Network.shiftBrs n 1 bs', by rw [hB]; rfl, BranchSim.shift hWFFn hWFDn n hS⟩
+
 theorem retight_bot {p : PName} {Γ : Choreo.TyCtx} {M : Choreo.Choreo} {P P' : Proc}
     (hP : ProjChoreo F Dc hWFF hWFD p Γ M P) (hP' : ProjChoreo F Dc hWFF hWFD p Γ (retight p Γ M) P') :
     P = .val .bot → P' = .val .bot := fun h =>
@@ -293,21 +311,20 @@ mutual
 theorem projV_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : PName) :
     ∀ (V : Choreo.Val) {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
       {v : Network.Val},
-      NoHandleV V → Choreo.TypedC F Dc Θ Γ (.val V) T ē → (∀ t ∈ Γ, Choreo.TyEffNodup t) →
+      Choreo.TypedC F Dc Θ Γ (.val V) T ē → (∀ t ∈ Γ, Choreo.TyEffNodup t) →
       ProjVal F Dc hWFF hWFD p Γ V v →
       ∃ v', ProjVal F Dc hWFF hWFD p Γ (retightV p Γ V) v' ∧
         RedStarAt FSig D Θn (.val v) (.val v')
-  | .var _, _, _, _, _, v, _, _, _, hv => ⟨v, hv, RedStarAt.rfl' _⟩
-  | .com _ _, _, _, _, _, v, _, _, _, hv => ⟨v, hv, RedStarAt.rfl' _⟩
-  | .const _ _, _, _, _, _, v, _, _, _, hv => ⟨v, hv, RedStarAt.rfl' _⟩
-  | .lam t b, Θ, Γ, T, ē, v, hnh, hT, hΓ, hv => by
+  | .var _, _, _, _, _, v, _, _, hv => ⟨v, hv, RedStarAt.rfl' _⟩
+  | .com _ _, _, _, _, _, v, _, _, hv => ⟨v, hv, RedStarAt.rfl' _⟩
+  | .const _ _, _, _, _, _, v, _, _, hv => ⟨v, hv, RedStarAt.rfl' _⟩
+  | .lam t b, Θ, Γ, T, ē, v, hT, hΓ, hv => by
       obtain ⟨t0, t', ps, ē', rfl, hNd, -, -, hB⟩ := Choreo.lem_inv_lam hT
       have hΓ' : ∀ x ∈ t :: Γ, Choreo.TyEffNodup x := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNd, hΓ x hx]
-      simp only [NoHandleV] at hnh
       cases hv with
       | lam_in _ _ _ B hp hb =>
-          obtain ⟨B', hB', hr, -⟩ := proj_retight hWFFn hWFDn p b hnh hB hΓ' hb
+          obtain ⟨B', hB', hr, -⟩ := proj_retight hWFFn hWFDn p b hB hΓ' hb
           by_cases hc : p ∈ pnTy t ∨ p ∈ pnChoreo (t :: Γ) (retight p (t :: Γ) b)
           · exact ⟨_, .lam_in _ t _ B' hc hB', RedStarAt.lam hWFFn hWFDn _ hr⟩
           · refine ⟨_, .lam_bot _ t _ B' hc hB', ?_⟩
@@ -316,7 +333,7 @@ theorem projV_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : 
             rw [projTy_bot_of_not_mem hc.1]
             exact RedStarAt.lamCollapse hWFFn hWFDn hr
       | lam_bot _ _ _ B hp hb =>
-          obtain ⟨B', hB', -, -⟩ := proj_retight hWFFn hWFDn p b hnh hB hΓ' hb
+          obtain ⟨B', hB', -, -⟩ := proj_retight hWFFn hWFDn p b hB hΓ' hb
           have hc : ¬(p ∈ pnTy t ∨ p ∈ pnChoreo (t :: Γ) (retight p (t :: Γ) b)) := fun h =>
             hp (h.imp id (Choreo.retight_pn_self p _ b ·))
           exact ⟨_, .lam_bot _ t _ B' hc hB', RedStarAt.rfl' _⟩
@@ -324,22 +341,21 @@ theorem projV_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : 
 theorem proj_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : PName) :
     ∀ (M : Choreo.Choreo) {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
       {ē : List Effect} {P : Proc},
-      NoHandle M → Choreo.TypedC F Dc Θ Γ M T ē → (∀ t ∈ Γ, Choreo.TyEffNodup t) →
+      Choreo.TypedC F Dc Θ Γ M T ē → (∀ t ∈ Γ, Choreo.TyEffNodup t) →
       ProjChoreo F Dc hWFF hWFD p Γ M P →
       ∃ P', ProjChoreo F Dc hWFF hWFD p Γ (retight p Γ M) P' ∧
         RedStarAt FSig D Θn P P' ∧ OfferSim FSig D Θn P P'
-  | .val V, Θ, Γ, T, ē, P, hnh, hT, hΓ, hP => by
+  | .val V, Θ, Γ, T, ē, P, hT, hΓ, hP => by
       cases hP with
       | val _ _ v hv =>
-          obtain ⟨v', hv', hr⟩ := projV_retight hWFFn hWFDn p V hnh hT hΓ hv
+          obtain ⟨v', hv', hr⟩ := projV_retight hWFFn hWFDn p V hT hΓ hv
           exact ⟨_, .val _ _ _ hv', hr, OfferSim.none (by simp)⟩
-  | .app V m, Θ, Γ, T, ē, P, hnh, hT, hΓ, hP => by
+  | .app V m, Θ, Γ, T, ē, P, hT, hΓ, hP => by
       obtain ⟨t, ps, hTV, hTm⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hT
-      simp only [NoHandle] at hnh
       cases hP with
       | app_in _ _ _ v P0 hpc h1 h2 =>
-          obtain ⟨v', hv', rv⟩ := projV_retight hWFFn hWFDn p V hnh.1 hTV hΓ h1
-          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hnh.2 hTm hΓ h2
+          obtain ⟨v', hv', rv⟩ := projV_retight hWFFn hWFDn p V hTV hΓ h1
+          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hTm hΓ h2
           by_cases hc : p ∈ pnVal Γ (retightV p Γ V) ∨ p ∈ pnChoreo Γ (retight p Γ m)
           · refine ⟨_, .app_in _ _ _ _ _ hc hv' hQ0, ?_, OfferSim.none (by simp)⟩
             exact RedStarAt.trans hWFFn hWFDn (RedStarAt.frame hWFFn hWFDn (.appL P0) rv)
@@ -350,26 +366,25 @@ theorem proj_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : P
             rw [(lem_proj_bot hQ0).mpr hc.2] at r0
             exact RedStarAt.appCollapse hWFFn hWFDn rv r0
       | app_bot _ _ _ v P0 hpc h1 h2 =>
-          obtain ⟨v', hv', -⟩ := projV_retight hWFFn hWFDn p V hnh.1 hTV hΓ h1
-          obtain ⟨Q0, hQ0, -, -⟩ := proj_retight hWFFn hWFDn p m hnh.2 hTm hΓ h2
+          obtain ⟨v', hv', -⟩ := projV_retight hWFFn hWFDn p V hTV hΓ h1
+          obtain ⟨Q0, hQ0, -, -⟩ := proj_retight hWFFn hWFDn p m hTm hΓ h2
           have hc : ¬(p ∈ pnVal Γ (retightV p Γ V) ∨ p ∈ pnChoreo Γ (retight p Γ m)) := by
             intro h; apply hpc
             rcases h with h | h
             · exact Or.inl (Choreo.retightV_pn p V (Choreo.CtxPnSub.refl Γ) h)
             · exact Or.inr (Choreo.retight_pn_self p Γ m h)
           exact ⟨_, .app_bot _ _ _ _ _ hc hv' hQ0, RedStarAt.rfl' _, OfferSim.none (by simp)⟩
-  | .letIn t m1 m2, Θ, Γ, T, ē, P, hnh, hT, hΓ, hP => by
+  | .letIn t m1 m2, Θ, Γ, T, ē, P, hT, hΓ, hP => by
       obtain ⟨ht, hNd, hT1, hT2⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hT
       have hΓt : ∀ x ∈ t :: Γ, Choreo.TyEffNodup x := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNd, hΓ x hx]
-      simp only [NoHandle] at hnh
       cases hP with
       | letIn_in _ _ _ _ P1 P2 hpc h1 h2 =>
-          obtain ⟨P1', hP1', r1, -⟩ := proj_retight hWFFn hWFDn p m1 hnh.1 hT1 hΓ h1
+          obtain ⟨P1', hP1', r1, -⟩ := proj_retight hWFFn hWFDn p m1 hT1 hΓ h1
           simp only [retight]
           split
           · rename_i hin
-            obtain ⟨P2', hP2', r2, -⟩ := proj_retight hWFFn hWFDn p m2 hnh.2 hT2 hΓt h2
+            obtain ⟨P2', hP2', r2, -⟩ := proj_retight hWFFn hWFDn p m2 hT2 hΓt h2
             refine ⟨_, .letIn_in _ t _ _ _ _ (Or.inr hin) hP1' hP2', ?_, OfferSim.none (by simp)⟩
             exact RedStarAt.trans hWFFn hWFDn
               (RedStarAt.frame hWFFn hWFDn (.appL P1) (RedStarAt.lam hWFFn hWFDn _ r2))
@@ -408,7 +423,7 @@ theorem proj_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : P
               intro x hx
               rcases List.mem_cons.mp hx with rfl | hx
               exacts [Choreo.eraseP_nodup hNd, hΓ x hx]
-            obtain ⟨P2'', hP2'', r2, -⟩ := proj_retight hWFFn hWFDn p m2 hnh.2 hT2E hΓE hX
+            obtain ⟨P2'', hP2'', r2, -⟩ := proj_retight hWFFn hWFDn p m2 hT2E hΓE hX
             obtain ⟨Y, rfl⟩ := lem_proj_shift_recover hP2'' hpE
             refine ⟨Y, .letIn_obs _ _ _ _ Y (by rw [not_or]; exact ⟨hpE, hout⟩) hP2'', ?_,
               OfferSim.none (by simp)⟩
@@ -424,7 +439,7 @@ theorem proj_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : P
           rw [not_or] at hpc
           simp only [retight]
           rw [if_neg hout, Choreo.eraseP_of_not_mem hpc.1]
-          obtain ⟨P2', hP2', r2, o2⟩ := proj_retight hWFFn hWFDn p m2 hnh.2 hT2 hΓt h2
+          obtain ⟨P2', hP2', r2, o2⟩ := proj_retight hWFFn hWFDn p m2 hT2 hΓt h2
           obtain ⟨Y, rfl⟩ := lem_proj_shift_recover hP2' hpc.1
           refine ⟨Y, .letIn_obs _ _ _ _ Y (by rw [not_or]; exact ⟨hpc.1, hout⟩) hP2',
             RedStarAt.unshiftBot hWFDn r2, ?_⟩
@@ -433,22 +448,21 @@ theorem proj_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : P
           obtain ⟨bs'', hQeq, hSim⟩ := o2 q (Network.shiftBrs 0 1 bs) (by simp [Network.shiftProc])
           obtain ⟨bs0, rfl, rfl⟩ := Network.shiftProc_eq_offer_iff.mp hQeq
           exact ⟨bs0, rfl, BranchSim.unshiftBot hWFDn hSim⟩
-  | .ite q m m1 m2, Θ, Γ, T, ē, P, hnh, hT, hΓ, hP => by
+  | .ite q m m1 m2, Θ, Γ, T, ē, P, hT, hΓ, hP => by
       obtain ⟨-, hTm, hT1, hT2⟩ := Choreo.lem_inv_ite hT
-      simp only [NoHandle] at hnh
       cases hP with
       | ite_owner _ _ _ _ PM PM1 PM2 h0 h1 h2 =>
-          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hnh.1 hTm hΓ h0
-          obtain ⟨Q1, hQ1, r1, -⟩ := proj_retight hWFFn hWFDn p m1 hnh.2.1 hT1 hΓ h1
-          obtain ⟨Q2, hQ2, r2, -⟩ := proj_retight hWFFn hWFDn p m2 hnh.2.2 hT2 hΓ h2
+          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hTm hΓ h0
+          obtain ⟨Q1, hQ1, r1, -⟩ := proj_retight hWFFn hWFDn p m1 hT1 hΓ h1
+          obtain ⟨Q2, hQ2, r2, -⟩ := proj_retight hWFFn hWFDn p m2 hT2 hΓ h2
           refine ⟨_, .ite_owner _ _ _ _ _ _ _ hQ0 hQ1 hQ2, ?_, OfferSim.none (by simp)⟩
           exact RedStarAt.trans hWFFn hWFDn (RedStarAt.frame hWFFn hWFDn (.ite PM1 PM2) r0)
             (RedStarAt.trans hWFFn hWFDn (RedStarAt.iteThen hWFFn hWFDn Q0 PM2 r1)
               (RedStarAt.iteElse hWFFn hWFDn Q0 Q1 r2))
       | ite_obs_in _ _ _ _ PM PM1 PM2 merged hpM _ hpq h0 h1 h2 hMerge =>
-          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hnh.1 hTm hΓ h0
-          obtain ⟨Q1, hQ1, -, o1⟩ := proj_retight hWFFn hWFDn p m1 hnh.2.1 hT1 hΓ h1
-          obtain ⟨Q2, hQ2, -, o2⟩ := proj_retight hWFFn hWFDn p m2 hnh.2.2 hT2 hΓ h2
+          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hTm hΓ h0
+          obtain ⟨Q1, hQ1, -, o1⟩ := proj_retight hWFFn hWFDn p m1 hT1 hΓ h1
+          obtain ⟨Q2, hQ2, -, o2⟩ := proj_retight hWFFn hWFDn p m2 hT2 hΓ h2
           obtain ⟨merged', hMerge', -, -⟩ := MergeProc.subst_lift hMerge
             (retight_bot h1 hQ1) (retight_bot h2 hQ2) o1.same o2.same
           obtain ⟨rM, -⟩ := merge_red hWFFn hWFDn hMerge hMerge'
@@ -464,24 +478,23 @@ theorem proj_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : P
             rw [(lem_proj_bot hQ0).mpr hc] at r0
             exact RedStarAt.lamappCollapseShift hWFFn hWFDn r0 rM
       | ite_obs_out _ _ _ _ PM1 PM2 merged hpM _ hpq h1 h2 hMerge =>
-          obtain ⟨Q1, hQ1, -, o1⟩ := proj_retight hWFFn hWFDn p m1 hnh.2.1 hT1 hΓ h1
-          obtain ⟨Q2, hQ2, -, o2⟩ := proj_retight hWFFn hWFDn p m2 hnh.2.2 hT2 hΓ h2
+          obtain ⟨Q1, hQ1, -, o1⟩ := proj_retight hWFFn hWFDn p m1 hT1 hΓ h1
+          obtain ⟨Q2, hQ2, -, o2⟩ := proj_retight hWFFn hWFDn p m2 hT2 hΓ h2
           obtain ⟨merged', hMerge', -, -⟩ := MergeProc.subst_lift hMerge
             (retight_bot h1 hQ1) (retight_bot h2 hQ2) o1.same o2.same
           obtain ⟨rM, oM⟩ := merge_red hWFFn hWFDn hMerge hMerge'
             (retight_bot h1 hQ1) (retight_bot h2 hQ2) o1 o2
           have hc : p ∉ pnChoreo Γ (retight p Γ m) := fun h => hpM (Choreo.retight_pn_self p Γ m h)
           exact ⟨_, .ite_obs_out _ _ _ _ _ _ _ hc q hpq hQ1 hQ2 hMerge', rM, oM⟩
-  | .select q r l m, Θ, Γ, T, ē, P, hnh, hT, hΓ, hP => by
+  | .select q r l m, Θ, Γ, T, ē, P, hT, hΓ, hP => by
       obtain ⟨-, -, hTm⟩ := Choreo.lem_inv_sel hT
-      simp only [NoHandle] at hnh
       cases hP with
       | select_sender _ _ _ _ PM hpq h0 =>
-          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hnh hTm hΓ h0
+          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hTm hΓ h0
           exact ⟨_, .select_sender _ _ _ _ _ hpq hQ0, RedStarAt.select hWFFn hWFDn _ _ r0,
             OfferSim.none (by simp)⟩
       | select_receiver _ _ _ _ PM hpq h0 =>
-          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hnh hTm hΓ h0
+          obtain ⟨Q0, hQ0, r0, -⟩ := proj_retight hWFFn hWFDn p m hTm hΓ h0
           refine ⟨_, .select_receiver _ _ _ _ _ hpq hQ0,
             by simpa using RedStarAt.offerBranch hWFFn hWFDn q [] [] l r0, ?_⟩
           intro q' bs hx
@@ -489,22 +502,130 @@ theorem proj_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : P
           obtain ⟨rfl, rfl⟩ := hx
           exact ⟨[(l, Q0)], rfl, List.Forall₂.cons ⟨rfl, r0⟩ List.Forall₂.nil⟩
       | select_obs _ _ _ _ _ PM hpq hpr h0 =>
-          obtain ⟨Q0, hQ0, r0, o0⟩ := proj_retight hWFFn hWFDn p m hnh hTm hΓ h0
+          obtain ⟨Q0, hQ0, r0, o0⟩ := proj_retight hWFFn hWFDn p m hTm hΓ h0
           exact ⟨_, .select_obs _ _ _ _ _ _ hpq hpr hQ0, r0, o0⟩
-  | .handle _ _, _, _, _, _, _, hnh, _, _, _ => absurd hnh (by simp [NoHandle])
-  | .raise e V, Θ, Γ, T, ē, P, hnh, hT, hΓ, hP => by
+  | .handle m hd, Θ, Γ, T, ē, P, hT, hΓ, hP => by
+      obtain ⟨t0, ē0, qs, rs, sig, hSubT, hSubE, hNdTx, hNdTr, hNdTk, hSigMem, hSigName,
+        hSigPs, hLen, hNodup, hTxEq, hTkEq, hInP, hTkPn, hEffB, hRetB, hBody⟩ :=
+        Choreo.lem_inv_handle hWFF hWFD hΓ hT
+      have hΓe : ∀ x ∈ hd.contVarTy :: hd.effVarTy :: Γ, Choreo.TyEffNodup x := by
+        intro x hx
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact hNdTk
+        rcases List.mem_cons.mp hx with rfl | hx
+        exacts [hNdTx, hΓ x hx]
+      have hΓr : ∀ x ∈ hd.retVarTy :: Γ, Choreo.TyEffNodup x := by
+        intro x hx
+        rcases List.mem_cons.mp hx with rfl | hx
+        exacts [hNdTr, hΓ x hx]
+      cases hP with
+      | handle_in _ _ _ PM nh hps hM hh =>
+          cases hh with
+          | mk _ eff tx tk tr eb rb eff' bodyEff bodyRet hE hEb hRb =>
+              obtain ⟨PM', hPM', rM, -⟩ := proj_retight hWFFn hWFDn p m hBody hΓ hM
+              obtain ⟨bE', hbE', rE, -⟩ :=
+                proj_retight hWFFn hWFDn p eb hEffB hΓe hEb
+              obtain ⟨bR', hbR', rR, -⟩ :=
+                proj_retight hWFFn hWFDn p rb hRetB hΓr hRb
+              refine ⟨_, .handle_in _ _ _ _ _ hps hPM' (.mk _ eff tx tk tr _ _ eff' bE' bR'
+                hE hbE' hbR'), ?_, OfferSim.none (by simp)⟩
+              refine RedStarAt.trans hWFFn hWFDn
+                (RedStarAt.frame hWFFn hWFDn (.handle _) rM) ?_
+              exact RedStarAt.trans hWFFn hWFDn
+                (RedStarAt.handleEff hWFFn hWFDn PM' eff' (projTy tx p) (projTy tk p)
+                  (projTy tr p) bodyRet rE)
+                (RedStarAt.handleRet hWFFn hWFDn PM' eff' (projTy tx p) (projTy tk p)
+                  (projTy tr p) bE' rR)
+      | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
+          cases hh with
+          | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge =>
+              obtain ⟨PM', hPM', rM, -⟩ := proj_retight hWFFn hWFDn p m hBody hΓ hM
+              obtain ⟨bE', hbE', rE, oE⟩ := proj_retight hWFFn hWFDn p eb hEffB hΓe hEb
+              obtain ⟨bR', hbR', rR, oR⟩ := proj_retight hWFFn hWFDn p rb hRetB hΓr hRb
+              have hbotE : Network.shiftProc 2 1 bodyEff = .val .bot →
+                  Network.shiftProc 2 1 bE' = .val .bot := by
+                intro hx
+                rw [shiftProc_bot_iff] at hx ⊢
+                exact retight_bot hEb hbE' hx
+              have hbotR : Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet) = .val .bot →
+                  Network.shiftProc 0 1 (Network.shiftProc 1 1 bR') = .val .bot := by
+                intro hx
+                rw [shiftProc_bot_iff, shiftProc_bot_iff] at hx ⊢
+                exact retight_bot hRb hbR' hx
+              have oE2 := OfferSim.shift hWFFn hWFDn 2 oE
+              have oR2 := OfferSim.shift hWFFn hWFDn 0 (OfferSim.shift hWFFn hWFDn 1 oR)
+              obtain ⟨merged', hMerge', hbotM, -⟩ :=
+                MergeProc.subst_lift hMerge hbotE hbotR oE2.same oR2.same
+              obtain ⟨rMg, -⟩ := merge_red hWFFn hWFDn hMerge hMerge' hbotE hbotR oE2 oR2
+              -- the chain inside the `fix` value, then the two application frames
+              have rFix := RedStarAt.fix hWFFn hWFDn (projTy tk p) (projTy tr p)
+                (RedStarAt.frame hWFFn hWFDn
+                  (.appL (.val (.lam (projTy tx p) ((Proc.val (.var 2)).app (Proc.val .bot)))))
+                  (RedStarAt.lam hWFFn hWFDn (projTy tk p) rMg))
+              have rTop := RedStarAt.trans hWFFn hWFDn
+                (RedStarAt.frame hWFFn hWFDn (.appL PM) rFix)
+                (RedStarAt.frame hWFFn hWFDn
+                  (.appR (.fix (projTy tk p) (projTy tr p)
+                    ((Proc.val (.lam (projTy tk p) merged')).app
+                      (Proc.val (.lam (projTy tx p) ((Proc.val (.var 2)).app (Proc.val .bot)))))))
+                  rM)
+              by_cases hc : p ∈ pnChoreo Γ (retight p Γ m) ∪
+                  Choreo.pnCHandler Γ (retightH p Γ (.mk eff tx tk eb tr rb))
+              · exact ⟨_, .handle_handler _ _ _ _ _ hps hc hPM'
+                  (.mk _ eff tx tk tr _ _ bE' bR' merged' hbE' hbR' hMerge'),
+                  rTop, OfferSim.none (by simp)⟩
+              · -- `p` leaves the term: everything collapses to `⊥`
+                simp only [Finset.mem_union, not_or] at hc
+                have hPMbot : PM' = .val .bot := (lem_proj_bot hPM').mpr hc.1
+                have hEbot : bE' = .val .bot := by
+                  refine (lem_proj_bot hbE').mpr (fun hx => hc.2 ?_)
+                  simp only [retightH, Choreo.pnCHandler, Finset.mem_union]
+                  exact Or.inl (Or.inl (Or.inr hx))
+                have hRbot : bR' = .val .bot := by
+                  refine (lem_proj_bot hbR').mpr (fun hx => hc.2 ?_)
+                  simp only [retightH, Choreo.pnCHandler, Finset.mem_union]
+                  exact Or.inr hx
+                have hmbot : merged' = .val .bot := by
+                  rw [hEbot, hRbot] at hMerge'
+                  cases hMerge' with
+                  | merge_bot => rfl
+                have htk : projTy tk p = .bot := projTy_bot_of_not_mem (fun hx => hc.2 (by
+                  simp only [retightH, Choreo.pnCHandler, Finset.mem_union]
+                  exact Or.inl (Or.inl (Or.inl (Or.inr hx)))))
+                have htx : projTy tx p = .bot := projTy_bot_of_not_mem (fun hx => hc.2 (by
+                  simp only [retightH, Choreo.pnCHandler, Finset.mem_union]
+                  exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hx))))))
+                have htr : projTy tr p = .bot := projTy_bot_of_not_mem (fun hx => hc.2 (by
+                  simp only [retightH, Choreo.pnCHandler, Finset.mem_union]
+                  exact Or.inl (Or.inr hx)))
+                refine ⟨_, .handle_bot _ _ _ hps (by
+                  simp only [Finset.mem_union, not_or]; exact hc), ?_, OfferSim.none (by simp)⟩
+                refine RedStarAt.trans hWFFn hWFDn rTop ?_
+                rw [hPMbot, hmbot, htk, htx, htr]
+                exact RedStarAt.fixBotCollapse hWFFn hWFDn
+      | handle_bot _ _ _ hps hpn =>
+          have hc : p ∉ pnChoreo Γ (retight p Γ m) ∪ Choreo.pnCHandler Γ (retightH p Γ hd) := by
+            intro hx
+            refine hpn ?_
+            simp only [Finset.mem_union] at hx ⊢
+            rcases hx with hx | hx
+            · exact Or.inl (Choreo.retight_pn_self p Γ m hx)
+            · exact Or.inr (retightH_pn_self p Γ hd hx)
+          exact ⟨_, .handle_bot _ _ _ (by cases hd; exact hps) (by
+            simp only [Finset.mem_union, not_or] at hc ⊢; exact hc),
+            RedStarAt.rfl' _, OfferSim.none (by simp)⟩
+  | .raise e V, Θ, Γ, T, ē, P, hT, hΓ, hP => by
       obtain ⟨sig, -, -, -, -, -, -, hV, -⟩ := Choreo.lem_inv_raise F Dc hWFF _ _ _ _ _ _ hT
-      simp only [NoHandle] at hnh
       cases hP with
       | raise_in _ _ e' _ v hE hv =>
-          obtain ⟨v', hv', rv⟩ := projV_retight hWFFn hWFDn p V hnh hV hΓ hv
+          obtain ⟨v', hv', rv⟩ := projV_retight hWFFn hWFDn p V hV hΓ hv
           exact ⟨_, .raise_in _ _ _ _ _ hE hv', RedStarAt.frame hWFFn hWFDn (.raise _) rv,
             OfferSim.none (by simp)⟩
       | raise_bot _ _ _ hE hpc =>
           have hc : p ∉ pnVal Γ (retightV p Γ V) := fun h =>
             hpc (Choreo.retightV_pn p V (Choreo.CtxPnSub.refl Γ) h)
           exact ⟨_, .raise_bot _ _ _ hE hc, RedStarAt.rfl' _, OfferSim.none (by simp)⟩
-  | .call f ps, _, _, _, _, P, _, _, _, hP => ⟨P, hP, RedStarAt.rfl' _, fun q bs hx => by
+  | .call f ps, _, _, _, _, P, _, _, hP => ⟨P, hP, RedStarAt.rfl' _, fun q bs hx => by
       cases hP <;> simp at hx⟩
 
 end
