@@ -562,6 +562,11 @@ by recursion on typing derivations".  Verdict and theorem list: `../DERIVATION_E
 - `Obstruction`: `forced`, `obs_needs_x`, **`no_move`** (a single derivation cannot
   follow a shrinking `let`), `per_process` (per-process derivations can = ghosting).
 - `SlackResolved`: `SlackSoundness`'s first counterexample under the new semantics.
+- `ProjT` (branch `derivation-combos`): `Der.projT`, `let` in iff `p ∈ pn(t₁) ∪ part(M₁)`;
+  `Der.projT_eq_proj` on `let`-free terms.
+- `Combos`: that reading fails with one derivation under both semantics — `no_follow`
+  (S-M, completeness), `stm_unsound` (S-TM, soundness), `halves` (non-vacuity);
+  `ghost_single` (with ghosting one derivation suffices).  See `../DERIVATION_COMBOS.md`.
 
 Proof idiom used throughout: invert a `Der` of a fixed term with
 `generalize hm : <term> = m at d; induction d with | <ctor> => cases hm; … | sub … ih => …
