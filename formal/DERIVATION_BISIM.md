@@ -266,3 +266,65 @@ The `Bisim/` layer is still handler-free (`NoHandle`): `red_transport`, `proj_re
 and `TightC` do not yet cover handlers, and tightness must be extended to the handler's
 annotations (`T_ret`, and the same question for `T_x`/`T_k`).  So the *bisimulation*
 with handlers is not yet in place — but the projection-completeness half now is.
+
+## Stage 6 — deadlock freedom on this branch (done, handler-free)
+
+`DF/DeadlockFreedom.lean` is back in the build, with a new proof of
+`deadlock_freedom`: if `⟦M₀⟧ →* N` and `N` cannot step then every process of `N` is a
+value — for any *typed* handler-free `M₀` (no tightness assumption) and handler-free
+procedure bodies.  Standard axioms only.
+
+### Why the old proof could not just be patched
+
+The old proof follows the choreography with a *single* projected network
+(`N' ⇝* ⟦M⟧`).  On this branch `projection_completeness` needs `M` tight at every
+process, and a step can break tightness.  Retightening at `q` repairs it — but it
+changes the *type annotations* in `r`'s projection for `r ≠ q` (`eraseP q` drops the
+effects mentioning `q` from rows, which `projTy · r` sees), and no prophecy step
+rewrites an annotation.  So one network cannot follow a globally retightened term.
+This is the whole reason the bisimulation uses *per-process* views, each retightened
+only at its owner (`proj_retight` is a same-process lemma).
+
+### The new proof
+
+* invariant: `Official M ∧ ViewRel M N'` (the bisimulation relation);
+* start: `ViewRel.of_projection` — the projection of *any* typed choreography is
+  related to its retightening, `r`'s view being `retight r M` (the network gets there
+  by `proj_retight`);
+* each round: `thm_progress` on `M`; a value makes every view a value, so the network
+  silently reaches all values (`silent_to_value`, `to_values_net`) and random descent
+  identifies that state with `N`; a step is followed by `view_simulation_official`;
+* **no normal forms**: a `.norm` step leaves the network where it is and decreases
+  `(lambdaCount, commutePotential)` lexicographically (`norm_step_measure`,
+  `DF/Measure.lean`), and both measures ignore annotations, so retightening keeps them
+  (`lambdaCount_same`, `commutePotential_same`).  The induction is on
+  (remaining network steps, `lambdaCount`, `commutePotential`).  This also sidesteps a
+  real problem with normal forms here: `normalForm` is not re-annotation invariant once
+  handlers are present (see below).
+
+Also: `proj_retight` now covers handlers (congruence under the handler; the
+out-of-scope `fix` is retightened through the merge and collapses to `⊥` when `r`
+leaves).
+
+### The handler obstruction (what is left)
+
+The view machinery (`red_transport`, `view_decomp`, `normalForm_of_same`) is
+handler-free because three handler rules have side conditions or labels that talk
+about *all* of the handler's participants and read annotations:
+
+* `commute` under a `handle` frame: `¬(p̄ ⊆ blk 𝒜)`;
+* `retEarly`: `¬(p̄ ⊆ pn M)` and label `p̄ \ pn M`;
+* `handle`: `SteppableAll p̄`.
+
+A view is tight only at its owner `r`; for another participant `s` the view may still
+carry slack that the (globally tight) official term does not, so the condition can hold
+for the official term and fail for the view.  Retightening every view at every process
+is not an option (previous paragraph).  Candidate fixes:
+
+1. make these side conditions *type-directed* (`M` typable without `H.eff`, as the
+   network's `commute` is) — typing is preserved by retightening, so they would
+   transport; costs threading `Θ`, `ē` through `ChoreoRed`;
+2. strengthen `IsView` with "agrees with the official term on every other process",
+   and find the invariant that survives stepping;
+3. an annotation-free sound criterion for "cannot raise `H.eff`" (hard: a raise can
+   hide behind a variable whose type carries the effect).

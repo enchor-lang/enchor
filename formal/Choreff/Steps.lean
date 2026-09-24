@@ -88,7 +88,7 @@ inductive redexAt (F: List CEffSig) (D: List CProcDef) (Γ : TyCtx) (p : PName) 
 --
 -- Note on `ite p cond m1 m2`: only `cond` is in eval position (inside Frame.ite); the
 -- branches m1/m2 are frozen inside the frame data, so they are excluded from the potential.
-private def commutePotentialAux (n : Nat) : Choreo → Nat
+def commutePotentialAux (n : Nat) : Choreo → Nat
   | .val _           => 0
   | .app _ m         => commutePotentialAux (n + 1) m
   | .letIn _ m1 m2   => n + commutePotentialAux (n + 1) m1 + commutePotentialAux n m2
@@ -98,13 +98,13 @@ private def commutePotentialAux (n : Nat) : Choreo → Nat
   | .raise _ _       => 0
   | .call _ _        => 0
 
-private def commutePotential (M : Choreo) : Nat := commutePotentialAux 0 M
+def commutePotential (M : Choreo) : Nat := commutePotentialAux 0 M
 
 -- ─── Auxiliary lemmas for commutePotential_decreases ─────────────────────────
 
 -- shiftChoreo does not change commutePotentialAux (potential ignores term content).
 -- Uses def + equation-style structural recursion to work around mutual inductive restriction.
-private def commutePotentialAux_shift : ∀ (n c d : Nat) (M : Choreo),
+def commutePotentialAux_shift : ∀ (n c d : Nat) (M : Choreo),
     commutePotentialAux n (shiftChoreo c d M) = commutePotentialAux n M
   | n, c, d, .val _            => rfl
   | n, c, d, .app v m          => by
@@ -128,7 +128,7 @@ private def commutePotentialAux_shift : ∀ (n c d : Nat) (M : Choreo),
   | _, _, _, .call _ _         => rfl
 
 -- commutePotentialAux is monotone in the depth parameter.
-private def commutePotentialAux_mono : ∀ (n : Nat) (M : Choreo),
+def commutePotentialAux_mono : ∀ (n : Nat) (M : Choreo),
     commutePotentialAux n M ≤ commutePotentialAux (n + 1) M
   | _, .val _           => le_refl _
   | n, .app v m       => by
@@ -209,7 +209,7 @@ private lemma commutePotentialAux_ctx_lt
       exact h
 
 -- ─── commutePotential_decreases ──────────────────────────────────────────────
-private lemma commutePotential_decreases
+lemma commutePotential_decreases
     {Γ : TyCtx} {m m' : Choreo} (ctx : EvalCtx)
     (hStep : IsChoreoCommuteStep (ctx.boundVariables ++ Γ) m m') :
     commutePotential (ctx.fill m') < commutePotential (ctx.fill m) := by
@@ -265,7 +265,7 @@ theorem lem_existenceCommuteNF (D : List CProcDef) (Γ : TyCtx) (M : Choreo) :
 -- Measure: count Val.lam constructors. App beta removes one lam; commute preserves all.
 
 mutual
-  private def lambdaCount : Choreo → Nat
+  def lambdaCount : Choreo → Nat
     | .val v          => lambdaCountVal v
     | .app v m        => lambdaCountVal v + lambdaCount m
     | .letIn _ m1 m2  => lambdaCount m1 + lambdaCount m2
@@ -275,13 +275,13 @@ mutual
     | .raise _ v      => lambdaCountVal v
     | .call _ _       => 0
 
-  private def lambdaCountVal : Val → Nat
+  def lambdaCountVal : Val → Nat
     | .var _     => 0
     | .lam _ b   => 1 + lambdaCount b
     | .com _ _   => 0
     | .const _ _ => 0
 
-  private def lambdaCountHandler : CHandler → Nat
+  def lambdaCountHandler : CHandler → Nat
     | .mk _ _ _ effBody _ retBody => lambdaCount effBody + lambdaCount retBody
 end
 
@@ -379,7 +379,7 @@ private lemma lambdaCount_commute_top_eq (f : Frame) (a : AnsCtx) (inner : Chore
   omega
 
 -- ChoreoCommuteRed preserves lambda count.
-private lemma lambdaCount_commuteRed_eq {D Γ m m' : _}
+lemma lambdaCount_commuteRed_eq {D Γ m m' : _}
     (h : ChoreoCommuteRed D Γ m m') : lambdaCount m = lambdaCount m' := by
   induction h with
   | base _ _            => rfl
@@ -393,7 +393,7 @@ private lemma lambdaCount_commuteRed_eq {D Γ m m' : _}
     omega
 
 -- App beta step strictly decreases lambda count (in any context).
-private lemma lambdaCount_app_step_lt (ctx : EvalCtx) (ty : Ty) (body m' : Choreo) :
+lemma lambdaCount_app_step_lt (ctx : EvalCtx) (ty : Ty) (body m' : Choreo) :
     lambdaCount (ctx.fill (.letIn ty m' body)) < lambdaCount (ctx.fill (.app (.lam ty body) m')) := by
   rw [lambdaCount_ctx_fill, lambdaCount_ctx_fill]
   simp [lambdaCount, lambdaCountVal]

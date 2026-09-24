@@ -339,7 +339,9 @@ theorem viewnet_step (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hStep : Choreo.ChoreoStep F D [] M μ M') :
     (∃ Ñ, Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel Ñ ∧
       ViewRel F D hWFF hWFD D_n Θ T ē M' Ñ) ∨
-    (μ = .tau ∧ ViewRel F D hWFF hWFD D_n Θ T ē M' N₁) := by
+    (μ = .tau ∧ (∃ (ctx : Choreo.EvalCtx) (m m' : Choreo), M = ctx.fill m ∧ M' = ctx.fill m' ∧
+        ChoreoRed F D (ctx.boundVariables ++ []) m .norm m') ∧
+      ViewRel F D hWFF hWFD D_n Θ T ē M' N₁) := by
   obtain ⟨hTM, hnhM, hTightM⟩ := hM
   -- an acting process has a view
   have inΘ : ∀ {ctx : Choreo.EvalCtx} {m : Choreo} {x : PName},
@@ -353,7 +355,7 @@ theorem viewnet_step (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     | some Q => exact ⟨Q, rfl⟩
   cases hStep with
   | tau_norm p ctx m m' hRed =>
-      exact Or.inr ⟨rfl, viewnet_norm hDn hWFFn hDnh hnhM hR hRed⟩
+      exact Or.inr ⟨rfl, ⟨ctx, m, m', rfl, rfl, hRed⟩, viewnet_norm hDn hWFFn hDnh hnhM hR hRed⟩
   | tau p qs ctx m m' hRed hp hStp =>
       left
       have hK := hR.1
@@ -517,11 +519,13 @@ theorem view_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
       Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
       ViewRel F D hWFF hWFD D_n Θ T ē M' N') ∨
-    (μ = .tau ∧ ViewRel F D hWFF hWFD D_n Θ T ē M' N) := by
+    (μ = .tau ∧ (∃ (ctx : Choreo.EvalCtx) (m m' : Choreo), M = ctx.fill m ∧ M' = ctx.fill m' ∧
+        ChoreoRed F D (ctx.boundVariables ++ []) m .norm m') ∧
+      ViewRel F D hWFF hWFD D_n Θ T ē M' N) := by
   obtain ⟨N₁, hV, hRel⟩ := hR.toViewNet
-  rcases viewnet_step hDn hWFFn hDnh hM hV hStep with ⟨Ñ, hNS, hPost⟩ | ⟨rfl, hPost⟩
+  rcases viewnet_step hDn hWFFn hDnh hM hV hStep with ⟨Ñ, hNS, hPost⟩ | ⟨rfl, hW, hPost⟩
   · exact Or.inl (view_finish hDn hWFFn hV.1 hRel hNS hPost)
-  · refine Or.inr ⟨rfl, hR.1, fun r P hP => ?_⟩
+  · refine Or.inr ⟨rfl, hW, hR.1, fun r P hP => ?_⟩
     rcases hRel r with ⟨hn, -⟩ | ⟨P₀, X, hP₀, hX, hc⟩
     · rw [hP] at hn; cases hn
     · rw [hP] at hP₀; cases hP₀
@@ -582,12 +586,14 @@ theorem view_simulation_official (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     ((∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
       Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
       ViewRel F D hWFF hWFD D_n Θ T ē (Choreo.retightAll Θ.toList M') N') ∨
-    (μ = .tau ∧ ViewRel F D hWFF hWFD D_n Θ T ē (Choreo.retightAll Θ.toList M') N)) := by
+    (μ = .tau ∧ (∃ (ctx : Choreo.EvalCtx) (m m' : Choreo), M = ctx.fill m ∧ M' = ctx.fill m' ∧
+        ChoreoRed F D (ctx.boundVariables ++ []) m .norm m') ∧
+      ViewRel F D hWFF hWFD D_n Θ T ē (Choreo.retightAll Θ.toList M') N)) := by
   have hS := (Choreo.retightAll_same Θ.toList M').symm
   refine ⟨hM.step hWFF hWFD hDnh hStep, ?_⟩
-  rcases view_simulation hDn hWFFn hDnh hM hR hStep with ⟨N₂, N', h1, h2, h3⟩ | ⟨h1, h2⟩
+  rcases view_simulation hDn hWFFn hDnh hM hR hStep with ⟨N₂, N', h1, h2, h3⟩ | ⟨h1, hW, h2⟩
   · exact Or.inl ⟨N₂, N', h1, h2, h3.of_same hS⟩
-  · exact Or.inr ⟨h1, h2.of_same hS⟩
+  · exact Or.inr ⟨h1, hW, h2.of_same hS⟩
 
 end Sim
 

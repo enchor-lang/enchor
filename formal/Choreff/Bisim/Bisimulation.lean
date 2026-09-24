@@ -120,7 +120,7 @@ theorem bisim_complete (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       Bisim F D hWFF hWFD D_n Θ T (Choreo.retightAll Θ.toList M') N'' := by
   obtain ⟨hOff, hrest⟩ :=
     view_simulation_official hDn hWFFn hDnh hB.official hB.rel hStep
-  rcases hrest with ⟨N₂, N'', h1, h2, h3⟩ | ⟨hμ, h3⟩
+  rcases hrest with ⟨N₂, N'', h1, h2, h3⟩ | ⟨hμ, -, h3⟩
   · exact Or.inr ⟨N₂, N'', h1, h2, ⟨hOff, h3⟩⟩
   · exact Or.inl ⟨hμ, ⟨hOff, h3⟩⟩
 
@@ -152,6 +152,37 @@ theorem bisim_init {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N : Network.
     (hM : Official F D Θ T [] M) (hN : Projection F D hWFF hWFD Θ M N) :
     Bisim F D hWFF hWFD D_n Θ T M N :=
   ⟨hM, ViewRel.init hM hN⟩
+
+/-- Retightening at every process makes any typed handler-free choreography official. -/
+theorem Official.of_retightAll (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo}
+    (hT : Choreo.TypedC F D Θ [] M T []) (hnh : NoHandle M) :
+    Official F D Θ T [] (Choreo.retightAll Θ.toList M) := by
+  have hsame := Choreo.retightAll_same Θ.toList M
+  refine ⟨Choreo.retightAll_typed hWFF hWFD _ hT, hnh.of_same hsame.symm, fun r => ?_⟩
+  by_cases hr : r ∈ Θ
+  · exact Choreo.retightAll_tight hWFF hWFD _ hT r (Finset.mem_toList.mpr hr)
+  · exact Choreo.tight_of_not_mem (Choreo.retightAll_typed hWFF hWFD _ hT) hr
+
+/-- **The projection of *any* typed choreography is related** — to its
+retightening, with `r`'s view `retight r M`: the network gets there by the
+collapse chain of `proj_retight`. -/
+theorem ViewRel.of_projection (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N : Network.Network}
+    (hT : Choreo.TypedC F D Θ [] M T []) (hnh : NoHandle M)
+    (hN : Projection F D hWFF hWFD Θ M N) :
+    ViewRel F D hWFF hWFD D_n Θ T [] (Choreo.retightAll Θ.toList M) N := by
+  have hWFDn := proj_WFDef_preservation hWFD hDn
+  refine ⟨hN.lookup_none_iff, fun r P hP => ?_⟩
+  have hPr := (hN.lookup_some hP).2
+  obtain ⟨P', hP', hc, -⟩ := proj_retight (FSig := projCEffSigs F) (D := D_n) (Θn := Θ \ {r})
+    hWFFn hWFDn r M hT (by simp) hPr
+  obtain ⟨ht, htt⟩ := Choreo.retight_typed hWFF hWFD r hT (by simp) (Choreo.CtxSub.refl [])
+  have hs1 := Choreo.retight_same r [] M
+  have hs2 := Choreo.retightAll_same Θ.toList M
+  refine ⟨_, P', ⟨hs1.trans hs2.symm, ht, htt, hnh.of_same hs1.symm⟩, hP', hc _ _ _ ?_⟩
+  simpa [projCtx] using proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT r P hPr
 
 end Bisim
 

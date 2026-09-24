@@ -58,8 +58,9 @@ import Choreff.Bisim.Simulation
 import Choreff.Bisim.OfferNe
 import Choreff.Bisim.Soundness
 import Choreff.Bisim.Bisimulation
+import Choreff.DF.Measure
 import Choreff.DF.Determinism
 import Choreff.DF.Nodup
 import Choreff.DF.Diamond
 import Choreff.DF.RandomDescent
--- import Choreff.DF.DeadlockFreedom  -- re-established later on this branch (per-process views)
+import Choreff.DF.DeadlockFreedom
