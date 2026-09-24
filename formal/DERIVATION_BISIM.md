@@ -183,3 +183,86 @@ soundness, which is false for the old EPP, holds for the view-based one.**
 * Soundness needs the official state in normal form; `bisim_normalize` supplies it, so
   the bisimulation is *up to* the choreography's `.norm` steps (β and commute, which the
   network cannot see) and up to re-annotation (`Same`).
+
+## Stage 5 — the early-`return` rule (done for projection completeness)
+
+The second `SlackSoundness` counterexample: a handler participant `r` with no part
+in the body projects to `handle ⊥ with ⟦H⟧`, which `pReturn`s at once, while the
+choreography's `return` waits for the body to become a value.
+
+### Why one rule is not enough (the direction argument)
+
+`ViewRel` says `N_r ⇝* ⟦V_r⟧`: the *projection is ahead*, the network catches up.
+The early return has the network ahead, so the choreography must be able to move
+first — it needs a rule.  But a choreography rule rewrites the *whole* term, and
+whatever it rewrites to must project, at the participants that are *in* the body,
+to something their network state can still reach.  Peeling
+
+    handle M with H  ↦  let x : T_ret = M in H.retBody
+
+leaves them at `handle ⟦M⟧ with ⟦H⟧` while the peeled term projects to
+`(λ x. ⟦H.retBody⟧) ⟦M⟧`, and no existing prophecy rule bridges those.  So the
+choreography rule must come with a *network* rule.
+
+### The two rules (both proved)
+
+* `ChoreoRed.retEarly` (`Choreo/Semantics.lean`):
+  `handle M with H ↦^{p̄ \ pn(M)} let x : T_ret = M in H.retBody`, enabled when
+  `¬(p̄ ⊆ pn(M))` — some handler participant has no part in the body, so `M` cannot
+  raise `H.eff` (a raise mentions *all* of `p̄`, syntactically or through the type of
+  whatever produces it).  Second side condition: `T_ret` mentions no absent
+  participant (*tightness of the return annotation*) — without it the returning
+  process would project the `let` as `(λ x. …) ⊥`, one β behind its network.
+  Subject reduction uses the existing sharp erasure `lem_effectErase_row`, which is
+  exactly "the handler is inert".
+* `ProphecyRed.handleRet` (`Prophecy/Defs.lean`):
+  `handle P with h ⇝ (λ x:τ_r. h.retBody) P`, with `commute`'s typed side condition
+  (`P` typable without `h.eff`).  "An inert handler *is* its return clause."
+
+### Answers to the design questions
+
+* **Two rules, not one with a disjunctive condition.**  The value case must keep
+  producing `H.retBody[x := V]` directly, and its label is the *whole* `p̄` (every
+  participant takes its own `pReturn`), whereas the early rule acts only on
+  `p̄ \ pn(M)`.  A single rule would have to switch both its result *and* its label on
+  the side condition.  (With `handleRet` in place, a unified "always peel" rule is
+  now *sound* — the value case would peel and then `letVal` — but it turns one step
+  into two and makes the label degenerate to `∅` when every participant is present.)
+* **A real `.parts` step, not a `.norm` one.**  The participants that act do take a
+  real network step (`pReturn`), so a labelled step matches them exactly (and
+  *soundness* can match rather than absorb it).  A `.norm` step would also force a
+  new termination measure for `lem_existenceNormalForm` and change what a normal form
+  is.  The label's participant set is annotation-sensitive, but so is `letVal`'s, and
+  the view machinery already handles that shape.
+
+### What went through
+
+`retEarly` needed cases in: preservation, `proj_red_preserves`, `lem_proj_redex_to_redex`,
+`choreoRed_mem_of_label`, the two raise-vs-frame lemmas and `lem_normalForm_unique_decomp`.
+`handleRet` needed cases in the *entire* prophecy metatheory — preservation,
+`prophecyRed_subst`/`_shift`, `raise_prophecy(_converse)_aux`, `ProphecyRedNC`,
+Lemma R (`ncStep_postpone`), `ParRedInt.isVal_iff`, `ParRed.toStrong`,
+`ParRedInt.raise_inv`, `ncStep_postpone_label`, `offer_track`, `root_strip`,
+`ParRed.raise_fwd` — and every case went through, mostly by mirroring `commute`/`bottom`.
+Lemma R is the pleasant one: `handle v h → R[v]` and `(λx.R) v → R[v]` meet at once.
+
+`proj_retEarly_redex` (`Prophecy/ProjCompleteness.lean`) closes the redex level, so
+**`projection_completeness` covers the new rule**:
+* absent participants: `pReturn` lands exactly on the projection of the `let`
+  (`letIn_obs`, by the tightness condition) — no prophecy needed;
+* participants in the body: one `handleRet` step, its side condition supplied by the
+  choreography's own erasure (and `projEffect_injective` to see that the projected
+  effect is not in the projected erased row);
+* out-of-scope participants: `outScope_handler_chain` (unroll the `fix`, prune to the
+  return clause).
+
+`SlackSoundness.Early.early_step` now exhibits the matching choreography step;
+`present_projection_differs` records that `p`, `q` still hold a `handle` (which is
+what `handleRet` bridges).
+
+### Still open for handlers
+
+The `Bisim/` layer is still handler-free (`NoHandle`): `red_transport`, `proj_retight`
+and `TightC` do not yet cover handlers, and tightness must be extended to the handler's
+annotations (`T_ret`, and the same question for `T_x`/`T_k`).  So the *bisimulation*
+with handlers is not yet in place — but the projection-completeness half now is.

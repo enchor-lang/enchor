@@ -61,6 +61,30 @@ theorem prophecyRed_preservation
       exact .sub Θ Γ _ _ _ [] ē hLam
         (.arrow t .bot .bot τ [] ē hDom hCod ⟨List.nil_subset _, hPn.2⟩)
         ⟨List.nil_subset _, hPn.2⟩
+  | handleRet P0 hd hSide =>
+      -- an inert handler is its return clause: `handle P h : τ | ē` gives
+      -- `retBody : τ0 | ē0` under `retVarTy :: Γ` with `τ0 ≤ τ`, `ē0 ⊆ ē`, and the
+      -- side condition types `P` without the handled effect
+      obtain ⟨τ0, ē0, qs, sig, hτ0, hē0, -, -, -, -, -, -, -, -, -, hRet, hP⟩ :=
+        Network.lem_inv_handle FSig D hWFF hWFD Θ Γ P0 hd τ ē hR
+      obtain ⟨ē', hē'sub, -, hP'⟩ := hSide
+      have hPnR := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ τ ē hR
+      have hPnP := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ hd.retVarTy ē' hP'
+      have hPnRet := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ τ0 ē0 hRet
+      have hLam : TypedN FSig D Θ Γ (.val (.lam hd.retVarTy hd.retBody))
+          (.arrow hd.retVarTy ē0 τ0) [] := by
+        refine .abs Θ Γ hd.retVarTy τ0 ē0 hd.retBody hRet ?_
+        intro x hx
+        simp only [Network.pnTy, Finset.mem_union] at hx
+        rcases hx with (hx | hx) | hx
+        exacts [hPnP.1 hx, hPnRet.1 hx, hPnRet.2 hx]
+      refine .app Θ Γ _ P0 hd.retVarTy τ ē ?_ ?_
+      · exact .sub Θ Γ _ _ _ [] ē hLam
+          (.arrow hd.retVarTy hd.retVarTy τ0 τ ē0 ē
+            (Network.TySub.refl Θ _ hPnP.1) hτ0 ⟨hē0.1, hPnR.2⟩)
+          ⟨List.nil_subset _, hPnR.2⟩
+      · exact .sub Θ Γ P0 _ _ ē' ē hP' (Network.TySub.refl Θ _ hPnP.1)
+          ⟨hē'sub, hPnR.2⟩
   | botVar i hΓ => exact lem_var_bot_retype hΓ hR
   | botLam =>
       -- λ x:⊥. ⊥ : τ | ē  ⟹  ⊥ : τ | ē.  Inversion pins τ to an arrow whose

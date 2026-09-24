@@ -281,32 +281,46 @@ theorem body_ne_raise {ctx : EvalCtx} {e : Effect} {v : Choreo.Val} :
     simp at this
   · cases a <;> simp [EvalCtx.fill, Choreo.AnsCtx.fill] at h
 
-theorem only_step {μ : Choreo.EvalLabel} {M₂ : Choreo.Choreo}
-    (h : ChoreoStep F D [] M μ M₂) : μ = .com p q := by
-  generalize hM : M = X at h
-  cases h with
-  | tau _ _ ctx m m' hRed _ _ =>
-      have hd := decomp hM.symm
-      cases hRed with
-      | handle sig ctx' h' v _ _ _ _ =>
-          rcases hd with h | h | h <;> simp at h
-          exact absurd h.1 body_ne_raise
-      | _ => rcases hd with h | h | h <;> simp at h
-  | tau_norm _ ctx m m' hRed =>
-      have hd := decomp hM.symm
-      cases hRed with
-      | commute f a m0 _ =>
-          cases f <;> cases a <;> rcases hd with h | h | h <;>
-            simp [Choreo.Frame.fill, Choreo.AnsCtx.fill] at h
-      | _ => rcases hd with h | h | h <;> simp at h
-  | com p' q' ctx m m' hRed _ _ =>
-      have hd := decomp hM.symm
-      cases hRed
-      rcases hd with h | h | h <;> simp at h
-      obtain ⟨⟨rfl, rfl⟩, -⟩ := h; rfl
-  | sel _ _ _ ctx m m' hRed _ _ =>
-      have hd := decomp hM.symm
-      cases hRed; rcases hd with h | h | h <;> simp at h
+/-- **With the (return-early) rule the choreography can now match `r`'s early
+return.**  `r` is a handler participant with no part in the body, so the handler
+can never fire for it; the rule turns the `handle` into a `let`, and `r`'s
+projection of that `let` is exactly `⟦retBody⟧_r` — the process `ProcRed.pReturn`
+produces (`r_return` above). -/
+theorem early_step :
+    ChoreoStep F D [] M .tau (.letIn H.retVarTy body H.retBody) := by
+  have hr : r ∈ H.eff.params.toFinset \ Choreo.pnChoreo ([] : Choreo.TyCtx) body := by
+    simp [Choreo.pnChoreo, Choreo.pnVal]
+  exact ChoreoStep.tau r _ EvalCtx.nil _ _
+    (Choreo.ChoreoRed.retEarly H body (by simp [Choreo.pnChoreo, Choreo.pnVal]; decide)
+      (by
+        intro s hs hns hty
+        -- `H.retVarTy = Bool@q`, and `q` is in the body
+        simp only [Choreo.CHandler.retVarTy, Choreo.pnTy, Finset.mem_singleton] at hty
+        subst hty
+        exact hns (by simp [Choreo.pnChoreo, Choreo.pnVal]))) hr
+    (Choreo.Steppable.hole r [])
+
+/-- The remaining gap (see `DERIVATION_BISIM.md`, stage 5): after the early
+return, the *present* handler participants `p`, `q` project the peeled `let` to
+`(λx. ⟦retBody⟧) ⟦body⟧`, while their network processes are still
+`handle ⟦body⟧ with ⟦H⟧`.  Bridging those needs a prophecy rule
+"an inert handler is its return clause". -/
+theorem present_projection_differs :
+    ∃ (P : Network.Proc) (nh : Network.Handler),
+      ProjChoreo F D hWFF hWFD q [] M (.handle P nh) := by
+  have hbody : ProjChoreo F D hWFF hWFD q [] body
+      (.app (.val (.recv p)) (.val .bot)) :=
+    .app_in [] _ _ _ _ (by simp [Choreo.pnVal])
+      (.com_recv [] p (by simp)) (.val _ _ _ (.const_bot [] p _ (by simp)))
+  have hh : ProjHandlerInScope F D hWFF hWFD q [] H
+      (.mk ⟨"E" ++ "_" ++ toString 1, [p, r]⟩ (projTy Up q) (projTy tk q) (.val .bot)
+        (projTy tr q) (.val .bot)) :=
+    .mk [] effE Up tk tr effB retB _ _ _ (by rfl)
+      (.select_obs _ r s "eff" _ _ (by simp) (by simp)
+        (.val _ _ _ (.const_bot _ s .unit (by simp))))
+      (.select_obs _ r s "ret" _ _ (by simp) (by simp)
+        (.val _ _ _ (.const_bot _ s .unit (by simp))))
+  exact ⟨_, _, .handle_in [] body H _ _ (by simp) hbody hh⟩
 
 end Early
 

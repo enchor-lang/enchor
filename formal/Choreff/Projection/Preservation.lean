@@ -694,6 +694,42 @@ theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
           have := hpnRet (hpnsub hx)
           exact hpn (Finset.mem_union_right _ this)
 
+  | retEarly h m hCond hTight =>
+      have hpnRet : pnChoreo (h.retVarTy :: Γ) h.retBody ⊆ pnCHandler Γ h := by
+        cases h; intro x hx; simp only [pnCHandler, Choreo.CHandler.retBody,
+          Choreo.CHandler.retVarTy, Finset.mem_union] at hx ⊢; tauto
+      have hpnTr : pnTy h.retVarTy ⊆ pnCHandler Γ h := by
+        cases h; intro x hx; simp only [pnCHandler, Choreo.CHandler.retVarTy,
+          Finset.mem_union] at hx ⊢; tauto
+      refine ⟨?_, fun x hx => by
+        simp only [pnChoreo, Finset.mem_union] at hx ⊢
+        rcases hx with (hx | hx) | hx
+        exacts [Or.inr (hpnTr hx), Or.inl hx, Or.inr (hpnRet hx)]⟩
+      -- the `let`'s projection, from the body's and the return clause's
+      have hlet : ∀ {PM R : Network.Proc}, ProjChoreo F D hWFF hWFD p Γ m PM →
+          ProjChoreo F D hWFF hWFD p (h.retVarTy :: Γ) h.retBody R →
+          ∃ P', ProjChoreo F D hWFF hWFD p Γ (.letIn h.retVarTy m h.retBody) P' := by
+        intro PM R hPM hR
+        by_cases hp : p ∈ pnTy h.retVarTy ∨ p ∈ pnChoreo Γ m
+        · exact ⟨_, .letIn_in Γ h.retVarTy m h.retBody PM R hp hPM hR⟩
+        · obtain ⟨R', rfl⟩ := lem_proj_shift_recover hR (fun hc => hp (Or.inl hc))
+          exact ⟨_, .letIn_obs Γ h.retVarTy m h.retBody R' hp hR⟩
+      cases hM with
+      | handle_in _ _ _ _ _ _ h0 hh =>
+          cases hh with
+          | mk _ _ _ _ _ _ _ _ _ _ _ _ hRet => exact hlet h0 hRet
+      | handle_handler _ _ _ _ _ _ _ h0 hh =>
+          cases hh with
+          | mk _ _ _ _ _ _ _ _ _ _ _ hRet _ => exact hlet h0 hRet
+      | handle_bot _ _ _ _ hpn =>
+          refine ⟨_, lem_proj_bot_typed hT' hWFF hWFD hΓ ?_⟩
+          intro hx
+          simp only [pnChoreo, Finset.mem_union] at hx
+          rcases hx with (hx | hx) | hx
+          exacts [hpn (Finset.mem_union_right _ (hpnTr hx)),
+            hpn (Finset.mem_union_left _ hx),
+            hpn (Finset.mem_union_right _ (hpnRet hx))]
+
 /-- **Projectability is preserved by reduction**: if `M` steps to `M'` and `M`
 projects at `p`, so does `M'`. -/
 theorem proj_step_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}

@@ -307,6 +307,20 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
         (F.fill (B.fill P))
         (B.fill ((Network.shiftFrame 0 B.binderCount F).fill P))
 
+  -- (HandleRet)   handle P with h  ⇝  (λ x:τ_r. P_ret) P
+  --
+  -- An *inert* handler is its return clause: if the body cannot raise `h.eff`,
+  -- the handler will certainly return, so the network may anticipate it.  This is
+  -- what lets a projection that has already discharged an inert handler (the
+  -- choreography's (return-early) rule turns `handle M with H` into
+  -- `let x = M in H.retBody`) be reached from the process that still holds the
+  -- `handle`.  Side condition exactly as in `commute`: `P` is typable without
+  -- `h.eff`, relative to the ambient row.
+  | handleRet (P : Proc) (h : Handler)
+      (hSide : ∃ ē' : List Effect, ē' ⊆ ē ∧ h.eff ∉ ē' ∧
+        Network.TypedN FSig D Θ Γ P h.retVarTy ē') :
+      ProphecyRed FSig D Θ Γ ē (.handle P h) (.app (.val (.lam h.retVarTy h.retBody)) P)
+
   | bottom (P : Proc) :
       ProphecyRed FSig D Θ Γ ē (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
 

@@ -205,6 +205,10 @@ theorem OkP_prophecyRed (hbot : O .bot) {Θ : Network.PCtx} {Γ : Network.TyCtx}
       rw [OkP_degFrame_fill, OkP_frame_fill]
       exact ⟨h.2.1, OkF_shift O _ _ F h.1, h.2.2⟩
   | bottom X => exact ⟨⟨hbot, trivial⟩, h.2⟩
+  | handleRet X hd _ =>
+      obtain ⟨hb, hh⟩ := h
+      cases hd with
+      | mk _ _ _ _ _ _ => exact ⟨⟨hh.2.2.2.1, hh.2.2.2.2⟩, hb⟩
   | botLam => trivial
   | botVar => trivial
 

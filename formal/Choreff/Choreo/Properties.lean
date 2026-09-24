@@ -4050,6 +4050,36 @@ theorem lem_preservationSmall
       -- Goal: TypedC F D Θ Γ (substChoreo 0 v h.retBody) t ē
       have h' := lem_varSub_choreo F D hWFF hWFD (pnTy h.contVarTy) _ Γ h.retBody v t h.retVarTy ē hRet (lem_val_EffectFree F D _ _ _ _ _ hm)
       exact lem_pctx_extend F D _ _ _ _ _ _ h' hTkPn
+    | retEarly h_e m_e hCond hTight =>
+      -- (return-early): the handler is inert, so it becomes a `let`
+      simp only [Choreo.handle.injEq] at hEq
+      obtain ⟨rfl, rfl⟩ := hEq
+      have hmPn := lem_pn_in_pctx hWFF hWFD hm
+      have hNeq : pnChoreo Γ m ≠ h.eff.params.toFinset := by
+        intro heq; exact hCond (heq ▸ Finset.Subset.refl _)
+      have hErased := lem_effectErase_row hWFF hWFD hΓ hm ⟨hmPn.1, hNeq⟩
+      have hEffPn : pnEffRow ē ⊆ h.eff.params.toFinset := by
+        intro p hp
+        apply hmPn.2.2
+        rw [pnEffRow_mem_iff] at hp ⊢
+        obtain ⟨e', he', hpe'⟩ := hp
+        exact ⟨e', List.mem_cons_of_mem _ he', hpe'⟩
+      have hEraseSubē : eraseEffRow h.eff (h.eff :: ē) ⊆ ē := by
+        intro x hx
+        unfold eraseEffRow at hx
+        rw [List.mem_filter, List.mem_cons, decide_eq_true_eq, ne_eq] at hx
+        exact hx.1.resolve_left hx.2
+      have hWFm := lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hm hΓ
+      simp only [EffRowNodup, List.mem_cons] at hWFm
+      have hmRow : TypedC F D h.eff.params.toFinset Γ m h.retVarTy ē :=
+        TypedC.sub _ _ _ _ _ _ _ hErased (TySub.refl _ hmPn.2.1 hWFm.1)
+          ⟨hEffPn, hEraseSubē, fun e he => hWFm.2 e (Or.inr he)⟩
+      have hΘsub : h.eff.params.toFinset ⊆ Θ := Finset.Subset.trans hIn hTkPn
+      exact TypedC.letIn Θ Γ h.retVarTy t m h.retBody ē
+        (Finset.Subset.trans hmPn.2.1 hΘsub)
+        (lem_pctx_extend F D _ _ _ _ _ _ hmRow hΘsub)
+        (lem_pctx_extend F D _ _ _ _ _ _ hRet hTkPn)
+
     | commute f a m' hPnCommute =>
       cases f with
       | handle h_f =>

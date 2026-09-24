@@ -986,6 +986,143 @@ theorem proj_handle_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         ((c1.append c2).append c3)⟩
 
 
+/-- The two ways a `let` projects. -/
+theorem proj_letIn_shape {Γ : Choreo.TyCtx} {r : PName} {T : Choreo.Ty} {M1 M2 : Choreo}
+    {P : Proc} (h : ProjChoreo F D hWFF hWFD r Γ (.letIn T M1 M2) P) :
+    (∃ P1 P2, P = .app (.val (.lam (projTy T r) P2)) P1 ∧
+        ProjChoreo F D hWFF hWFD r Γ M1 P1 ∧
+        ProjChoreo F D hWFF hWFD r (T :: Γ) M2 P2 ∧
+        (r ∈ pnTy T ∨ r ∈ pnChoreo Γ M1)) ∨
+      (¬(r ∈ pnTy T ∨ r ∈ pnChoreo Γ M1) ∧
+        ProjChoreo F D hWFF hWFD r (T :: Γ) M2 (Network.shiftProc 0 1 P)) := by
+  cases h with
+  | letIn_in _ _ _ _ P1 P2 hp h1 h2 => exact Or.inl ⟨P1, P2, rfl, h1, h2, hp⟩
+  | letIn_obs _ _ _ _ P2 hp h2 => exact Or.inr ⟨hp, h2⟩
+
+/-- (return-early)  `handle_p̄ M with H ↦^{p̄ \ pn(M)} let x = M in H.retBody`.
+
+* a participant with no part in the body has `handle ⊥ with ⟦H⟧`, which `pReturn`s
+  to exactly the projection of the `let` (the annotation is tight, so the `let` is
+  projected as an observer's);
+* a participant *in* the body keeps its `handle`, and reaches the projection of the
+  `let` — `(λ x. ⟦H.retBody⟧) ⟦M⟧` — by the `handleRet` prophecy rule, whose side
+  condition is the choreography's own "the body cannot raise `H.eff`";
+* a participant outside `p̄` sees the out-of-scope handler `fix …`, which unrolls and
+  prunes to the return clause (`outScope_handler_chain`). -/
+theorem proj_retEarly_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F))
+    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    {T : Choreo.Ty} {ē : List Effect} {r : PName} {h : Choreo.CHandler} {m : Choreo}
+    {Q Q' : Proc}
+    (hT : Choreo.TypedC F D Θ Γ (.handle m h) T ē)
+    (hCond : ¬ (h.eff.params.toFinset ⊆ pnChoreo Γ m))
+    (hTight : ∀ s ∈ h.eff.params, s ∉ pnChoreo Γ m → s ∉ pnTy h.retVarTy)
+    (hQ : ProjChoreo F D hWFF hWFD r Γ (.handle m h) Q)
+    (hQ' : ProjChoreo F D hWFF hWFD r Γ (.letIn h.retVarTy m h.retBody) Q') :
+    (r ∈ h.eff.params.toFinset \ pnChoreo Γ m →
+        ∃ X, Network.ProcRed (projCEffSigs F) D_n Q .silent X ∧
+          ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
+            (projTy T r) (projEffRow ē r) X Q') ∧
+    (r ∉ h.eff.params.toFinset \ pnChoreo Γ m →
+        ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
+          (projTy T r) (projEffRow ē r) Q Q') := by
+  have hWFDn := proj_WFDef_preservation hWFD hDn
+  have hQty := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT r Q hQ
+  obtain ⟨t0, ē0, qs, rs, sig, hSubT, hSubE, hNdTx, hNdTr, hNdTk, hSigMem, hSigName, hSigPs,
+    hLen, hNodup, hTx, hTk, hIn, hTkPn, hEffB, hRetB, hBody⟩ :=
+    Choreo.lem_inv_handle hWFF hWFD hΓ hT
+  have hmPn := Choreo.lem_pn_in_pctx hWFF hWFD hBody
+  have hΘsub : h.eff.params.toFinset ⊆ Θ := Finset.Subset.trans hIn hTkPn
+  -- the handler is inert, so the body types without `h.eff`
+  have hNeq : pnChoreo Γ m ≠ h.eff.params.toFinset := fun heq => hCond (heq ▸ Finset.Subset.refl _)
+  have hErased := Choreo.lem_effectErase_row hWFF hWFD hΓ hBody ⟨hmPn.1, hNeq⟩
+  cases hQ with
+  | handle_in _ _ _ PM nh hps hM hh =>
+      obtain ⟨eff', bodyEff, bodyRet, hEff', rfl, hEb, hRb⟩ := ProjHandlerInScope.inv hh
+      by_cases hrm : r ∈ pnChoreo Γ m
+      · -- `r` has a part in the body: it keeps the handler, and the `handleRet`
+        -- prophecy rule takes it to the projection of the `let`
+        refine ⟨fun hact => absurd hrm (by simpa using (Finset.mem_sdiff.mp hact).2), fun _ => ?_⟩
+        rcases proj_letIn_shape hQ' with ⟨P1, P2, rfl, h1, h2, hp⟩ | ⟨hp, h2⟩
+        · rw [ProjChoreo.inj_eq h1 hM, ProjChoreo.inj_eq h2 hRb]
+          have hside : ∃ ē'' : List Effect, ē'' ⊆ projEffRow ē r ∧
+              (Network.Handler.mk eff' (projTy h.effVarTy r) (projTy h.contVarTy r)
+                bodyEff (projTy h.retVarTy r) bodyRet).eff ∉ ē'' ∧
+              Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r) PM
+                (Network.Handler.mk eff' (projTy h.effVarTy r) (projTy h.contVarTy r)
+                  bodyEff (projTy h.retVarTy r) bodyRet).retVarTy ē'' := by
+            refine ⟨projEffRow (Choreo.eraseEffRow h.eff (h.eff :: ē0)) r, ?_, ?_, ?_⟩
+            · -- the erased row is below the ambient one
+              intro x hx
+              obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hx
+              refine mem_projEffRow_iff.mpr ⟨e, ?_, hpe⟩
+              have : e ∈ ē0 := by
+                have h1 := (List.mem_filter.mp he).1
+                refine (List.mem_cons.mp h1).resolve_left ?_
+                have := (List.mem_filter.mp he).2; simpa using this
+              exact hSubE.2.1 this
+            · -- distinct choreography effects project to distinct local ones
+              intro hmem
+              obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hmem
+              have hne : e ≠ h.eff := by
+                have := (List.mem_filter.mp he).2; simpa using this
+              exact hne (projEffect_injective hpe hEff')
+            · -- the body, typed without the handled effect, projects at `r`
+              have := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hErased r PM hM
+              exact Network.lem_pctx_extend _ _ _ _ _ _ _ _ this
+                (Finset.sdiff_subset_sdiff hΘsub (Finset.Subset.refl _))
+          exact .trans _ _ _ (.step _ _ .hole _ _ (.hole _ _ _)
+            (by simpa [DegenerateCtx.tyCtx] using hQty)
+            (Prophecy.ProphecyRed.handleRet PM _ hside)) (.refl _)
+        · exact absurd (Or.inr hrm) hp
+      · -- `r` is a handler participant with no part in the body: it returns now
+        have hrTy : r ∉ pnTy h.retVarTy := hTight r (by simpa using hps) hrm
+        obtain ⟨rfl⟩ := (lem_proj_bot hM).mpr hrm
+        rcases proj_letIn_shape hQ' with ⟨P1, P2, rfl, h1, h2, hp⟩ | ⟨hp, h2⟩
+        · exact absurd hp (by simp [hrTy, hrm])
+        · have hRetEq : bodyRet = Network.shiftProc 0 1 Q' := ProjChoreo.inj_eq hRb h2
+          refine ⟨fun _ => ⟨_, Network.ProcRed.pReturn _ _, ?_⟩, fun hno => ?_⟩
+          · simp only [Network.Handler.retBody, hRetEq, Network.lem_subst_shift_cancel]
+            exact .refl _
+          · exact absurd (Finset.mem_sdiff.mpr ⟨by simpa using hps, hrm⟩) hno
+  | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
+      -- out of scope: the `fix` unrolls and prunes to the return clause
+      have hrm : r ∉ pnChoreo Γ m := fun hc => hps (by
+        simpa using List.mem_toFinset.mp (hmPn.1 hc))
+      have hrTy : r ∉ pnTy h.retVarTy := fun hc => hps (by
+        simpa using List.mem_toFinset.mp (hmPn.2.1 hc))
+      obtain ⟨rfl⟩ := (lem_proj_bot hM).mpr hrm
+      refine ⟨fun hact => absurd (by simpa using (Finset.mem_sdiff.mp hact).1) hps, fun _ => ?_⟩
+      rcases proj_letIn_shape hQ' with ⟨P1, P2, rfl, h1, h2, hp⟩ | ⟨hp, h2⟩
+      · exact absurd hp (by simp [hrTy, hrm])
+      · obtain ⟨bodyEff, bodyRet, hEb, hRb, hChain, -⟩ :=
+          outScope_handler_chain (D_n := D_n) (Θn := Θ \ {r}) hDn hWFFn hh .bot
+        have hRetEq : bodyRet = Network.shiftProc 0 1 Q' := ProjChoreo.inj_eq hRb h2
+        have hch := hChain (projCtx Γ r) (projTy T r) (projEffRow ē r)
+          (by simpa [DegenerateCtx.tyCtx] using hQty)
+        simpa [hRetEq, Network.lem_subst_shift_cancel] using hch
+  | handle_bot _ _ _ hps hpn =>
+      -- `r` is nowhere in the term: both sides are `⊥`
+      have hrm : r ∉ pnChoreo Γ m := fun hc => hpn (Finset.mem_union_left _ hc)
+      refine ⟨fun hact => absurd (by simpa using (Finset.mem_sdiff.mp hact).1) hps, fun _ => ?_⟩
+      have hbot : Q' = .val .bot := by
+        refine (lem_proj_bot hQ').mpr ?_
+        intro hc
+        simp only [pnChoreo, Finset.mem_union] at hc
+        rcases hc with (hc | hc) | hc
+        · refine hpn (Finset.mem_union_right _ ?_)
+          cases h
+          simp only [Choreo.pnCHandler, Choreo.CHandler.retVarTy, Finset.mem_union] at hc ⊢
+          tauto
+        · exact hrm hc
+        · refine hpn (Finset.mem_union_right _ ?_)
+          cases h
+          simp only [Choreo.pnCHandler, Choreo.CHandler.retBody, Choreo.CHandler.retVarTy,
+            Finset.mem_union] at hc ⊢
+          tauto
+      rw [hbot]
+      exact .refl _
+
 /-- All `.parts` redexes at once, at the pinned indices: at a process of the label
 the projection takes a real silent step and then `⇝*`-reaches the contractum's
 projection; at every process the two projections are `⇝*`-related. -/
@@ -1044,6 +1181,16 @@ theorem proj_parts_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   | ifFalse p mt me => exact pin (proj_ite_redex (b := false) hQ (by simpa using hQ'))
   | def_ f ps qs t ē' body hD hLen hNodup => exact pin (proj_def_redex hDn hD hLen hNodup hr hQ hQ')
   | return_ h v => exact pin (proj_return_redex hDn hWFFn hΓ hT hr hQ hQ')
+  | retEarly h m hCond hTight =>
+      obtain ⟨hin, hout⟩ := proj_retEarly_redex hDn hWFFn hΓ hT hCond hTight hQ hQ'
+      refine ⟨fun hp => ?_, ?_⟩
+      · obtain ⟨X, hX, hXQ⟩ := hin hp
+        exact ⟨X, .step _ _ [] _ hX, hXQ⟩
+      · by_cases hp : r ∈ h.eff.params.toFinset \ pnChoreo Γ m
+        · obtain ⟨X, hX, hXQ⟩ := hin hp
+          exact .trans _ _ _ (.step _ _ .hole _ _ (.hole _ _ _)
+            (by simpa [DegenerateCtx.tyCtx] using hQty) (.compute _ _ hX)) hXQ
+        · exact hout hp
   | handle sig ctx h v hStep hSig hName hNB =>
       obtain ⟨hin, hout⟩ := proj_handle_redex hDn hWFFn hΓ hT hStep hSig hName hNB hr hQ hQ'
       refine ⟨fun hp => ?_, ?_⟩
@@ -1133,6 +1280,11 @@ theorem Choreo.ChoreoRed.parts_sub_pn {F : List Choreo.CEffSig} {D : List Choreo
       intro x hx
       simp only [pnChoreo, Finset.mem_union]
       exact Or.inr (Choreo.pnEff_sub_pnCHandler Γ h (by simpa [Choreo.pnEff] using hx))
+  | retEarly h m _ _ =>
+      intro x hx
+      simp only [Finset.mem_sdiff] at hx
+      simp only [pnChoreo, Finset.mem_union]
+      exact Or.inr (Choreo.pnEff_sub_pnCHandler Γ h (by simpa [Choreo.pnEff] using hx.1))
 
 /-- The network label a choreography label is observed as. -/
 def Choreo.CLabel.toNLabel : Choreo.CLabel → Network.NLabel

@@ -733,6 +733,10 @@ inductive ProphecyRedNC (FSig : List Network.EffSig) (D : List Network.ProcDef)
       ProphecyRedNC FSig D Θ Γ ē
         (F.fill (B.fill P))
         (B.fill ((Network.shiftFrame 0 B.binderCount F).fill P))
+  | handleRet (P : Proc) (h : Network.Handler)
+      (hSide : ∃ ē' : List Effect, ē' ⊆ ē ∧ h.eff ∉ ē' ∧
+        Network.TypedN FSig D Θ Γ P h.retVarTy ē') :
+      ProphecyRedNC FSig D Θ Γ ē (.handle P h) (.app (.val (.lam h.retVarTy h.retBody)) P)
   | bottom (P : Proc) :
       ProphecyRedNC FSig D Θ Γ ē (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
   | botLam :
@@ -745,6 +749,7 @@ theorem ProphecyRedNC.toRed {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc
   cases h with
   | prune q brs brs' hSub hNe => exact .prune q brs brs' hSub hNe
   | commute F B P hSide => exact .commute F B P hSide
+  | handleRet P hd hSide => exact .handleRet P hd hSide
   | bottom P => exact .bottom P
   | botLam => exact .botLam
   | botVar i hΓ => exact .botVar i hΓ
@@ -987,6 +992,7 @@ theorem ParRedInt.isVal_iff {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P
       | commute Fr B P _ =>
           cases Fr <;> cases B <;>
             simp [IsVal, Network.Frame.fill, DegenerateFrame.fill]
+      | handleRet P hd _ => simp [IsVal]
       | bottom P => simp [IsVal]
       | botLam => simp [IsVal]
       | botVar _ _ => simp [IsVal]
@@ -1212,6 +1218,27 @@ theorem ncStep_postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         · simpa [Network.Frame.fill] using
             Network.ProcStep.under_frame (Network.Frame.appR .bot) hQstep
         · exact hXeq ▸ .bottom Q₁
+  | handleRet Q hd hSide =>
+      -- an inert handler: either the contractum's β fires (then the source's own
+      -- `pReturn` lands in the same place), or the step is inside the body and the
+      -- rule fires again afterwards
+      obtain ⟨ē', hSubset, hNotIn, hQty⟩ := hSide
+      by_cases hQ : IsVal Q
+      · match Q, hQ with
+        | .val w, _ =>
+            have hRed := ProcStep.app_val_val hStep
+            have hX : X = Network.substProc 0 w hd.retBody := by
+              cases hRed with
+              | pApp ty body v => rfl
+            exact ⟨Network.substProc 0 w hd.retBody,
+              .step _ _ [] .silent (.pReturn hd w), Or.inl hX.symm⟩
+      · obtain ⟨Q₁, hXeq, hQstep⟩ := ProcStep.app_val_nonval hStep hQ
+        refine ⟨.handle Q₁ hd, ?_, Or.inr ?_⟩
+        · simpa [Network.Frame.fill] using
+            Network.ProcStep.under_frame (Network.Frame.handle hd) hQstep
+        · exact hXeq ▸ ProphecyRedNC.handleRet Q₁ hd
+            ⟨ē', hSubset, hNotIn,
+              Network.procStep_preservation FSig D hWFF hWFD Θ [] Q Q₁ _ ē' hQty hQstep⟩
   | commute F B R hSide =>
       cases B with
       | select p l =>
@@ -1339,6 +1366,10 @@ theorem ParRed.toStrong (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       | prune q brs brs' hSub hNe =>
           obtain ⟨Y, hPY, hYcase⟩ :=
             ncStep_postpone_star hWFF hWFD hQ (.prune q brs brs' hSub hNe) hStar
+          exact ⟨Y, hPY, ncTail hWFF hWFD hQ hPY hYcase hInt⟩
+      | handleRet A hd hSide =>
+          obtain ⟨Y, hPY, hYcase⟩ :=
+            ncStep_postpone_star hWFF hWFD hQ (.handleRet A hd hSide) hStar
           exact ⟨Y, hPY, ncTail hWFF hWFD hQ hPY hYcase hInt⟩
       | bottom A =>
           obtain ⟨Y, hPY, hYcase⟩ := ncStep_postpone_star hWFF hWFD hQ (.bottom A) hStar
@@ -1814,6 +1845,52 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               Network.shiftEvalCtx_snoc, Network.EvalCtx.fill_snoc]
             simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill]
             exact .bottom _
+      | handleRet Q hd hSide =>
+          -- mirror of the `bottom` case: the `(λ x:τ_r. P_ret) •` frame came from a
+          -- `handle` frame, and the raise is untouched
+          obtain ⟨ē'', hSub'', hNotIn, hQty⟩ := hSide
+          obtain ⟨ctx₂, rfl, hQ⟩ := Network.EvalCtx.fill_raise_appR_shape hX₁.symm
+          have hNB₂ : eff ∉ ctx₂.boundHandlers := fun hm =>
+            hNB₁ ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+          have hEffNe : eff ≠ hd.eff := fun hEq' =>
+            hNotIn (hEq' ▸ raise_in_effRow hWFF hWFD ctx₂ eff v₁ hNB₂ (by rw [hQ] at hQty; exact hQty))
+          refine ⟨ctx₂ ++ [.handle hd], v₁,
+            by rw [Network.EvalCtx.fill_snoc, ← hQ]; rfl, ?_, hval, ?_⟩
+          · intro hm
+            rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+            · exact hNB₂ h1
+            · simp only [Network.EvalCtx.boundHandlers, List.mem_singleton] at h2
+              exact hEffNe h2
+          · intro τret hFill
+            have hT : Network.TypedN FSig D Θ (τret :: [])
+                ((Network.shiftEvalCtx 0 1 (ctx₂ ++ [Network.Frame.handle hd])).fill
+                  (.val (.var 0))) τ' ē' := by
+              refine raise_fill_typed hWFF hWFD ?_ hFill
+              rw [Network.EvalCtx.fill_snoc, ← hQ]
+              exact hX
+            have hTside : Network.TypedN FSig D Θ (τret :: [])
+                ((Network.shiftEvalCtx 0 1 ctx₂).fill (Proc.val (Network.Val.var 0)))
+                hd.retVarTy ē'' :=
+              raise_fill_typed hWFF hWFD (by rw [hQ] at hQty; exact hQty) hFill
+            refine .step _ τ' ē' _ _ _ hT ?_ (hcont τret hFill)
+            rw [Network.shiftEvalCtx_snoc, Network.EvalCtx.fill_snoc,
+              Network.shiftEvalCtx_snoc, Network.EvalCtx.fill_snoc]
+            simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill]
+            have := ProphecyRed.handleRet (FSig := FSig) (D := D) (Θ := Θ) (Γ := [τret])
+              (ē := ē') ((Network.shiftEvalCtx 0 1 ctx₂).fill (Proc.val (Network.Val.var 0)))
+              (Network.shiftHandler 0 1 hd)
+              ⟨ē'', hSub'', by
+                  cases hd with
+                  | mk e tx tk be tr br =>
+                      simpa [Network.shiftHandler, Network.Handler.eff] using hNotIn,
+                by
+                  cases hd with
+                  | mk e tx tk be tr br =>
+                      simpa [Network.shiftHandler, Network.Handler.retVarTy] using hTside⟩
+            cases hd with
+            | mk e tx tk be tr br =>
+                simpa [Network.shiftHandler, Network.Handler.retVarTy, Network.Handler.retBody]
+                  using this
       | commute Fr B0 R hSide =>
           cases B0 with
           | select p l =>

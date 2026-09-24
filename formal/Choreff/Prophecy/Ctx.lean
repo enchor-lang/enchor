@@ -1141,6 +1141,7 @@ theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : List Effect}
   | prune q brs brs' _ _ => simp at hS
   | commute Fr B P _ => cases Fr <;> simp [Network.Frame.fill] at hS
   | bottom _ => simp at hS
+  | handleRet _ _ _ => simp at hS
   | botLam => simp only [Proc.val.injEq] at hS; exact ⟨.inl hS, rfl⟩
   | botVar i hΓ => simp only [Proc.val.injEq] at hS; exact ⟨.inr ⟨i, hS, hΓ⟩, rfl⟩
 

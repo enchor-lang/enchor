@@ -646,6 +646,43 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           subst ht'
           exact .app Θ [] _ _ .bot τ ē hFun hArg'
       · cases hRed <;> exact absurd rfl hμ
+  | handleRet Q hd hSide =>
+      rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hRed, -, -⟩
+      · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
+      · -- the labelled step is inside the handled body; fire it under the `handle`
+        obtain ⟨t'', hFun'', hArg''⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hY₁
+        obtain ⟨_ē3, _τ3, hSubL, -⟩ := Network.lem_inv_lam FSig D Θ [] _ _ _ _ hFun''
+        obtain ⟨_a, _b, _c, hEq3, hDomT, -, -⟩ := Network.lem_TySub_inv_arrow_left hSubL
+        obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq3
+        have hQ₁t : ∀ (ρ : List Effect) (s : Ty), Network.TySub Θ s hd.retVarTy →
+            TypedN FSig D Θ [] Q s ρ → TypedN FSig D Θ [] Q₁ s ρ := by
+          intro ρ s hst hQs
+          rcases step_result_typed hWFF hWFD hQs hQ₁ hArg'' with hOk | ⟨q, c, rfl, rfl⟩
+          · exact hOk
+          · have hc := TySub.base_left (lem_inv_const hArg'') rfl
+            subst hc
+            have htb := TySub.base_left hDomT rfl
+            rw [htb] at hst
+            have hsb := TySub.base_right hst rfl
+            subst hsb
+            have hPnρ := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hQs).2
+            exact .sub Θ [] _ _ _ [] ρ (.const Θ [] c) (Network.TySub.base _)
+              ⟨List.nil_subset _, hPnρ⟩
+        obtain ⟨τ0, ē0, qs, sig, hτ0, hē0, hSig, hName, hSigPs, hLen, hNodup, hTx, hTk,
+          hΘ, hEff, hRet, hBody⟩ := Network.lem_inv_handle FSig D hWFF hWFD Θ [] Q hd τ ē hP
+        have hPnBody := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hBody).1
+        have hRefl : Network.TySub Θ hd.retVarTy hd.retVarTy :=
+          Network.TySub.refl Θ _ hPnBody
+        have hPnR := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ τ ē hP).2
+        refine ⟨.handle Q₁ hd, ?_, ?_, Or.inr ?_⟩
+        · simpa [Network.Frame.fill] using
+            Network.ProcStep.under_frame (Network.Frame.handle hd) hQ₁
+        · refine .sub Θ [] _ τ0 τ ē0 ē ?_ hτ0 hē0
+          exact .handle Θ [] qs Q₁ hd τ0 ē0 sig hSig hName hSigPs hLen hNodup hTx hTk hΘ
+            hEff hRet (hQ₁t _ _ hRefl hBody)
+        · obtain ⟨ē'', hSub'', hNotIn, hQty⟩ := hSide
+          exact .handleRet Q₁ hd ⟨ē'', hSub'', hNotIn, hQ₁t _ _ hRefl hQty⟩
+      · cases hRed <;> exact absurd rfl hμ
   | commute F B R₀ hSide =>
       cases B with
       | select q l =>

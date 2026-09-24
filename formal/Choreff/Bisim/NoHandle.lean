@@ -188,5 +188,6 @@ theorem NoHandle.red {F : List CEffSig} {D : List CProcDef} (hD : NoHandleDefs D
       · exact ⟨h3, noHandle_shift _ _ _ h.2⟩
   | handle => simp [NoHandle] at h
   | return_ => simp [NoHandle] at h
+  | retEarly => simp [NoHandle] at h
 
 end Choreff.Choreo

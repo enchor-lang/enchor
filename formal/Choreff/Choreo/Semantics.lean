@@ -377,6 +377,26 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   | return_ (h : CHandler) (v : Val) :
       ChoreoRed F D Γ (.handle (.val v) h) (.parts h.eff.params.toFinset) (substChoreo 0 v h.retBody)
 
+  -- (return-early)   handle_p̄ M with H  ↦^{p̄ \ pn(M)}  let x : H.T_ret = M in H.retBody
+  --
+  -- Enabled when some handler participant has no part in the body.  Then `M` cannot
+  -- raise `H.eff`: a raise mentions *all* of `p̄` (`pn(raise_{F(p̄)} V) ⊇ p̄`), directly
+  -- or through the type of whatever produces it.  So the handler is inert, and the
+  -- participants with no part in the body may run the return clause at once — which is
+  -- exactly what their projection `handle ⊥ with ⟦H⟧` does (`ProcRed.pReturn`).
+  -- The second side condition is *tightness of the return annotation*: the type
+  -- `T_ret` may not mention a participant that has no part in the body.  Without
+  -- it the returning process would project the `let` as `(λ x. ⟦P_ret⟧) ⊥`, one β
+  -- behind the `pReturn` its network already took (the `let`-slack problem, now in
+  -- the handler's annotation).
+  | retEarly (h : CHandler) (m : Choreo) :
+      ¬ (h.eff.params.toFinset ⊆ pnChoreo Γ m) →
+      (∀ s ∈ h.eff.params, s ∉ pnChoreo Γ m → s ∉ pnTy h.retVarTy) →
+      ChoreoRed F D Γ
+        (.handle m h)
+        (.parts (h.eff.params.toFinset \ pnChoreo Γ m))
+        (.letIn h.retVarTy m h.retBody)
+
 -- "M can be stepped to M' by zero or more `.norm` steps."
 --
 -- The evaluation context is folded into the step itself, exactly as

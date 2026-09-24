@@ -509,6 +509,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
             fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
       | handle => simp [NoHandle] at hnh
       | return_ => simp [NoHandle] at hnh
+      | retEarly => simp [NoHandle] at hnh
   | ite p' m m1 m2 hp =>
       simp only [Finset.mem_sdiff, Finset.mem_union] at hp
       have : ∃ q l₀ brs, l = .offerL q l₀ ∧ Q = .offer q brs := by
@@ -575,6 +576,10 @@ theorem redexAt.mem_pn {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo}
           simp only [pnLbl] at hp
           simp only [pnChoreo, Finset.mem_union]
           exact Or.inr (Choreo.pnEff_sub_pnCHandler Γ _ (by simpa [Choreo.pnEff] using hp))
+      | retEarly h m _ _ =>
+          simp only [pnLbl, Finset.mem_sdiff] at hp
+          simp only [pnChoreo, Finset.mem_union]
+          exact Or.inr (Choreo.pnEff_sub_pnCHandler Γ _ (by simpa [Choreo.pnEff] using hp.1))
   | ite p' m m1 m2 hp =>
       simp only [Finset.mem_sdiff, Finset.mem_union] at hp
       simp only [pnChoreo, Finset.mem_union]
