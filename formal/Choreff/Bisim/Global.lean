@@ -318,6 +318,91 @@ theorem spineRetightAll_tight (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) {Θ :
 
 end All
 
+-- ─── names only shrink ──────────────────────────────────────────────────────
+
+mutual
+  theorem pnVal_mono : ∀ {Γ' Γ : TyCtx} (V : Val), CtxPnSub Γ' Γ → pnVal Γ' V ⊆ pnVal Γ V
+    | _, _, .var x, h => by rw [pnVal_var_eq, pnVal_var_eq]; exact h.lookup x
+    | _, _, .lam t b, h => by
+        simp only [pnVal]
+        exact Finset.union_subset_union (Finset.Subset.refl _)
+          (pnChoreo_mono b (.cons (Finset.Subset.refl _) h))
+    | _, _, .com _ _, _ => Finset.Subset.refl _
+    | _, _, .const _ _, _ => Finset.Subset.refl _
+
+  theorem pnChoreo_mono : ∀ {Γ' Γ : TyCtx} (M : Choreo), CtxPnSub Γ' Γ →
+      pnChoreo Γ' M ⊆ pnChoreo Γ M
+    | _, _, .val v, h => pnVal_mono v h
+    | _, _, .app v m, h => Finset.union_subset_union (pnVal_mono v h) (pnChoreo_mono m h)
+    | _, _, .letIn t m1 m2, h =>
+        Finset.union_subset_union (Finset.union_subset_union (Finset.Subset.refl _)
+          (pnChoreo_mono m1 h)) (pnChoreo_mono m2 (.cons (Finset.Subset.refl _) h))
+    | _, _, .ite _ m m1 m2, h =>
+        Finset.union_subset_union (Finset.union_subset_union (Finset.union_subset_union
+          (Finset.Subset.refl _) (pnChoreo_mono m h)) (pnChoreo_mono m1 h)) (pnChoreo_mono m2 h)
+    | _, _, .select _ _ _ m, h => Finset.union_subset_union (Finset.Subset.refl _) (pnChoreo_mono m h)
+    | _, _, .handle m hd, h =>
+        Finset.union_subset_union (pnChoreo_mono m h) (pnCHandler_mono hd h)
+    | _, _, .raise _ v, h => Finset.union_subset_union (Finset.Subset.refl _) (pnVal_mono v h)
+    | _, _, .call _ _, _ => Finset.Subset.refl _
+
+  theorem pnCHandler_mono : ∀ {Γ' Γ : TyCtx} (hd : CHandler), CtxPnSub Γ' Γ →
+      pnCHandler Γ' hd ⊆ pnCHandler Γ hd
+    | _, _, .mk _ tx tk be tr br, h => by
+        simp only [pnCHandler]
+        have hb := pnChoreo_mono be (.cons (Finset.Subset.refl (pnTy tk))
+          (.cons (Finset.Subset.refl (pnTy tx)) h))
+        have hr := pnChoreo_mono br (.cons (Finset.Subset.refl (pnTy tr)) h)
+        exact Finset.union_subset_union (Finset.union_subset_union
+          (Finset.union_subset_union (Finset.Subset.refl _) hb) (Finset.Subset.refl _)) hr
+end
+
+theorem spineRetight_pn (q : PName) : ∀ {Γ' Γ : TyCtx} (M : Choreo), CtxPnSub Γ' Γ →
+    pnChoreo Γ' (spineRetight q Γ' M) ⊆ pnChoreo Γ M
+  | _, _, .val v, h => pnVal_mono v h
+  | _, _, .app v m, h => Finset.union_subset_union (pnVal_mono v h) (spineRetight_pn q m h)
+  | Γ', Γ, .letIn t m1 m2, h => by
+      simp only [spineRetight]
+      split
+      · exact Finset.union_subset_union (Finset.union_subset_union (Finset.Subset.refl _)
+          (spineRetight_pn q m1 h)) (spineRetight_pn q m2 (.cons (Finset.Subset.refl _) h))
+      · exact Finset.union_subset_union (Finset.union_subset_union (pnTy_eraseP_sub q t)
+          (spineRetight_pn q m1 h)) (spineRetight_pn q m2 (.cons (pnTy_eraseP_sub q t) h))
+  | _, _, .ite _ m m1 m2, h =>
+      Finset.union_subset_union (Finset.union_subset_union (Finset.union_subset_union
+        (Finset.Subset.refl _) (spineRetight_pn q m h)) (pnChoreo_mono m1 h)) (pnChoreo_mono m2 h)
+  | _, _, .select _ _ _ m, h =>
+      Finset.union_subset_union (Finset.Subset.refl _) (spineRetight_pn q m h)
+  | _, _, .handle m hd, h =>
+      Finset.union_subset_union (spineRetight_pn q m h) (pnCHandler_mono hd h)
+  | _, _, .raise _ v, h => Finset.union_subset_union (Finset.Subset.refl _) (pnVal_mono v h)
+  | _, _, .call _ _, _ => Finset.Subset.refl _
+
+section LetErase
+
+variable {F : List CEffSig} {D : List CProcDef}
+
+/-- Erasing `q` from a `let` whose bound term no longer involves `q` keeps it typed. -/
+theorem letIn_erase_typed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) {q : PName}
+    {Θ : PCtx} {Γ : TyCtx} (hΓ : ∀ t ∈ Γ, TyEffNodup t) {t T : Ty} {ē : List Effect}
+    {m1 m2 : Choreo} (hT : TypedC F D Θ Γ (.letIn t m1 m2) T ē) (hq : q ∉ pnChoreo Γ m1) :
+    TypedC F D Θ Γ (.letIn (eraseP q t) m1 m2) T ē := by
+  obtain ⟨ht, hNdt, hm1, hm2⟩ := lem_inv_letIn hWFF hWFD hΓ hT
+  have hNd := lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hm1 hΓ
+  have hA := avoid_of_typed hWFF hWFD hm1 hq
+  have hEq := pnTy_eraseP hA
+  have hPnT : pnTy (eraseP q t) ⊆ Θ := by
+    rw [hEq]; exact Finset.Subset.trans (Finset.erase_subset _ _) ht
+  have hSubT : TySub (pnTy t) (eraseP q t) t := eraseP_sub hA (Finset.Subset.refl _) hNdt
+  have hS' := lem_pctx_extend F D _ Θ _ _ _ _ (strengthen hWFF hWFD hm1 hq) (Finset.erase_subset _ _)
+  have hEffPn := (lem_pn_in_pctx hWFF hWFD hm1).2.2
+  exact .letIn _ _ (eraseP q t) T _ _ ē hPnT
+    (.sub _ _ _ _ _ _ _ hS' (TySub.refl _ hPnT (eraseP_nodup hNdt))
+      ⟨hEffPn, eraseRow_sub q ē, hNd.2⟩)
+    (TypedC.narrowCtx hWFF hWFD hm2 (.cons (Or.inr hSubT) (CtxSub.refl Γ)))
+
+end LetErase
+
 end Choreff.Choreo
 
 namespace Choreff
@@ -519,5 +604,56 @@ theorem projection_completeness_spine (hDn : IsProjProcDefs F D hWFF hWFD D_n)
             (hN₂.lookup_some h2).2 hDn hWFFn⟩
 
 end Completeness
+
+
+-- ─── the chain at another process: only `narrow` steps ─────────────────────
+
+section Other
+
+open Prophecy (DegenerateCtx DegenerateFrame ProphecyProcRedStar)
+
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
+  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {D_n : List Network.ProcDef}
+
+/-- Lift a hole-level pinned chain through one evaluation frame (Lemma A, or equality
+when the process has no part in the hole). -/
+theorem spine_frame_lift (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F)) {r : PName}
+    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (f : Choreo.Frame) {N N' : Choreo.Choreo} {T : Choreo.Ty} {ē : List Effect}
+    {P nN nN' : Network.Proc}
+    (hT : Choreo.TypedC F D Θ Γ (f.fill N) T ē) (hP : ProjChoreo F D hWFF hWFD r Γ (f.fill N) P)
+    (hN : ProjChoreo F D hWFF hWFD r Γ N nN) (hN' : ProjChoreo F D hWFF hWFD r Γ N' nN')
+    (hsub : pnChoreo Γ N' ⊆ pnChoreo Γ N) (hiff : r ∈ pnChoreo Γ N' ↔ r ∈ pnChoreo Γ N)
+    (ih : ∀ {T' : Choreo.Ty} {ē' : List Effect}, Choreo.TypedC F D Θ Γ N T' ē' →
+      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r) (projTy T' r)
+        (projEffRow ē' r) nN nN') :
+    ∃ P', ProjChoreo F D hWFF hWFD r Γ (f.fill N') P' ∧
+      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r) (projTy T r)
+        (projEffRow ē r) P P' := by
+  have hWFDn := proj_WFDef_preservation hWFD hDn
+  obtain ⟨⟨P', hP'⟩, -⟩ := proj_evalCtx_congr (.frame f .nil) hΓ
+    (by simpa [Choreo.EvalCtx.fill] using hT) (by simpa [Choreo.EvalCtx.fill] using hP)
+    (by simpa [Choreo.EvalCtx.boundVariables] using hN')
+    (by simpa [Choreo.EvalCtx.boundVariables] using hsub)
+  simp only [Choreo.EvalCtx.fill] at hP'
+  refine ⟨P', hP', ?_⟩
+  by_cases hpN : r ∈ pnChoreo Γ N
+  · obtain ⟨nf, T', ē', hTN, hEC, rfl, hSil⟩ :=
+      proj_frame_pair_typed hΓ hDn hWFFn hT hpN hP hP' hN hN'
+    have hU := ProphecyProcRedStar.under hWFFn hWFDn (.frame nf .hole)
+      (.frame _ nf .hole _ _ _ _ _ _ (.hole _ _ _) hEC)
+      (by simpa [DegenerateCtx.tyCtx] using ih hTN)
+    simp only [DegenerateCtx.fill] at hU
+    have hPT := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT r _ hP
+    exact hU.append (prophecy_of_silentSteps hWFFn hWFDn
+      (preservation_prophecy_star hWFFn hWFDn hU hPT) hSil)
+  · have heq := proj_evalCtx_modularity (Γ := Γ) (.frame f .nil)
+      (by simpa [Choreo.EvalCtx.boundVariables] using hpN)
+      (by simpa [Choreo.EvalCtx.boundVariables] using fun h => hpN (hiff.mp h))
+      (by simpa [Choreo.EvalCtx.fill] using hP) (by simpa [Choreo.EvalCtx.fill] using hP')
+    subst heq; exact .refl _
+
+end Other
 
 end Choreff
