@@ -654,6 +654,200 @@ theorem spine_frame_lift (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       (by simpa [Choreo.EvalCtx.fill] using hP) (by simpa [Choreo.EvalCtx.fill] using hP')
     subst heq; exact .refl _
 
+/-- **At a process `r ≠ q`, the network reaches the projection of the spine
+re-tightening at `q` by `narrow` steps** (and the congruences to reach them), at the
+projected indices. -/
+theorem proj_spineRetight_other (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F)) {q r : PName} (hrq : r ≠ q) :
+    ∀ (M : Choreo.Choreo) {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
+      {ē : List Effect} {P : Network.Proc},
+      (∀ t ∈ Γ, Choreo.TyEffNodup t) → Choreo.TypedC F D Θ Γ M T ē →
+      ProjChoreo F D hWFF hWFD r Γ M P →
+      ∃ P', ProjChoreo F D hWFF hWFD r Γ (Choreo.spineRetight q Γ M) P' ∧
+        ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r) (projTy T r)
+          (projEffRow ē r) P P'
+  | .val v, _, _, _, _, P, _, _, hP => ⟨P, by simpa [Choreo.spineRetight] using hP, .refl _⟩
+  | .raise e v, _, _, _, _, P, _, _, hP => ⟨P, by simpa [Choreo.spineRetight] using hP, .refl _⟩
+  | .call f ps, _, _, _, _, P, _, _, hP => ⟨P, by simpa [Choreo.spineRetight] using hP, .refl _⟩
+  | .app v m, Θ, Γ, T, ē, P, hΓ, hT, hP => by
+      obtain ⟨Θ₁, T₁, ē₁, -, hTin, -⟩ := Choreo.lem_effectsToContexts
+        (ctx := .frame (.appR v) .nil) hWFF hWFD hΓ (by simpa [Choreo.EvalCtx.fill] using hT)
+      simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTin
+      obtain ⟨nN, hN⟩ := proj_frame_hole hΓ (.appR v) hTin hP
+      obtain ⟨nN', hN', -⟩ := proj_spineRetight_other hDn hWFFn hrq m hΓ hTin hN
+      exact spine_frame_lift hDn hWFFn hΓ (.appR v) hT hP hN hN'
+        (Choreo.spineRetight_pn q m (Choreo.CtxPnSub.refl Γ))
+        (Choreo.spineRetight_pn_ne hrq m (Choreo.CtxAgree.refl r Γ))
+        (fun hTN => by
+          obtain ⟨X, hX, c⟩ := proj_spineRetight_other hDn hWFFn hrq m hΓ hTN hN
+          obtain rfl := ProjChoreo.inj_eq hX hN'; exact c)
+  | .ite a m m1 m2, Θ, Γ, T, ē, P, hΓ, hT, hP => by
+      obtain ⟨Θ₁, T₁, ē₁, -, hTin, -⟩ := Choreo.lem_effectsToContexts
+        (ctx := .frame (.ite a m1 m2) .nil) hWFF hWFD hΓ (by simpa [Choreo.EvalCtx.fill] using hT)
+      simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTin
+      obtain ⟨nN, hN⟩ := proj_frame_hole hΓ (.ite a m1 m2) hTin hP
+      obtain ⟨nN', hN', -⟩ := proj_spineRetight_other hDn hWFFn hrq m hΓ hTin hN
+      exact spine_frame_lift hDn hWFFn hΓ (.ite a m1 m2) hT hP hN hN'
+        (Choreo.spineRetight_pn q m (Choreo.CtxPnSub.refl Γ))
+        (Choreo.spineRetight_pn_ne hrq m (Choreo.CtxAgree.refl r Γ))
+        (fun hTN => by
+          obtain ⟨X, hX, c⟩ := proj_spineRetight_other hDn hWFFn hrq m hΓ hTN hN
+          obtain rfl := ProjChoreo.inj_eq hX hN'; exact c)
+  | .handle m h, Θ, Γ, T, ē, P, hΓ, hT, hP => by
+      obtain ⟨Θ₁, T₁, ē₁, -, hTin, -⟩ := Choreo.lem_effectsToContexts
+        (ctx := .frame (.handle h) .nil) hWFF hWFD hΓ (by simpa [Choreo.EvalCtx.fill] using hT)
+      simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTin
+      obtain ⟨nN, hN⟩ := proj_frame_hole hΓ (.handle h) hTin hP
+      obtain ⟨nN', hN', -⟩ := proj_spineRetight_other hDn hWFFn hrq m hΓ hTin hN
+      exact spine_frame_lift hDn hWFFn hΓ (.handle h) hT hP hN hN'
+        (Choreo.spineRetight_pn q m (Choreo.CtxPnSub.refl Γ))
+        (Choreo.spineRetight_pn_ne hrq m (Choreo.CtxAgree.refl r Γ))
+        (fun hTN => by
+          obtain ⟨X, hX, c⟩ := proj_spineRetight_other hDn hWFFn hrq m hΓ hTN hN
+          obtain rfl := ProjChoreo.inj_eq hX hN'; exact c)
+  | .select a b l m, Θ, Γ, T, ē, P, hΓ, hT, hP => by
+      have hWFDn := proj_WFDef_preservation hWFD hDn
+      obtain ⟨-, -, hTm⟩ := Choreo.lem_inv_sel hT
+      have hP0 := hP
+      cases hP with
+      | select_sender _ _ _ _ PM hpb hM =>
+          obtain ⟨PM', hM', c⟩ := proj_spineRetight_other hDn hWFFn hrq m hΓ hTm hM
+          have hP' : ProjChoreo F D hWFF hWFD r Γ (.select r b l (Choreo.spineRetight q Γ m))
+              (.select b l PM') := .select_sender _ _ _ _ _ hpb hM'
+          obtain ⟨B, -, -, hCtx, hTyEq, e1, e2⟩ := proj_ansCtx_pair_typed (a := .selA r b l)
+            hΓ hDn hWFFn hT (by simp [Choreo.AnsCtx.pn]) hP0 hP' hM hM'
+          refine ⟨_, hP', ?_⟩
+          rw [e1, e2]
+          simpa [DegenerateCtx.fill] using ProphecyProcRedStar.under hWFFn hWFDn (.degFrame B .hole)
+            hCtx (by rw [hTyEq]; simpa [Choreo.AnsCtx.binders] using c)
+      | select_receiver _ _ _ _ PM hpa hM =>
+          obtain ⟨PM', hM', c⟩ := proj_spineRetight_other hDn hWFFn hrq m hΓ hTm hM
+          have hP' : ProjChoreo F D hWFF hWFD r Γ (.select a r l (Choreo.spineRetight q Γ m))
+              (.offer a [(l, PM')]) := .select_receiver _ _ _ _ _ hpa hM'
+          obtain ⟨B, -, -, hCtx, hTyEq, e1, e2⟩ := proj_ansCtx_pair_typed (a := .selA a r l)
+            hΓ hDn hWFFn hT (by simp [Choreo.AnsCtx.pn]) hP0 hP' hM hM'
+          refine ⟨_, hP', ?_⟩
+          rw [e1, e2]
+          simpa [DegenerateCtx.fill] using ProphecyProcRedStar.under hWFFn hWFDn (.degFrame B .hole)
+            hCtx (by rw [hTyEq]; simpa [Choreo.AnsCtx.binders] using c)
+      | select_obs _ _ _ _ _ PM hpa hpb hM =>
+          obtain ⟨PM', hM', c⟩ := proj_spineRetight_other hDn hWFFn hrq m hΓ hTm hM
+          exact ⟨PM', .select_obs _ _ _ _ _ _ hpa hpb hM', c⟩
+  | .letIn t m1 m2, Θ, Γ, T, ē, P, hΓ, hT, hP => by
+      have hWFDn := proj_WFDef_preservation hWFD hDn
+      obtain ⟨ht, hNdt, hT1, hT2⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hT
+      have hΓt : ∀ x ∈ t :: Γ, Choreo.TyEffNodup x := by
+        intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNdt, hΓ x hx]
+      have hpn1 := Choreo.spineRetight_pn_ne hrq m1 (Choreo.CtxAgree.refl r Γ)
+      have hT1' := (Choreo.spineRetight_typed hWFF hWFD q hT1 hΓ (Choreo.CtxSub.refl Γ)).1
+      have hTmid : Choreo.TypedC F D Θ Γ (.letIn t (Choreo.spineRetight q Γ m1) m2) T ē :=
+        .letIn _ _ t T _ _ ē ht hT1' hT2
+      -- the erased binder, when the bound term no longer involves `q`
+      have hEr : q ∉ pnChoreo Γ (Choreo.spineRetight q Γ m1) →
+          Choreo.TySub (pnTy t) (Choreo.eraseP q t) t ∧
+          Choreo.TypedC F D Θ (Choreo.eraseP q t :: Γ) m2 T ē ∧
+          (∀ x ∈ Choreo.eraseP q t :: Γ, Choreo.TyEffNodup x) ∧
+          CtxAgree r (t :: Γ) (Choreo.eraseP q t :: Γ) := by
+        intro hout
+        have hA := Choreo.avoid_of_typed hWFF hWFD hT1' hout
+        have hSubT := Choreo.eraseP_sub hA (Finset.Subset.refl _) hNdt
+        refine ⟨hSubT, Choreo.TypedC.narrowCtx hWFF hWFD hT2
+          (.cons (Or.inr hSubT) (Choreo.CtxSub.refl Γ)), ?_,
+          List.Forall₂.cons (Choreo.mem_pnTy_eraseP_iff hrq t).symm (Choreo.CtxAgree.refl r Γ)⟩
+        intro x hx
+        rcases List.mem_cons.mp hx with rfl | hx
+        exacts [Choreo.eraseP_nodup hNdt, hΓ x hx]
+      have hP0 := hP
+      cases hP with
+      | letIn_in _ _ _ _ P1 P2 hp h1 h2 =>
+          obtain ⟨P1', h1', -⟩ := proj_spineRetight_other hDn hWFFn hrq m1 hΓ hT1 h1
+          have hp' : r ∈ pnTy t ∨ r ∈ pnChoreo Γ (Choreo.spineRetight q Γ m1) :=
+            hp.imp id hpn1.mpr
+          have hPmid : ProjChoreo F D hWFF hWFD r Γ (.letIn t (Choreo.spineRetight q Γ m1) m2)
+              (.app (.val (.lam (projTy t r) P2)) P1') := .letIn_in _ _ _ _ _ _ hp' h1' h2
+          -- chain 1: the bound term, through the `let x = • in m2` frame
+          obtain ⟨Pm, hPm, c1⟩ := spine_frame_lift hDn hWFFn hΓ (.letL t m2) hT hP0 h1 h1'
+            (Choreo.spineRetight_pn q m1 (Choreo.CtxPnSub.refl Γ)) hpn1
+            (fun hTN => by
+              obtain ⟨X, hX, c⟩ := proj_spineRetight_other hDn hWFFn hrq m1 hΓ hTN h1
+              obtain rfl := ProjChoreo.inj_eq hX h1'; exact c)
+          obtain rfl := ProjChoreo.inj_eq hPm hPmid
+          simp only [Choreo.spineRetight]
+          split
+          · -- the annotation stays: chain 2 is the body, under the `letA` frame
+            obtain ⟨P2', h2', -⟩ := proj_spineRetight_other hDn hWFFn hrq m2 hΓt hT2 h2
+            have hPf : ProjChoreo F D hWFF hWFD r Γ
+                (.letIn t (Choreo.spineRetight q Γ m1) (Choreo.spineRetight q (t :: Γ) m2))
+                (.app (.val (.lam (projTy t r) P2')) P1') := .letIn_in _ _ _ _ _ _ hp' h1' h2'
+            obtain ⟨B, hTN, -, hCtx, hTyEq, e1, e2⟩ := proj_ansCtx_pair_typed
+              (a := .letA t (Choreo.spineRetight q Γ m1)) hΓ hDn hWFFn hTmid
+              (by simpa [Choreo.AnsCtx.pn] using hp') hPmid hPf
+              (by simpa [Choreo.AnsCtx.binders] using h2) (by simpa [Choreo.AnsCtx.binders] using h2')
+            obtain ⟨X, hX, c2⟩ := proj_spineRetight_other hDn hWFFn hrq m2 hΓt
+              (by simpa [Choreo.AnsCtx.binders] using hTN) h2
+            obtain rfl := ProjChoreo.inj_eq hX h2'
+            refine ⟨_, hPf, c1.append ?_⟩
+            rw [e1, e2]
+            simpa [DegenerateCtx.fill] using ProphecyProcRedStar.under hWFFn hWFDn
+              (.degFrame B .hole) hCtx (by rw [hTyEq]; simpa [Choreo.AnsCtx.binders] using c2)
+          · -- the annotation is erased: one `narrow`, then the body under the new binder
+            rename_i hout
+            obtain ⟨hSubT, hT2e, hΓe, a⟩ := hEr hout
+            have hTer := Choreo.letIn_erase_typed hWFF hWFD hΓ hTmid hout
+            have hp'' : r ∈ pnTy (Choreo.eraseP q t) ∨
+                r ∈ pnChoreo Γ (Choreo.spineRetight q Γ m1) := by
+              rwa [Choreo.mem_pnTy_eraseP_iff hrq]
+            have h2e := ProjChoreo.agree a h2
+            have hPnar : ProjChoreo F D hWFF hWFD r Γ
+                (.letIn (Choreo.eraseP q t) (Choreo.spineRetight q Γ m1) m2)
+                (.app (.val (.lam (projTy (Choreo.eraseP q t) r) P2)) P1') :=
+              .letIn_in _ _ _ _ _ _ hp'' h1' h2e
+            have hRed := let_retighten_narrow (P2 := P2) hrq D_n hDn hΓ hTmid hout h1'
+            have hPT := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hTmid r _ hPmid
+            have cN : ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
+                (projTy T r) (projEffRow ē r) (.app (.val (.lam (projTy t r) P2)) P1')
+                (.app (.val (.lam (projTy (Choreo.eraseP q t) r) P2)) P1') :=
+              .single (.step _ _ .hole _ _ (.hole _ _ _)
+                (by simpa [DegenerateCtx.tyCtx] using hPT) (by simpa [DegenerateCtx.tyCtx] using hRed))
+            obtain ⟨P2', h2', -⟩ := proj_spineRetight_other hDn hWFFn hrq m2 hΓe hT2e h2e
+            have hPf : ProjChoreo F D hWFF hWFD r Γ
+                (.letIn (Choreo.eraseP q t) (Choreo.spineRetight q Γ m1)
+                  (Choreo.spineRetight q (Choreo.eraseP q t :: Γ) m2))
+                (.app (.val (.lam (projTy (Choreo.eraseP q t) r) P2')) P1') :=
+              .letIn_in _ _ _ _ _ _ hp'' h1' h2'
+            obtain ⟨B, hTN, -, hCtx, hTyEq, e1, e2⟩ := proj_ansCtx_pair_typed
+              (a := .letA (Choreo.eraseP q t) (Choreo.spineRetight q Γ m1)) hΓ hDn hWFFn hTer
+              (by simpa [Choreo.AnsCtx.pn] using hp'') hPnar hPf
+              (by simpa [Choreo.AnsCtx.binders] using h2e)
+              (by simpa [Choreo.AnsCtx.binders] using h2')
+            obtain ⟨X, hX, c2⟩ := proj_spineRetight_other hDn hWFFn hrq m2 hΓe
+              (by simpa [Choreo.AnsCtx.binders] using hTN) h2e
+            obtain rfl := ProjChoreo.inj_eq hX h2'
+            refine ⟨_, hPf, (c1.append cN).append ?_⟩
+            rw [e1, e2]
+            simpa [DegenerateCtx.fill] using ProphecyProcRedStar.under hWFFn hWFDn
+              (.degFrame B .hole) hCtx (by rw [hTyEq]; simpa [Choreo.AnsCtx.binders] using c2)
+      | letIn_obs _ _ _ _ P2 hp h2 =>
+          rw [not_or] at hp
+          have hbot : projTy t r = .bot := projTy_bot_of_not_mem hp.1
+          simp only [Choreo.spineRetight]
+          split
+          · obtain ⟨X, hX, c2⟩ := proj_spineRetight_other hDn hWFFn hrq m2 hΓt hT2 h2
+            obtain ⟨Y, rfl⟩ := lem_proj_shift_recover hX hp.1
+            refine ⟨Y, .letIn_obs _ _ _ _ Y (by rw [not_or]; exact ⟨hp.1, fun h => hp.2
+              (hpn1.mp h)⟩) hX, ?_⟩
+            exact prophecyStar_unshiftBot hWFDn (by simpa [projCtx, hbot] using c2)
+          · rename_i hout
+            obtain ⟨-, hT2e, hΓe, a⟩ := hEr hout
+            have hpe : r ∉ pnTy (Choreo.eraseP q t) := by rw [Choreo.mem_pnTy_eraseP_iff hrq]; exact hp.1
+            obtain ⟨X, hX, c2⟩ := proj_spineRetight_other hDn hWFFn hrq m2 hΓe hT2e
+              (ProjChoreo.agree a h2)
+            obtain ⟨Y, rfl⟩ := lem_proj_shift_recover hX hpe
+            refine ⟨Y, .letIn_obs _ _ _ _ Y (by rw [not_or]; exact ⟨hpe, fun h => hp.2
+              (hpn1.mp h)⟩) hX, ?_⟩
+            exact prophecyStar_unshiftBot hWFDn
+              (by simpa [projCtx, projTy_bot_of_not_mem hpe] using c2)
+
 end Other
 
 end Choreff
