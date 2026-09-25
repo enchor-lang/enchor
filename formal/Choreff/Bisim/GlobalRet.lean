@@ -390,27 +390,36 @@ theorem gsim_core (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   · exact Or.inl (gfinish hDn hWFFn hO''.1 hN₁.lookup_none_iff hRel hNS (GRel.pre hStar hPost))
   · exact Or.inr ⟨hτ, GRel.pre hRel (GRel.pre hStar hPost)⟩
 
-/-- **Weak simulation with one official term, handlers included, no side condition.**
-A step `M → M'` of the official choreography is matched by `→τ* →μ` of the network (or by
-nothing, for a `.norm` step), and the relation is re-established with the
-spine-re-tightened *tight successor* `Mt`: `M'` itself, or — for a `retEarly` step whose
-return annotation still mentions absent participants — `M'` with that annotation
-erased at them (the type EPP reads off the bound term). -/
-theorem global_simulation_tight (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+/-- The tight successor of a step `M → M'`: `M'` itself, or — for a `retEarly` step —
+`M'` with its `let` annotated without the absent participants. -/
+def TightSucc (M M' Mt : Choreo.Choreo) : Prop :=
+  Mt = M' ∨ ∃ (ctx : Choreo.EvalCtx) (h : Choreo.CHandler) (m : Choreo.Choreo),
+    M = ctx.fill (.handle m h) ∧ M' = ctx.fill (.letIn h.retVarTy m h.retBody) ∧
+    Mt = ctx.fill (.letIn (Choreo.eraseAll (Choreo.absentOf (ctx.boundVariables ++ []) h m)
+      h.retVarTy) m h.retBody)
+
+variable (F D hWFF hWFD D_n) in
+/-- What the network side needs of a successor `Mt` of `M` under label `μ`: it is typed,
+projectable wherever `M` is, and `⟦M⟧ →μ 𝒩' ⇝* ⟦Mt⟧` (or `⟦M⟧ ⇝* ⟦Mt⟧` for a `.norm`
+step). -/
+def StepMatched (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : List Effect) (M : Choreo.Choreo)
+    (μ : Choreo.EvalLabel) (Mt : Choreo.Choreo) : Prop :=
+  Choreo.TypedC F D Θ [] Mt T ē ∧
+  (∀ r Q, ProjChoreo F D hWFF hWFD r [] M Q → ∃ Q', ProjChoreo F D hWFF hWFD r [] Mt Q') ∧
+  (∀ N₁ N₂, Projection F D hWFF hWFD Θ M N₁ → Projection F D hWFF hWFD Θ Mt N₂ →
+    (∃ N', Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel N' ∧
+      Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
+        (fun r => (projTy T r, projEffRow ē r)) N' N₂) ∨
+    (μ = .tau ∧ Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
+        (fun r => (projTy T r, projEffRow ē r)) N₁ N₂))
+
+/-- **Every step of an official term has a matched tight successor.** -/
+theorem tight_successor (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M M' : Choreo.Choreo}
-    {μ : Choreo.EvalLabel} {N : Network.Network}
-    (hM : GOfficial F D Θ T ē M) (hR : GRel F D hWFF hWFD D_n Θ T ē M N)
-    (hStep : Choreo.ChoreoStep F D [] M μ M') :
-    ∃ Mt, (Mt = M' ∨ ∃ (ctx : Choreo.EvalCtx) (h : Choreo.CHandler) (m : Choreo.Choreo),
-        M = ctx.fill (.handle m h) ∧ M' = ctx.fill (.letIn h.retVarTy m h.retBody) ∧
-        Mt = ctx.fill (.letIn (Choreo.eraseAll (Choreo.absentOf (ctx.boundVariables ++ []) h m)
-          h.retVarTy) m h.retBody)) ∧
-    GOfficial F D Θ T ē (Choreo.spineRetightAll Θ.toList Mt) ∧
-    ((∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
-      Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
-      GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList Mt) N') ∨
-    (μ = .tau ∧ GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList Mt) N)) := by
+    {μ : Choreo.EvalLabel}
+    (hM : GOfficial F D Θ T ē M) (hStep : Choreo.ChoreoStep F D [] M μ M') :
+    ∃ Mt, TightSucc M M' Mt ∧ StepMatched F D hWFF hWFD D_n Θ T ē M μ Mt := by
   have hps : pnChoreo [] M ⊆ Θ := (Choreo.lem_pn_in_pctx hWFF hWFD hM.1).1
   have hT' := Choreo.thm_preservation hWFF hWFD (by simp) M M' μ hM.1 hStep
   have plain : (∀ N₁ N₂, Projection F D hWFF hWFD Θ M N₁ → Projection F D hWFF hWFD Θ M' N₂ →
@@ -419,17 +428,9 @@ theorem global_simulation_tight (hDn : IsProjProcDefs F D hWFF hWFD D_n)
           (fun r => (projTy T r, projEffRow ē r)) N' N₂) ∨
       (μ = .tau ∧ Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
           (fun r => (projTy T r, projEffRow ē r)) N₁ N₂)) →
-      ∃ Mt, (Mt = M' ∨ ∃ (ctx : Choreo.EvalCtx) (h : Choreo.CHandler) (m : Choreo.Choreo),
-        M = ctx.fill (.handle m h) ∧ M' = ctx.fill (.letIn h.retVarTy m h.retBody) ∧
-        Mt = ctx.fill (.letIn (Choreo.eraseAll (Choreo.absentOf (ctx.boundVariables ++ []) h m)
-          h.retVarTy) m h.retBody)) ∧
-      GOfficial F D Θ T ē (Choreo.spineRetightAll Θ.toList Mt) ∧
-      ((∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
-        Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
-        GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList Mt) N') ∨
-      (μ = .tau ∧ GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList Mt) N)) :=
-    fun hC => ⟨M', Or.inl rfl, gsim_core hDn hWFFn hR hT'
-      (fun r Q hQ => proj_step_preserves (by simp) hDn.2.1 hM.1 hStep hQ) hC⟩
+      ∃ Mt, TightSucc M M' Mt ∧ StepMatched F D hWFF hWFD D_n Θ T ē M μ Mt :=
+    fun hC => ⟨M', Or.inl rfl, hT',
+      fun r Q hQ => proj_step_preserves (by simp) hDn.2.1 hM.1 hStep hQ, hC⟩
   have tc := fun ctx m r (h : M = Choreo.EvalCtx.fill ctx m) =>
     (Choreo.SpineTight.fill r ctx [] m (h ▸ hM.2 r)).1
   cases hStep with
@@ -445,9 +446,9 @@ theorem global_simulation_tight (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         have hΓ : ∀ t ∈ ([] : Choreo.TyCtx), Choreo.TyEffNodup t := by simp
         have hHT := Choreo.retEarly_tight_holeTyped hWFF hWFD (G := ctx.boundVariables ++ []) hCond
         have hTt := Choreo.fill_holeTyped hWFF hWFD hΓ ctx hM.1 hHT
-        refine ⟨_, Or.inr ⟨ctx, hd, m0, rfl, rfl, rfl⟩, gsim_core hDn hWFFn hR hTt ?_
-          (fun N₁ N₂ h1 h2 => Or.inl (projection_completeness_retEarly hDn hWFFn hM.1 hCond hp
-            (hStp.toA (tc ctx _ p rfl)) h1 h2 hps))⟩
+        refine ⟨_, Or.inr ⟨ctx, hd, m0, rfl, rfl, rfl⟩, hTt, ?_,
+          fun N₁ N₂ h1 h2 => Or.inl (projection_completeness_retEarly hDn hWFFn hM.1 hCond hp
+            (hStp.toA (tc ctx _ p rfl)) h1 h2 hps)⟩
         intro r Q hQ
         obtain ⟨Qh, hQh⟩ := proj_evalCtx_hole ctx hΓ hM.1 hQ
         obtain ⟨Θ', T', ē', -, hTm, hbvNd⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hM.1
@@ -481,6 +482,28 @@ theorem global_simulation_tight (hDn : IsProjProcDefs F D hWFF hWFD D_n)
           exact Or.inr ⟨P₁, P₂, rfl, h2, projection_normal (by simp) hM.1
             (.step [] ctx m m' _ hRed (.base _ _)) (hN₁.lookup_some h1).2
             (hN₂.lookup_some h2).2 hDn hWFFn⟩
+
+
+/-- **Weak simulation with one official term, handlers included, no side condition.**
+A step `M → M'` of the official choreography is matched by `→τ* →μ` of the network (or by
+nothing, for a `.norm` step), and the relation is re-established with the
+spine-re-tightened *tight successor* `Mt`: `M'` itself, or — for a `retEarly` step whose
+return annotation still mentions absent participants — `M'` with that annotation
+erased at them (the type EPP reads off the bound term). -/
+theorem global_simulation_tight (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M M' : Choreo.Choreo}
+    {μ : Choreo.EvalLabel} {N : Network.Network}
+    (hM : GOfficial F D Θ T ē M) (hR : GRel F D hWFF hWFD D_n Θ T ē M N)
+    (hStep : Choreo.ChoreoStep F D [] M μ M') :
+    ∃ Mt, TightSucc M M' Mt ∧
+    GOfficial F D Θ T ē (Choreo.spineRetightAll Θ.toList Mt) ∧
+    ((∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
+      Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
+      GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList Mt) N') ∨
+    (μ = .tau ∧ GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList Mt) N)) := by
+  obtain ⟨Mt, hS, hTt, hProj, hComp⟩ := tight_successor hDn hWFFn hM hStep
+  exact ⟨Mt, hS, gsim_core hDn hWFFn hR hTt hProj hComp⟩
 
 end GlobalSimTight
 
