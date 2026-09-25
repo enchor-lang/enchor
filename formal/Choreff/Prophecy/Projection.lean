@@ -668,17 +668,17 @@ theorem projection_normal_step
 -- * a kept answering context projects to a typed degenerate frame
 --   (`proj_ansCtx_pair_typed`), lifted by `under`;
 -- * a dropped one only shifts, under a `⊥` binder (`prophecyStar_unshiftBot`).
-theorem proj_ctx_lift_star
+theorem proj_ctx_lift_star_H
     {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
     {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
     {p : PName} {D_n : List ProcDef}
     (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
     ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
-      {m0 m0' : Choreo} {P P' : Proc} {lbl : Choreo.CLabel},
+      {m0 m0' : Choreo} {P P' : Proc},
       (∀ t ∈ Γ, Choreo.TyEffNodup t) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
-      ChoreoRed F D (ctx.boundVariables ++ Γ) m0 lbl m0' →
+      Choreo.HoleTyped F D (ctx.boundVariables ++ Γ) m0 m0' →
       True →  -- (was `StepOK`: only ever used for typing; see `thm_preservation_red`)
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
       (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
@@ -695,19 +695,19 @@ theorem proj_ctx_lift_star
   have hWFDn := proj_WFDef_preservation hWFD hDn
   induction ctx with
   | nil =>
-      intro Θ Γ T ē m0 m0' P P' lbl hΓ hT _ _ _ hBase hP hP'
+      intro Θ Γ T ē m0 m0' P P' hΓ hT _ _ _ hBase hP hP'
       simp only [Choreo.EvalCtx.fill, Choreo.EvalCtx.boundVariables, List.nil_append]
         at hT hP hP' hBase
       exact hBase hΓ hT hP hP'
   | frame f rest ih =>
-      intro Θ Γ T ē m0 m0' P P' lbl hΓ hT hRed hOK hpm hBase hP hP'
+      intro Θ Γ T ē m0 m0' P P' hΓ hT hRed hOK hpm hBase hP hP'
       simp only [Choreo.EvalCtx.fill, Choreo.EvalCtx.boundVariables] at hT hRed hpm hP hP' hBase
       -- the hole's contents on both sides, and their projections
       obtain ⟨Θ₁, T₁, ē₁, -, hTin, -⟩ :=
         Choreo.lem_effectsToContexts (ctx := .frame f .nil) hWFF hWFD hΓ
           (by simpa [Choreo.EvalCtx.fill] using hT)
       simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTin
-      have hTin' := Choreo.thm_preservation_red hWFF hWFD hΓ rest hTin hRed
+      have hTin' := Choreo.fill_holeTyped hWFF hWFD hΓ rest hTin hRed
       obtain ⟨nN, hN⟩ := proj_frame_hole hΓ f hTin hP
       obtain ⟨nN', hN'⟩ := proj_frame_hole hΓ f hTin' hP'
       have hpN : p ∈ pnChoreo Γ (rest.fill m0) := (Choreo.evalCtx_fill_pn Γ rest m0).2.2 hpm
@@ -722,7 +722,7 @@ theorem proj_ctx_lift_star
       exact hU.append (prophecy_of_silentSteps hWFFn hWFDn
         (preservation_prophecy_star hWFFn hWFDn hU hPT) hSil)
   | ans a rest ih =>
-      intro Θ Γ T ē m0 m0' P P' lbl hΓ hT hRed hOK hpm hBase hP hP'
+      intro Θ Γ T ē m0 m0' P P' hΓ hT hRed hOK hpm hBase hP hP'
       have hbv : (Choreo.EvalCtx.ans a rest).boundVariables
           = rest.boundVariables ++ a.binders := by
         cases a <;> simp [Choreo.EvalCtx.boundVariables, Choreo.AnsCtx.binders]
@@ -764,6 +764,34 @@ theorem proj_ctx_lift_star
               List.nil_append, Network.shiftProc_zero] at hT hOut hOut' hRed hpm hOK' hBase
             obtain ⟨-, -, hTN⟩ := Choreo.lem_inv_sel hT
             exact ih hΓ hTN hRed hOK' hpm hBase hOut hOut'
+
+theorem proj_ctx_lift_star
+    {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
+    {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
+    {p : PName} {D_n : List ProcDef}
+    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
+    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
+      {m0 m0' : Choreo} {P P' : Proc} {lbl : Choreo.CLabel},
+      (∀ t ∈ Γ, Choreo.TyEffNodup t) →
+      Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
+      ChoreoRed F D (ctx.boundVariables ++ Γ) m0 lbl m0' →
+      True →  -- (was `StepOK`: only ever used for typing; see `thm_preservation_red`)
+      p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
+      (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
+        (∀ t ∈ ctx.boundVariables ++ Γ, Choreo.TyEffNodup t) →
+        Choreo.TypedC F D Θ' (ctx.boundVariables ++ Γ) m0 T' ē' →
+        ProjChoreo F D hWFF hWFD p (ctx.boundVariables ++ Γ) m0 Q →
+        ProjChoreo F D hWFF hWFD p (ctx.boundVariables ++ Γ) m0' Q' →
+        ProphecyProcRedStar (projCEffSigs F) D_n (Θ' \ {p})
+          (projCtx (ctx.boundVariables ++ Γ) p) (projTy T' p) (projEffRow ē' p) Q Q') →
+      ProjChoreo F D hWFF hWFD p Γ (ctx.fill m0) P →
+      ProjChoreo F D hWFF hWFD p Γ (ctx.fill m0') P' →
+      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
+        (projTy T p) (projEffRow ē p) P P' :=
+  fun hΓ hT hRed hOK hpm hBase hP hP' =>
+    proj_ctx_lift_star_H hDn hWFFn ctx hΓ hT (Choreo.HoleTyped.ofRed hWFF hWFD hRed) hOK hpm hBase hP hP'
+
 
 -- `.norm` step congruence: the `.norm` instance of `proj_ctx_lift_star`, with
 -- `projection_normal_step` at the hole.

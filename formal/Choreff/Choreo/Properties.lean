@@ -4236,6 +4236,33 @@ theorem thm_preservation_red
   have hM2 := lem_preservationSmall F D hWFF hWFD hWFTys m m' lbl hHole hRed
   exact lem_contextSub hWFF hWFD hWFTys hCtx hM2
 
+/-- Any typing of `m` (in a well-formed context `G`) also types `m'`: what a hole
+replacement needs for its context to stay typed.  A reduction gives it
+(`HoleTyped.ofRed`); so does a re-annotation of a `let` (branch `global-tight`). -/
+def HoleTyped (F : List CEffSig) (D : List CProcDef) (G : TyCtx) (m m' : Choreo) : Prop :=
+  (∀ t ∈ G, TyEffNodup t) → ∀ {Θ' : PCtx} {τ' : Ty} {ē' : List Effect},
+    TypedC F D Θ' G m τ' ē' → TypedC F D Θ' G m' τ' ē'
+
+theorem HoleTyped.ofRed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {G : TyCtx} {m m' : Choreo} {lbl : CLabel} (hRed : ChoreoRed F D G m lbl m') :
+    HoleTyped F D G m m' :=
+  fun hG _ _ _ hT => lem_preservationSmall F D hWFF hWFD hG m m' lbl hT hRed
+
+/-- `thm_preservation_red` for any typed hole replacement. -/
+theorem fill_holeTyped
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (ctx : EvalCtx) {m m' : Choreo}
+    (hM : TypedC F D Θ Γ (ctx.fill m) τ ē)
+    (hH : HoleTyped F D (ctx.boundVariables ++ Γ) m m') :
+    TypedC F D Θ Γ (ctx.fill m') τ ē := by
+  obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := lem_effectsToContexts hWFF hWFD hΓ hM
+  have hWFTys : ∀ t ∈ ctx.boundVariables ++ Γ, TyEffNodup t := by
+    intro t ht
+    cases List.mem_append.mp ht with
+    | inl hBound => exact hBv t hBound
+    | inr hΓ' => exact hΓ _ hΓ'
+  exact lem_contextSub hWFF hWFD hWFTys hCtx (hH hWFTys hHole)
+
 -- ─── Progress ────────────────────────────────────────────────────────────────
 
 
