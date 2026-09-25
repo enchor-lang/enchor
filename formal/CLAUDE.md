@@ -58,7 +58,9 @@ Choreff/
     ProjCompleteness.lean     -- thm:projection-completeness (projection_completeness)
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
   Deriv/                      -- EXPERIMENT (branch derivation-epp): unannotated let, EPP on
-                              --   typing derivations; see DERIVATION_EPP.md for the verdict
+                              --   typing derivations; see DERIVATION_EPP.md for the verdict,
+                              --   DERIVATION_COMBOS.md for the full design space (branch
+                              --   derivation-combos: ProjT.lean, Combos.lean)
   DF/                         -- deadlock freedom via network confluence (branch derivation-epp);
                               --   see DF_EXPERIMENTS.md
 ```

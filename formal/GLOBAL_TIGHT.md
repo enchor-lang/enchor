@@ -1,7 +1,8 @@
 # One globally tight term plus a narrowing prophecy rule (branch `global-tight`)
 
-Branched from `derivation-bisim`.  This is row 8 of `DERIVATION_COMBOS.md` (branch
-`derivation-combos`): instead of one view per process, keep **one** official
+Branched from `derivation-bisim` (per-process views), with `derivation-combos`
+merged in for its design-space analysis and counterexamples.  This is row 8 of
+`DERIVATION_COMBOS.md`: instead of one view per process, keep **one** official
 choreography whose `let` annotations are tight, and let the network follow each
 re-tightening with a new prophecy rule.  Everything marked **(Lean)** builds,
 `sorry`-free, with standard axioms only.

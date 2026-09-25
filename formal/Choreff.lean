@@ -48,6 +48,10 @@ import Choreff.Deriv.Projection
 import Choreff.Deriv.Annots
 import Choreff.Deriv.Obstruction
 import Choreff.Deriv.SlackResolved
+import Choreff.Deriv.ProjT
+import Choreff.Deriv.Combos
+import Choreff.Deriv.Narrow
+import Choreff.Deriv.EraseProj
 
 -- Deadlock freedom via network confluence (branch derivation-epp)
 import Choreff.Bisim.Tighten
