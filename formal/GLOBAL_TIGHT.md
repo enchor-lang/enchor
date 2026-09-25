@@ -237,8 +237,73 @@ as possible, and the erasure lives where EPP needs it.
 `global_simulation` (with the premise) is kept.  The handler-free `gbisim_complete`
 discharges its premise via `NoHandle` and still uses it.
 
+## Stage 7: obstacle 2, fix (2b) — the network may run ahead by silent steps (done, handler-free soundness)
+
+`Bisim/GlobalAhead.lean`, `Bisim/GlobalAheadSound.lean`.  All proved, standard axioms only
+(build: 752 jobs).
+
+**The relation.**  `GRel` asked `P ⇝* ⟦M⟧_r` for each process.  `GRelA` asks
+
+    P ⇝* X   and   ⟦M⟧_r →τ* X        (any silent run of the projection)
+
+`GRel ⊆ GRelA` (`GRel.toA`, empty runs).  An out-of-scope observer's early `fix`
+unrolling is now just a silent run of its projection.  At network level: `Ahead`,
+`AheadEntry`, `NetAhead` (relative to a reference network, in practice `⟦M⟧`).
+
+**Completeness** (`global_simulation_ahead`, handlers included, no side condition).
+- `push_ahead`: a prophecy chain `Q ⇝* Q'` pushes past a silent run `Q →τ* X`, giving
+  `Q' →τ* X'` with `X ⇝* X'`.  This is `proc_soundness` one step at a time; a silent step
+  never meets `OfferFail`.  Passive processes use it.
+- `net_ahead_complete`: an acting process whose step is not silent has an empty run
+  (`run_zero`, by determinism `DF.ProcStep.det`), so `net_completeness` applies.  A silent
+  acting process has either an empty run (the network takes the step) or has already
+  taken it (determinism: the run starts with it).  In the second case the network does
+  nothing, and weak simulation allows that.
+- `tight_successor` (factored out of `global_simulation_tight`, `GlobalRet.lean`) gives the
+  choreography side; the network side is then `net_ahead_complete` + `NetAhead.push`.
+
+**Soundness** (`ga_sound`, handler-free).
+- A **silent** network step is always absorbed: stripping it against `P ⇝* X` absorbs it,
+  or extends the run by one step.
+- A **visible** step at `p`, `q` is matched by official τ steps then the visible step.
+  First the choreography **catches up** (`ga_catch_up`).  While the run at `p` is
+  non-empty, its first step is a silent step of `⟦M⟧_p`, matched by a choreography τ step
+  (`g_soundness_tau`).  Runs are counted (`RunN`), and `push_ahead_n` never lengthens one.
+  So the run at `p` shrinks, and runs at other processes do not grow (induction on the
+  length; `ga_normalize` in between).  After catching up `p` then `q`, both runs are empty,
+  and `g_soundness_com` / `g_soundness_sel` / `g_selectCoherent` apply to the projection.
+- `OStep`/`OTauStar`: official τ steps (a τ step or a `.norm` reduction, then spine
+  re-tightening).
+
+Packaged: `GBisimA`, `gabisim_complete`, `ga_normalize`, `ga_sound`, `gabisim_init`.
+
+| name | statement |
+|---|---|
+| `push_ahead` / `push_ahead_n` | a prophecy chain pushes past a silent run (counted: never longer) |
+| `net_ahead_complete` | a reference step `N₁ →μ Ñ ⇝* N₂` is matched by a network ahead of `N₁` |
+| **`global_simulation_ahead`** | completeness for `GRelA`, handlers included |
+| `ga_catch_step` / **`ga_catch_up`** | the choreography catches up with one process's silent run |
+| **`ga_sound`** | soundness for `GRelA` (handler-free): τ absorbed; visible = official τ* then the step |
+
+**Handlers (not built).**  What stands between `ga_sound` and handlers:
+1. `redex_label` for handler redexes.  A silent root step at `r` of `⟦handle m with H⟧_r` is
+   `pHandle`/`pReturn` (matched: `handle`, `return_`, or `retEarly` with the tight
+   successor).  Or it is an out-of-scope observer's `fix` unrolling (`redexAt.handle` with
+   `r ∉ p̄`): **administrative**, with no choreography step.
+2. The catch-up must skip administrative steps.  The plan is to catch up the leader of the
+   visible step first (sender / selector).  An out-of-scope observer only *offers* first
+   (its clause projections must merge, so they are offers or `⊥`), so a leader's run
+   starts with no administrative step.  Then the follower's administrative prefix should be
+   absorbed by `push_ahead` once the leader's catch-up has resolved the handler.  Proving
+   this needs a unique-decomposition argument relating the follower's pending `fix` to the
+   leader's redex.
+3. Normal forms: with handlers, re-tightening can create commute redexes, so
+   `ga_normalize` must alternate `.norm` steps with re-tightening, under a measure that
+   ignores annotations (`DF/Measure.lean`).
+
 **Remaining for a full bisimulation (as of stage 3; stage 4 did the handler-free part,
-stage 6 removed obstacle 1):**
+stage 6 removed obstacle 1, stage 7 relaxed the relation and proved handler-free soundness
+for it):**
 - The soundness half.  `derivation-bisim`'s `Bisim/Soundness.lean` is handler-free
   and views-based.  With one term, the view-transport parts (`view_decomp`,
   `redexAt_transport`, `normalForm_of_same`) are no longer needed.

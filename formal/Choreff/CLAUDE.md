@@ -564,6 +564,10 @@ included), `GRel.init`.
 `GlobalRet.lean`: `retEarly` has no `T_ret` side condition; the successor is the *tight*
 `let x : eraseAll_A T_ret` (`proj_retEarly_redex_tight`, `projection_completeness_retEarly`),
 and **`global_simulation_tight`** is completeness with no `StepRetTight` premise.
+`GlobalAhead.lean` / `GlobalAheadSound.lean` (stage 7, fix 2b): `GRelA` lets the network run
+ahead of the projection by silent steps (`P ⇝* X`, `⟦M⟧_r →τ* X`); `push_ahead(_n)`,
+`net_ahead_complete`, **`global_simulation_ahead`** (handlers included); `ga_catch_up`,
+**`ga_sound`** (handler-free; τ absorbed, visible steps after the choreography catches up).
 
 ## Deriv/ (experiment, branch `derivation-epp`)
 
