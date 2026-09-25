@@ -1,7 +1,7 @@
 # Derivation-directed EPP: the full design space (branch `derivation-combos`)
 
 Branched from `derivation-epp`.  New Lean: `Choreff/Deriv/ProjT.lean`,
-`Choreff/Deriv/Combos.lean`.  Everything marked **(Lean)** is machine-checked,
+`Choreff/Deriv/Combos.lean`, `Choreff/Deriv/Narrow.lean`, `Choreff/Deriv/EraseProj.lean`.  Everything marked **(Lean)** is machine-checked,
 `sorry`-free, standard axioms only.
 
 ## The question
@@ -187,6 +187,160 @@ S-TM = S-M, and ghosting is vacuous: the axes collapse.
   development argument.  This is A with the ghost moved from EPP into the
   relation.  It is only attractive if changing `ProjChoreo` is ruled out.
 
+## Row 8 in detail: one globally tight derivation
+
+New Lean: `Choreff/Deriv/EraseProj.lean`.  The retightening machinery cited below
+(`eraseP`, `strengthen`, `retight`, `retightAll`) is on `derivation-bisim`
+(`Bisim/Tighten.lean`, `Bisim/Transport.lean`), for the annotated language, where
+a `let` annotation plays the role of the derivation's type.
+
+**Where tightness is needed.**  Only at `let`, and there `pn(t₁) ⊆ pn(M₁)`.  A `let`
+is the only construct that keeps a *chosen* type next to a term that is still
+running, and the only place EPP chooses between in and observer.
+- λ domains are syntactic, and λ bodies do not run.  An application `(λy:A. b) M`
+  becomes a `let` by a `.norm` step, and that `let` gets a chosen type.
+- Tightness is relative to a context: `pn(M₁)` reads the types of free variables,
+  which come from enclosing `let`s, so `TightC` threads `Γ`.
+- It must hold for every `let` that can become active, including `let`s under a λ or
+  in an untaken branch.  The simplest invariant is "everywhere" (`TightC`).
+- Handler annotations (`T_x`, `T_k`, `T_ret`) are syntactic, not chosen.
+  `retEarly`'s tightness side condition on `T_ret` is the handler analogue.
+
+**A tight derivation always exists.**  `retightAll Θ M` is typed at the same
+`T | ē` (`retightAll_typed`) and tight at every process (`retightAll_tight`).  It
+rests on `strengthen` (`p ∉ pn(M₁)` ⟹ `M₁ : eraseP p t₁`) and `eraseP_sub`
+(`eraseP p t ≤ t`, so the body still types under the narrowed variable).
+
+**No single derivation stays tight.**  Tightness at the start is not preserved by
+steps, and no initial choice avoids this.  On `Combos`' program:
+- every derivation gives `x` a type with `E(p,q)` (`forced`), tight at the start
+  because `p ∈ pn(M₁)`;
+- after `p`'s `select`, `p ∉ pn(Rq)`, so every tight derivation of `M''` drops `p`
+  (`q_forces` / `letRq_not_ok`: `q`'s network cannot follow without narrowing).
+
+Slack has two sources:
+- the bound term loses participants as it runs (branch taken, `com`, `select`);
+- `letVal` substitutes a value with fewer names than the variable's type, making
+  `let y = x in …` in the body slack.
+
+**When narrowing is avoidable.**
+- **(Lean) `projTy_eraseP`**: for `r ≠ q`, `⟦eraseP q T⟧_r = ⟦T⟧_r` unless some effect
+  in a row `eraseP` acts on mentions both `q` and `r`.
+- **(Lean) `mem_pnTy_eraseP`**: `r ∈ pn(eraseP q T) ↔ r ∈ pn(T)`, so the in/observer
+  status at `r` never changes either.
+- **(Lean) `shared_changes`**: the condition is sharp.  On `Obstruction`'s `T₁`,
+  erasing `p` changes `q`'s projection.
+
+So re-tightening at `q` touches another process's projection *only* through a
+multiparty effect that `q` shares with a process that stays.  Otherwise the only
+change is at `q` itself, in→observer.  `q`'s network gets there by a real β on
+`(λx.P) ⊥` plus `proj_retight`'s collapse, with no new rule.  The narrowing rule is
+therefore needed exactly for shared multiparty effects in `let` types, which are
+the point of Choreff, so in practice it is needed.
+
+**Tight derivations before and after a step.**  Let `d` be tight for `M`,
+`M →μ M'`, `d'` the preservation image, and `d'' = retightAll d'`:
+- same shape (`Same`), same `T | ē`;
+- each `let` type becomes `t'' = eraseP_L t'` with `t'' ≤ t'` and
+  `pn(t'') = pn(t') \ L`, where `L` is the set of names that left `M₁` in this step.
+  Tightness of `d` means `L` was in `pn(M₁)` before;
+- only `let`s the step touched change: those whose bound term contains the redex,
+  and, after `letVal` or β, those whose bound term mentions the substituted
+  variable (a cascade through the narrowed context);
+- per process `r`, `⟦d'⟧_r` and `⟦d''⟧_r` differ only in:
+  - `let`s `r` itself left (in→observer: real β + collapse, `proj_retight`);
+  - `let` annotations narrowed by a shared effect (one narrowing step each,
+    `lem_projTy_TySub ∘ eraseP_sub`).
+
+  Everything else is identical (`projTy_eraseP`).  So the lemma row 8 needs is
+  `⟦d'⟧_r ⇝* ⟦retightAll d'⟧_r` with narrowing.  It is not proved yet: on
+  `derivation-bisim` only the `r = q` case (`proj_retight`) is.
+
+Not established: that `retightAll`'s result is independent of the order of the
+processes, or that it is the least tight derivation.
+
+## If the steps may change too
+
+The failures above hinge on two facts: F1 is about a *real* step, F2 about *all*
+steps.  Which ones can be repaired by adding steps?  New Lean:
+`Choreff/Deriv/Narrow.lean`.
+
+### What each failure needs
+
+| failure | what is missing | kind of step |
+|---|---|---|
+| rows 1, 2 (`no_move`) | `q`'s `let` annotation must shrink when `p` leaves | prophecy: **narrowing** |
+| row 6 with a re-chosen derivation | same, for `q` (`p` already gets there: `halves`) | prophecy: **narrowing** |
+| row 6 with the preservation image | `p`'s network, which consumed the λ, must get it back | prophecy: **⊥-expansion** `P[⊥/x] ⇝ (λx:τ.P) ⊥`, or a real-step change |
+| rows 4, 5 with a re-chosen derivation | re-choosing a tight `t₁` unblocks `p`; `q` must follow it | prophecy: **narrowing** |
+| rows 4, 5 with the preservation image | the choreography blocks `p`, whose network is free | nothing on the prophecy side: it is a *trace* mismatch |
+
+### Narrowing works (with a re-chosen, tight derivation)
+
+    (λx:τ. P) Q  ⇝  (λx:τ'. P) Q        if τ' ≤ τ, pn(τ') ⊆ Θ, and Q : τ' | ē
+
+- **(Lean) `narrowing`**: the network typing lemma the rule needs (typing survives
+  pointwise narrowing of the context).  The development had weakening but not
+  narrowing.
+- **(Lean) `NarrowRed.preservation`**: the rule preserves typing at the ambient
+  `σ | ē`.
+- **(Lean) `lam_retype_step`**: real steps cannot distinguish `(λx:τ.P) Q` from
+  `(λx:τ'.P) Q`.  Each step of one is matched, with the same label, by the other,
+  either landing on the same process (the β) or on the same pair with `Q` stepped.
+  It is symmetric, so it is the root case of both the strip lemma and Lemma R.
+  Narrowing is a non-computing root rule, like `commute`.
+- **(Lean) `narrow_dissolves`**: on `Combos`' program, re-choosing the tight `dTight`
+  of `M'''`, `q`'s network reaches `⟦dTight⟧_q` (its `offer`, then one narrowing
+  step), and `p`'s reaches `⟦dTight⟧_p` after its send.  These are exactly the
+  hypotheses `no_follow` refutes without narrowing.
+- The side condition is available from the choreography.  `derivation-bisim`'s
+  `retight_typed` shows the retightened type is a Choreo *subtype* of the old one
+  (`CtxSub`), and `lem_projTy_TySub` carries that to the network.
+
+With narrowing, the derivation can be re-tightened after every step, so
+`pn(t₁) ⊆ pn(M₁)` everywhere.  Then **all of the single-derivation rows become the
+same design, row 8**: P-TM = P-M, S-TM = S-M, and ghosting is vacuous.  The choice
+between them stops mattering.
+
+What is left to check, for the full metatheory:
+- a case for the rule in every prophecy lemma: preservation, substitution/shift,
+  `raise_prophecy(_converse)`, Lemma R, the Crary lemmas in `Par.lean`, the strip
+  lemma.  This is the same threading `handleRet` needed on `derivation-bisim`;
+- `Q : τ'` must survive `Q`'s real steps for the strip lemma.  Silent steps are fine
+  (`procStep_preservation`).  `recv` is the usual gap, now also at the narrowed
+  type.  Received values are constants, so it looks dischargeable the way
+  `recv_retype` is;
+- `proj_retight` for processes other than the one leaving: `⟦M⟧_r ⇝*
+  ⟦retight q M⟧_r` by narrowing steps at nested `let`s (reachable through
+  `DegenerateCtx`, which has holes under λ, `fix` and handler bodies).
+
+### ⊥-expansion does not work
+
+Keeping the preservation-image derivation (row 6 as proposed) would need the
+network to put the consumed λ back: `P[⊥/x] ⇝ (λx:τ.P) ⊥`.
+**(Lean) `expansion_breaks_strip`**: `send_s true` sends, but its expansion
+`(λx:τ. send_s true) ⊥` cannot send in one step (only its β is enabled).  So the
+one-step strip lemma behind `net_soundness` fails.  Expansion is the inverse of a
+real silent step.  Allowing it would make `⇝*` absorb backward computation and
+invalidate the standardization argument too.
+
+### Changing the real steps
+
+- **Row 6 with the preservation image** could be rescued by letting the network
+  evaluate *under* `(λx:τ. •) ⊥` instead of β-reducing it.  That is a runtime ghost:
+  the body runs with `x` unbound, so `x` needs a "⊥ on use" rule.  With both rules
+  the process is no longer deterministic, which `DF`'s diamond argument relies on.
+  It changes the programming language to encode what ghosting does in EPP.
+- **Rows 4 and 5 with the preservation image** cannot be rescued by steps at all
+  without changing *communication*.  `p` would have to wait for the other
+  participants of `M₁`, which needs a synchronisation message that the choreography
+  does not contain.
+
+So if only the prophecy relation may change, one rule, narrowing, makes the
+single-derivation approach viable, provided the derivation is re-tightened after
+each step.  If real steps may change too, nothing further becomes viable at an
+acceptable price.
+
 ## Recommendation
 
 - No combination on the original list gives a bisimulation from the existing
@@ -197,12 +351,16 @@ S-TM = S-M, and ghosting is vacuous: the axes collapse.
 - Using the derivation's `pn(t₁)` in the projection (P-TM) does not help unless the
   derivation is tight, and a tight derivation needs either ghosting (A), per-process
   views (B) or a narrowing rule (C).
+- Allowing new prophecy steps, the narrowing rule makes candidate C concrete.  Its
+  root behaviour is now checked in Lean (`Narrow.lean`).  Every single-derivation
+  row then collapses into C.
 - Next experiment, in order:
   1. **C-D on views (B).**  It is small, targets the only open problem on
      `derivation-bisim`, and needs no new prophecy rule.
-  2. **Global tightness plus the narrowing rule (C)**, if C-D does not transport
-     cleanly.  It keeps one term (handlers become easy) at the price of one prophecy
-     rule, and reuses `Bisim/Tighten.lean` and `Collapse.lean`.
+  2. **Global tightness plus the narrowing rule (C)**: thread `NarrowRed` through
+     the prophecy metatheory on a branch off `derivation-bisim`.  It keeps one term
+     (handlers become easy) at the price of one prophecy rule, and reuses
+     `Bisim/Tighten.lean` and `Collapse.lean`.
 
 ## Lean inventory (this branch)
 
@@ -218,3 +376,9 @@ S-TM = S-M, and ghosting is vacuous: the axes collapse.
 | `dM`, `dKeep`, `dTight`, **`halves`** | `Deriv/Combos.lean` | non-vacuity: each half of `no_follow` holds for some derivation |
 | `M''_redexes`, `M''_no_tau`, `M''_com_ps`, `p_ready`, **`stm_unsound`** | `Deriv/Combos.lean` | row 5: S-TM blocks `p`, `M''` has no τ, `p`'s network sends |
 | **`ghost_single`**, `ghost_endpoints`, `ghost_proj_p` | `Deriv/Combos.lean` | row 3: with ghosting one derivation is followed by both processes |
+| `NCtx`, **`narrowing`** | `Deriv/Narrow.lean` | network typing survives pointwise narrowing of the context |
+| `NarrowRed`, **`NarrowRed.preservation`** | `Deriv/Narrow.lean` | the narrowing rule and its subject reduction |
+| **`lam_retype_step`** | `Deriv/Narrow.lean` | real steps of `(λx:τ.P) Q` and `(λx:τ'.P) Q` match label for label |
+| `MoveN`, **`narrow_dissolves`** | `Deriv/Narrow.lean` | with narrowing, both halves of `no_follow` hold for the tight `dTight` |
+| **`expansion_breaks_strip`** | `Deriv/Narrow.lean` | ⊥-expansion breaks the one-step strip lemma |
+| `mem_pnTy_eraseP`, **`projTy_eraseP`**, `shared_changes` | `Deriv/EraseProj.lean` | re-tightening at `q` changes `⟦T⟧_r` only via effects shared by `q` and `r` (sharp) |

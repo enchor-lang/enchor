@@ -567,6 +567,11 @@ by recursion on typing derivations".  Verdict and theorem list: `../DERIVATION_E
 - `Combos`: that reading fails with one derivation under both semantics — `no_follow`
   (S-M, completeness), `stm_unsound` (S-TM, soundness), `halves` (non-vacuity);
   `ghost_single` (with ghosting one derivation suffices).  See `../DERIVATION_COMBOS.md`.
+- `Narrow`: a candidate prophecy rule `(λx:τ.P) Q ⇝ (λx:τ'.P) Q` (τ' ≤ τ, `Q : τ'`):
+  network `narrowing` lemma, `NarrowRed.preservation`, `lam_retype_step` (root
+  strip / Lemma R), `narrow_dissolves`; `expansion_breaks_strip` (⊥-expansion fails).
+- `EraseProj`: copies `derivation-bisim`'s `eraseP`; `projTy_eraseP` — re-tightening at `q`
+  changes `⟦T⟧_r` only via effects mentioning both `q` and `r`; `shared_changes` (sharp).
 
 Proof idiom used throughout: invert a `Der` of a fixed term with
 `generalize hm : <term> = m at d; induction d with | <ctor> => cases hm; … | sub … ih => …
