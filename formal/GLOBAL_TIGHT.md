@@ -51,33 +51,60 @@ With a single term there is nothing to transport.
   - The subtyping side condition is `lem_projTy_TySub ∘ eraseP_sub`.
   - The typing side condition is `proj_type_preservation ∘ strengthen`.
 
-## The plan for the completeness half
+## Stage 3: the completeness half, one official term, handlers included (done)
+
+`Bisim/Global.lean`.  All proved, standard axioms only.
 
 **Only the evaluation spine needs to be tight.**  `projection_completeness` uses
-tightness only through `TightC.fill …).1`, i.e. `TightCtx` of the step's evaluation
-context.  So the invariant can be "every `let` reachable through evaluation
-positions is tight at every process", not full `TightC`.
-- This matters because narrowing then happens only at evaluation positions.
-  `ProjCtx`'s pinned-index layer lemmas (`proj_frame_pair_typed`,
-  `proj_ansCtx_pair_typed`) cover exactly those.
-- Full retightening would also narrow inside λ bodies and branches, which needs a
-  pinned-index congruence toolkit for every construct.
+tightness only through `TightCtx` of the step's evaluation context.
+- The spine is the holes of `V •`, `if_p • …`, `let x = • in M`, `handle • with H`,
+  `let x = M in •` and `select l •`.
+- Values, branches and handler clauses are off the spine.
+- Narrowing then happens only at evaluation positions, where the pinned-index layer
+  lemmas (`proj_frame_pair_typed`, `proj_ansCtx_pair_typed`) apply.
 - `RedStarAt` (which quantifies over all indices) cannot carry `narrow`'s typed side
   condition: nothing relates an arbitrary ambient row to the projected one.
 
-**A cascade remains, on the spine.**  In `let x = M₁ in (let y = x in B)`, once `x`'s
-type loses `q`, the inner `let` (on the spine, through the outer `letA`) becomes
-slack at `q`.
-- At `q` this must be collapsed, as in `proj_retight`.
-- At `r ≠ q` it is another `narrow`.
-- So the retightening function recurses into the body under the narrowed binder,
-  exactly as `retight` does, but only along the spine.
+| name | statement |
+|---|---|
+| `SpineTight`, `SpineTight.fill` | spine tightness; gives `TightCtx` for every decomposition |
+| `spineRetight`, `spineRetightAll` | re-tighten the spine at one or all processes |
+| `TypedC.narrowCtx` | Choreo typing survives a pointwise-narrower context |
+| `spineRetight_typed`, `spineRetightAll_typed/_tight` | typed at the same type, spine-tight at every process |
+| `spineRetight_pn_ne`, `spineRetight_tight_ne` | re-tightening at `q` keeps every other process's names and tightness |
+| **`projection_completeness_spine`** | `projection_completeness` assuming only spine tightness |
+| `ProjChoreo.agree`, `proj_let_retighten_other`, `let_retighten_narrow` | Stage 2 |
+| `spine_frame_lift` | lift a pinned hole chain through one evaluation frame |
+| **`proj_spineRetight_other`** | at `r ≠ q`: `⟦M⟧_r ⇝* ⟦spineRetight q M⟧_r` at the projected indices |
+| **`proj_spineRetight_self`** | at `q` itself: the same, by β with `⊥` and collapses only (`proj_retight` restricted to the spine) |
+| `retightAll_chain` | the chain for re-tightening at a list of processes |
+| `GOfficial`, `GRel`, `GRel.pre`, `gfinish` | the single-term relation |
+| **`global_simulation`** | a step of the official term is matched by `→τ* →μ` of the network (nothing for `.norm`), and the relation holds for the re-tightened successor |
+| **`GRel.init`** | the projection of any typed choreography is related to its official form |
 
-**Pieces still to build:**
-- `spineRetight q Γ M`, which retightens `let`s at evaluation positions only, plus
-  its typing lemma;
-- a spine-tightness invariant;
-- `⟦M⟧_r ⇝* ⟦spineRetight q M⟧_r` at pinned indices for every `r`: collapse at
-  `r = q`, narrowing at `r ≠ q`;
-- `projection_completeness` with the spine hypothesis;
-- the global completeness theorem, assembled with `net_completeness`.
+**How the at-`r ≠ q` chain works.**  At every spine `let` whose annotation is erased
+there is one `narrow` step (Stage 2).  Its body is recursed into under the narrowed
+binder; the body's projection is unchanged there by `ProjChoreo.agree`.  Cascades
+(`let y = x in …`) are just more spine `let`s.  At the leaving process nothing
+narrows: its `let`s go from in to observer, and the network gets there by a real β
+and substitution collapses.
+
+**What this buys over views** (`derivation-bisim`):
+- No `NoHandle` hypothesis.  The views simulation is handler-free because the
+  handler rules' side conditions mention all of `p̄` and views disagree on them.
+  With one term there is nothing to transport.
+- No per-process views; one official term, re-tightened after each step.
+- The price is the `narrow` prophecy rule (Stage 1).  Its threading through the
+  metatheory was routine.
+
+**Remaining for a full bisimulation:**
+- The soundness half.  `derivation-bisim`'s `Bisim/Soundness.lean` is handler-free
+  and views-based.  With one term, the view-transport parts (`view_decomp`,
+  `redexAt_transport`, `normalForm_of_same`) are no longer needed.
+- The key steps to redo for a single term, with handlers:
+  - an active process has a redex (`view_activity`);
+  - the label determines the redex (`redex_label`);
+  - `decomp_shared`;
+  - `SelectCoherent` of the network.
+- `net_soundness` also needs its three premises discharged (recv typing, nodup
+  labels, `SelectCoherent`).

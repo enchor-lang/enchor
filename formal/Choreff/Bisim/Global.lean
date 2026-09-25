@@ -403,6 +403,24 @@ theorem letIn_erase_typed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) {q : PNam
 
 end LetErase
 
+/-- A process not mentioned in `M` has no slack in it. -/
+theorem SpineTight.of_not_pn {r : PName} : ∀ {Γ : TyCtx} (M : Choreo),
+    r ∉ pnChoreo Γ M → SpineTight r Γ M
+  | _, .val _, _ => trivial
+  | _, .app v m, h => SpineTight.of_not_pn m (fun h' => h (by
+      simp only [pnChoreo, Finset.mem_union]; exact Or.inr h'))
+  | _, .letIn t m1 m2, h => by
+      simp only [pnChoreo, Finset.mem_union, not_or] at h
+      exact ⟨fun _ => h.1.1, SpineTight.of_not_pn m1 h.1.2, SpineTight.of_not_pn m2 h.2⟩
+  | _, .ite _ m _ _, h => SpineTight.of_not_pn m (fun h' => h (by
+      simp only [pnChoreo, Finset.mem_union]; exact Or.inl (Or.inl (Or.inr h'))))
+  | _, .select _ _ _ m, h => SpineTight.of_not_pn m (fun h' => h (by
+      simp only [pnChoreo, Finset.mem_union]; exact Or.inr h'))
+  | _, .handle m _, h => SpineTight.of_not_pn m (fun h' => h (by
+      simp only [pnChoreo, Finset.mem_union]; exact Or.inl h'))
+  | _, .raise _ _, _ => trivial
+  | _, .call _ _, _ => trivial
+
 end Choreff.Choreo
 
 namespace Choreff
@@ -1049,5 +1067,176 @@ theorem proj_spineRetight_self (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig
           exact ⟨_, .handle_bot _ _ _ hps hc, RedStarAt.rfl' _⟩
 
 end Self
+
+
+-- ─── the global relation and the completeness half ──────────────────────────
+
+section GlobalSim
+
+open Prophecy (ProphecyProcRedStar)
+
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
+  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {D_n : List Network.ProcDef}
+
+variable (F D) in
+/-- The official state: typed, and tight on the evaluation spine at every process.
+Handlers allowed. -/
+def GOfficial (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : List Effect) (M : Choreo.Choreo) : Prop :=
+  Choreo.TypedC F D Θ [] M T ē ∧ ∀ r, Choreo.SpineTight r [] M
+
+variable (F D hWFF hWFD D_n) in
+/-- **One** term for every process: each process `⇝*`-reaches its projection of `M`. -/
+def GRel (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : List Effect) (M : Choreo.Choreo)
+    (N : Network.Network) : Prop :=
+  (∀ r, N.lookup r = none ↔ r ∉ Θ) ∧
+  ∀ r P, N.lookup r = some P → ∃ Q, ProjChoreo F D hWFF hWFD r [] M Q ∧
+    ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffRow ē r) P Q
+
+theorem GRel.pre {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo}
+    {N N' : Network.Network}
+    (hS : Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
+      (fun r => (projTy T r, projEffRow ē r)) N N')
+    (h : GRel F D hWFF hWFD D_n Θ T ē M N') : GRel F D hWFF hWFD D_n Θ T ē M N := by
+  refine ⟨fun r => ?_, fun r P hP => ?_⟩
+  · rw [← h.1 r]
+    rcases hS r with ⟨hn, hn'⟩ | ⟨P, X, hP, hX, -⟩
+    · rw [hn, hn']
+    · rw [hP, hX]; simp
+  · rcases hS r with ⟨hn, -⟩ | ⟨P₀, X, hP₀, hX, hc⟩
+    · rw [hP] at hn; cases hn
+    · rw [hP] at hP₀; cases hP₀
+      obtain ⟨Q, hQ, hc'⟩ := h.2 r X hX
+      exact ⟨Q, hQ, hc.append hc'⟩
+
+/-- The chain for re-tightening at a whole list of processes. -/
+theorem retightAll_chain (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F)) {Θ : Choreo.PCtx} {T : Choreo.Ty}
+    {ē : List Effect} {M : Choreo.Choreo} (hM : Choreo.TypedC F D Θ [] M T ē) :
+    ∀ (L : List PName) {r : PName} {Q : Network.Proc}, ProjChoreo F D hWFF hWFD r [] M Q →
+      ∃ Q', ProjChoreo F D hWFF hWFD r [] (Choreo.spineRetightAll L M) Q' ∧
+        ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffRow ē r) Q Q'
+  | [], _, Q, hQ => ⟨Q, hQ, .refl _⟩
+  | q :: L, r, Q, hQ => by
+      have hWFDn := proj_WFDef_preservation hWFD hDn
+      obtain ⟨Q1, h1, c1⟩ := retightAll_chain hDn hWFFn hM L hQ
+      have hML := Choreo.spineRetightAll_typed hWFF hWFD L hM
+      show ∃ Q', ProjChoreo F D hWFF hWFD r [] (Choreo.spineRetight q [] (Choreo.spineRetightAll L M)) Q' ∧ _
+      by_cases hrq : r = q
+      · subst hrq
+        obtain ⟨Q2, h2, r2⟩ := proj_spineRetight_self (FSig := projCEffSigs F) (D := D_n)
+          (Θn := Θ \ {r}) hWFFn hWFDn r _ hML (by simp) h1
+        have hT1 := proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hML r Q1 h1
+        exact ⟨Q2, h2, c1.append (r2 [] _ _ (by simpa [projCtx] using hT1))⟩
+      · obtain ⟨Q2, h2, c2⟩ := proj_spineRetight_other hDn hWFFn hrq _ (by simp) hML h1
+        exact ⟨Q2, h2, c1.append (by simpa [projCtx] using c2)⟩
+
+/-- The official successor of a step: step, then re-tighten the spine everywhere. -/
+theorem GOfficial.step (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect}
+    {M M' : Choreo.Choreo} {μ : Choreo.EvalLabel}
+    (hM : GOfficial F D Θ T ē M) (hStep : Choreo.ChoreoStep F D [] M μ M') :
+    GOfficial F D Θ T ē (Choreo.spineRetightAll Θ.toList M') := by
+  have hT' := Choreo.thm_preservation hWFF hWFD (by simp) M M' μ hM.1 hStep
+  have hT'' := Choreo.spineRetightAll_typed hWFF hWFD Θ.toList hT'
+  refine ⟨hT'', fun r => ?_⟩
+  by_cases hr : r ∈ Θ
+  · exact Choreo.spineRetightAll_tight hWFF hWFD _ hT' r (Finset.mem_toList.mpr hr)
+  · exact Choreo.SpineTight.of_not_pn _ (fun h => hr ((Choreo.lem_pn_in_pctx hWFF hWFD hT'').1 h))
+
+/-- Finish a matched step: `net_completeness` pushes the prophecy chain past it. -/
+theorem gfinish (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M' : Choreo.Choreo}
+    {N N₁ Ñ : Network.Network} {lbl : Network.NLabel}
+    (hT' : Choreo.TypedC F D Θ [] M' T ē)
+    (hK₁ : ∀ r, N₁.lookup r = none ↔ r ∉ Θ)
+    (hRel : Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
+      (fun r => (projTy T r, projEffRow ē r)) N N₁)
+    (hStep : Network.NetStep (projCEffSigs F) D_n N₁ lbl Ñ)
+    (hPost : GRel F D hWFF hWFD D_n Θ T ē M' Ñ) :
+    ∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
+      Network.NetStep (projCEffSigs F) D_n N₂ lbl N' ∧ GRel F D hWFF hWFD D_n Θ T ē M' N' := by
+  have hWFDn := proj_WFDef_preservation hWFD hDn
+  have hTy : ∀ r X, Ñ.lookup r = some X → Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) [] X
+      (projTy T r) (projEffRow ē r) := by
+    intro r X hX
+    obtain ⟨Q, hQ, hc⟩ := hPost.2 r X hX
+    exact hc.source_typed hWFFn hWFDn (by
+      simpa [projCtx] using proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT' r Q hQ)
+  obtain ⟨N₂, N', h1, h2, h3⟩ := Prophecy.net_completeness hWFFn hWFDn hRel hStep hTy
+  refine ⟨N₂, N', h1, h2, GRel.pre (N' := Ñ) ?_ hPost⟩
+  intro r
+  rcases h3 r with ⟨hn, hn'⟩ | ⟨P, X, hP, hX, hc⟩
+  · exact Or.inl ⟨hn, hn'⟩
+  · exact Or.inr ⟨P, X, hP, hX, hc⟩
+
+/-- **Weak simulation with one official term, handlers included.**  A step of the
+official choreography is matched by `→τ* →μ` of the network (or by nothing, for a
+`.norm` step), and the relation is re-established with the spine-re-tightened
+successor. -/
+theorem global_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M M' : Choreo.Choreo}
+    {μ : Choreo.EvalLabel} {N : Network.Network}
+    (hM : GOfficial F D Θ T ē M) (hR : GRel F D hWFF hWFD D_n Θ T ē M N)
+    (hStep : Choreo.ChoreoStep F D [] M μ M') :
+    GOfficial F D Θ T ē (Choreo.spineRetightAll Θ.toList M') ∧
+    ((∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
+      Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
+      GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList M') N') ∨
+    (μ = .tau ∧ GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList M') N)) := by
+  have hO'' := hM.step hWFF hWFD hStep
+  refine ⟨hO'', ?_⟩
+  have hT' := Choreo.thm_preservation hWFF hWFD (by simp) M M' μ hM.1 hStep
+  -- the projections of `M` and of `M'`
+  have hProjM : ∀ r ∈ Θ, ∃ Q, ProjChoreo F D hWFF hWFD r [] M Q := by
+    intro r hr
+    cases hN : N.lookup r with
+    | none => exact absurd ((hR.1 r).mp hN) (not_not.mpr hr)
+    | some P => obtain ⟨Q, hQ, -⟩ := hR.2 r P hN; exact ⟨Q, hQ⟩
+  obtain ⟨N₁, hN₁⟩ := Projection.exists Θ hProjM
+  obtain ⟨N₂', hN₂'⟩ := Projection.exists (M := M') Θ (fun r hr => by
+    obtain ⟨Q, hQ⟩ := hProjM r hr
+    exact proj_step_preserves (by simp) hDn.2.1 hM.1 hStep hQ)
+  have hps : pnChoreo [] M ⊆ Θ := (Choreo.lem_pn_in_pctx hWFF hWFD hM.1).1
+  -- the network is related to `⟦M⟧`
+  have hRel : Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
+      (fun r => (projTy T r, projEffRow ē r)) N N₁ := by
+    intro r
+    cases hN : N.lookup r with
+    | none =>
+        exact Or.inl ⟨rfl, (hN₁.lookup_none_iff r).mpr ((hR.1 r).mp hN)⟩
+    | some P =>
+        obtain ⟨Q, hQ, hc⟩ := hR.2 r P hN
+        have hr : r ∈ Θ := by
+          by_contra h; rw [(hR.1 r).mpr h] at hN; cases hN
+        obtain ⟨Q₁, hQ₁⟩ := hN₁.exists_lookup hr
+        obtain rfl := ProjChoreo.inj_eq hQ (hN₁.lookup_some hQ₁).2
+        exact Or.inr ⟨P, Q, rfl, hQ₁, hc⟩
+  -- `⟦M'⟧` is related to the re-tightened successor
+  have hPost : GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList M') N₂' := by
+    refine ⟨hN₂'.lookup_none_iff, fun r P hP => ?_⟩
+    exact retightAll_chain hDn hWFFn hT' Θ.toList (hN₂'.lookup_some hP).2
+  rcases projection_completeness_spine hDn hWFFn hM.1 hStep hN₁ hN₂' hps hM.2 with
+    ⟨Ñ, hNS, hStar⟩ | ⟨hτ, -, hStar⟩
+  · exact Or.inl (gfinish hDn hWFFn hO''.1 hN₁.lookup_none_iff hRel hNS (GRel.pre hStar hPost))
+  · exact Or.inr ⟨hτ, GRel.pre hRel (GRel.pre hStar hPost)⟩
+
+/-- **Start**: the projection of any typed choreography is related to its official
+(spine-re-tightened) form. -/
+theorem GRel.init (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo} {N : Network.Network}
+    (hT : Choreo.TypedC F D Θ [] M T ē) (hN : Projection F D hWFF hWFD Θ M N) :
+    GOfficial F D Θ T ē (Choreo.spineRetightAll Θ.toList M) ∧
+      GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList M) N := by
+  have hT'' := Choreo.spineRetightAll_typed hWFF hWFD Θ.toList hT
+  refine ⟨⟨hT'', fun r => ?_⟩, hN.lookup_none_iff, fun r P hP => ?_⟩
+  · by_cases hr : r ∈ Θ
+    · exact Choreo.spineRetightAll_tight hWFF hWFD _ hT r (Finset.mem_toList.mpr hr)
+    · exact Choreo.SpineTight.of_not_pn _ (fun h => hr ((Choreo.lem_pn_in_pctx hWFF hWFD hT'').1 h))
+  · exact retightAll_chain hDn hWFFn hT Θ.toList (hN.lookup_some hP).2
+
+end GlobalSim
 
 end Choreff
