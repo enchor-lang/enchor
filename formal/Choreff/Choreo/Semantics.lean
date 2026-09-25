@@ -232,6 +232,69 @@ def TightCtx (r : PName) : TyCtx → EvalCtx → Prop
   | Γ, .ans (.letA t m) rest    => (r ∉ pnChoreo Γ m → r ∉ pnTy t) ∧ TightCtx r (t :: Γ) rest
   | Γ, .ans (.selA _ _ _) rest  => TightCtx r Γ rest
 
+/-- Every `let` on the evaluation spine is tight at `r`. -/
+def SpineTight (r : PName) : TyCtx → Choreo → Prop
+  | _, .val _            => True
+  | Γ, .app _ m          => SpineTight r Γ m
+  | Γ, .letIn t m1 m2    =>
+      (r ∉ pnChoreo Γ m1 → r ∉ pnTy t) ∧ SpineTight r Γ m1 ∧ SpineTight r (t :: Γ) m2
+  | Γ, .ite _ m _ _      => SpineTight r Γ m
+  | Γ, .select _ _ _ m   => SpineTight r Γ m
+  | Γ, .handle m _       => SpineTight r Γ m
+  | _, .raise _ _        => True
+  | _, .call _ _         => True
+
+theorem SpineTight.fill (r : PName) : ∀ (ctx : EvalCtx) (Γ : TyCtx) (m : Choreo),
+    SpineTight r Γ (ctx.fill m) → TightCtx r Γ ctx ∧ SpineTight r (ctx.boundVariables ++ Γ) m
+  | .nil, Γ, m, h => ⟨trivial, by simpa [EvalCtx.boundVariables, EvalCtx.fill] using h⟩
+  | .frame f rest, Γ, m, h => by
+      have h' : SpineTight r Γ (rest.fill m) := by
+        cases f <;> simp only [EvalCtx.fill, Frame.fill, SpineTight] at h
+        · exact h
+        · exact h
+        · exact h.2.1
+        · exact h
+      obtain ⟨h1, h2⟩ := SpineTight.fill r rest Γ m h'
+      exact ⟨h1, by simpa [EvalCtx.boundVariables] using h2⟩
+  | .ans (.letA t m1) rest, Γ, m, h => by
+      simp only [EvalCtx.fill, AnsCtx.fill, SpineTight] at h
+      obtain ⟨h1, h2⟩ := SpineTight.fill r rest (t :: Γ) m h.2.2
+      refine ⟨⟨h.1, h1⟩, ?_⟩
+      simpa [EvalCtx.boundVariables, AnsCtx.binders] using h2
+  | .ans (.selA _ _ _) rest, Γ, m, h => by
+      simp only [EvalCtx.fill, AnsCtx.fill, SpineTight] at h
+      obtain ⟨h1, h2⟩ := SpineTight.fill r rest Γ m h
+      exact ⟨h1, by simpa [EvalCtx.boundVariables, AnsCtx.binders] using h2⟩
+
+/-- A process not mentioned in `M` has no slack in it. -/
+theorem SpineTight.of_not_pn {r : PName} : ∀ {Γ : TyCtx} (M : Choreo),
+    r ∉ pnChoreo Γ M → SpineTight r Γ M
+  | _, .val _, _ => trivial
+  | _, .app v m, h => SpineTight.of_not_pn m (fun h' => h (by
+      simp only [pnChoreo, Finset.mem_union]; exact Or.inr h'))
+  | _, .letIn t m1 m2, h => by
+      simp only [pnChoreo, Finset.mem_union, not_or] at h
+      exact ⟨fun _ => h.1.1, SpineTight.of_not_pn m1 h.1.2, SpineTight.of_not_pn m2 h.2⟩
+  | _, .ite _ m _ _, h => SpineTight.of_not_pn m (fun h' => h (by
+      simp only [pnChoreo, Finset.mem_union]; exact Or.inl (Or.inl (Or.inr h'))))
+  | _, .select _ _ _ m, h => SpineTight.of_not_pn m (fun h' => h (by
+      simp only [pnChoreo, Finset.mem_union]; exact Or.inr h'))
+  | _, .handle m _, h => SpineTight.of_not_pn m (fun h' => h (by
+      simp only [pnChoreo, Finset.mem_union]; exact Or.inl h'))
+  | _, .raise _ _, _ => trivial
+  | _, .call _ _, _ => trivial
+
+/-- Full tightness implies spine tightness. -/
+theorem TightC.toSpine {r : PName} : ∀ {Γ : TyCtx} {M : Choreo}, TightC r Γ M → SpineTight r Γ M
+  | _, .val _, _ => trivial
+  | _, .app _ m, h => TightC.toSpine (M := m) h.2
+  | _, .letIn _ m1 m2, h => ⟨h.1, TightC.toSpine (M := m1) h.2.1, TightC.toSpine (M := m2) h.2.2⟩
+  | _, .ite _ m _ _, h => TightC.toSpine (M := m) h.1
+  | _, .select _ _ _ m, h => TightC.toSpine (M := m) h
+  | _, .handle m _, h => TightC.toSpine (M := m) h.1
+  | _, .raise _ _, _ => trivial
+  | _, .call _ _, _ => trivial
+
 theorem TightC.fill (r : PName) : ∀ (ctx : EvalCtx) (Γ : TyCtx) (m : Choreo),
     TightC r Γ (ctx.fill m) → TightCtx r Γ ctx ∧ TightC r (ctx.boundVariables ++ Γ) m
   | .nil, Γ, m, h => ⟨trivial, by simpa [EvalCtx.boundVariables, EvalCtx.fill] using h⟩

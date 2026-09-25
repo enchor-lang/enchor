@@ -701,7 +701,7 @@ theorem lem_chorNextStepEff
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ :∀ t ∈ Γ, Choreo.TyEffNodup t)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : List Effect) (p: PName)
     (hM : TypedC F D Θ Γ M τ ē)
-    (hp : p ∈ pnChoreo Γ M) (hTight : Choreo.TightC p Γ M) :
+    (hp : p ∈ pnChoreo Γ M) (hTight : Choreo.SpineTight p Γ M) :
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
     (∃ (ctx : EvalCtx) (Δ : Choreo),
         Steppable p Γ ctx ∧
@@ -762,7 +762,7 @@ theorem lem_chorNextStepEff
       obtain ⟨hq, hr, hm⟩ := Choreo.lem_inv_sel hM
       rw [not_or] at hpr
       simp [hpr] at hp
-      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m τ ē p hm hp (by simp only [Choreo.TightC] at hTight; exact hTight)
+      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m τ ē p hm hp (by simp only [Choreo.SpineTight] at hTight; exact hTight)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         exact Or.inl ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, Δ, Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpr]) hSteppable, hRedex, by simp [EvalCtx.fill, hDecomp]⟩
@@ -780,7 +780,7 @@ theorem lem_chorNextStepEff
     obtain ⟨_, hWFt, hm1ty, hm2ty⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hM
     -- simp only [semiANF] at hSANF
     by_cases hpm1 : p ∈ pnChoreo Γ m1
-    · have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m1 t ē p hm1ty hpm1 (by simp only [Choreo.TightC] at hTight; exact hTight.2.1)
+    · have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m1 t ē p hm1ty hpm1 (by simp only [Choreo.SpineTight] at hTight; exact hTight.2.1)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         exact Or.inl ⟨EvalCtx.frame (Frame.letL t m2) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex,
@@ -811,13 +811,13 @@ theorem lem_chorNextStepEff
           hIdx, by simp [EvalCtx.boundVariables]; exact hPnVal,
           by simp [EvalCtx.fill, Frame.fill, EvalCtx.boundVariables, hDecomp]⟩))
     · simp [pnChoreo, hpm1] at hp
-      have hT2 : Choreo.TightC p (t :: Γ) m2 := by
-        simp only [Choreo.TightC] at hTight; exact hTight.2.2
+      have hT2 : Choreo.SpineTight p (t :: Γ) m2 := by
+        simp only [Choreo.SpineTight] at hTight; exact hTight.2.2
       have hInd := fun h => lem_chorNextStepEff F D hWFF hWFD (by simp; exact ⟨hWFt, hΓ⟩) Θ m2 τ ē p hm2ty h hT2
       -- hp : p ∈ pnTy t ∪ pnChoreo (t :: Γ) m2
       -- hInd : p ∈ pnChoreo (t :: Γ) m2 → (4 IH cases for m2 at context t :: Γ)
       have hpt : p ∉ pnTy t := by
-        simp only [Choreo.TightC] at hTight; exact hTight.1 hpm1
+        simp only [Choreo.SpineTight] at hTight; exact hTight.1 hpm1
       -- p ∉ pnTy t (tightness) → p ∈ pnChoreo (t :: Γ) m2 (from hp)
       simp only [hpt, false_or] at hp
       match hInd hp with
@@ -874,7 +874,7 @@ theorem lem_chorNextStepEff
     -- simp only [semiANF] at hSANF
     by_cases hpm1 : p ∈ pnChoreo Γ m1
     · -- p ∈ pn(condition): apply IH to condition
-      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m1 (.baseat "Bool" q) ē p hcond hpm1 (by simp only [Choreo.TightC] at hTight; exact hTight.1)
+      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m1 (.baseat "Bool" q) ē p hcond hpm1 (by simp only [Choreo.SpineTight] at hTight; exact hTight)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         exact Or.inl ⟨EvalCtx.frame (Frame.ite q m2 m_else) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex,
@@ -962,7 +962,7 @@ theorem lem_chorNextStepEff
       | com p' q =>
         simp [pnChoreo, pnVal] at hp hpm1
         by_cases hpm2 : p ∈ pnChoreo Γ m
-        · have hInd2 := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m _ _ _ hm hpm2 (by simp only [Choreo.TightC] at hTight; exact hTight.2)
+        · have hInd2 := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m _ _ _ hm hpm2 (by simp only [Choreo.SpineTight] at hTight; exact hTight)
           match hInd2 with
           | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
             exact Or.inl ⟨EvalCtx.frame (Frame.appR (.com p' q)) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex,
@@ -1019,7 +1019,7 @@ theorem lem_chorNextStepEff
             contradiction
     · simp only [pnChoreo] at hpm1
       simp [hpm1] at hp
-      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m _ _ _ hm hp (by simp only [Choreo.TightC] at hTight; exact hTight.2)
+      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ Θ m _ _ _ hm hp (by simp only [Choreo.SpineTight] at hTight; exact hTight)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         exact Or.inl ⟨EvalCtx.frame (Frame.appR v) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex,
@@ -1056,7 +1056,7 @@ theorem lem_chorNextStepEff
   | handle m h =>
     by_cases hPnM : p ∈ pnChoreo Γ m
     · obtain ⟨t, ē', qs, rs, sig, hTySub, hEffSub, _, _, _, hSigF, hSigName, _, _, _, _, _, _, _, _, _, hMInner⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hM
-      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ _ m _ _ p hMInner hPnM (by simp only [Choreo.TightC] at hTight; exact hTight.1)
+      have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ _ m _ _ p hMInner hPnM (by simp only [Choreo.SpineTight] at hTight; exact hTight)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         exact Or.inl ⟨EvalCtx.frame (Frame.handle h) ctx, Δ, Steppable.frame _ _ _ _ hSteppable, hRedex, by simp [EvalCtx.fill, hDecomp]⟩
@@ -1151,7 +1151,7 @@ theorem lem_chorNextStep
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (p: PName)
     (hM : TypedC F D Θ [] M τ [])
-    (hp : p ∈ pnChoreo [] M) (hTight : Choreo.TightC p [] M) :
+    (hp : p ∈ pnChoreo [] M) (hTight : Choreo.SpineTight p [] M) :
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
      (∃ (ctx : EvalCtx) (Δ : Choreo),
         Steppable p [] ctx ∧
