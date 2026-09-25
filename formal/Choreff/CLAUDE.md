@@ -558,7 +558,9 @@ One spine-tight official term instead of per-process views; write-up `../GLOBAL_
 `spineRetight(All)`, `TypedC.narrowCtx`, `projection_completeness_spine`,
 `proj_spineRetight_other` (narrow steps at `r ≠ q`, pinned indices), `proj_spineRetight_self`
 (collapses at `q`), `GOfficial`/`GRel`, **`global_simulation`** (completeness half, handlers
-included), `GRel.init`.  Soundness half not started.
+included), `GRel.init`.
+`GlobalSound.lean`/`GlobalBisim.lean`: the soundness half and the packaged bisimulation
+(`gbisim_complete/_sound/_normalize/_init`), handler-free.
 
 ## Deriv/ (experiment, branch `derivation-epp`)
 

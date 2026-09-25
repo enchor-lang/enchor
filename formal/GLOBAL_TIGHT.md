@@ -98,7 +98,55 @@ and substitution collapses.
 - The price is the `narrow` prophecy rule (Stage 1).  Its threading through the
   metatheory was routine.
 
-**Remaining for a full bisimulation:**
+## Stage 4: the bisimulation with one official term, handler-free (done)
+
+`Bisim/GlobalSound.lean`, `Bisim/GlobalBisim.lean`.  All proved, standard axioms only.
+
+**What changed from the views proof.**  Every process projects the official term
+itself, so nothing is transported between views.
+- `lem_chorNextStep(Eff)` now needs only spine tightness (`SpineTight`, moved to
+  `Choreo/Semantics.lean`; `TightC.toSpine` keeps the views proof building).  Every
+  use of tightness in it was at an evaluation position.
+- `view_retight` becomes `retightAll_chain`.
+- The pairing arguments (`decomp_shared`, `sel_positions_agree`, `proj_offer_partner`,
+  `redex_label`) are reused unchanged.
+
+| name | statement |
+|---|---|
+| `g_redex_label` | an active process's step is at a redex of the official term, and the label determines the redex |
+| `g_active`, `g_passive` | acting/passive processes reach the projection of the re-tightened successor |
+| `g_soundness_tau/com/sel`, `g_soundness` | a step of the official term's projection is matched by a choreography step |
+| `g_selectCoherent` | the projection network is `SelectCoherent` (`net_soundness`'s premise) |
+| **`g_soundness_rel`** | soundness for any related network, through `net_soundness` |
+| `Choreo.spineRetight_same`, `GRel.norm`, `GRel.normRed`, `GRel.retightAll` | re-tightening only changes annotations; `.norm` steps and re-tightening keep the relation |
+| `GBisim`, **`gbisim_normalize`**, **`gbisim_complete`**, **`gbisim_sound`**, **`gbisim_init`** | the packaged bisimulation, as on the views branch |
+
+Hypotheses are the same as `derivation-bisim`'s `bisim_*`:
+- handler-free official term and procedure bodies (`NoHandle`, `NoHandleDefs`);
+- for soundness, the official term in normal form (`gbisim_normalize` supplies it);
+- `net_soundness`'s two network-side premises (typed result, distinct offer labels).
+
+## Stage 5 (next): handlers
+
+The completeness half already covers handlers (`global_simulation`).  Soundness uses
+handler-freeness in two places:
+- **`redex_label`** classifies only handler-free redexes.  Handler redexes need
+  classifying too: `handle` (the network's `pHandle`), `return_`/`retEarly`
+  (`pReturn`), and out-of-scope participants unrolling the handler's `fix`.
+- **`normalForm_of_same`**: with handlers, `commute`'s side condition reads `let`
+  annotations (through variables' types in `pnChoreo`).  So re-tightening can change
+  what is a normal form.  `gbisim_normalize` must then alternate `.norm` steps and
+  re-tightening, with a termination measure that ignores annotations
+  (`lambdaCount`/`commutePotential`, as in `DF/Measure.lean` on
+  `derivation-bisim`).
+
+Checked and not an obstacle: the `handle` rule's `SteppableAll` constrains only the
+context *between* `handle` and `raise`.  The outer context needs one steppable
+participant, as for any `.parts` step.  A blocking `let` between `handle` and `raise`
+is commuted out in normal forms whenever the handler's participants are not all
+blocked.
+
+**Remaining for a full bisimulation (as of stage 3; stage 4 did the handler-free part):**
 - The soundness half.  `derivation-bisim`'s `Bisim/Soundness.lean` is handler-free
   and views-based.  With one term, the view-transport parts (`view_decomp`,
   `redexAt_transport`, `normalForm_of_same`) are no longer needed.

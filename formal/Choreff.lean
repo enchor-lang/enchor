@@ -63,6 +63,8 @@ import Choreff.Bisim.Global
 import Choreff.Bisim.OfferNe
 import Choreff.Bisim.Soundness
 import Choreff.Bisim.Bisimulation
+import Choreff.Bisim.GlobalSound
+import Choreff.Bisim.GlobalBisim
 import Choreff.DF.Measure
 import Choreff.DF.Determinism
 import Choreff.DF.Nodup
