@@ -126,25 +126,76 @@ Hypotheses are the same as `derivation-bisim`'s `bisim_*`:
 - for soundness, the official term in normal form (`gbisim_normalize` supplies it);
 - `net_soundness`'s two network-side premises (typed result, distinct offer labels).
 
-## Stage 5 (next): handlers
+## Stage 5: handlers, analysis (not built)
 
 The completeness half already covers handlers (`global_simulation`).  Soundness uses
-handler-freeness in two places:
-- **`redex_label`** classifies only handler-free redexes.  Handler redexes need
-  classifying too: `handle` (the network's `pHandle`), `return_`/`retEarly`
-  (`pReturn`), and out-of-scope participants unrolling the handler's `fix`.
-- **`normalForm_of_same`**: with handlers, `commute`'s side condition reads `let`
-  annotations (through variables' types in `pnChoreo`).  So re-tightening can change
-  what is a normal form.  `gbisim_normalize` must then alternate `.norm` steps and
-  re-tightening, with a termination measure that ignores annotations
-  (`lambdaCount`/`commutePotential`, as in `DF/Measure.lean` on
-  `derivation-bisim`).
+handler-freeness only in `redex_label` (and in `normalForm_of_same`, see the end of
+this section).  Classifying the handler redexes shows three easy cases and two real
+obstacles.
 
-Checked and not an obstacle: the `handle` rule's `SteppableAll` constrains only the
-context *between* `handle` and `raise`.  The outer context needs one steppable
-participant, as for any `.parts` step.  A blocking `let` between `handle` and `raise`
-is commuted out in normal forms whenever the handler's participants are not all
-blocked.
+**Easy cases.**  At a participant `r` of a `handle`, `return_` or `retEarly` step,
+the projected root step is `pHandle` or `pReturn`: silent, and matched by that very
+choreography step.
+
+**Obstacle 1: `retEarly`'s side condition.**  `retEarly` fires only if the return
+annotation `T_ret` mentions no absent participant.  A handler participant `r` absent
+from the body projects to `handle ⊥ with ⟦H⟧_r` and returns at once.  If `T_ret` has
+slack at `r`:
+- the choreography must wait for the body to become a value;
+- the network does not wait;
+- `T_ret` is written in the program, so spine re-tightening does not tighten it.
+
+Two fixes:
+- **(1a) Build the erasure into the rule:**
+  `handle_p̄ M with H ↦^{A} let x : erase_A(T_ret) = M in H.retBody`, with
+  `A = p̄ \ pn(M)`, and no side condition.
+  - Typing is `strengthen`: it also drops `H.eff` from the row, because every `q ∈ A`
+    is a parameter of `H.eff`.  `retBody` then types under the narrower binder by
+    `narrowCtx`.
+  - Present participants follow with `handleRet` then one `narrow`.
+  - Absent participants follow with `pReturn` then the substitution collapse of
+    `proj_retight`.
+  - No new prophecy rule is needed.  The cost is moving `eraseP`/`strengthen` below
+    `thm_preservation`, and redoing `proj_retEarly_redex`.
+- **(1b)** Re-tighten `T_ret` as part of the spine.  This needs a *second* narrowing
+  rule, for handler annotations, including the `fix` that out-of-scope participants
+  project to.
+
+**Obstacle 2: out-of-scope observers unroll early.**  Take `s` out of scope of `H`
+(not a parameter of `H.eff`) but mentioned in its clauses, with no part in the body.
+- `s` projects to `fix … ⊥`, which unrolls at once (`pFix`, `pApp`) to the merged
+  offer it will wait on (`SlackSoundness.Early.s_unroll`).
+- If `retEarly` is enabled (some parameter is absent), this τ is matched by the
+  choreography's `retEarly` τ.
+- If every parameter is in the body, the choreography has no τ at all (e.g.
+  `handle_{p,q} com_{p,q}(…) with H`, clauses selecting towards `s`).  The τ must be
+  absorbed.  But `GRel` needs `N_s ⇝* ⟦M⟧_s`, and no prophecy step folds the unrolled
+  `fix` back.
+- So `g_soundness_rel` is **false as stated** once handlers are allowed.  The step is
+  harmless: internal and deterministic, and `s` then waits on an offer.  The
+  *relation* is what cannot express it.  Argued here, not yet machine-checked.
+
+Two fixes:
+- **(2a) EPP:** project an out-of-scope participant with no part in the body directly
+  to the unrolled form.  When such a participant leaves the body later, the network
+  unrolls behind the projection, which `⇝*` already allows.  The cost is a new
+  `ProjChoreo` case, rippling through every projection lemma.
+- **(2b) Relation:** let the network run ahead of the projection by silent steps,
+  `N_r ⇝* X` with `⟦M⟧_r →τ* X`.  Soundness absorbs such a step.  Completeness then
+  needs silent steps to commute with the matched step and with prophecy chains.
+  Processes are deterministic (`DF.net_diamond`) and prophecy has a strip lemma
+  (`ParRed.strip`), so this looks provable, but it is a new layer.
+
+**Normal forms.**  With handlers, `commute`'s side condition reads `let` annotations
+through variables' types.  So re-tightening can change what is a normal form, and
+`gbisim_normalize` must alternate `.norm` steps with re-tightening.  It then needs a
+termination measure that ignores annotations (`lambdaCount`/`commutePotential`, as in
+`DF/Measure.lean` on `derivation-bisim`).
+
+**Not an obstacle:** the `handle` rule's `SteppableAll` constrains only the context
+*between* `handle` and `raise`.  The outer context needs one steppable participant,
+as for any `.parts` step.  A blocking `let` between them is commuted out in normal
+forms whenever the handler's participants are not all blocked.
 
 **Remaining for a full bisimulation (as of stage 3; stage 4 did the handler-free part):**
 - The soundness half.  `derivation-bisim`'s `Bisim/Soundness.lean` is handler-free
