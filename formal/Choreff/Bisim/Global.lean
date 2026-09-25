@@ -535,7 +535,7 @@ theorem projection_completeness_spine (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hT : Choreo.TypedC F D Θ [] M₁ T ē) (hStep : Choreo.ChoreoStep F D [] M₁ μ M₂)
     (hN₁ : Projection F D hWFF hWFD ps M₁ N₁) (hN₂ : Projection F D hWFF hWFD ps M₂ N₂)
     (hps : pnChoreo [] M₁ ⊆ ps)
-    (hTight : ∀ r, Choreo.SpineTight r [] M₁) :
+    (hTight : ∀ r, Choreo.SpineTight r [] M₁) (hRT : StepRetTight M₁ M₂) :
     (∃ N', Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel N' ∧
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
         (fun r => (projTy T r, projEffRow ē r)) N' N₂) ∨
@@ -547,15 +547,15 @@ theorem projection_completeness_spine (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   cases hStep with
   | tau p qs ctx m m' hRed hp hStp =>
       have tc := fun r => (Choreo.SpineTight.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed ⟨p, hp, hStp.toA (tc p)⟩
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ rfl rfl) ⟨p, hp, hStp.toA (tc p)⟩
         (by simp) hN₁ hN₂ hps)
   | com p q ctx m m' hRed hSp hSq =>
       have tc := fun r => (Choreo.SpineTight.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ rfl rfl)
         ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp) hN₁ hN₂ hps)
   | sel p q l ctx m m' hRed hSp hSq =>
       have tc := fun r => (Choreo.SpineTight.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ rfl rfl)
         ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp) hN₁ hN₂ hps)
   | tau_norm p ctx m m' hRed =>
       refine Or.inr ⟨rfl, ⟨ctx, m, m', rfl, hRed⟩, ?_⟩
@@ -1128,7 +1128,7 @@ theorem global_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M M' : Choreo.Choreo}
     {μ : Choreo.EvalLabel} {N : Network.Network}
     (hM : GOfficial F D Θ T ē M) (hR : GRel F D hWFF hWFD D_n Θ T ē M N)
-    (hStep : Choreo.ChoreoStep F D [] M μ M') :
+    (hStep : Choreo.ChoreoStep F D [] M μ M') (hRT : StepRetTight M M') :
     GOfficial F D Θ T ē (Choreo.spineRetightAll Θ.toList M') ∧
     ((∃ N₂ N', Network.NetStepSilent_Star (projCEffSigs F) D_n N N₂ ∧
       Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
@@ -1166,7 +1166,7 @@ theorem global_simulation (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   have hPost : GRel F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList M') N₂' := by
     refine ⟨hN₂'.lookup_none_iff, fun r P hP => ?_⟩
     exact retightAll_chain hDn hWFFn hT' Θ.toList (hN₂'.lookup_some hP).2
-  rcases projection_completeness_spine hDn hWFFn hM.1 hStep hN₁ hN₂' hps hM.2 with
+  rcases projection_completeness_spine hDn hWFFn hM.1 hStep hN₁ hN₂' hps hM.2 hRT with
     ⟨Ñ, hNS, hStar⟩ | ⟨hτ, -, hStar⟩
   · exact Or.inl (gfinish hDn hWFFn hO''.1 hN₁.lookup_none_iff hRel hNS (GRel.pre hStar hPost))
   · exact Or.inr ⟨hτ, GRel.pre hRel (GRel.pre hStar hPost)⟩

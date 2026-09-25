@@ -21,6 +21,11 @@ open Choreo (Choreo ChoreoRed pnChoreo pnVal pnTy Same NoHandle TightC eraseCtx 
 open Network (Proc Ty TypedN ProcDef)
 open Prophecy (ProphecyProcRedStar)
 
+/-- A handler-free redex has no `retEarly` step, so its `RetTightHole` is vacuous. -/
+theorem RetTightHole.of_noHandle {Γ : Choreo.TyCtx} {m m' : Choreo} (h : NoHandle m) :
+    RetTightHole Γ m m' := by
+  intro hd m0 hm; subst hm; simp [NoHandle] at h
+
 -- ─── building a network pointwise ───────────────────────────────────────────
 
 theorem Network.build (ps : Finset PName) (R : PName → Proc → Prop)
@@ -376,7 +381,8 @@ theorem viewnet_step (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       obtain ⟨qs', rfl, hp'⟩ := hlbl
       have hpn := hR'.parts_sub_pn hp'
       obtain ⟨Y, V'', Q'', hY, hv'', hQ'', hc⟩ := view_active hDn hWFFn hv.typed hR' hnh' hS'.symm
-        hStpA hpn (fun hΓ' hT' hQ hQ' => (proj_parts_redex hDn hWFFn hΓ' hT' hR' hpn hQ hQ').1 hp') hQ
+        hStpA hpn (fun hΓ' hT' hQ hQ' => (proj_parts_redex hDn hWFFn hΓ' hT' hR'
+          (RetTightHole.of_noHandle (Choreo.NoHandle.fill ctx' hv.nh).1) hpn hQ hQ').1 hp') hQ
       cases hY with
       | step R R' ectx _ hRR =>
       refine ⟨_, Network.NetStep.tau p ectx R R' N₁ hQp hRR, ⟨fun r => by
@@ -391,7 +397,8 @@ theorem viewnet_step (hDn : IsProjProcDefs F D hWFF hWFD D_n)
           · exact ⟨_, rfl⟩
         obtain ⟨qr, rfl⟩ := hparts
         exact view_passive hDn hWFFn hvr.typed hRr hnhr hSr.symm
-          (fun hrm {_ _ _ _ _} hΓ' hT' hQ hQ' => (proj_parts_redex hDn hWFFn hΓ' hT' hRr hrm hQ hQ').2) hQr
+          (fun hrm {_ _ _ _ _} hΓ' hT' hQ hQ' => (proj_parts_redex hDn hWFFn hΓ' hT' hRr
+            (RetTightHole.of_noHandle (Choreo.NoHandle.fill ctxr hvr.nh).1) hrm hQ hQ').2) hQr
   | com p q ctx m m' hRed hSp hSq =>
       left
       cases hRed with

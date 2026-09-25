@@ -576,7 +576,7 @@ theorem redexAt.mem_pn {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo}
           simp only [pnLbl] at hp
           simp only [pnChoreo, Finset.mem_union]
           exact Or.inr (Choreo.pnEff_sub_pnCHandler Γ _ (by simpa [Choreo.pnEff] using hp))
-      | retEarly h m _ _ =>
+      | retEarly h m _ =>
           simp only [pnLbl, Finset.mem_sdiff] at hp
           simp only [pnChoreo, Finset.mem_union]
           exact Or.inr (Choreo.pnEff_sub_pnCHandler Γ _ (by simpa [Choreo.pnEff] using hp.1))
@@ -803,7 +803,8 @@ theorem view_soundness_tau (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         have hpn := hRn.parts_sub_pn hs'
         obtain ⟨Y', V'', Q'', hY', hv'', hQ'', hc⟩ := view_active hDn hWFFn hv.typed hRn
           (hnh'.of_same hSn) hSn.symm hStpA hpn
-          (fun hΓ' hT' hQa hQb => (proj_parts_redex hDn hWFFn hΓ' hT' hRn hpn hQa hQb).1 hs') hQ
+          (fun hΓ' hT' hQa hQb => (proj_parts_redex hDn hWFFn hΓ' hT' hRn
+            (RetTightHole.of_noHandle (Choreo.NoHandle.fill ctxV hv.nh).1) hpn hQa hQb).1 hs') hQ
         have hdet := (DF.ProcStep.det hWFFn hWFDn hPS hY' (DF.ProjChoreo.nd hQ).offerNodup).2 rfl
         exact ⟨V'', Q'', hv'', hQ'', hdet ▸ hc⟩
       · rw [Finmap.lookup_insert_of_ne _ hsr] at hY
@@ -816,7 +817,8 @@ theorem view_soundness_tau (hDn : IsProjProcDefs F D hWFF hWFD D_n)
           · exact ⟨_, rfl⟩
         exact view_passive hDn hWFFn hvs.typed hRn (hnh'.of_same hSn) hSn.symm
           (fun hrm {_ _ _ _ _} hΓ' hT' hQa hQb =>
-            (proj_parts_redex hDn hWFFn hΓ' hT' hRn hrm hQa hQb).2) hQs
+            (proj_parts_redex hDn hWFFn hΓ' hT' hRn
+              (RetTightHole.of_noHandle (Choreo.NoHandle.fill ctxV hvs.nh).1) hrm hQa hQb).2) hQs
 
 -- ─── soundness: a communication step ────────────────────────────────────────
 

@@ -160,6 +160,7 @@ theorem gbisim_complete (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   have hnh' : NoHandle (Choreo.spineRetightAll Θ.toList M') :=
     (hB.nh.step hDnh hStep).of_same (Choreo.spineRetightAll_same Θ.toList M').symm
   obtain ⟨hOff, hrest⟩ := global_simulation hDn hWFFn hB.official hB.rel hStep
+    (fun ctx m m' hM _ => RetTightHole.of_noHandle (Choreo.NoHandle.fill ctx (hM ▸ hB.nh)).1)
   rcases hrest with ⟨N₂, N'', h1, h2, h3⟩ | ⟨hμ, h3⟩
   · exact Or.inr ⟨N₂, N'', h1, h2, ⟨hOff, hnh', h3⟩⟩
   · exact Or.inl ⟨hμ, ⟨hOff, hnh', h3⟩⟩

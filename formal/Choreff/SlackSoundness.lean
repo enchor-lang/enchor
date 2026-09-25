@@ -291,13 +291,7 @@ theorem early_step :
   have hr : r ∈ H.eff.params.toFinset \ Choreo.pnChoreo ([] : Choreo.TyCtx) body := by
     simp [Choreo.pnChoreo, Choreo.pnVal]
   exact ChoreoStep.tau r _ EvalCtx.nil _ _
-    (Choreo.ChoreoRed.retEarly H body (by simp [Choreo.pnChoreo, Choreo.pnVal]; decide)
-      (by
-        intro s hs hns hty
-        -- `H.retVarTy = Bool@q`, and `q` is in the body
-        simp only [Choreo.CHandler.retVarTy, Choreo.pnTy, Finset.mem_singleton] at hty
-        subst hty
-        exact hns (by simp [Choreo.pnChoreo, Choreo.pnVal]))) hr
+    (Choreo.ChoreoRed.retEarly H body (by simp [Choreo.pnChoreo, Choreo.pnVal]; decide)) hr
     (Choreo.Steppable.hole r [])
 
 /-- The remaining gap (see `DERIVATION_BISIM.md`, stage 5): after the early

@@ -999,6 +999,20 @@ theorem proj_letIn_shape {Γ : Choreo.TyCtx} {r : PName} {T : Choreo.Ty} {M1 M2 
   | letIn_in _ _ _ _ P1 P2 hp h1 h2 => exact Or.inl ⟨P1, P2, rfl, h1, h2, hp⟩
   | letIn_obs _ _ _ _ P2 hp h2 => exact Or.inr ⟨hp, h2⟩
 
+/-- A `retEarly` step whose result `let` is tight at the absent participants: its
+return annotation mentions none of them.  The rule no longer requires this (branch
+`global-tight`: the choreography after a step is re-tightened instead); the
+step-by-step `projection_completeness` still needs it, and every handler-free step
+satisfies it vacuously. -/
+def RetTightHole (Γ : Choreo.TyCtx) (m m' : Choreo) : Prop :=
+  ∀ (h : Choreo.CHandler) (m0 : Choreo), m = .handle m0 h → m' = .letIn h.retVarTy m0 h.retBody →
+    ∀ s ∈ h.eff.params, s ∉ pnChoreo Γ m0 → s ∉ pnTy h.retVarTy
+
+/-- `RetTightHole` at every decomposition of a step. -/
+def StepRetTight (M M' : Choreo) : Prop :=
+  ∀ (ctx : Choreo.EvalCtx) (m m' : Choreo), M = ctx.fill m → M' = ctx.fill m' →
+    RetTightHole (ctx.boundVariables ++ []) m m'
+
 /-- (return-early)  `handle_p̄ M with H ↦^{p̄ \ pn(M)} let x = M in H.retBody`.
 
 * a participant with no part in the body has `handle ⊥ with ⟦H⟧`, which `pReturn`s
@@ -1132,7 +1146,7 @@ theorem proj_parts_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     {m m' : Choreo} {ps : Finset PName} {T : Choreo.Ty} {ē : List Effect} {r : PName}
     {Q Q' : Proc}
     (hT : Choreo.TypedC F D Θ Γ m T ē) (hRed : ChoreoRed F D Γ m (.parts ps) m')
-    (hr : r ∈ pnChoreo Γ m)
+    (hRT : RetTightHole Γ m m') (hr : r ∈ pnChoreo Γ m)
     (hQ : ProjChoreo F D hWFF hWFD r Γ m Q) (hQ' : ProjChoreo F D hWFF hWFD r Γ m' Q') :
     (r ∈ ps → ∃ X, Network.ProcStep (projCEffSigs F) D_n Q .silent X ∧
         ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
@@ -1181,8 +1195,8 @@ theorem proj_parts_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   | ifFalse p mt me => exact pin (proj_ite_redex (b := false) hQ (by simpa using hQ'))
   | def_ f ps qs t ē' body hD hLen hNodup => exact pin (proj_def_redex hDn hD hLen hNodup hr hQ hQ')
   | return_ h v => exact pin (proj_return_redex hDn hWFFn hΓ hT hr hQ hQ')
-  | retEarly h m hCond hTight =>
-      obtain ⟨hin, hout⟩ := proj_retEarly_redex hDn hWFFn hΓ hT hCond hTight hQ hQ'
+  | retEarly h m hCond =>
+      obtain ⟨hin, hout⟩ := proj_retEarly_redex hDn hWFFn hΓ hT hCond (hRT h m rfl rfl) hQ hQ'
       refine ⟨fun hp => ?_, ?_⟩
       · obtain ⟨X, hX, hXQ⟩ := hin hp
         exact ⟨X, .step _ _ [] _ hX, hXQ⟩
@@ -1280,7 +1294,7 @@ theorem Choreo.ChoreoRed.parts_sub_pn {F : List Choreo.CEffSig} {D : List Choreo
       intro x hx
       simp only [pnChoreo, Finset.mem_union]
       exact Or.inr (Choreo.pnEff_sub_pnCHandler Γ h (by simpa [Choreo.pnEff] using hx))
-  | retEarly h m _ _ =>
+  | retEarly h m _ =>
       intro x hx
       simp only [Finset.mem_sdiff] at hx
       simp only [pnChoreo, Finset.mem_union]
@@ -1350,6 +1364,7 @@ theorem projection_completeness_red (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     {ps : Finset PName} {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] (ctx.fill m) T ē)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m lbl m')
+    (hRT : RetTightHole (ctx.boundVariables ++ []) m m')
     (hOKA : Choreo.StepOKA [] lbl ctx) (hNorm : lbl ≠ .norm)
     (hN₁ : Projection F D hWFF hWFD ps (ctx.fill m) N₁)
     (hN₂ : Projection F D hWFF hWFD ps (ctx.fill m') N₂)
@@ -1400,7 +1415,7 @@ theorem projection_completeness_red (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       have hpm : p ∈ pnChoreo (ctx.boundVariables ++ []) m := hRed.parts_sub_pn hp
       obtain ⟨P₁, P₂, h1, h2⟩ := lookupOf hpm
       obtain ⟨Y, hY, hYs⟩ := proj_ctx_lift_step hDn hWFFn ctx hΓ hT hRed hOK hStp hpm
-        (fun {_ _ _ _ _} hΓ' hT' hQ hQ' => (proj_parts_redex hDn hWFFn hΓ' hT' hRed hpm hQ hQ').1 hp)
+        (fun {_ _ _ _ _} hΓ' hT' hQ hQ' => (proj_parts_redex hDn hWFFn hΓ' hT' hRed hRT hpm hQ hQ').1 hp)
         (proj₁ h1) (proj₂ h2)
       cases hY with
       | step R R' ectx _ hR =>
@@ -1410,7 +1425,7 @@ theorem projection_completeness_red (hDn : IsProjProcDefs F D hWFF hWFD D_n)
           · subst hrp; exact Or.inr ⟨_, _, Finmap.lookup_insert _, h2, hYs⟩
           · rw [Finmap.lookup_insert_of_ne _ hrp]
             exact passive r (fun hrm {_ _ _ _ _} hΓ' hT' hQ hQ' =>
-              (proj_parts_redex hDn hWFFn hΓ' hT' hRed hrm hQ hQ').2)
+              (proj_parts_redex hDn hWFFn hΓ' hT' hRed hRT hrm hQ hQ').2)
   | com p q =>
       obtain ⟨hStpP, hStpQ⟩ := hOKA
       have hOK' : True := trivial
@@ -1507,7 +1522,7 @@ theorem projection_completeness (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hN₁ : Projection F D hWFF hWFD ps M₁ N₁) (hN₂ : Projection F D hWFF hWFD ps M₂ N₂)
     (hps : pnChoreo [] M₁ ⊆ ps)
     -- the annotated view is tight at every process (see `DERIVATION_BISIM.md`)
-    (hTight : ∀ r, Choreo.TightC r [] M₁) :
+    (hTight : ∀ r, Choreo.TightC r [] M₁) (hRT : StepRetTight M₁ M₂) :
     (∃ N', Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel N' ∧
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
         (fun r => (projTy T r, projEffRow ē r)) N' N₂) ∨
@@ -1519,16 +1534,16 @@ theorem projection_completeness (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   cases hStep with
   | tau p qs ctx m m' hRed hp hStp =>
       have tc := fun r => (Choreo.TightC.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed ⟨p, hp, hStp.toA (tc p)⟩ (by simp)
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ rfl rfl) ⟨p, hp, hStp.toA (tc p)⟩ (by simp)
         hN₁ hN₂ hps)
   | com p q ctx m m' hRed hSp hSq =>
       have tc := fun r => (Choreo.TightC.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ rfl rfl)
         ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp)
         hN₁ hN₂ hps)
   | sel p q l ctx m m' hRed hSp hSq =>
       have tc := fun r => (Choreo.TightC.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ rfl rfl)
         ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp)
         hN₁ hN₂ hps)
   | tau_norm p ctx m m' hRed =>

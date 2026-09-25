@@ -1491,7 +1491,7 @@ theorem lem_proj_redex_to_redex
             cases hM with
             | val _ _ vP hv =>
               exact ⟨_, _, Network.ProcRed.pReturn _ _⟩
-          | retEarly _ _ hCond _ =>
+          | retEarly _ _ hCond =>
             -- (return-early): `r` has no part in the body, so its projection is
             -- `handle ⊥ with ⟦h⟧`, which returns
             obtain ⟨rfl, rfl⟩ := hHandle
@@ -1518,7 +1518,7 @@ theorem lem_proj_redex_to_redex
             obtain ⟨rfl, rfl⟩ := hHandle
             simp [pnLbl] at hp
             contradiction
-          | retEarly _ _ hCond _ =>
+          | retEarly _ _ hCond =>
             obtain ⟨rfl, rfl⟩ := hHandle
             simp only [pnLbl, Finset.mem_sdiff, List.mem_toFinset] at hp
             exact absurd hp.1 hps
@@ -1539,7 +1539,7 @@ theorem lem_proj_redex_to_redex
              obtain ⟨rfl, rfl⟩ := hHandle
              simp [pnLbl] at hp
              contradiction
-           | retEarly _ _ hCond _ =>
+           | retEarly _ _ hCond =>
              obtain ⟨rfl, rfl⟩ := hHandle
              simp only [pnLbl, Finset.mem_sdiff, List.mem_toFinset] at hp
              exact absurd hp.1 hps
@@ -1705,7 +1705,7 @@ private lemma choreoRed_mem_of_label {F : List CEffSig} {D : List CProcDef} {Γ 
       simp only [CHandler.eff] at hp
       simp only [pnChoreo, pnCHandler, Choreo.pnEff, Finset.mem_union]
       tauto
-  | retEarly h m _ _ =>
+  | retEarly h m _ =>
       simp only [pnLbl, Finset.mem_sdiff] at hp
       obtain ⟨eff, tx, tk, eb, tr, rb⟩ := h
       simp only [CHandler.eff] at hp
@@ -2067,7 +2067,7 @@ private lemma raise_frame_direct_absurd {F : List CEffSig} {D : List CProcDef} {
         -- put the (value-argument) H'-side first so its disjunct is trivial
         exact raise_vs_raise_absurd (Ne.symm hHNe) hp hpMem ctx0'' Γ ctx0'
           hSteppableAll'' hSteppableAll' hEqFill.symm
-      | retEarly h'' m'' hCond _ =>
+      | retEarly h'' m'' hCond =>
         -- `p ∈ H.eff.params` puts `p` in the body's participants, but the early
         -- return acts exactly on the participants *outside* the body
         injection hEq with hEqFill hHeq
@@ -2335,7 +2335,7 @@ lemma lem_normalForm_unique_decomp
             | return_ _ v =>
               injection hEq with hXv _
               exact evalCtx_fill_not_val hRed2p hXv
-            | retEarly h2 m2' hCond _ =>
+            | retEarly h2 m2' hCond =>
               -- the early return acts outside the body, `p`'s redex is inside it
               injection hEq with hEqFill hHeq
               simp only [pnLbl, Finset.mem_sdiff] at hpLbl
@@ -2360,7 +2360,7 @@ lemma lem_normalForm_unique_decomp
               | return_ _ v' =>
                 injection hEq3 with hXv _
                 exact evalCtx_fill_not_val hRed2q hXv
-              | retEarly h2' m2'' hCond' _ =>
+              | retEarly h2' m2'' hCond' =>
                 injection hEq3 with hEqFill' hHeq'
                 simp only [pnLbl, Finset.mem_sdiff] at hpLbl'
                 exact absurd (hEqFill' ▸ redexAt_mem_fill
@@ -2445,7 +2445,7 @@ lemma lem_normalForm_unique_decomp
                 exists (EvalCtx.frame (Frame.handle H) rest2), Δ2
                 simp [EvalCtx.fill, Frame.fill, hEq]
                 exists Δ2'
-            | retEarly h2 m2' hCond _ =>
+            | retEarly h2 m2' hCond =>
               injection hEq2 with hEqFill hHeq
               simp only [pnLbl, Finset.mem_sdiff] at hpLbl
               refine absurd ?_ hpLbl.2
@@ -2719,7 +2719,7 @@ lemma lem_normalForm_unique_decomp
             -- Δ1 is a redex at it.
             exact (raise_vs_ctx0_absurd ctx0 Γ rest1 Δ1 hSteppableAll hNotBound hpLbl hpLbl
               hEqFill hSteppableRest1 hRed1p hRed1p hNormSub).elim
-          | retEarly h2 m2' hCond _ =>
+          | retEarly h2 m2' hCond =>
             injection hΔ with hEqFill hHeq
             simp only [pnLbl, Finset.mem_sdiff] at hpLbl
             refine absurd ?_ hpLbl.2

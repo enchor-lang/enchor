@@ -419,7 +419,7 @@ theorem red_transport {F : List CEffSig} {D : List CProcDef} {Γ Γ' : TyCtx}
         eraseFrame_shift, eraseFrame_shift, hbc, hf, ha, hm]
   | handle sig ctx h v _ _ _ _ => simp [NoHandle] at hnh
   | return_ h v => simp [NoHandle] at hnh
-  | retEarly h m _ _ => simp [NoHandle] at hnh
+  | retEarly h m _ => simp [NoHandle] at hnh
 
 end Choreff.Choreo
 

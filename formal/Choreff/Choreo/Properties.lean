@@ -4050,7 +4050,7 @@ theorem lem_preservationSmall
       -- Goal: TypedC F D Θ Γ (substChoreo 0 v h.retBody) t ē
       have h' := lem_varSub_choreo F D hWFF hWFD (pnTy h.contVarTy) _ Γ h.retBody v t h.retVarTy ē hRet (lem_val_EffectFree F D _ _ _ _ _ hm)
       exact lem_pctx_extend F D _ _ _ _ _ _ h' hTkPn
-    | retEarly h_e m_e hCond hTight =>
+    | retEarly h_e m_e hCond =>
       -- (return-early): the handler is inert, so it becomes a `let`
       simp only [Choreo.handle.injEq] at hEq
       obtain ⟨rfl, rfl⟩ := hEq

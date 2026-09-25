@@ -181,13 +181,16 @@ theorem g_soundness_tau (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         have hpn := hRedM.parts_sub_pn hps
         have hStpA := hStp.toA (SpineTight.fill s ctxM [] ΔM (hM.2 s)).1
         obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hDn hWFFn hM.1 hRedM hStpA hpn
-          (fun hΓ' hT' hQa hQb => (proj_parts_redex hDn hWFFn hΓ' hT' hRedM hpn hQa hQb).1 hps) hQ
+          (fun hΓ' hT' hQa hQb => (proj_parts_redex hDn hWFFn hΓ' hT' hRedM
+            (RetTightHole.of_noHandle (Choreo.NoHandle.fill ctxM hnh).1) hpn hQa hQb).1 hps) hQ
         have hdet := (DF.ProcStep.det hWFFn hWFDn hPS hY' (DF.ProjChoreo.nd hQ).offerNodup).2 rfl
         exact ⟨Q'', hQ'', hdet ▸ hc⟩
       · rw [Finmap.lookup_insert_of_ne _ hsr] at hY
         exact g_passive hDn hWFFn hM.1 hRedM
           (fun hrm {_ _ _ _ _} hΓ' hT' hQa hQb =>
-            (proj_parts_redex hDn hWFFn hΓ' hT' hRedM hrm hQa hQb).2) (hV.lookup_some hY).2
+            (proj_parts_redex hDn hWFFn hΓ' hT' hRedM
+              (RetTightHole.of_noHandle (Choreo.NoHandle.fill ctxM hnh).1) hrm hQa hQb).2)
+          (hV.lookup_some hY).2
 
 /-- **Soundness for `com`**: a `com p q` step of the official term's projection is
 matched by a `com p q` step of the official term. -/

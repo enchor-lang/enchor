@@ -694,7 +694,7 @@ theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
           have := hpnRet (hpnsub hx)
           exact hpn (Finset.mem_union_right _ this)
 
-  | retEarly h m hCond hTight =>
+  | retEarly h m hCond =>
       have hpnRet : pnChoreo (h.retVarTy :: Γ) h.retBody ⊆ pnCHandler Γ h := by
         cases h; intro x hx; simp only [pnCHandler, Choreo.CHandler.retBody,
           Choreo.CHandler.retVarTy, Finset.mem_union] at hx ⊢; tauto

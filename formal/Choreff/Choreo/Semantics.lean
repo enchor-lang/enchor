@@ -447,14 +447,13 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   -- or through the type of whatever produces it.  So the handler is inert, and the
   -- participants with no part in the body may run the return clause at once — which is
   -- exactly what their projection `handle ⊥ with ⟦H⟧` does (`ProcRed.pReturn`).
-  -- The second side condition is *tightness of the return annotation*: the type
-  -- `T_ret` may not mention a participant that has no part in the body.  Without
-  -- it the returning process would project the `let` as `(λ x. ⟦P_ret⟧) ⊥`, one β
-  -- behind the `pReturn` its network already took (the `let`-slack problem, now in
-  -- the handler's annotation).
+  -- There is no condition on the return annotation `T_ret` (branch `global-tight`):
+  -- as for any `let`, the annotation stands for a choice of typing derivation, and
+  -- the choreography after a step is re-tightened (`Bisim/Global.lean`).  If `T_ret`
+  -- mentions a participant absent from the body, the `let` this step produces is
+  -- slack there until re-tightening erases it.
   | retEarly (h : CHandler) (m : Choreo) :
       ¬ (h.eff.params.toFinset ⊆ pnChoreo Γ m) →
-      (∀ s ∈ h.eff.params, s ∉ pnChoreo Γ m → s ∉ pnTy h.retVarTy) →
       ChoreoRed F D Γ
         (.handle m h)
         (.parts (h.eff.params.toFinset \ pnChoreo Γ m))
