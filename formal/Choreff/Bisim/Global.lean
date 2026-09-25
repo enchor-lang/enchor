@@ -547,15 +547,15 @@ theorem projection_completeness_spine (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   cases hStep with
   | tau p qs ctx m m' hRed hp hStp =>
       have tc := fun r => (Choreo.SpineTight.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ rfl rfl) ⟨p, hp, hStp.toA (tc p)⟩
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl) ⟨p, hp, hStp.toA (tc p)⟩
         (by simp) hN₁ hN₂ hps)
   | com p q ctx m m' hRed hSp hSq =>
       have tc := fun r => (Choreo.SpineTight.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ rfl rfl)
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl)
         ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp) hN₁ hN₂ hps)
   | sel p q l ctx m m' hRed hSp hSq =>
       have tc := fun r => (Choreo.SpineTight.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ rfl rfl)
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl)
         ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp) hN₁ hN₂ hps)
   | tau_norm p ctx m m' hRed =>
       refine Or.inr ⟨rfl, ⟨ctx, m, m', rfl, hRed⟩, ?_⟩

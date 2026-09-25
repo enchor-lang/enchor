@@ -22,8 +22,8 @@ open Network (Proc Ty TypedN ProcDef)
 open Prophecy (ProphecyProcRedStar)
 
 /-- A handler-free redex has no `retEarly` step, so its `RetTightHole` is vacuous. -/
-theorem RetTightHole.of_noHandle {Γ : Choreo.TyCtx} {m m' : Choreo} (h : NoHandle m) :
-    RetTightHole Γ m m' := by
+theorem RetTightHole.of_noHandle {Γ : Choreo.TyCtx} {m m' : Choreo} {lbl : Choreo.CLabel}
+    (h : NoHandle m) : RetTightHole Γ m lbl m' := by
   intro hd m0 hm; subst hm; simp [NoHandle] at h
 
 -- ─── building a network pointwise ───────────────────────────────────────────
