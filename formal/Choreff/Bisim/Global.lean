@@ -67,6 +67,256 @@ mutual
           pnChoreo_agree br (List.Forall₂.cons Iff.rfl h)]
 end
 
+-- ─── the evaluation spine ───────────────────────────────────────────────────
+--
+-- Evaluation positions: `V •`, `if_p • …`, `let x = • in M`, `handle • with H`,
+-- `let x = M in •`, `select_{p,q} l •`.  Values, branches and handler clauses are
+-- off the spine.
+
+/-- Every `let` on the evaluation spine is tight at `r`. -/
+def SpineTight (r : PName) : TyCtx → Choreo → Prop
+  | _, .val _            => True
+  | Γ, .app _ m          => SpineTight r Γ m
+  | Γ, .letIn t m1 m2    =>
+      (r ∉ pnChoreo Γ m1 → r ∉ pnTy t) ∧ SpineTight r Γ m1 ∧ SpineTight r (t :: Γ) m2
+  | Γ, .ite _ m _ _      => SpineTight r Γ m
+  | Γ, .select _ _ _ m   => SpineTight r Γ m
+  | Γ, .handle m _       => SpineTight r Γ m
+  | _, .raise _ _        => True
+  | _, .call _ _         => True
+
+theorem SpineTight.fill (r : PName) : ∀ (ctx : EvalCtx) (Γ : TyCtx) (m : Choreo),
+    SpineTight r Γ (ctx.fill m) → TightCtx r Γ ctx ∧ SpineTight r (ctx.boundVariables ++ Γ) m
+  | .nil, Γ, m, h => ⟨trivial, by simpa [EvalCtx.boundVariables, EvalCtx.fill] using h⟩
+  | .frame f rest, Γ, m, h => by
+      have h' : SpineTight r Γ (rest.fill m) := by
+        cases f <;> simp only [EvalCtx.fill, Frame.fill, SpineTight] at h
+        · exact h
+        · exact h
+        · exact h.2.1
+        · exact h
+      obtain ⟨h1, h2⟩ := SpineTight.fill r rest Γ m h'
+      exact ⟨h1, by simpa [EvalCtx.boundVariables] using h2⟩
+  | .ans (.letA t m1) rest, Γ, m, h => by
+      simp only [EvalCtx.fill, AnsCtx.fill, SpineTight] at h
+      obtain ⟨h1, h2⟩ := SpineTight.fill r rest (t :: Γ) m h.2.2
+      refine ⟨⟨h.1, h1⟩, ?_⟩
+      simpa [EvalCtx.boundVariables, AnsCtx.binders] using h2
+  | .ans (.selA _ _ _) rest, Γ, m, h => by
+      simp only [EvalCtx.fill, AnsCtx.fill, SpineTight] at h
+      obtain ⟨h1, h2⟩ := SpineTight.fill r rest Γ m h
+      exact ⟨h1, by simpa [EvalCtx.boundVariables, AnsCtx.binders] using h2⟩
+
+/-- Re-tighten, at `q`, every `let` on the evaluation spine whose bound term no
+longer involves `q`. -/
+def spineRetight (q : PName) : TyCtx → Choreo → Choreo
+  | _, .val v           => .val v
+  | Γ, .app v m         => .app v (spineRetight q Γ m)
+  | Γ, .letIn t m1 m2   =>
+      if q ∈ pnChoreo Γ (spineRetight q Γ m1) then
+        .letIn t (spineRetight q Γ m1) (spineRetight q (t :: Γ) m2)
+      else
+        .letIn (eraseP q t) (spineRetight q Γ m1) (spineRetight q (eraseP q t :: Γ) m2)
+  | Γ, .ite p m m1 m2   => .ite p (spineRetight q Γ m) m1 m2
+  | Γ, .select p r l m  => .select p r l (spineRetight q Γ m)
+  | Γ, .handle m h      => .handle (spineRetight q Γ m) h
+  | _, .raise e v       => .raise e v
+  | _, .call f ps       => .call f ps
+
+section Narrow
+
+variable {F : List CEffSig} {D : List CProcDef}
+
+/-- **Choreo narrowing**: typing survives a pointwise-narrower context. -/
+theorem TypedC.narrowCtx (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {Θ : PCtx} {Γ : TyCtx} {M : Choreo} {T : Ty} {ē : List Effect}
+    (hM : TypedC F D Θ Γ M T ē) : ∀ {Γ' : TyCtx}, CtxSub Γ' Γ → TypedC F D Θ Γ' M T ē := by
+  induction hM with
+  | com Θ Γ q r α hq hr => intro Γ' _; exact .com _ _ q r α hq hr
+  | sel Θ Γ q r l m t ē hq hr hm ih => intro Γ' hs; exact .sel _ _ q r l _ t ē hq hr (ih hs)
+  | var Θ Γ x t hl hpn =>
+      intro Γ' hs
+      obtain ⟨a, ha, hat⟩ := hs.lookup hl
+      rcases hat with rfl | hsub
+      · exact .var _ _ x a ha hpn
+      · exact .sub _ _ _ a t [] [] (.var _ _ x a ha
+          (Finset.Subset.trans (lem_pn_subset_ty_sub _ _ hsub) hpn))
+          (TySub.rebase hsub hpn) ⟨by simp [pnEffRow], List.Subset.refl _, by simp [EffRowNodup]⟩
+  | const Θ Γ c q hq => intro Γ' _; exact .const _ _ c q hq
+  | abs Θ Γ t t' ps ē body hBody hNodup hPn ih =>
+      intro Γ' hs; exact .abs _ _ t t' ps ē _ (ih (.cons (Or.inl rfl) hs)) hNodup hPn
+  | app Θ Γ v m t t' ps ē hv hm ihv ihm =>
+      intro Γ' hs; exact .app _ _ _ _ t t' ps ē (ihv hs) (ihm hs)
+  | ite Θ Γ m m1 m2 q t ē hq hm hm1 hm2 ihm ih1 ih2 =>
+      intro Γ' hs; exact .ite _ _ _ _ _ q t ē hq (ihm hs) (ih1 hs) (ih2 hs)
+  | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ih1 ih2 =>
+      intro Γ' hs; exact .letIn _ _ t1 t2 _ _ ē ht (ih1 hs) (ih2 (.cons (Or.inl rfl) hs))
+  | call Θ Γ f ps qs t ē body hDef hLen hNodup hPn =>
+      intro Γ' _; exact .call _ _ f ps qs t ē body hDef hLen hNodup hPn
+  | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm
+      ihEff ihRet ihm =>
+      intro Γ' hs
+      exact .handle _ _ _ h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn
+        (ihEff (.cons (Or.inl rfl) (.cons (Or.inl rfl) hs))) (ihRet (.cons (Or.inl rfl) hs))
+        (ihm hs)
+  | raise Θ Γ sig eff v hSig hName hLen hNodup hPs hV ihV =>
+      intro Γ' hs; exact .raise _ _ sig eff _ hSig hName hLen hNodup hPs (ihV hs)
+  | sub Θ Γ m t₁ t₂ ē₁ ē₂ hm hts hes ih =>
+      intro Γ' hs; exact .sub _ _ _ _ _ _ _ (ih hs) hts hes
+
+/-- **The spine-retightened term is typed, at the same type, and spine-tight at `q`.** -/
+theorem spineRetight_typed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (q : PName)
+    {Θ : PCtx} {Γ : TyCtx} {M : Choreo} {T : Ty} {ē : List Effect}
+    (hM : TypedC F D Θ Γ M T ē) (hΓ : ∀ t ∈ Γ, TyEffNodup t) :
+    ∀ {Γ' : TyCtx}, CtxSub Γ' Γ →
+      TypedC F D Θ Γ' (spineRetight q Γ' M) T ē ∧ SpineTight q Γ' (spineRetight q Γ' M) := by
+  induction hM with
+  | com Θ Γ a b α ha hb => intro Γ' _; exact ⟨.com _ _ a b α ha hb, trivial⟩
+  | sel Θ Γ a b l m t ē ha hb hm ih =>
+      intro Γ' hs
+      obtain ⟨h1, h2⟩ := ih hΓ hs
+      exact ⟨.sel _ _ a b l _ t ē ha hb h1, h2⟩
+  | var Θ Γ x t hl hpn =>
+      intro Γ' hs
+      exact ⟨TypedC.narrowCtx hWFF hWFD (.var _ _ x t hl hpn) hs, trivial⟩
+  | const Θ Γ c a ha => intro Γ' _; exact ⟨.const _ _ c a ha, trivial⟩
+  | abs Θ Γ t t' ps ē body hBody hNodup hPn ih =>
+      intro Γ' hs
+      exact ⟨TypedC.narrowCtx hWFF hWFD (.abs _ _ t t' ps ē _ hBody hNodup hPn) hs, trivial⟩
+  | app Θ Γ v m t t' ps ē hv hm ihv ihm =>
+      intro Γ' hs
+      obtain ⟨hm1, hm2⟩ := ihm hΓ hs
+      exact ⟨.app _ _ _ _ t t' ps ē (TypedC.narrowCtx hWFF hWFD hv hs) hm1, hm2⟩
+  | ite Θ Γ m m1 m2 a t ē ha hm hm1 hm2 ihm ih1 ih2 =>
+      intro Γ' hs
+      obtain ⟨a1, a2⟩ := ihm hΓ hs
+      exact ⟨.ite _ _ _ _ _ a t ē ha a1 (TypedC.narrowCtx hWFF hWFD hm1 hs)
+        (TypedC.narrowCtx hWFF hWFD hm2 hs), a2⟩
+  | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ih1 ih2 =>
+      intro Γ' hs
+      have hNd := lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hm1 hΓ
+      obtain ⟨a1, a2⟩ := ih1 hΓ hs
+      have hΓ1 : ∀ x ∈ t1 :: Γ, TyEffNodup x := by
+        intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNd.1, hΓ x hx]
+      simp only [spineRetight]
+      split
+      · rename_i hin
+        obtain ⟨b1, b2⟩ := ih2 hΓ1 (.cons (Or.inl rfl) hs)
+        exact ⟨.letIn _ _ t1 t2 _ _ ē ht a1 b1, fun h => absurd hin h, a2, b2⟩
+      · rename_i hout
+        have hA := avoid_of_typed hWFF hWFD a1 hout
+        have hEq := pnTy_eraseP hA
+        have hPnT : pnTy (eraseP q t1) ⊆ Θ := by
+          rw [hEq]; exact Finset.Subset.trans (Finset.erase_subset _ _) ht
+        have hSubT : TySub (pnTy t1) (eraseP q t1) t1 :=
+          eraseP_sub hA (Finset.Subset.refl _) hNd.1
+        have hS := strengthen hWFF hWFD a1 hout
+        have hS' := lem_pctx_extend F D _ Θ _ _ _ _ hS (Finset.erase_subset _ _)
+        have hEffPn := (lem_pn_in_pctx hWFF hWFD hm1).2.2
+        have a1' : TypedC F D Θ Γ' (spineRetight q Γ' m1) (eraseP q t1) ē :=
+          .sub _ _ _ _ _ _ _ hS' (TySub.refl _ hPnT (eraseP_nodup hNd.1))
+            ⟨hEffPn, eraseRow_sub q ē, hNd.2⟩
+        obtain ⟨b1, b2⟩ := ih2 hΓ1 (.cons (Or.inr hSubT) hs)
+        refine ⟨.letIn _ _ (eraseP q t1) t2 _ _ ē hPnT a1' b1, fun _ => ?_, a2, b2⟩
+        rw [hEq]; simp
+  | call Θ Γ f ps qs t ē body hDef hLen hNodup hPn =>
+      intro Γ' _; exact ⟨.call _ _ f ps qs t ē body hDef hLen hNodup hPn, trivial⟩
+  | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm
+      ihEff ihRet ihm =>
+      intro Γ' hs
+      obtain ⟨m1, m2⟩ := ihm hΓ hs
+      exact ⟨.handle _ _ _ h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn
+        (TypedC.narrowCtx hWFF hWFD hEff (.cons (Or.inl rfl) (.cons (Or.inl rfl) hs)))
+        (TypedC.narrowCtx hWFF hWFD hRet (.cons (Or.inl rfl) hs)) m1, m2⟩
+  | raise Θ Γ sig eff v hSig hName hLen hNodup hPs hV ihV =>
+      intro Γ' hs
+      exact ⟨TypedC.narrowCtx hWFF hWFD (.raise _ _ sig eff _ hSig hName hLen hNodup hPs hV) hs,
+        trivial⟩
+  | sub Θ Γ m t₁ t₂ ē₁ ē₂ hm hts hes ih =>
+      intro Γ' hs
+      obtain ⟨h1, h2⟩ := ih hΓ hs
+      exact ⟨.sub _ _ _ _ _ _ _ h1 hts hes, h2⟩
+
+end Narrow
+
+-- ─── re-tightening at `q` keeps every other process's view ─────────────────
+
+theorem spineRetight_pn_ne {p q : PName} (hpq : p ≠ q) : ∀ (M : Choreo) {Γ Γ' : TyCtx},
+    CtxAgree p Γ Γ' → (p ∈ pnChoreo Γ' (spineRetight q Γ' M) ↔ p ∈ pnChoreo Γ M)
+  | .val v, _, _, a => by simp only [spineRetight]; exact (pnChoreo_agree (.val v) a).symm
+  | .app v m, _, _, a => by
+      simp only [spineRetight, pnChoreo, Finset.mem_union]
+      rw [spineRetight_pn_ne hpq m a, pnVal_agree v a]
+  | .letIn t m1 m2, Γ, Γ', a => by
+      simp only [spineRetight]
+      split
+      · simp only [pnChoreo, Finset.mem_union]
+        rw [spineRetight_pn_ne hpq m1 a, spineRetight_pn_ne hpq m2 (.cons Iff.rfl a)]
+      · simp only [pnChoreo, Finset.mem_union]
+        rw [mem_pnTy_eraseP_iff hpq, spineRetight_pn_ne hpq m1 a,
+          spineRetight_pn_ne hpq m2 (.cons (mem_pnTy_eraseP_iff hpq t).symm a)]
+  | .ite _ m m1 m2, _, _, a => by
+      simp only [spineRetight, pnChoreo, Finset.mem_union]
+      rw [spineRetight_pn_ne hpq m a, pnChoreo_agree m1 a, pnChoreo_agree m2 a]
+  | .select _ _ _ m, _, _, a => by
+      simp only [spineRetight, pnChoreo, Finset.mem_union]; rw [spineRetight_pn_ne hpq m a]
+  | .handle m h, _, _, a => by
+      simp only [spineRetight, pnChoreo, Finset.mem_union]
+      rw [spineRetight_pn_ne hpq m a, pnCHandler_agree h a]
+  | .raise e v, _, _, a => by simp only [spineRetight]; exact (pnChoreo_agree (.raise e v) a).symm
+  | .call _ _, _, _, _ => Iff.rfl
+
+theorem spineRetight_tight_ne {p q : PName} (hpq : p ≠ q) : ∀ (M : Choreo) {Γ Γ' : TyCtx},
+    CtxAgree p Γ Γ' → SpineTight p Γ M → SpineTight p Γ' (spineRetight q Γ' M)
+  | .val _, _, _, _, _ => trivial
+  | .app _ m, _, _, a, h => spineRetight_tight_ne hpq m a h
+  | .letIn t m1 m2, Γ, Γ', a, h => by
+      simp only [SpineTight] at h
+      simp only [spineRetight]
+      split
+      · refine ⟨fun hm => h.1 (fun x => hm ((spineRetight_pn_ne hpq m1 a).mpr x)),
+          spineRetight_tight_ne hpq m1 a h.2.1, spineRetight_tight_ne hpq m2 (.cons Iff.rfl a) h.2.2⟩
+      · refine ⟨fun hm x => h.1 (fun y => hm ((spineRetight_pn_ne hpq m1 a).mpr y))
+            ((mem_pnTy_eraseP_iff hpq t).mp x),
+          spineRetight_tight_ne hpq m1 a h.2.1,
+          spineRetight_tight_ne hpq m2 (.cons (mem_pnTy_eraseP_iff hpq t).symm a) h.2.2⟩
+  | .ite _ m _ _, _, _, a, h => spineRetight_tight_ne hpq m a h
+  | .select _ _ _ m, _, _, a, h => spineRetight_tight_ne hpq m a h
+  | .handle m _, _, _, a, h => spineRetight_tight_ne hpq m a h
+  | .raise _ _, _, _, _, _ => trivial
+  | .call _ _, _, _, _, _ => trivial
+
+/-- Re-tighten the spine at every process of a list. -/
+def spineRetightAll (ps : List PName) (M : Choreo) : Choreo :=
+  ps.foldr (fun p M => spineRetight p [] M) M
+
+section All
+
+variable {F : List CEffSig} {D : List CProcDef}
+
+theorem spineRetightAll_typed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) {Θ : PCtx}
+    {T : Ty} {ē : List Effect} : ∀ (ps : List PName) {M : Choreo}, TypedC F D Θ [] M T ē →
+      TypedC F D Θ [] (spineRetightAll ps M) T ē
+  | [], _, h => h
+  | p :: ps, M, h => (spineRetight_typed hWFF hWFD p (spineRetightAll_typed hWFF hWFD ps h)
+      (by simp) (CtxSub.refl [])).1
+
+theorem spineRetightAll_tight (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) {Θ : PCtx}
+    {T : Ty} {ē : List Effect} : ∀ (ps : List PName) {M : Choreo}, TypedC F D Θ [] M T ē →
+      ∀ p ∈ ps, SpineTight p [] (spineRetightAll ps M)
+  | [], _, _, _, h => by simp at h
+  | q :: ps, M, hM, p, hp => by
+      simp only [spineRetightAll, List.foldr_cons]
+      by_cases hpq : p = q
+      · subst hpq
+        exact (spineRetight_typed hWFF hWFD p (spineRetightAll_typed hWFF hWFD ps hM) (by simp)
+          (CtxSub.refl [])).2
+      · have hp' : p ∈ ps := by simpa [hpq] using hp
+        exact spineRetight_tight_ne hpq _ (CtxAgree.refl p [])
+          (spineRetightAll_tight hWFF hWFD ps hM p hp')
+
+end All
+
 end Choreff.Choreo
 
 namespace Choreff
