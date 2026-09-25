@@ -67,6 +67,7 @@ import Choreff.Bisim.GlobalSound
 import Choreff.Bisim.GlobalBisim
 import Choreff.Bisim.GlobalRet
 import Choreff.Bisim.GlobalAhead
+import Choreff.Bisim.GlobalAheadSound
 import Choreff.DF.Measure
 import Choreff.DF.Determinism
 import Choreff.DF.Nodup

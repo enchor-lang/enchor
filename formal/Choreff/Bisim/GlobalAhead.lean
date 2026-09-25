@@ -335,6 +335,48 @@ theorem netStar_trans {Θn : PName → Network.PCtx} {T : PName → Network.Ty �
   · rw [hP'] at c; cases c
   · rw [hP'] at hQ; cases hQ; exact Or.inr ⟨P, Q', hP, hQ', hc.append hc'⟩
 
+variable (FSig D) in
+/-- A silent run of known length. -/
+inductive RunN : Nat → Network.Proc → Network.Proc → Prop
+  | refl (P : Network.Proc) : RunN 0 P P
+  | head {n : Nat} {P Q R : Network.Proc} :
+      Network.ProcStep FSig D P .silent Q → RunN n Q R → RunN (n + 1) P R
+
+theorem RunN.toStar {n : Nat} {P Q : Network.Proc} (h : RunN FSig D n P Q) :
+    SilentStar FSig D P Q := by
+  induction h with
+  | refl => exact .refl
+  | head hs _ ih => exact Relation.ReflTransGen.head hs ih
+
+theorem RunN.ofStar {P Q : Network.Proc} (h : SilentStar FSig D P Q) : ∃ n, RunN FSig D n P Q := by
+  induction h using Relation.ReflTransGen.head_induction_on with
+  | refl => exact ⟨0, .refl _⟩
+  | head hs _ ih => obtain ⟨n, hn⟩ := ih; exact ⟨n + 1, .head hs hn⟩
+
+theorem RunN.zero {P Q : Network.Proc} (h : RunN FSig D 0 P Q) : Q = P := by
+  cases h; rfl
+
+/-- `push_ahead`, counting: the run never gets longer. -/
+theorem push_ahead_n (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Θ : Network.PCtx} {τ : Network.Ty} {ē : List Effect} {n : Nat} {Q X : Network.Proc}
+    (hRun : RunN FSig D n Q X) :
+    ∀ {Q' : Network.Proc}, Network.TypedN FSig D Θ [] Q τ ē →
+      ProphecyProcRedStar FSig D Θ [] τ ē Q Q' →
+      ∃ m X', m ≤ n ∧ RunN FSig D m Q' X' ∧ ProphecyProcRedStar FSig D Θ [] τ ē X X' := by
+  induction hRun with
+  | refl => intro Q' _ hc; exact ⟨0, Q', le_refl _, .refl _, hc⟩
+  | head hs _ ih =>
+      intro Q' hQ hc
+      have hQ1 := Prophecy.SilentStar.preservation hWFF hWFD (Relation.ReflTransGen.single hs) hQ
+      rcases Prophecy.proc_soundness hWFF hWFD hc hs hQ1 (fun _ _ h => by cases h) with
+        ⟨-, hc1⟩ | ⟨Q'', hs', hc1⟩ | hF
+      · obtain ⟨m, X', hm, hr, hx⟩ := ih hQ1 hc1
+        exact ⟨m, X', by omega, hr, hx⟩
+      · obtain ⟨m, X', hm, hr, hx⟩ := ih hQ1 hc1
+        exact ⟨m + 1, X', by omega, .head hs' hr, hx⟩
+      · obtain ⟨_, _, _, _, h, -⟩ := hF
+        cases h
+
 end NetAhead
 
 
@@ -346,33 +388,58 @@ variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
   {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {D_n : List Network.ProcDef}
 
 variable (F D hWFF hWFD D_n) in
-/-- **The relation with the network allowed ahead.**  `N` is related to the projection of
-`M` up to silent runs: each process `P ⇝* X` with `⟦M⟧_r →τ* X`.  `GRel` is the case
-where every run is empty (`GRel.toA`). -/
+/-- **The relation with the network allowed ahead.**  Each process `P ⇝* X` with
+`⟦M⟧_r →τ* X`.  `GRel` is the case where every run is empty (`GRel.toA`). -/
 def GRelA (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : List Effect) (M : Choreo.Choreo)
     (N : Network.Network) : Prop :=
-  ∃ N₀, Projection F D hWFF hWFD Θ M N₀ ∧
-    NetAhead (projCEffSigs F) D_n (fun r => Θ \ {r}) (fun r => (projTy T r, projEffRow ē r)) N₀ N
+  (∀ r, N.lookup r = none ↔ r ∉ Θ) ∧
+  ∀ r P, N.lookup r = some P → ∃ Q, ProjChoreo F D hWFF hWFD r [] M Q ∧
+    Ahead (projCEffSigs F) D_n (Θ \ {r}) (projTy T r) (projEffRow ē r) Q P
+
+theorem GRelA.toNet {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo}
+    {N N₀ : Network.Network} (hR : GRelA F D hWFF hWFD D_n Θ T ē M N)
+    (hV : Projection F D hWFF hWFD Θ M N₀) :
+    NetAhead (projCEffSigs F) D_n (fun r => Θ \ {r}) (fun r => (projTy T r, projEffRow ē r))
+      N₀ N := by
+  intro r
+  cases hN : N.lookup r with
+  | none => exact Or.inl ⟨(hV.lookup_none_iff r).mpr ((hR.1 r).mp hN), hN⟩
+  | some P =>
+      obtain ⟨Q, hQ, hA⟩ := hR.2 r P hN
+      have hr : r ∈ Θ := by
+        by_contra h; rw [(hR.1 r).mpr h] at hN; cases hN
+      obtain ⟨Q₁, hQ₁⟩ := hV.exists_lookup hr
+      obtain rfl := ProjChoreo.inj_eq hQ (hV.lookup_some hQ₁).2
+      exact Or.inr ⟨Q, P, hQ₁, hN, hA⟩
+
+theorem GRelA.ofNet {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo}
+    {N N₀ : Network.Network} (hV : Projection F D hWFF hWFD Θ M N₀)
+    (h : NetAhead (projCEffSigs F) D_n (fun r => Θ \ {r})
+      (fun r => (projTy T r, projEffRow ē r)) N₀ N) :
+    GRelA F D hWFF hWFD D_n Θ T ē M N := by
+  refine ⟨fun r => ?_, fun r P hP => ?_⟩
+  · rcases h r with ⟨h1, h2⟩ | ⟨Q, P, h1, h2, -⟩
+    · rw [h2]; simpa using (hV.lookup_none_iff r).mp h1
+    · rw [h2]; simpa using (hV.lookup_some h1).1
+  · rcases h r with ⟨-, h2⟩ | ⟨Q, P', h1, h2, hA⟩
+    · rw [h2] at hP; cases hP
+    · rw [h2] at hP; cases hP; exact ⟨Q, (hV.lookup_some h1).2, hA⟩
+
+/-- A related official term has a projection network. -/
+theorem GRelA.projection {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo}
+    {N : Network.Network} (hR : GRelA F D hWFF hWFD D_n Θ T ē M N) :
+    ∃ N₁, Projection F D hWFF hWFD Θ M N₁ :=
+  Projection.exists Θ (fun r hr => by
+    cases hN : N.lookup r with
+    | none => exact absurd ((hR.1 r).mp hN) (not_not.mpr hr)
+    | some P => obtain ⟨Q, hQ, -⟩ := hR.2 r P hN; exact ⟨Q, hQ⟩)
 
 theorem GRel.toA {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo}
     {N : Network.Network} (hR : GRel F D hWFF hWFD D_n Θ T ē M N) :
-    GRelA F D hWFF hWFD D_n Θ T ē M N := by
-  have hProjM : ∀ r ∈ Θ, ∃ Q, ProjChoreo F D hWFF hWFD r [] M Q := by
-    intro r hr
-    cases hN : N.lookup r with
-    | none => exact absurd ((hR.1 r).mp hN) (not_not.mpr hr)
-    | some P => obtain ⟨Q, hQ, -⟩ := hR.2 r P hN; exact ⟨Q, hQ⟩
-  obtain ⟨N₁, hN₁⟩ := Projection.exists Θ hProjM
-  refine ⟨N₁, hN₁, NetAhead.ofStar fun r => ?_⟩
-  cases hN : N.lookup r with
-  | none => exact Or.inl ⟨rfl, (hN₁.lookup_none_iff r).mpr ((hR.1 r).mp hN)⟩
-  | some P =>
-      obtain ⟨Q, hQ, hc⟩ := hR.2 r P hN
-      have hr : r ∈ Θ := by
-        by_contra h; rw [(hR.1 r).mpr h] at hN; cases hN
-      obtain ⟨Q₁, hQ₁⟩ := hN₁.exists_lookup hr
-      obtain rfl := ProjChoreo.inj_eq hQ (hN₁.lookup_some hQ₁).2
-      exact Or.inr ⟨P, Q, rfl, hQ₁, hc⟩
+    GRelA F D hWFF hWFD D_n Θ T ē M N :=
+  ⟨hR.1, fun r P hP => by
+    obtain ⟨Q, hQ, hc⟩ := hR.2 r P hP
+    exact ⟨Q, hQ, Q, .refl, hc⟩⟩
 
 theorem GRelA.init (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
@@ -400,7 +467,8 @@ theorem global_simulation_ahead (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (μ = .tau ∧ GRelA F D hWFF hWFD D_n Θ T ē (Choreo.spineRetightAll Θ.toList Mt) N)) := by
   have hWFDn := proj_WFDef_preservation hWFD hDn
   obtain ⟨Mt, hS, hTt, hProj, hComp⟩ := tight_successor hDn hWFFn hM hStep
-  obtain ⟨N₁, hN₁, hA⟩ := hR
+  obtain ⟨N₁, hN₁⟩ := hR.projection
+  have hA := hR.toNet hN₁
   have hT'' := Choreo.spineRetightAll_typed hWFF hWFD Θ.toList hTt
   have hO'' : GOfficial F D Θ T ē (Choreo.spineRetightAll Θ.toList Mt) := by
     refine ⟨hT'', fun r => ?_⟩
@@ -440,10 +508,10 @@ theorem global_simulation_ahead (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   rcases hComp N₁ N₂' hN₁ hN₂' with ⟨Ñ, hNS, hStar⟩ | ⟨hτ, hStar⟩
   · rcases net_ahead_complete hWFFn hWFDn hA hTy₁ hTyf hNd hNS (netStar_trans hStar hChain) with
       ⟨Nm, N', h1, h2, h3⟩ | ⟨hl, h3⟩
-    · exact Or.inl ⟨Nm, N', h1, h2, Nf, hNf, h3⟩
-    · refine Or.inr ⟨?_, Nf, hNf, h3⟩
+    · exact Or.inl ⟨Nm, N', h1, h2, GRelA.ofNet hNf h3⟩
+    · refine Or.inr ⟨?_, GRelA.ofNet hNf h3⟩
       cases μ <;> simp_all [Choreo.EvalLabel.toNLabel]
-  · exact Or.inr ⟨hτ, Nf, hNf, NetAhead.push hWFFn hWFDn hTy₁ hA (netStar_trans hStar hChain)⟩
+  · exact Or.inr ⟨hτ, GRelA.ofNet hNf (NetAhead.push hWFFn hWFDn hTy₁ hA (netStar_trans hStar hChain))⟩
 
 end GlobalAheadSim
 
