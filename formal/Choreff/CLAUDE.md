@@ -561,6 +561,9 @@ One spine-tight official term instead of per-process views; write-up `../GLOBAL_
 included), `GRel.init`.
 `GlobalSound.lean`/`GlobalBisim.lean`: the soundness half and the packaged bisimulation
 (`gbisim_complete/_sound/_normalize/_init`), handler-free.
+`GlobalRet.lean`: `retEarly` has no `T_ret` side condition; the successor is the *tight*
+`let x : eraseAll_A T_ret` (`proj_retEarly_redex_tight`, `projection_completeness_retEarly`),
+and **`global_simulation_tight`** is completeness with no `StepRetTight` premise.
 
 ## Deriv/ (experiment, branch `derivation-epp`)
 

@@ -137,7 +137,7 @@ obstacles.
 the projected root step is `pHandle` or `pReturn`: silent, and matched by that very
 choreography step.
 
-**Obstacle 1: `retEarly`'s side condition.**  `retEarly` fires only if the return
+**Obstacle 1: `retEarly`'s side condition** (resolved in stage 6).  `retEarly` fired only if the return
 annotation `T_ret` mentions no absent participant.  A handler participant `r` absent
 from the body projects to `handle ⊥ with ⟦H⟧_r` and returns at once.  If `T_ret` has
 slack at `r`:
@@ -197,7 +197,48 @@ termination measure that ignores annotations (`lambdaCount`/`commutePotential`, 
 as for any `.parts` step.  A blocking `let` between them is commuted out in normal
 forms whenever the handler's participants are not all blocked.
 
-**Remaining for a full bisimulation (as of stage 3; stage 4 did the handler-free part):**
+## Stage 6: obstacle 1 resolved, completeness with no side condition (done)
+
+`Bisim/GlobalRet.lean`.  All proved, standard axioms only (build: 750 jobs).
+
+**The design choice.**  The rule keeps its result `let x : T_ret = M in H.retBody` and
+simply drops the `T_ret` side condition (`Choreo/Semantics.lean`).  The reason: under
+derivation-based EPP the `let` annotation is not really there.  Projection reads the
+type of the bound term, so both the choreography before a step and the one after it
+are taken tight, and the successor the network is related to is the tight one:
+
+    Mt = C[let x : eraseAll_A(T_ret) = M in H.retBody],   A = p̄ \ pn(M)   (`absentOf`)
+
+This is fix (1a) moved from the rule into the relation.  The semantics stays as small
+as possible, and the erasure lives where EPP needs it.
+
+**How each process follows** (`proj_retEarly_redex_tight`):
+- A participant of the body applies `handleRet`, then one `narrow` from `⟦T_ret⟧_r` to
+  `⟦eraseAll_A T_ret⟧_r`.  `narrow`'s side condition is the body typed at the tight type
+  (`strengthenAll`).  `h.eff` drops out of its row because `A` is nonempty and every
+  `q ∈ A` is a parameter of `h.eff`.
+- An absent participant takes the real step `pReturn`, giving `⟦retBody⟧[⊥]`.  The
+  substitution collapse of `proj_retight` then brings it to the projection of the
+  dropped `let`.  The variable is typed at `T_ret` by subsumption from the tight type,
+  and projects to `⊥`.
+- An out-of-scope participant unrolls `fix` (`outScope_handler_chain`).  Its projection
+  of the body is unchanged (`ProjChoreo.agree`), because `r ∉ A`.
+- A process not in the handler has `⊥` on both sides (`pn_retEarly_tight_sub`).
+
+| name | statement |
+|---|---|
+| `pn_retEarly_tight_sub` | the tight result mentions no new process |
+| `proj_retEarly_redex_tight` (`_star`) | redex level: acting processes `pReturn` then `⇝*`; others `⇝*` |
+| `projection_completeness_retEarly` | `⟦C[handle M with H]⟧ →τ 𝒩' ⇝* ⟦Mt⟧` (lifts via `proj_ctx_lift_step_H`/`_star_H` and `retEarly_tight_holeTyped`) |
+| `proj_letIn_eraseAll_exists` | the tight `let` stays projectable |
+| `gsim_core` | the shared tail of the simulation, for any typed, projectable successor |
+| **`global_simulation_tight`** | `global_simulation` with **no `StepRetTight` premise**: the successor is `spineRetightAll Θ Mt`, with `Mt = M'` or the tight `retEarly` successor |
+
+`global_simulation` (with the premise) is kept.  The handler-free `gbisim_complete`
+discharges its premise via `NoHandle` and still uses it.
+
+**Remaining for a full bisimulation (as of stage 3; stage 4 did the handler-free part,
+stage 6 removed obstacle 1):**
 - The soundness half.  `derivation-bisim`'s `Bisim/Soundness.lean` is handler-free
   and views-based.  With one term, the view-transport parts (`view_decomp`,
   `redexAt_transport`, `normalForm_of_same`) are no longer needed.
