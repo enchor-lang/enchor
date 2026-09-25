@@ -1,5 +1,6 @@
 import Choreff.Bisim.Collapse
 import Choreff.Bisim.Transport
+import Choreff.Prophecy.ProjCompleteness
 
 /-!
 # One globally tight term: re-tightening a `let` at another process is one `narrow`
@@ -464,5 +465,59 @@ theorem let_retighten_narrow {q r : PName} (hrq : r ≠ q)
     ⟨projEffRow (Choreo.eraseRow q ē) r, projEffRow_mono (Choreo.eraseRow_sub q ē) r, ?_⟩
   exact Network.lem_pctx_extend _ _ _ _ _ _ _ _ hP1
     (Finset.sdiff_subset_sdiff (Finset.erase_subset _ _) (Finset.Subset.refl _))
+
+
+-- ─── projection completeness needs only spine tightness ─────────────────────
+
+section Completeness
+
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
+  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {D_n : List Network.ProcDef}
+
+/-- `projection_completeness`, assuming only that the `let`s on the evaluation spine
+are tight (it only ever uses the tightness of the step's evaluation context). -/
+theorem projection_completeness_spine (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs F))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M₁ M₂ : Choreo.Choreo}
+    {μ : Choreo.EvalLabel} {ps : Finset PName} {N₁ N₂ : Network.Network}
+    (hT : Choreo.TypedC F D Θ [] M₁ T ē) (hStep : Choreo.ChoreoStep F D [] M₁ μ M₂)
+    (hN₁ : Projection F D hWFF hWFD ps M₁ N₁) (hN₂ : Projection F D hWFF hWFD ps M₂ N₂)
+    (hps : pnChoreo [] M₁ ⊆ ps)
+    (hTight : ∀ r, Choreo.SpineTight r [] M₁) :
+    (∃ N', Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel N' ∧
+      Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
+        (fun r => (projTy T r, projEffRow ē r)) N' N₂) ∨
+    (μ = .tau ∧
+      (∃ (ctx : Choreo.EvalCtx) (m m' : Choreo.Choreo),
+        M₁ = ctx.fill m ∧ Choreo.ChoreoRed F D (ctx.boundVariables ++ []) m .norm m') ∧
+      Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
+        (fun r => (projTy T r, projEffRow ē r)) N₁ N₂) := by
+  cases hStep with
+  | tau p qs ctx m m' hRed hp hStp =>
+      have tc := fun r => (Choreo.SpineTight.fill r ctx [] m (hTight r)).1
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed ⟨p, hp, hStp.toA (tc p)⟩
+        (by simp) hN₁ hN₂ hps)
+  | com p q ctx m m' hRed hSp hSq =>
+      have tc := fun r => (Choreo.SpineTight.fill r ctx [] m (hTight r)).1
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed
+        ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp) hN₁ hN₂ hps)
+  | sel p q l ctx m m' hRed hSp hSq =>
+      have tc := fun r => (Choreo.SpineTight.fill r ctx [] m (hTight r)).1
+      exact Or.inl (projection_completeness_red hDn hWFFn hT hRed
+        ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp) hN₁ hN₂ hps)
+  | tau_norm p ctx m m' hRed =>
+      refine Or.inr ⟨rfl, ⟨ctx, m, m', rfl, hRed⟩, ?_⟩
+      intro r
+      cases h1 : N₁.lookup r with
+      | none =>
+          refine Or.inl ⟨rfl, ?_⟩
+          rw [hN₂.lookup_none_iff]; exact (hN₁.lookup_none_iff r).mp h1
+      | some P₁ =>
+          obtain ⟨P₂, h2⟩ := hN₂.exists_lookup (hN₁.lookup_some h1).1
+          exact Or.inr ⟨P₁, P₂, rfl, h2, projection_normal (by simp) hT
+            (.step [] ctx m m' _ hRed (.base _ _)) (hN₁.lookup_some h1).2
+            (hN₂.lookup_some h2).2 hDn hWFFn⟩
+
+end Completeness
 
 end Choreff
