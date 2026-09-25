@@ -193,10 +193,20 @@ theorem OkP_degFrame_fill (df : Prophecy.DegenerateFrame) (X : Proc) :
         | _ => True) ∧ OkP O X := by
   cases df <;> simp [Prophecy.DegenerateFrame.fill, OkP, OkV, OkB] <;> tauto
 
+/-- The step does not narrow a λ annotation.  `narrow` (branch `global-tight`) is the
+one prophecy rule that changes an annotation; everything in this file is about the
+relation without it. -/
+def NoNarrow (P P' : Proc) : Prop :=
+  ∀ τ τ' B Q, P = .app (.val (.lam τ B)) Q → P' = .app (.val (.lam τ' B)) Q → τ' = τ
+
 theorem OkP_prophecyRed (hbot : O .bot) {Θ : Network.PCtx} {Γ : Network.TyCtx}
     {ē : List Effect} {P P' : Proc}
-    (hStep : Prophecy.ProphecyRed [] [] Θ Γ ē P P') (h : OkP O P) : OkP O P' := by
+    (hStep : Prophecy.ProphecyRed [] [] Θ Γ ē P P') (hNN : NoNarrow P P') (h : OkP O P) :
+    OkP O P' := by
   cases hStep with
+  | narrow τ τ' B Q _ _ _ =>
+      have := hNN τ τ' B Q rfl rfl
+      subst this; exact h
   | compute _ _ hRed => exact OkP_procRed O hRed h
   | prune q brs brs' hSub _ =>
       exact (OkB_iff O brs').mpr fun x hx => (OkB_iff O brs).mp h x (hSub.subset hx)
@@ -251,27 +261,23 @@ mutual
         ⟨h1, h2, h3, h4, OkP_degCtx_mono hPP C h5⟩
 end
 
-theorem OkP_prophecyProcRed (hbot : O .bot) {Θ : Network.PCtx} {Γ : Network.TyCtx}
-    {τ : Ty} {ē : List Effect} {P P' : Proc}
-    (hStep : Prophecy.ProphecyProcRed [] [] Θ Γ τ ē P P') (h : OkP O P) : OkP O P' := by
-  cases hStep with
-  | step X X' C _ _ _ _ hRed =>
-      exact OkP_degCtx_mono O (OkP_prophecyRed O hbot hRed) C h
-
-/-- One move of a single process: a real step (any label), or a prophecy step
-(at any typing indices). -/
+/-- One move of a single process: a real step (any label), or a prophecy step that
+does not narrow an annotation (at any typing indices). -/
 def Move (P P' : Proc) : Prop :=
   (∃ l, Network.ProcStep [] [] P l P') ∨
-    ∃ Θ Γ τ ē, Prophecy.ProphecyProcRed [] [] Θ Γ τ ē P P'
+    ∃ (Θ : Network.PCtx) (Γ : Network.TyCtx) (ē : List Effect) (C : Prophecy.DegenerateCtx)
+      (X X' : Proc), Prophecy.ProphecyRed [] [] Θ Γ ē X X' ∧ NoNarrow X X' ∧
+      P = C.fill X ∧ P' = C.fill X'
 
-/-- **No evolution of a process invents a type annotation** (other than `⊥`). -/
+/-- **No evolution of a process invents a type annotation** (other than `⊥`), as
+long as it does not narrow one. -/
 theorem OkP_evolve (hbot : O .bot) {P X : Proc} (hPX : Relation.ReflTransGen Move P X)
     (h : OkP O P) : OkP O X := by
   induction hPX with
   | refl => exact h
   | tail _ hMove ih =>
-      rcases hMove with ⟨l, hs⟩ | ⟨Θ, Γ, τ, ē, hs⟩
+      rcases hMove with ⟨l, hs⟩ | ⟨Θ, Γ, ē, C, X, X', hRed, hNN, rfl, rfl⟩
       · exact OkP_procStep O hs ih
-      · exact OkP_prophecyProcRed O hbot hs ih
+      · exact OkP_degCtx_mono O (OkP_prophecyRed O hbot hRed hNN) C ih
 
 end Choreff.Deriv.Annot

@@ -324,6 +324,18 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
   | bottom (P : Proc) :
       ProphecyRed FSig D Θ Γ ē (.app (.val .bot) P) (.app (.val (.lam .bot (.val .bot))) P)
 
+  -- (Narrow)   (λ x:τ. B) Q  ⇝  (λ x:τ'. B) Q     if τ' ≤ τ and Q : τ'
+  --
+  -- A projected `let` whose choreographic type has been re-tightened: the
+  -- participant's λ annotation shrinks (an effect shared with a process that has
+  -- left the bound term drops out of the row).  No computation happens; real steps
+  -- cannot tell the two annotations apart.  Side condition relative to the ambient
+  -- row, as in `commute` / `handleRet`.
+  | narrow (τ τ' : Ty) (B Q : Proc)
+      (hSub : Network.TySub Θ τ' τ) (hPn : Network.pnTy τ' ⊆ Θ)
+      (hQ : ∃ ē' : List Effect, ē' ⊆ ē ∧ Network.TypedN FSig D Θ Γ Q τ' ē') :
+      ProphecyRed FSig D Θ Γ ē (.app (.val (.lam τ B)) Q) (.app (.val (.lam τ' B)) Q)
+
   -- (BotFold)  λ x:⊥. ⊥  ⇝  ⊥   — the converse of `bottom`, folding the
   -- equirecursive ⊥ ≅ ⊥ → ⊥ back up.
   --
