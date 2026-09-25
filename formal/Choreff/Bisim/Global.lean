@@ -370,6 +370,109 @@ theorem letIn_erase_typed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) {q : PNam
 end LetErase
 
 
+-- ─── erasing a list of processes ────────────────────────────────────────────
+
+/-- Erase every process of `ps` (the absent handler participants of a `retEarly`). -/
+def eraseAll (ps : List PName) (T : Ty) : Ty := ps.foldr eraseP T
+
+section EraseAll
+
+variable {F : List CEffSig} {D : List CProcDef}
+
+/-- A term none of `ps` occurs in types at `eraseAll ps T`, at a row without their
+effects. -/
+theorem strengthenAll (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {Θ : PCtx} {Γ : TyCtx} {M : Choreo} {T : Ty} {ē : List Effect}
+    (hM : TypedC F D Θ Γ M T ē) : ∀ (ps : List PName), (∀ q ∈ ps, q ∉ pnChoreo Γ M) →
+      ∃ ē', ē' ⊆ ē ∧ (∀ q ∈ ps, ∀ e ∈ ē', q ∉ e.params) ∧ TypedC F D Θ Γ M (eraseAll ps T) ē'
+  | [], _ => ⟨ē, List.Subset.refl _, by simp, hM⟩
+  | q :: ps, h => by
+      obtain ⟨ē₁, hsub, hno, h1⟩ := strengthenAll hWFF hWFD hM ps (fun x hx => h x (by simp [hx]))
+      have hS := strengthen hWFF hWFD h1 (h q (by simp))
+      refine ⟨eraseRow q ē₁, fun x hx => hsub (eraseRow_sub q ē₁ hx), ?_,
+        lem_pctx_extend F D _ Θ _ _ _ _ hS (Finset.erase_subset _ _)⟩
+      intro x hx e he
+      rcases List.mem_cons.mp hx with rfl | hx
+      · have := (List.mem_filter.mp he).2
+        simpa using this
+      · exact hno x hx e (eraseRow_sub q ē₁ he)
+
+theorem eraseAll_nodup {T : Ty} (h : TyEffNodup T) : ∀ (ps : List PName), TyEffNodup (eraseAll ps T)
+  | [] => h
+  | _ :: ps => eraseP_nodup (eraseAll_nodup h ps)
+
+theorem mem_pnTy_eraseAll {x : PName} {T : Ty} : ∀ (ps : List PName), x ∉ ps →
+    (x ∈ pnTy (eraseAll ps T) ↔ x ∈ pnTy T)
+  | [], _ => Iff.rfl
+  | q :: ps, h => by
+      have hxq : x ≠ q := fun e => h (by simp [e])
+      show x ∈ pnTy (eraseP q (eraseAll ps T)) ↔ _
+      rw [mem_pnTy_eraseP_iff hxq]
+      exact mem_pnTy_eraseAll ps (fun hx => h (by simp [hx]))
+
+theorem pnTy_eraseAll_sub {T : Ty} : ∀ (ps : List PName), pnTy (eraseAll ps T) ⊆ pnTy T
+  | [] => Finset.Subset.refl _
+  | q :: ps => (pnTy_eraseP_sub q _).trans (pnTy_eraseAll_sub ps)
+
+/-- Typed at `T` without the processes of `ps`: `eraseAll ps T` is a subtype of `T`,
+and mentions none of them. -/
+theorem eraseAll_props (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {Θ : PCtx} {Γ : TyCtx} {M : Choreo} {T : Ty} {ē : List Effect}
+    (hM : TypedC F D Θ Γ M T ē) (hNd : TyEffNodup T) (hT : pnTy T ⊆ Θ) :
+    ∀ (ps : List PName), (∀ q ∈ ps, q ∉ pnChoreo Γ M) →
+      TySub Θ (eraseAll ps T) T ∧ ∀ q ∈ ps, q ∉ pnTy (eraseAll ps T)
+  | [], _ => ⟨TySub.refl T hT hNd, by simp⟩
+  | q :: ps, h => by
+      obtain ⟨ih1, ih2⟩ := eraseAll_props hWFF hWFD hM hNd hT ps (fun x hx => h x (by simp [hx]))
+      obtain ⟨ē₁, -, -, h1⟩ := strengthenAll hWFF hWFD hM ps (fun x hx => h x (by simp [hx]))
+      have hA := avoid_of_typed hWFF hWFD h1 (h q (by simp))
+      have hE : pnTy (eraseAll ps T) ⊆ Θ := (pnTy_eraseAll_sub ps).trans hT
+      refine ⟨TySub.trans _ _ _ (eraseP_sub hA hE (eraseAll_nodup hNd ps)) ih1, ?_⟩
+      intro x hx
+      show x ∉ pnTy (eraseP q (eraseAll ps T))
+      rcases List.mem_cons.mp hx with rfl | hx
+      · rw [pnTy_eraseP hA]; simp
+      · exact fun hc => ih2 x hx (pnTy_eraseP_sub q _ hc)
+
+end EraseAll
+
+section EraseAllTyped
+
+variable {F : List CEffSig} {D : List CProcDef}
+
+/-- `letIn_erase_typed` for a list of processes none of which occurs in the bound term. -/
+theorem letIn_eraseAll_typed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {Θ : PCtx} {Γ : TyCtx} (hΓ : ∀ t ∈ Γ, TyEffNodup t) {t T : Ty} {ē : List Effect}
+    {m1 m2 : Choreo} (hT : TypedC F D Θ Γ (.letIn t m1 m2) T ē) (ps : List PName)
+    (hps : ∀ q ∈ ps, q ∉ pnChoreo Γ m1) :
+    TypedC F D Θ Γ (.letIn (eraseAll ps t) m1 m2) T ē := by
+  obtain ⟨ht, hNdt, hm1, hm2⟩ := lem_inv_letIn hWFF hWFD hΓ hT
+  have hNd := lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hm1 hΓ
+  obtain ⟨ē', hsub, -, h1⟩ := strengthenAll hWFF hWFD hm1 ps hps
+  obtain ⟨hSubT, -⟩ := eraseAll_props hWFF hWFD hm1 hNdt ht ps hps
+  have hPnT : pnTy (eraseAll ps t) ⊆ Θ := (pnTy_eraseAll_sub ps).trans ht
+  have hEffPn := (lem_pn_in_pctx hWFF hWFD hm1).2.2
+  exact .letIn _ _ (eraseAll ps t) T _ _ ē hPnT
+    (.sub _ _ _ _ _ _ _ h1 (TySub.refl _ hPnT (eraseAll_nodup hNdt ps)) ⟨hEffPn, hsub, hNd.2⟩)
+    (TypedC.narrowCtx hWFF hWFD hm2
+      (.cons (Or.inr (TySub.rebase hSubT (Finset.Subset.refl _))) (CtxSub.refl Γ)))
+
+/-- The absent participants of an inert handler. -/
+def absentOf (Γ : TyCtx) (h : CHandler) (m : Choreo) : List PName :=
+  h.eff.params.filter (fun s => s ∉ pnChoreo Γ m)
+
+/-- The tight result of `retEarly` is typed wherever the handler is: `retEarly`'s own
+result, re-annotated without the absent participants. -/
+theorem retEarly_tight_holeTyped (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {G : TyCtx} {h : CHandler} {m : Choreo} (hCond : ¬ (h.eff.params.toFinset ⊆ pnChoreo G m)) :
+    HoleTyped F D G (.handle m h) (.letIn (eraseAll (absentOf G h m) h.retVarTy) m h.retBody) := by
+  intro hG Θ' τ' ē' hT
+  have hLet := lem_preservationSmall F D hWFF hWFD hG _ _ _ hT (ChoreoRed.retEarly h m hCond)
+  exact letIn_eraseAll_typed hWFF hWFD hG hLet _ (fun q hq => by
+    simpa [absentOf] using (List.mem_filter.mp hq).2)
+
+end EraseAllTyped
+
 end Choreff.Choreo
 
 namespace Choreff
