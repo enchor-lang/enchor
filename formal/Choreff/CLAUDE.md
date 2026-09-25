@@ -246,7 +246,9 @@ also carrying the result type `τ`. This is not cosmetic — see "Why typed" bel
   needs it),
   `commute` (swap a `Frame` past a `DegenerateFrame`, shifting the frame past its
   binders), `bottom` (unfold `⊥` in `⊥ P`), `botLam` (fold `λ x:⊥. ⊥` back to `⊥`),
-  `botVar` (a variable bound at `⊥` in Γ becomes `⊥`).
+  `botVar` (a variable bound at `⊥` in Γ becomes `⊥`), `handleRet` (an inert handler is its
+  return clause), `narrow` (branch `global-tight`: `(λx:τ.B) Q ⇝ (λx:τ'.B) Q` for `τ' ≤ τ`,
+  `Q : τ'`; follows a re-tightened `let` annotation, see `../GLOBAL_TIGHT.md`).
   `botLam` and `botVar` are the only rules with a value on the left — see
   `ProphecyRed.from_val` in `Ctx.lean`; `Choreff/BotSlack.lean` for why `botLam` has
   to exist.  `botVar` exists for projection completeness: the network's (p-handle)
@@ -548,6 +550,15 @@ future simulation argument):
 **Not yet present**: the actual `projection_completeness`/`projection_soundness` theorems,
 and anything consuming `Prophecy.lean`'s `ProphecyRed`/`ProphecyProcRed`/`ProphecyStep`
 relations (defined but currently unused) — this is the natural next work.
+
+## Bisim/Global.lean (branch `global-tight`)
+
+One spine-tight official term instead of per-process views; write-up `../GLOBAL_TIGHT.md`.
+`ProjChoreo.agree` (projection reads the context only via names), `SpineTight`,
+`spineRetight(All)`, `TypedC.narrowCtx`, `projection_completeness_spine`,
+`proj_spineRetight_other` (narrow steps at `r ≠ q`, pinned indices), `proj_spineRetight_self`
+(collapses at `q`), `GOfficial`/`GRel`, **`global_simulation`** (completeness half, handlers
+included), `GRel.init`.  Soundness half not started.
 
 ## Deriv/ (experiment, branch `derivation-epp`)
 

@@ -61,6 +61,9 @@ Choreff/
                               --   typing derivations; see DERIVATION_EPP.md for the verdict,
                               --   DERIVATION_COMBOS.md for the full design space (branch
                               --   derivation-combos: ProjT.lean, Combos.lean)
+  Bisim/                      -- branch derivation-bisim: per-process views bisimulation
+                              --   (DERIVATION_BISIM.md); Global.lean (branch global-tight): one
+                              --   spine-tight term + narrow rule (GLOBAL_TIGHT.md)
   DF/                         -- deadlock freedom via network confluence (branch derivation-epp);
                               --   see DF_EXPERIMENTS.md
 ```
