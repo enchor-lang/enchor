@@ -48,3 +48,37 @@ savings are the places that only match the annotation:
 The net saving is roughly 20–30 lines. The main gain is that the definition
 states the intended type instead of one that is only propositionally equal to
 it.
+
+## 2. Out-of-scope handler observer: drop the `λk` layer (design decision pending)
+
+**Where.** `Choreff/Projection/Defs.lean`, `ProjHandlerOutOfScope.mk`, and the paper's
+projection of `H` at an out-of-scope participant.
+
+**Now.** The observer's handler projects (in plain text) to
+
+    fix f. λy. (λk. ⟦M₁⟧ ⊔ ⟦M₂⟧) (λz. f ⊥)
+
+**Candidate.** The outer `λk` layer is behaviourally redundant:
+
+    fix k. λy. ⟦M₁⟧ ⊔ ⟦M₂⟧
+
+**Why it was kept.** The layer makes the observer's continuation `k` a `λ`
+(`λz. F ⊥`, `outScopeKont`).  That is *syntactically* the projection of the
+choreography's continuation at the observer (`λy. ⟦handle ℰ[y] with H⟧ = λy. F ⊥`),
+which completeness uses after a `handle` step (`outScope_handler_chain`).  With the
+candidate, `k` is the `fix` value `F` itself, and relating `F` to that `λ` is
+η-expansion / unfolding of a bare `fix` — not a prophecy step today (`fix` is a value;
+`pFix` fires only when it is applied).
+
+**What the candidate needs.** One value-to-value prophecy rule, the paper's named-fix
+rule read as a prophecy step:
+
+    fix k. λy. P  ⇝  λy. P[k := fix k. λy. P]
+
+with the usual obligations of a rule with a value on the left (`from_val`, the strip
+lemma, Lemma R), as for `botLam` / `botVar`.  Then, for the unrolled projection used in
+proofs, `⟦handle M with H⟧'_s = merged[k := F]` and `F` unfolds to exactly `⟦cont⟧'_s`.
+
+**Decide** whether the paper presentation should switch (cleaner rule, one more
+prophecy rule) or keep the layer (no new rule).  Discussed on branch `global-tight`,
+see `GLOBAL_TIGHT.md` stage 8.
