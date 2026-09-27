@@ -338,6 +338,17 @@ theorem eraseProc_eq_offer_fill {P : Proc} {ctx : EvalCtx} {q : PName}
   obtain ⟨brs', rfl, hb⟩ := eraseProc_eq_offer hR
   exact ⟨ctx', brs', rfl, hctx, eraseBrs_labels hb⟩
 
+theorem eraseProc_eq_mu_offer_fill {P : Proc} {ctx : EvalCtx} {t : Ty} {q : PName}
+    {brs : List (BrLabel × Proc)}
+    (h : eraseProc P = eraseProc (ctx.fill (.mu t (.offer q brs)))) :
+    ∃ ctx' t' brs', P = ctx'.fill (.mu t' (.offer q brs')) ∧ eraseCtx ctx' = eraseCtx ctx ∧
+      brs'.map Prod.fst = brs.map Prod.fst := by
+  rw [eraseProc_ctx_fill] at h
+  obtain ⟨ctx', R, rfl, hctx, hR⟩ := eraseProc_eq_ctx_fill ctx h
+  obtain ⟨t', B, rfl, -, hB⟩ := eraseProc_eq_mu hR
+  obtain ⟨brs', rfl, hb⟩ := eraseProc_eq_offer hB
+  exact ⟨ctx', t', brs', rfl, hctx, eraseBrs_labels hb⟩
+
 -- ─── Lockstep: equal erasures take the same real steps ───────────────────────
 
 theorem ProcRed.erase_lockstep {F : List EffSig} {D : List ProcDef} {P P₁ X : Proc}

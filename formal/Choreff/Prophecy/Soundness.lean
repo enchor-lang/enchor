@@ -116,6 +116,9 @@ theorem ProcStep.root_silent_det (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
   | pBot =>
       have h := ProcStep.app_val_val hStep
       cases h; exact ⟨rfl, rfl⟩
+  | muBot t =>
+      have h := ProcStep.mu_red hStep
+      cases h; exact ⟨rfl, rfl⟩
   | pFix tf ty body v =>
       have h := ProcStep.app_val_val hStep
       cases h; exact ⟨rfl, rfl⟩
@@ -237,6 +240,10 @@ theorem ProcRed.silent_ne_offer_fill {R R' : Proc} {ctx : Network.EvalCtx} {q : 
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq; cases g <;> simp [Network.Frame.fill] at hEq
+  | muBot =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hEq
+      · rw [Network.EvalCtx.fill_snoc] at hEq; cases g <;> simp [Network.Frame.fill] at hEq
   | pReturn hd v =>
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hEq
@@ -247,6 +254,122 @@ theorem ProcRed.silent_ne_offer_fill {R R' : Proc} {ctx : Network.EvalCtx} {q : 
       obtain ⟨rest, -, hZ⟩ := EvalCtx.fill_offer_frame (f := .handle hd) hEq.symm
         (fun w => Network.EvalCtx.fill_raise_ne_val _ _ _ w)
       exact EvalCtx.fill_offer_ne_fill_raise hZ.symm
+
+-- ─── The same, for a recursive offer (branch `handler-muoffer`) ─────────────
+
+/-- A recursive offer is a leaf too. -/
+theorem mu_leaf {t : Ty} {q : PName} {brs : List (BrLabel × Proc)} :
+    (∀ (f : Network.Frame) (Z : Proc), Proc.mu t (.offer q brs) = f.fill Z → IsVal Z) ∧
+      ¬ IsVal (Proc.mu t (.offer q brs)) := by
+  refine ⟨fun f Z h => ?_, by simp [IsVal]⟩
+  cases f <;> simp [Network.Frame.fill] at h
+
+theorem EvalCtx.fill_mu_not_isVal {ctx : Network.EvalCtx} {t : Ty} {q : PName}
+    {brs : List (BrLabel × Proc)} : ¬ IsVal (ctx.fill (.mu t (.offer q brs))) :=
+  EvalCtx.fill_not_isVal (by simp [IsVal])
+
+/-- An evaluation context around an offer, with one frame peeled off: the frame is
+the context's outermost one, and its hole holds the rest. -/
+theorem EvalCtx.fill_mu_frame {ctx : Network.EvalCtx} {t : Ty} {q : PName}
+    {brs : List (BrLabel × Proc)} {f : Network.Frame} {Z : Proc}
+    (h : ctx.fill (.mu t (.offer q brs)) = f.fill Z) (hZ : ∀ w, Z ≠ .val w) :
+    ∃ rest, ctx = rest ++ [f] ∧ Z = Network.EvalCtx.fill rest (.mu t (.offer q brs)) := by
+  rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+  · rw [Network.EvalCtx.fill_nil] at h
+    cases f <;> simp [Network.Frame.fill] at h
+  · rw [Network.EvalCtx.fill_snoc] at h
+    have hX : ∀ w, Network.EvalCtx.fill rest (.mu t (.offer q brs)) ≠ .val w := fun w hw =>
+      EvalCtx.fill_mu_not_isVal (by rw [hw]; simp [IsVal])
+    obtain ⟨rfl, hEq⟩ := Network.Frame.fill_inj_of_ne_val hX hZ h
+    exact ⟨rest, rfl, hEq.symm⟩
+
+theorem EvalCtx.fill_mu_ne_app_val {ctx : Network.EvalCtx} {t : Ty} {q : PName}
+    {brs : List (BrLabel × Proc)} {a b : Network.Val} :
+    ctx.fill (.mu t (.offer q brs)) ≠ .app (.val a) (.val b) := by
+  intro h
+  rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+  · simp [Network.EvalCtx.fill_nil] at h
+  · rw [Network.EvalCtx.fill_snoc] at h
+    cases g <;> simp only [Network.Frame.fill, Proc.app.injEq, reduceCtorEq] at h
+    · exact EvalCtx.fill_mu_not_isVal (by rw [h.1]; simp [IsVal])
+    · exact EvalCtx.fill_mu_not_isVal (by rw [h.2]; simp [IsVal])
+
+theorem EvalCtx.fill_mu_ne_ite_val {ctx : Network.EvalCtx} {t : Ty} {q : PName}
+    {brs : List (BrLabel × Proc)} {a : Network.Val} {pt pe : Proc} :
+    ctx.fill (.mu t (.offer q brs)) ≠ .ite (.val a) pt pe := by
+  intro h
+  rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+  · simp [Network.EvalCtx.fill_nil] at h
+  · rw [Network.EvalCtx.fill_snoc] at h
+    cases g <;> simp only [Network.Frame.fill, Proc.ite.injEq, reduceCtorEq] at h
+    exact EvalCtx.fill_mu_not_isVal (by rw [h.1]; simp [IsVal])
+
+/-- A raise configuration and an offer cannot sit at the same evaluation position. -/
+theorem EvalCtx.fill_mu_ne_fill_raise {ctx ctx' : Network.EvalCtx} {t : Ty} {q : PName}
+    {brs : List (BrLabel × Proc)} {e : Effect} {v : Network.Val} :
+    ctx.fill (.mu t (.offer q brs)) ≠ ctx'.fill (.raise e (.val v)) := by
+  intro h
+  have hRaise : ∀ (f : Network.Frame) (Z : Proc), Proc.raise e (.val v) = f.fill Z → IsVal Z := by
+    intro f Z hf
+    cases f <;> simp [Network.Frame.fill] at hf
+    rw [← hf.2]; simp [IsVal]
+  have := EvalCtx.leaf_unique mu_leaf.1 hRaise mu_leaf.2 (by simp [IsVal]) ctx h
+  simp at this
+
+/-- An offer in evaluation position under `v •` sits in the argument. -/
+theorem EvalCtx.fill_mu_appR {ctx : Network.EvalCtx} {t : Ty} {q : PName}
+    {brs : List (BrLabel × Proc)} {u : Network.Val} {Z : Proc}
+    (h : ctx.fill (.mu t (.offer q brs)) = .app (.val u) Z) :
+    ∃ rest, ctx = rest ++ [.appR u] ∧ Z = Network.EvalCtx.fill rest (.mu t (.offer q brs)) := by
+  refine EvalCtx.fill_mu_frame (f := .appR u) h (fun w hw => ?_)
+  subst hw
+  exact EvalCtx.fill_mu_ne_app_val h
+
+theorem ProcRed.silent_ne_mu_fill {R R' : Proc} {ctx : Network.EvalCtx} {t : Ty} {q : PName}
+    {brs : List (BrLabel × Proc)}
+    (h : Network.ProcRed FSig D R .silent R') : R ≠ ctx.fill (.mu t (.offer q brs)) := by
+  intro hEq
+  cases h with
+  | pApp => exact EvalCtx.fill_mu_ne_app_val hEq.symm
+  | pBot => exact EvalCtx.fill_mu_ne_app_val hEq.symm
+  | pFix => exact EvalCtx.fill_mu_ne_app_val hEq.symm
+  | pIfTrue => exact EvalCtx.fill_mu_ne_ite_val hEq.symm
+  | pIfFalse => exact EvalCtx.fill_mu_ne_ite_val hEq.symm
+  | pDef =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hEq
+      · rw [Network.EvalCtx.fill_snoc] at hEq; cases g <;> simp [Network.Frame.fill] at hEq
+  | muBot =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hEq
+      · rw [Network.EvalCtx.fill_snoc] at hEq; cases g <;> simp [Network.Frame.fill] at hEq
+  | pReturn hd v =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hEq
+      · rw [Network.EvalCtx.fill_snoc] at hEq
+        cases g <;> simp only [Network.Frame.fill, Proc.handle.injEq, reduceCtorEq] at hEq
+        exact EvalCtx.fill_mu_not_isVal (by rw [← hEq.1]; simp [IsVal])
+  | pHandle ctx' hd v sig =>
+      obtain ⟨rest, -, hZ⟩ := EvalCtx.fill_mu_frame (f := .handle hd) hEq.symm
+        (fun w => Network.EvalCtx.fill_raise_ne_val _ _ _ w)
+      exact EvalCtx.fill_mu_ne_fill_raise hZ.symm
+
+/-- A plain offer and a recursive offer never sit at the same evaluation position. -/
+theorem EvalCtx.fill_offer_ne_fill_mu {ctx ctx' : Network.EvalCtx} {q q' : PName}
+    {brs brs' : List (BrLabel × Proc)} {t : Ty} :
+    ctx.fill (.offer q brs) ≠ ctx'.fill (.mu t (.offer q' brs')) := by
+  intro h
+  have := EvalCtx.leaf_unique offer_leaf.1 mu_leaf.1 offer_leaf.2 mu_leaf.2 ctx h
+  simp at this
+
+/-- Decomposing a term as "evaluation context around a recursive offer" is unique. -/
+theorem EvalCtx.mu_decomp_unique {ctx₁ ctx₂ : Network.EvalCtx} {t₁ t₂ : Ty} {q₁ q₂ : PName}
+    {b₁ b₂ : List (BrLabel × Proc)}
+    (h : ctx₁.fill (.mu t₁ (.offer q₁ b₁)) = ctx₂.fill (.mu t₂ (.offer q₂ b₂))) :
+    q₁ = q₂ ∧ b₁ = b₂ := by
+  have := EvalCtx.leaf_unique mu_leaf.1 mu_leaf.1 mu_leaf.2 mu_leaf.2 ctx₁ h
+  simp only [Proc.mu.injEq, Proc.offer.injEq] at this
+  exact ⟨this.2.1, this.2.2⟩
 
 -- ═══ The failure outcome, and distinct labels ═══════════════════════════════
 
@@ -263,19 +386,25 @@ theorem OfferFail.frame {μ : Network.PLabel} {P : Proc} (f : Network.Frame)
 
 /-- The offer in evaluation position (if any) has distinct labels. -/
 def OfferNodup (P : Proc) : Prop :=
-  ∀ ctx q brs, P = Network.EvalCtx.fill ctx (.offer q brs) → (brs.map Prod.fst).Nodup
+  (∀ ctx q brs, P = Network.EvalCtx.fill ctx (.offer q brs) → (brs.map Prod.fst).Nodup) ∧
+  -- a recursive offer too (branch `handler-muoffer`): `muUnfold` turns it into a plain one
+  (∀ ctx t q brs, P = Network.EvalCtx.fill ctx (.mu t (.offer q brs)) →
+    (brs.map Prod.fst).Nodup)
 
 theorem OfferNodup.frame_inv {P : Proc} (f : Network.Frame)
-    (h : OfferNodup (f.fill P)) : OfferNodup P := by
-  intro ctx q brs hP
-  exact h (ctx ++ [f]) q brs (by rw [Network.EvalCtx.fill_snoc, hP])
+    (h : OfferNodup (f.fill P)) : OfferNodup P :=
+  ⟨fun ctx q brs hP => h.1 (ctx ++ [f]) q brs (by rw [Network.EvalCtx.fill_snoc, hP]),
+   fun ctx t q brs hP => h.2 (ctx ++ [f]) t q brs (by rw [Network.EvalCtx.fill_snoc, hP])⟩
 
 theorem OfferNodup.of_erase {P P' : Proc} (hE : Network.eraseProc P = Network.eraseProc P')
     (h : OfferNodup P) : OfferNodup P' := by
-  intro ctx q brs hP
-  subst hP
-  obtain ⟨ctx', brs', rfl, -, hl⟩ := Network.eraseProc_eq_offer_fill hE
-  rw [← hl]; exact h ctx' q brs' rfl
+  refine ⟨fun ctx q brs hP => ?_, fun ctx t q brs hP => ?_⟩
+  · subst hP
+    obtain ⟨ctx', brs', rfl, -, hl⟩ := Network.eraseProc_eq_offer_fill hE
+    rw [← hl]; exact h.1 ctx' q brs' rfl
+  · subst hP
+    obtain ⟨ctx', t', brs', rfl, -, hl⟩ := Network.eraseProc_eq_mu_offer_fill hE
+    rw [← hl]; exact h.2 ctx' t' q brs' rfl
 
 -- ═══ Offer tracking (lem:prophecy-select, part 1) ═══════════════════════════
 
@@ -293,6 +422,10 @@ theorem ProphecyRed.offer_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : 
       · simp only [Network.EvalCtx.fill_nil, Proc.offer.injEq] at hP
         obtain ⟨rfl, rfl⟩ := hP
         exact ⟨[], b', rfl, hSub.map _⟩
+      · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
+  | muUnfold t q' b =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hP
       · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
   | botLam => exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_offer_not_isVal
   | botVar _ _ => exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_offer_not_isVal
@@ -391,6 +524,16 @@ theorem ParRed.offer_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P 
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hP
       · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
+  | mu =>
+      intro ctx q brs hP
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hP
+      · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
+  | muBot =>
+      intro ctx q brs hP
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hP
+      · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
   | offer Γ' p b b' τ' ē' hp hNe hLbl _ _ =>
       intro ctx q brs hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
@@ -467,12 +610,200 @@ theorem ParRed.offer_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P 
             exact ⟨ctx' ++ [.raise eff], brs', by rw [Network.EvalCtx.fill_snoc, h']; rfl, hs⟩
         | _ => simp [Network.Frame.fill] at hP
 
+-- ─── Tracking a recursive offer (branch `handler-muoffer`) ─────────────────
+
+/-- Where a recursive offer in evaluation position goes: it stays (same labels), or it
+has been unrolled into a plain offer (labels only dropped, by later prunes). -/
+def MuTrack (P : Proc) (q : PName) (brs : List (BrLabel × Proc)) : Prop :=
+  (∃ ctx t brs', P = Network.EvalCtx.fill ctx (.mu t (.offer q brs')) ∧
+    brs'.map Prod.fst = brs.map Prod.fst) ∨
+  (∃ ctx brs', P = Network.EvalCtx.fill ctx (.offer q brs') ∧
+    (brs'.map Prod.fst).Sublist (brs.map Prod.fst))
+
+theorem MuTrack.frame {P : Proc} {q : PName} {brs : List (BrLabel × Proc)} (f : Network.Frame)
+    (h : MuTrack P q brs) : MuTrack (f.fill P) q brs := by
+  rcases h with ⟨ctx, t, brs', rfl, hl⟩ | ⟨ctx, brs', rfl, hl⟩
+  · exact Or.inl ⟨ctx ++ [f], t, brs', (Network.EvalCtx.fill_snoc _ _ _).symm, hl⟩
+  · exact Or.inr ⟨ctx ++ [f], brs', (Network.EvalCtx.fill_snoc _ _ _).symm, hl⟩
+
+theorem substBrs_labels (i : Nat) (v : Network.Val) (brs : List (BrLabel × Proc)) :
+    (Network.substBrs i v brs).map Prod.fst = brs.map Prod.fst := by
+  rw [Network.substBrs_eq_map, List.map_map]; rfl
+
+/-- One root rule on a term with a recursive offer in evaluation position. -/
+theorem ProphecyRed.mu_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc}
+    (h : ProphecyRed FSig D Θ Γ ē P P') :
+    ∀ ctx t q brs, P = Network.EvalCtx.fill ctx (.mu t (.offer q brs)) → MuTrack P' q brs := by
+  intro ctx t q brs hP
+  cases h with
+  | compute R R' hRed => exact absurd hP (ProcRed.silent_ne_mu_fill hRed)
+  | prune q' b b' _ _ =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hP
+      · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
+  | muUnfold t' q' b =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp only [Network.EvalCtx.fill_nil, Proc.mu.injEq, Proc.offer.injEq] at hP
+        obtain ⟨rfl, rfl, rfl⟩ := hP
+        refine Or.inr ⟨[], Network.substBrs 0
+          (.lam .bot (Network.shiftProc 0 1 (.mu t' (.offer q' b)))) (Network.substBrs 1 .bot b),
+          by simp [Network.substProc, Network.EvalCtx.fill_nil], ?_⟩
+        rw [substBrs_labels, substBrs_labels]
+      · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
+  | botLam => exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_mu_not_isVal
+  | botVar _ _ => exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_mu_not_isVal
+  | bottom P0 =>
+      obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_mu_appR hP.symm
+      exact Or.inl ⟨rest ++ [.appR (.lam .bot (.val .bot))], t, brs,
+        by rw [Network.EvalCtx.fill_snoc]; rfl, rfl⟩
+  | narrow τ₀ τ' B Q _ _ _ =>
+      obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_mu_appR hP.symm
+      exact Or.inl ⟨rest ++ [.appR (.lam τ' B)], t, brs,
+        by rw [Network.EvalCtx.fill_snoc]; rfl, rfl⟩
+  | handleRet Q hd hSide =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hP; simp at hP
+      · rw [Network.EvalCtx.fill_snoc] at hP
+        cases g <;> simp only [Network.Frame.fill, Proc.handle.injEq, reduceCtorEq] at hP
+        obtain ⟨hQ, rfl⟩ := hP
+        exact Or.inl ⟨rest ++ [.appR (.lam hd.retVarTy hd.retBody)], t, brs,
+          by rw [Network.EvalCtx.fill_snoc, ← hQ]; rfl, rfl⟩
+  | commute F B R hSide =>
+      have hBnv : ∀ w, B.fill R ≠ .val w := by cases B <;> simp [DegenerateFrame.fill]
+      obtain ⟨rest, rfl, hR⟩ := EvalCtx.fill_mu_frame hP.symm hBnv
+      cases B with
+      | select p l =>
+          rcases Network.EvalCtx.eq_nil_or_snoc rest with rfl | ⟨rest', g, rfl⟩
+          · simp [DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
+          · rw [Network.EvalCtx.fill_snoc] at hR
+            cases g <;> simp [DegenerateFrame.fill, Network.Frame.fill] at hR
+      | offer p l =>
+          rcases Network.EvalCtx.eq_nil_or_snoc rest with rfl | ⟨rest', g, rfl⟩
+          · simp [DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
+          · rw [Network.EvalCtx.fill_snoc] at hR
+            cases g <;> simp [DegenerateFrame.fill, Network.Frame.fill] at hR
+      | lamapp t' Q =>
+          simp only [DegenerateFrame.fill] at hR
+          obtain ⟨rest', rfl, rfl⟩ := EvalCtx.fill_mu_appR hR.symm
+          refine Or.inl ⟨rest' ++ [.appR (.lam t' ((Network.shiftFrame 0 1 F).fill R))], t, brs,
+            ?_, rfl⟩
+          simp [DegenerateFrame.fill, DegenerateFrame.binderCount, Network.EvalCtx.fill_snoc,
+            Network.Frame.fill]
+
+/-- A parallel step on a term with a recursive offer in evaluation position. -/
+theorem ParRed.mu_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    (h : ParRed FSig D Θ Γ τ ē P P') :
+    ∀ ctx t q brs, P = Network.EvalCtx.fill ctx (.mu t (.offer q brs)) → MuTrack P' q brs := by
+  induction h with
+  | bot | var | const | send | recv | abs | fix =>
+      intro ctx t q brs hP
+      exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_mu_not_isVal
+  | call | choose | offer | muBot =>
+      intro ctx t q brs hP
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hP
+      · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
+  | mu Γ' τk t' ē' p b b' hk hPn hp hNe hLbl _ _ =>
+      intro ctx t q brs hP
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp only [Network.EvalCtx.fill_nil, Proc.mu.injEq, Proc.offer.injEq] at hP
+        obtain ⟨rfl, rfl, rfl⟩ := hP
+        exact Or.inl ⟨[], τk, b', rfl, (labels_eq_of_pointwise hLbl).symm⟩
+      · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
+  | sub _ _ _ _ _ _ _ _ _ _ ih => exact ih
+  | step Γ' τ' ē' A A₁ A' hA hRed hRest ih =>
+      intro ctx t q brs hP
+      rcases ProphecyRed.mu_track hRed ctx t q brs hP with
+        ⟨ctx₁, t₁, brs₁, hA₁, hl₁⟩ | ⟨ctx₁, brs₁, hA₁, hl₁⟩
+      · rcases ih ctx₁ t₁ q brs₁ hA₁ with ⟨ctx₂, t₂, brs₂, hA', hl₂⟩ | ⟨ctx₂, brs₂, hA', hl₂⟩
+        · exact Or.inl ⟨ctx₂, t₂, brs₂, hA', hl₂.trans hl₁⟩
+        · exact Or.inr ⟨ctx₂, brs₂, hA', hl₁ ▸ hl₂⟩
+      · obtain ⟨ctx₂, brs₂, hA', hl₂⟩ := hRest.offer_track ctx₁ q brs₁ hA₁
+        exact Or.inr ⟨ctx₂, brs₂, hA', hl₂.trans hl₁⟩
+  | ann Γ' τ' ē' A A₁ A' _ _ hE _ ih =>
+      intro ctx t q brs hP
+      subst hP
+      obtain ⟨ctx₁, t₁, brs₁, hA₁, -, hl⟩ := Network.eraseProc_eq_mu_offer_fill hE.symm
+      rcases ih ctx₁ t₁ q brs₁ hA₁ with ⟨ctx₂, t₂, brs₂, hA', hl₂⟩ | ⟨ctx₂, brs₂, hA', hl₂⟩
+      · exact Or.inl ⟨ctx₂, t₂, brs₂, hA', hl₂.trans hl⟩
+      · exact Or.inr ⟨ctx₂, brs₂, hA', hl ▸ hl₂⟩
+  | app Γ' P1 P1' P2 P2' t' τ' ē' h1 h2 ih1 ih2 =>
+      intro ctx t q brs hP
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hP
+      · rw [Network.EvalCtx.fill_snoc] at hP
+        cases g with
+        | appL Q =>
+            simp only [Network.Frame.fill, Proc.app.injEq] at hP
+            obtain ⟨rfl, rfl⟩ := hP
+            exact (ih1 rest t q brs rfl).frame (.appL P2')
+        | appR u =>
+            simp only [Network.Frame.fill, Proc.app.injEq] at hP
+            obtain ⟨rfl, rfl⟩ := hP
+            obtain ⟨u', rfl⟩ := ParRed.val_to_val h1
+            exact (ih2 rest t q brs rfl).frame (.appR u')
+        | _ => simp [Network.Frame.fill] at hP
+  | ite Γ' Pc Pc' P1 P1' P2 P2' t' ē' hc h1 h2 ihc =>
+      intro ctx t q brs hP
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hP
+      · rw [Network.EvalCtx.fill_snoc] at hP
+        cases g with
+        | ite A B =>
+            simp only [Network.Frame.fill, Proc.ite.injEq] at hP
+            obtain ⟨rfl, rfl, rfl⟩ := hP
+            exact (ihc rest t q brs rfl).frame (.ite P1' P2')
+        | _ => simp [Network.Frame.fill] at hP
+  | handle Γ' qs Pb Pb' eff tx tk tr eb eb' rb rb' t' ē' sig
+      _ _ _ _ _ _ _ _ _ _ _ _ _ ihBody =>
+      intro ctx t q brs hP
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hP
+      · rw [Network.EvalCtx.fill_snoc] at hP
+        cases g with
+        | handle hd =>
+            simp only [Network.Frame.fill, Proc.handle.injEq] at hP
+            obtain ⟨rfl, rfl⟩ := hP
+            exact (ihBody rest t q brs rfl).frame (.handle (.mk eff tx tk eb' tr rb'))
+        | _ => simp [Network.Frame.fill] at hP
+  | raise Γ' sig eff A A' _ _ _ _ _ _ ih =>
+      intro ctx t q brs hP
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · simp [Network.EvalCtx.fill_nil] at hP
+      · rw [Network.EvalCtx.fill_snoc] at hP
+        cases g with
+        | raise e =>
+            simp only [Network.Frame.fill, Proc.raise.injEq] at hP
+            obtain ⟨rfl, rfl⟩ := hP
+            exact (ih rest t q brs rfl).frame (.raise eff)
+        | _ => simp [Network.Frame.fill] at hP
+
 /-- A failure persists along a parallel step. -/
 theorem OfferFail.par {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {μ : Network.PLabel}
     {P P' : Proc} (hF : OfferFail μ P) (h : ParRed FSig D Θ Γ τ ē P P') : OfferFail μ P' := by
   obtain ⟨q, l, ctx, brs, rfl, rfl, hl⟩ := hF
   obtain ⟨ctx', brs', rfl, hs⟩ := h.offer_track ctx q brs rfl
   exact ⟨q, l, ctx', brs', rfl, rfl, fun hm => hl (hs.subset hm)⟩
+
+/-- A term whose fireable offer is a plain offer with distinct labels. -/
+theorem OfferNodup.of_offer {ctx : Network.EvalCtx} {q : PName} {brs : List (BrLabel × Proc)}
+    (h : (brs.map Prod.fst).Nodup) : OfferNodup (Network.EvalCtx.fill ctx (.offer q brs)) :=
+  ⟨fun ctx' q' brs' hEq => by
+    obtain ⟨-, rfl⟩ := EvalCtx.offer_decomp_unique hEq.symm; exact h,
+   fun ctx' t q' brs' hEq => absurd hEq EvalCtx.fill_offer_ne_fill_mu⟩
+
+/-- Distinct labels follow a tracked recursive offer. -/
+theorem OfferNodup.of_track {P P' : Proc} {ctx : Network.EvalCtx} {t : Ty} {q : PName}
+    {brs : List (BrLabel × Proc)}
+    (hN : OfferNodup P) (hP : P = Network.EvalCtx.fill ctx (.mu t (.offer q brs)))
+    (hT : MuTrack P' q brs) : OfferNodup P' := by
+  have hnd := hN.2 ctx t q brs hP
+  rcases hT with ⟨ctx', t', brs', rfl, hl⟩ | ⟨ctx', brs', rfl, hl⟩
+  · refine ⟨fun c q' b hEq => absurd hEq.symm EvalCtx.fill_offer_ne_fill_mu, ?_⟩
+    intro c t'' q' b hEq
+    obtain ⟨-, rfl⟩ := EvalCtx.mu_decomp_unique hEq.symm
+    rw [hl]; exact hnd
+  · exact OfferNodup.of_offer (hl.nodup hnd)
 
 /-- Distinct labels persist along a parallel step — for the offer the real step
 fires, which is the only one `ParRed.strip` asks about. -/
@@ -481,9 +812,7 @@ theorem OfferNodup.par {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' :
     (hN : OfferNodup P) (hP : P = Network.EvalCtx.fill ctx (.offer q brs))
     (h : ParRed FSig D Θ Γ τ ē P P') : OfferNodup P' := by
   obtain ⟨ctx', brs', rfl, hs⟩ := h.offer_track ctx q brs hP
-  intro ctx'' q'' brs'' hEq
-  obtain ⟨-, rfl⟩ := EvalCtx.offer_decomp_unique hEq.symm
-  exact hs.nodup (hN ctx q brs hP)
+  exact OfferNodup.of_offer (hs.nodup (hN.1 ctx q brs hP))
 
 -- ═══ Root rules against a real step ═════════════════════════════════════════
 
@@ -579,6 +908,14 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | compute R R' hRed => exact Or.inl (ProcStep.root_silent_det hWFF hWFD hRed hStep)
   | botLam => exact absurd hStep (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
   | botVar _ _ => exact absurd hStep (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
+  | muUnfold t q brs =>
+      -- the unrolled offer fires the same branch to the same term
+      have hR := ProcStep.mu_red hStep
+      cases hR with
+      | muOffer _ _ l _ b hmem =>
+          refine Or.inr (Or.inl ⟨_, .step _ _ [] _ (.offer q l _ _ ?_), Or.inl rfl⟩)
+          simp only [Network.substProc, Network.substBrs_eq_map, List.map_map]
+          exact List.mem_map.mpr ⟨(l, b), hmem, rfl⟩
   | prune q brs brs' hSub hNe =>
       have hR := ProcStep.offer_red hStep
       cases hR with
@@ -589,7 +926,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             obtain ⟨⟨l', X⟩, hX, hl'⟩ := List.mem_map.mp hl
             simp only at hl'
             subst hl'
-            have hNd := hNodup q l' rfl [] q brs rfl
+            have hNd := (hNodup q l' rfl).1 [] q brs rfl
             have := List.inj_on_of_nodup_map hNd (hSub.subset hX) hmem rfl
             exact hmem' (this ▸ hX)
   | handleRet Q hd hSide =>
@@ -923,6 +1260,9 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | offer =>
       intro ctx v hEq _
       exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_offer
+  | mu | muBot =>
+      intro ctx v hEq _
+      exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_mu
   | call =>
       intro ctx v hEq _
       exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_call
@@ -1084,6 +1424,7 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       cases hRed with
       | compute _ _ hR => exact absurd (hEq ▸ hR) (Network.raise_not_redex hNB)
       | prune q brs brs' _ _ => exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_offer
+      | muUnfold _ _ _ => exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_mu
       | botLam => exact absurd hEq.symm (Network.EvalCtx.fill_raise_ne_val ctx _ _ _)
       | botVar _ _ => exact absurd hEq.symm (Network.EvalCtx.fill_raise_ne_val ctx _ _ _)
       | handleRet Q hd hSide =>
@@ -1532,20 +1873,20 @@ theorem StripConcl.prepend {τ : Ty} {ē : List Effect} {μ : Network.PLabel} {X
 /-- A step that fires an offer has one in evaluation position. -/
 theorem ProcStep.offer_shape {P P₁ : Proc} {q : PName} {l : BrLabel}
     (h : Network.ProcStep FSig D P (.offerL q l) P₁) :
-    ∃ ctx brs, P = Network.EvalCtx.fill ctx (.offer q brs) := by
+    (∃ ctx brs, P = Network.EvalCtx.fill ctx (.offer q brs)) ∨
+      ∃ ctx t brs, P = Network.EvalCtx.fill ctx (.mu t (.offer q brs)) := by
   cases h with
   | step R R' ctx _ hRed =>
       cases hRed with
-      | offer _ _ brs _ _ => exact ⟨ctx, brs, rfl⟩
+      | offer _ _ brs _ _ => exact Or.inl ⟨ctx, brs, rfl⟩
+      | muOffer t _ _ brs _ _ => exact Or.inr ⟨ctx, t, brs, rfl⟩
 
 theorem OfferNodup.root {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc}
     {ctx : Network.EvalCtx} {q : PName} {brs : List (BrLabel × Proc)}
     (hN : OfferNodup P) (hP : P = Network.EvalCtx.fill ctx (.offer q brs))
     (h : ProphecyRed FSig D Θ Γ ē P P') : OfferNodup P' := by
   obtain ⟨ctx', brs', rfl, hs⟩ := h.offer_track ctx q brs hP
-  intro ctx'' q'' brs'' hEq
-  obtain ⟨-, rfl⟩ := EvalCtx.offer_decomp_unique hEq.symm
-  exact hs.nodup (hN ctx q brs hP)
+  exact OfferNodup.of_offer (hs.nodup (hN.1 ctx q brs hP))
 
 /-- **The strip lemma** (`lem:soundness-step`, for a parallel step).  A prophecy
 step `P ⇛ P₂` and a real step `P →μ P₁` of a closed process can be completed to
@@ -1571,6 +1912,34 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       subst hΓ
       intro μ P₁ hStep _ _
       exact Or.inr (Or.inl ⟨P₁, hStep, .refl _⟩)
+  | mu Γ' τk t' ē' q brs brs' hk hPn hq hNe hLbl hBrs _ =>
+      -- the same branch fires on both sides; the unrolled continuations are related by
+      -- the `μ`'s own parallel step
+      subst hΓ
+      intro μ P₁ hStep _ _
+      have hRed := ProcStep.mu_red hStep
+      cases hRed with
+      | muOffer _ _ l _ b hmem =>
+          obtain ⟨i, hi⟩ := List.getElem?_of_mem hmem
+          have hL := hLbl i
+          rw [hi] at hL
+          cases hb' : brs'[i]? with
+          | none => rw [hb'] at hL; simp at hL
+          | some b' =>
+              rw [hb'] at hL
+              have hb1 : b'.1 = l := by simpa using hL.symm
+              have hbi : brs'[i]? = some (l, b'.2) := by rw [hb', ← hb1]
+              refine Or.inr (Or.inl ⟨_, .step _ _ [] _
+                (.muOffer τk q l brs' b'.2 (List.mem_of_getElem? hbi)), ?_⟩)
+              exact (ParRed.mu_unfold hWFD hWFF (.mu [] τk t' ē' q brs brs' hk hPn hq hNe hLbl hBrs)
+                hk hPn (hBrs i l b b'.2 hi hbi)).toStar hWFF hWFD
+  | muBot Γ' τk t' ē' hk hPn hB =>
+      -- `μk. ⊥ ↦ ⊥` on both sides
+      subst hΓ
+      intro μ P₁ hStep _ _
+      have hRed := ProcStep.mu_red hStep
+      cases hRed with
+      | muBot _ => exact Or.inr (Or.inl ⟨_, .step _ _ [] _ (.muBot τk), .refl _⟩)
   | sub Γ' A A' τ₁ τ₂ ē₁ ē₂ hPar hT hE ih =>
       subst hΓ
       intro μ P₁ hStep hP₁ hNd
@@ -1600,8 +1969,9 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         have hNd' : ∀ q l, μ = .offerL q l → OfferNodup A₁ := by
           intro q l hμ
           subst hμ
-          obtain ⟨ctx, brs, hAeq⟩ := ProcStep.offer_shape hStep
-          exact OfferNodup.root (hNd q l rfl) hAeq hRed
+          rcases ProcStep.offer_shape hStep with ⟨ctx, brs, hAeq⟩ | ⟨ctx, t, brs, hAeq⟩
+          · exact OfferNodup.root (hNd q l rfl) hAeq hRed
+          · exact (hNd q l rfl).of_track hAeq (ProphecyRed.mu_track hRed ctx t q brs hAeq)
         have hIH := ih rfl hStep' hP₁' hNd'
         rcases hcase with rfl | hR'
         · exact hIH
@@ -1911,8 +2281,9 @@ theorem proc_soundness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         have hNd' : ∀ q l, μ = .offerL q l → OfferNodup B := by
           intro q l hμ
           subst hμ
-          obtain ⟨ctx, brs, hAeq⟩ := ProcStep.offer_shape hStep
-          exact OfferNodup.par (hNd q l rfl) hAeq hPar
+          rcases ProcStep.offer_shape hStep with ⟨ctx, brs, hAeq⟩ | ⟨ctx, t, brs, hAeq⟩
+          · exact OfferNodup.par (hNd q l rfl) hAeq hPar
+          · exact (hNd q l rfl).of_track hAeq (ParRed.mu_track hPar ctx t q brs hAeq)
         exact (ih hStep₃ hP₃ hNd').prepend hS
       · exact Or.inr (Or.inr (hF.star hWFF hWFD hBC))
 

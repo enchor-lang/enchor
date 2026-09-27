@@ -1119,6 +1119,34 @@ theorem ParRedInt.recv_redex_source (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs F
   | sub A' B' τ₁ τ₂ ē₁ ē₂ _ _ _ ih => exact ih hB
   | _ => simp at hB
 
+
+/-- Unrolling both sides of a parallel step on a recursive offer, at corresponding
+branches: the continuation `λ_:⊥. μk. …` is related by the `μ`'s own parallel step. -/
+theorem ParRed.mu_unfold (hWFD : WFProcDefs FSig D) (hWFF : WFEffSigs FSig)
+    {Γ : Network.TyCtx} {τk τ : Ty} {ē : List Effect} {q : PName}
+    {brs brs' : List (BrLabel × Proc)} {b b' : Proc}
+    (hMu : ParRed FSig D Θ Γ τ ē (.mu τk (.offer q brs)) (.mu τk (.offer q brs')))
+    (hk : τk = .arrow .bot ē τ) (hPn : Network.pnTy τk ⊆ Θ)
+    (hb : ParRed FSig D Θ (τk :: .bot :: Γ) τ ē b b') :
+    ParRed FSig D Θ Γ τ ē
+      (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs))))
+        (Network.substProc 1 .bot b))
+      (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs'))))
+        (Network.substProc 1 .bot b')) := by
+  -- x := ⊥
+  have h1 := ParRed.subst (Γ₁ := [τk]) (Γ := Γ) hWFD (.bot Θ Γ) (.bot Γ) hb
+  -- k := λ_:⊥. μ…, one parallel step
+  have hK : ParRed FSig D Θ Γ τk []
+      (.val (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs)))))
+      (.val (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs'))))) := by
+    have hS := ParRed.shift (Γ₁ := []) (Δ := [.bot]) (Γ := Γ) hWFD hMu
+    have hA := ParRed.abs (FSig := FSig) (D := D) (Θ := Θ) Γ .bot τ ē _ _
+      (by simpa using hS) (by rw [← hk]; exact hPn)
+    rwa [← hk] at hA
+  have h2 := ParRed.subst (Γ₁ := []) (Γ := Γ) hWFD (hK.typed_left hWFF hWFD) hK
+    (by simpa using h1)
+  simpa using h2
+
 theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {τ : Ty} {ē : List Effect} {P Q R : Proc} {μ : Network.PLabel} (hμ : μ ≠ .silent)
     (h : ParRedInt FSig D Θ [] τ ē P Q)
@@ -1257,22 +1285,8 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
               have hb1 : b.1 = l := by simpa using hL
               have hbi : brs[i]? = some (l, b.2) := by rw [hb, ← hb1]
               refine ⟨_, .step _ _ [] _ (.muOffer τk q l brs b.2 (List.mem_of_getElem? hbi)), ?_⟩
-              have hMu : ParRed FSig D Θ [] τ' ē' (.mu τk (.offer q brs)) (.mu τk (.offer q brs')) :=
-                .mu [] τk τ' ē' q brs brs' hk hPn hq hNe hLbl hBrs
-              -- x := ⊥
-              have h1 := ParRed.subst (Γ₁ := [τk]) (Γ := []) hWFD (.bot Θ []) (.bot [])
-                (hBrs i l b.2 b' hbi hi)
-              -- k := λ_:⊥. μ…, one parallel step
-              have hK : ParRed FSig D Θ [] τk []
-                  (.val (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs)))))
-                  (.val (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs'))))) := by
-                have hS := ParRed.shift (Γ₁ := []) (Δ := [.bot]) (Γ := []) hWFD hMu
-                have hA := ParRed.abs (FSig := FSig) (D := D) (Θ := Θ) [] .bot τ' ē' _ _
-                  (by simpa using hS) (by rw [← hk]; exact hPn)
-                rwa [← hk] at hA
-              have h2 := ParRed.subst (Γ₁ := []) (Γ := []) hWFD (hK.typed_left hWFF hWFD) hK
-                (by simpa using h1)
-              simpa using h2
+              exact ParRed.mu_unfold hWFD hWFF (.mu [] τk τ' ē' q brs brs' hk hPn hq hNe hLbl hBrs)
+                hk hPn (hBrs i l b.2 b' hbi hi)
   | muBot τk τ' ē' _ _ _ =>
       have hRed := ProcStep.mu_red hStep
       cases hRed; exact absurd rfl hμ
