@@ -1169,6 +1169,66 @@ theorem lem_chorNextStep
   · simp at hEffMem
   · simp at hIdx
 
+-- ─── Choreography side: an outside observer takes part in a clause ──────────
+
+section ChoreoSide
+
+open Choreo (SpineTight HSlack)
+
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
+
+/-- The handler's argument and return binders mention only its parameters. -/
+theorem handle_binder_names (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t) {m : Choreo}
+    {h : Choreo.CHandler} {T : Choreo.Ty} {ē : List Effect}
+    (hT : TypedC F D Θ Γ (.handle m h) T ē) :
+    pnTy h.effVarTy ⊆ h.eff.params.toFinset ∧ pnTy h.retVarTy ⊆ h.eff.params.toFinset ∧
+      pnChoreo Γ m ⊆ h.eff.params.toFinset := by
+  obtain ⟨t, ē₀, qs, rs, sig, -, -, -, -, -, hSigMem, -, hSigPs,
+    hLen, -, hTx, -, -, -, -, -, hBody⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
+  obtain ⟨-, hArgSub, -, -⟩ := hWFF.2 sig hSigMem
+  have hmPn := Choreo.lem_pn_in_pctx hWFF hWFD hBody
+  refine ⟨?_, hmPn.2.1, hmPn.1⟩
+  rw [hTx]
+  exact Choreo.lem_procsub_in_ty qs h.eff.params sig.argType hLen (hSigPs ▸ hArgSub)
+
+/-- **An outside observer of a tight handler takes part in one of its clauses**, measured
+with the continuation `k` at its own annotation.  Otherwise it would be slack (`HSlack`),
+tightness would keep it out of `tk`, and then out of the handler altogether. -/
+theorem admin_involved (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t) {m : Choreo}
+    {h : Choreo.CHandler} {T : Choreo.Ty} {ē : List Effect} {r : PName}
+    (hT : TypedC F D Θ Γ (.handle m h) T ē) (hTight : SpineTight r Γ (.handle m h))
+    (hpar : r ∉ h.eff.params) (hin : r ∈ pnCHandler Γ h) :
+    r ∈ pnChoreo (h.contVarTy :: h.effVarTy :: Γ) h.effBody ∨
+      r ∈ pnChoreo (h.retVarTy :: Γ) h.retBody := by
+  obtain ⟨hx, hr, -⟩ := handle_binder_names hWFF hWFD hΓ hT
+  have hrx : r ∉ pnTy h.effVarTy := fun h' => hpar (List.mem_toFinset.mp (hx h'))
+  have hrr : r ∉ pnTy h.retVarTy := fun h' => hpar (List.mem_toFinset.mp (hr h'))
+  by_contra hc
+  rw [not_or] at hc
+  have hsl : HSlack Γ r h := by
+    refine ⟨hpar, fun h' => hc.1 ?_, hc.2⟩
+    rcases Finset.mem_union.mp (Choreo.pnChoreo_ctx_repl h.contVarTy h.effVarTy
+      (h.effVarTy :: Γ) [] h.effBody h') with h'' | h''
+    · exact h''
+    · exact absurd h'' hrx
+  have hk := hTight.2 hsl
+  cases h with
+  | mk e tx tk be tr br =>
+  simp only [Choreo.CHandler.eff, Choreo.CHandler.effVarTy, Choreo.CHandler.contVarTy,
+    Choreo.CHandler.effBody, Choreo.CHandler.retVarTy, Choreo.CHandler.retBody] at *
+  simp only [pnCHandler, Choreo.pnEff, Finset.mem_union] at hin
+  rcases hin with ((((h1 | h1) | h1) | h1) | h1) | h1
+  · exact hpar (List.mem_toFinset.mp h1)
+  · exact hrx h1
+  · exact hk h1
+  · exact hc.1 h1
+  · exact hrr h1
+  · exact hc.2 h1
+
+end ChoreoSide
+
 -- ─── §5.2 Lemma 9: Redex maps to redex ──────────────────────────────────────
 
 -- TODO: Replace D_n with the projection of D_c
@@ -1184,6 +1244,7 @@ theorem lem_proj_redex_to_redex
     (hTypedΔ : Choreo.TypedC F D_c Θ Γ Δ τ ē)
     (hRed : redexAt F D_c Γ r Δ)
     (hNotNorm : ¬∃ M, Choreo.ChoreoRed F D_c Γ Δ .norm M)
+    (hTight : Choreo.SpineTight r Γ Δ)
     -- (hNotApp : ∀ v M, Δ ≠ .app (.val v) M)
     (Pδ : Network.Proc) (hPδ : ProjChoreo F D_c hWFF hWFD r Γ Δ Pδ) :
     ∃ (lbl : Network.PLabel) (δ' : Network.Proc),
@@ -1523,7 +1584,7 @@ theorem lem_proj_redex_to_redex
             simp only [pnLbl, Finset.mem_sdiff, List.mem_toFinset] at hp
             exact absurd hp.1 hps
           | _ => contradiction
-      | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
+      | handle_handler _ _ _ fp hps hpm hpn hh =>
         cases hRed with
         | norm _ Δ' hRed =>
           absurd hNotNorm
@@ -1545,20 +1606,27 @@ theorem lem_proj_redex_to_redex
              exact absurd hp.1 hps
            | _ => contradiction
         | handle _ _ hp =>
-          simp at hp
+          -- an outside observer of a tight handler takes part in a clause, so its merged
+          -- clause projections are offers and the recursive offer can move
+          simp only [Finset.mem_sdiff] at hp
+          have hcl := admin_involved hWFF hWFD hΓ hTypedΔ hTight hps hp.1
           cases hh with
           | mk _ eff tx tk tr effBody retBody PeffBody PretBody merged hEff hRet hMerge =>
-            obtain ⟨t, _, _, _, _, hSub1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm⟩ :=
-              Choreo.lem_inv_handle hWFF hWFD hΓ hTypedΔ
-            have hPnM := Choreo.lem_pn_in_pctx hWFF hWFD hm
-            simp [CHandler.eff] at hps hPnM
-            have hrM : r ∉ pnChoreo Γ m := by
-              intro h
-              absurd hps
-              exact (List.mem_toFinset.mp (hPnM.1 h))
-            have hMBot := (lem_proj_bot hM).mpr hrM
-            subst hMBot
-            exact ⟨_, _, Network.ProcRed.pFix _ _ _ _⟩
+            simp only [CHandler.contVarTy, CHandler.effVarTy, CHandler.effBody, CHandler.retVarTy,
+              CHandler.retBody] at hcl
+            generalize hB : Network.shiftProc 0 1 PretBody = B at hMerge
+            cases hMerge with
+            | merge_bot =>
+              exfalso
+              rcases hcl with hc | hc
+              · exact (lem_proj_bot hEff).mp rfl hc
+              · refine (lem_proj_bot hRet).mp ?_ hc
+                cases PretBody with
+                | val v => cases v <;> simp [Network.shiftProc, Network.shiftVal] at hB ⊢
+                | _ => simp [Network.shiftProc] at hB
+            | merge_offer bs1 bs2 q hne1 _ _ =>
+              obtain ⟨⟨l, b⟩, hmem⟩ := List.exists_mem_of_ne_nil bs1 hne1
+              exact ⟨_, _, Network.ProcRed.muOffer _ q l _ b (List.mem_append_left _ hmem)⟩
 
 -- ─── Auxiliary lemmas for lem_normalForm_unique_decomp ──────────────────────
 

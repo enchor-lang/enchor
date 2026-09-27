@@ -40,6 +40,7 @@ mutual
     | .handle b h   => OkP b ∧ OkH h
     | .raise _ b    => OkP b
     | .call _ _     => True
+    | .mu t b       => O t ∧ OkP b
 
   def OkH : Handler → Prop
     | .mk _ tx tk be tr br => O tx ∧ O tk ∧ OkP be ∧ O tr ∧ OkP br
@@ -75,6 +76,7 @@ mutual
     | c, d, .handle b hd, ⟨h1, h2⟩ => ⟨OkP_shift c d b h1, OkH_shift c d hd h2⟩
     | c, d, .raise _ b, h => OkP_shift c d b h
     | _, _, .call _ _, _ => trivial
+    | c, d, .mu _ b, ⟨h1, h2⟩ => ⟨h1, OkP_shift (c + 2) d b h2⟩
 
   theorem OkH_shift : ∀ (c d : Nat) (hd : Handler), OkH O hd → OkH O (Network.shiftHandler c d hd)
     | c, d, .mk _ _ _ be _ br, ⟨h1, h2, h3, h4, h5⟩ =>
@@ -112,6 +114,7 @@ mutual
     | i, u, .handle b hd, hu, ⟨h1, h2⟩ => ⟨OkP_subst i u b hu h1, OkH_subst i u hd hu h2⟩
     | i, u, .raise _ b, hu, h => OkP_subst i u b hu h
     | _, _, .call _ _, _, _ => trivial
+    | i, u, .mu _ b, hu, ⟨h1, h2⟩ => ⟨h1, OkP_subst (i + 2) u b hu h2⟩
 
   theorem OkH_subst : ∀ (i : Nat) (u : Val) (hd : Handler), OkV O u → OkH O hd →
       OkH O (Network.substHandler i u hd)
@@ -159,17 +162,21 @@ theorem OkP_evalCtx_mono {P P' : Proc} (hPP : OkP O P → OkP O P') :
 
 -- ─── real steps ─────────────────────────────────────────────────────────────
 
-theorem OkP_procRed {P P' : Proc} {l : Network.PLabel}
+theorem OkP_procRed (hbot : O .bot) {P P' : Proc} {l : Network.PLabel}
     (hStep : Network.ProcRed [] [] P l P') (h : OkP O P) : OkP O P' := by
   cases hStep with
   | send => trivial
   | recv => trivial
   | choice => exact h
   | offer p l brs body hmem => exact (OkB_iff O brs).mp h _ hmem
+  | muOffer t p l brs body hmem =>
+      exact OkP_subst O 0 _ _ ⟨hbot, OkP_shift O 0 1 (.mu t (.offer p brs)) h⟩
+        (OkP_subst O 1 .bot body trivial ((OkB_iff O brs).mp h.2 _ hmem))
   | pApp t body v => exact OkP_subst O 0 v body h.2 h.1.2
   | pIfTrue => exact h.2.1
   | pIfFalse => exact h.2.2
   | pBot => trivial
+  | muBot t => trivial
   | pFix tf t body v =>
       exact OkP_subst O 0 v _ h.2 (OkP_subst O 1 _ body h.1 h.1.2.2)
   | pDef _ _ _ _ _ _ hD => cases hD
@@ -179,10 +186,10 @@ theorem OkP_procRed {P P' : Proc} {l : Network.PLabel}
       simp only [OkP, OkH] at h
       exact OkP_subst O 0 v _ h.1 h.2.2.2.2.2
 
-theorem OkP_procStep {P P' : Proc} {l : Network.PLabel}
+theorem OkP_procStep (hbot : O .bot) {P P' : Proc} {l : Network.PLabel}
     (hStep : Network.ProcStep [] [] P l P') (h : OkP O P) : OkP O P' := by
   cases hStep with
-  | step R R' ctx _ hRed => exact OkP_evalCtx_mono O (OkP_procRed O hRed) ctx h
+  | step R R' ctx _ hRed => exact OkP_evalCtx_mono O (OkP_procRed O hbot hRed) ctx h
 
 -- ─── prophecy steps ─────────────────────────────────────────────────────────
 
@@ -207,7 +214,7 @@ theorem OkP_prophecyRed (hbot : O .bot) {Θ : Network.PCtx} {Γ : Network.TyCtx}
   | narrow τ τ' B Q _ _ _ =>
       have := hNN τ τ' B Q rfl rfl
       subst this; exact h
-  | compute _ _ hRed => exact OkP_procRed O hRed h
+  | compute _ _ hRed => exact OkP_procRed O hbot hRed h
   | prune q brs brs' hSub _ =>
       exact (OkB_iff O brs').mpr fun x hx => (OkB_iff O brs).mp h x (hSub.subset hx)
   | commute F B X _ =>
@@ -221,6 +228,9 @@ theorem OkP_prophecyRed (hbot : O .bot) {Θ : Network.PCtx} {Γ : Network.TyCtx}
       | mk _ _ _ _ _ _ => exact ⟨⟨hh.2.2.2.1, hh.2.2.2.2⟩, hb⟩
   | botLam => trivial
   | botVar => trivial
+  | muUnfold t q brs =>
+      exact OkP_subst O 0 _ _ ⟨hbot, OkP_shift O 0 1 (.mu t (.offer q brs)) h⟩
+        (OkP_subst O 1 .bot _ trivial h.2)
 
 mutual
   theorem OkP_degCtx_mono {P P' : Proc} (hPP : OkP O P → OkP O P') :
@@ -252,6 +262,20 @@ mutual
     | .ifElse a b C, h => ⟨h.1, h.2.1, OkP_degCtx_mono hPP C h.2.2⟩
     | .handle Q hc, h => ⟨h.1, OkH_degCtx_mono hPP hc h.2⟩
     | .fix t1 t2 C, h => ⟨h.1, h.2.1, OkP_degCtx_mono hPP C h.2.2⟩
+    | .mu t q before l C after, h => by
+        simp only [Prophecy.DegenerateCtx.fill, OkP] at h ⊢
+        refine ⟨h.1, ?_⟩
+        have h2 := h.2
+        rw [OkB_iff] at h2 ⊢
+        intro x hx
+        by_cases hxe : x = (l, C.fill P')
+        · subst hxe; exact OkP_degCtx_mono hPP C (h2 (l, C.fill P) (by simp))
+        · apply h2 x
+          simp only [List.mem_append, List.mem_singleton] at hx ⊢
+          rcases hx with (hx | hx) | hx
+          · exact Or.inl (Or.inl hx)
+          · exact absurd hx hxe
+          · exact Or.inr hx
 
   theorem OkH_degCtx_mono {P P' : Proc} (hPP : OkP O P → OkP O P') :
       ∀ (hc : Prophecy.DegenerateHdlCtx), OkH O (hc.fill P) → OkH O (hc.fill P')
@@ -277,7 +301,7 @@ theorem OkP_evolve (hbot : O .bot) {P X : Proc} (hPX : Relation.ReflTransGen Mov
   | refl => exact h
   | tail _ hMove ih =>
       rcases hMove with ⟨l, hs⟩ | ⟨Θ, Γ, ē, C, X, X', hRed, hNN, rfl, rfl⟩
-      · exact OkP_procStep O hs ih
+      · exact OkP_procStep O hbot hs ih
       · exact OkP_degCtx_mono O (OkP_prophecyRed O hbot hRed hNN) C ih
 
 end Choreff.Deriv.Annot

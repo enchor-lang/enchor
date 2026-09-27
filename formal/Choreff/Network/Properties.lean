@@ -57,6 +57,8 @@ private theorem subst_shift_cancel_proc (c : Nat) (v : Val) : ∀ P : Proc,
                  subst_shift_cancel_proc c v body,
                  subst_shift_cancel_handler c v h]
   | .call f ps => by simp [shiftProc, substProc]
+  | .mu t body => by
+      simp only [shiftProc, substProc, subst_shift_cancel_proc (c + 2) v body]
 
 private theorem subst_shift_cancel_handler (c : Nat) (v : Val) : ∀ h : Handler,
     substHandler c v (shiftHandler c 1 h) = h := fun h =>
@@ -130,6 +132,10 @@ theorem shift_shift_proc (k n d : Nat) (hnd : n ≤ d) : ∀ P : Proc,
   | .handle body h => by
       simp only [shiftProc, shift_shift_proc k n d hnd body, shift_shift_handler k n d hnd h]
   | .call _ _ => rfl
+  | .mu t body => by
+      simp only [shiftProc]
+      have : k + n + 2 = (k + 2) + n := by omega
+      rw [this, shift_shift_proc (k + 2) n d hnd body]
 
 theorem shift_shift_handler (k n d : Nat) (hnd : n ≤ d) : ∀ h : Handler,
     shiftHandler (k + n) 1 (shiftHandler k d h) = shiftHandler k (d + 1) h := fun h =>
@@ -227,6 +233,9 @@ private theorem subst_shift_comm_proc (n d : Nat) (hnd : n ≤ d) (v' : Val) :
                  subst_shift_comm_proc n d hnd v' body,
                  subst_shift_comm_handler n d hnd v' h]
   | .call _ _ => rfl
+  | .mu t body => by
+      simp only [shiftProc, substProc,
+        subst_shift_comm_proc (n + 2) (d + 2) (by omega) v' body]
 
 private theorem subst_shift_comm_handler (n d : Nat) (hnd : n ≤ d) (v' : Val) :
     ∀ h : Handler, substHandler (d + 1) v' (shiftHandler n 1 h) = shiftHandler n 1 (substHandler d v' h) :=
@@ -304,6 +313,11 @@ theorem shift_comm_proc (p q e : Nat) : ∀ (a : Nat) (P : Proc),
   | a, .handle body h => by
       simp only [shiftProc, shift_comm_proc p q e a body, shift_comm_handler p q e a h]
   | _, .call _ _ => rfl
+  | a, .mu t body => by
+      simp only [shiftProc]
+      have h1 : p + a + 2 = p + (a + 2) := by omega
+      have h2 : p + a + e + 2 = p + (a + 2) + e := by omega
+      rw [h1, h2, shift_comm_proc p q e (a + 2) body]
 
 theorem shift_comm_handler (p q e : Nat) : ∀ (a : Nat) (h : Handler),
     shiftHandler a e (shiftHandler (p + a) q h) = shiftHandler (p + a + e) q (shiftHandler a e h)
@@ -422,6 +436,11 @@ theorem subst_shift_comm2_proc (idx c d : Nat) (v : Val) : ∀ P : Proc,
       simp only [shiftProc, substProc,
                  subst_shift_comm2_proc idx c d v body, subst_shift_comm2_handler idx c d v h]
   | .call f ps => rfl
+  | .mu t body => by
+      simp only [shiftProc, substProc]
+      have h1 : c + idx + 1 + 2 = c + (idx + 2) + 1 := by omega
+      have h2 : c + idx + 2 = c + (idx + 2) := by omega
+      rw [h1, h2, subst_shift_comm2_proc (idx + 2) c d v body]
 
 theorem subst_shift_comm2_handler (idx c d : Nat) (v : Val) : ∀ h : Handler,
     substHandler idx (shiftVal c d v) (shiftHandler (c + idx + 1) d h)
@@ -483,6 +502,8 @@ private theorem shift_substPNames_comm_proc (qs ps : List PName) (c d : Nat) : �
       simp only [shiftProc, substPNamesProc, shift_substPNames_comm_proc qs ps c d body,
                  shift_substPNames_comm_handler qs ps c d h]
   | .call _ _ => by simp [shiftProc, substPNamesProc]
+  | .mu t body => by
+      simp only [shiftProc, substPNamesProc, shift_substPNames_comm_proc qs ps (c + 2) d body]
 
 private theorem shift_substPNames_comm_handler (qs ps : List PName) (c d : Nat) : ∀ h : Handler,
     shiftHandler c d (substPNamesHandler qs ps h) = substPNamesHandler qs ps (shiftHandler c d h)
@@ -573,6 +594,10 @@ theorem lem_typed_shiftfree_proc
       intro c n hc
       simp only [shiftProc, shiftVal]
       simp [ihBody (c + 2) n (by simp only [List.length_cons] at *; omega)]
+  | mu Γ τk τ ē P _ _ _ _ ihP =>
+      intro c n hc
+      simp only [shiftProc]
+      simp [ihP (c + 2) n (by simp only [List.length_cons] at *; omega)]
   | call Γ f ps qs τ ē body _ _ _ _ => intro c n _; rfl
   | handle Γ qs P0 h τ ē sig _ _ _ _ _ _ _ _ hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
       intro c n hc
@@ -610,6 +635,9 @@ theorem ProcRed_shift {F : List EffSig} {D : List ProcDef} (hWFD : WFProcDefs F 
   | pBot =>
       simp only [shiftProc, shiftVal]
       exact ProcRed.pBot
+  | muBot t =>
+      simp only [shiftProc, shiftVal]
+      exact ProcRed.muBot _
   | pFix tf ty body v =>
       simp only [shiftProc, shiftVal]
       have step1 := subst_shift_comm2_proc 1 c d (Val.fix tf ty body) body
@@ -800,6 +828,7 @@ theorem lem_val_EffectFree
   | recv Γ p τ hp hPn => simpa [h'] using TypedN.recv (F := F) (D := D) Θ Γ p τ hp hPn
   | abs Γ τ τ' ē body hBody hPn =>
       simpa [h'] using TypedN.abs (F := F) (D := D) Θ Γ τ τ' ē body hBody hPn
+  | mu => cases h'
   | fix Γ τ τ' ē body hBody hPn =>
       simpa [h'] using TypedN.fix (F := F) (D := D) Θ Γ τ τ' ē body hBody hPn
   | app => cases h'
@@ -1057,6 +1086,7 @@ theorem lem_pn_in_pctx
       | cons hd rest =>
         obtain ⟨l, P0⟩ := hd
         exact ihBrs l P0 List.mem_cons_self
+  | mu Γ τk τ ē P _ _ _ _ ih => exact ih
   | fix Γ τ τ' ē body hBody hPn => exact ⟨hPn, by simp [pnEffRow]⟩
   | call Γ f ps qs τ ē body hDef hLen hNodup hIn =>
       have hWF := hWFD.2 _ hDef
@@ -1349,6 +1379,11 @@ theorem lem_weakening_general
       · intro l P0 hmem
         obtain ⟨P0', hmem', rfl⟩ := (lem_shiftBrs_mem Γ'.length Δ.length l P0 branches).mp hmem
         exact ihBrs l P0' hmem' Γ' hΓ
+  | mu Γ'' τk τ' ē' P hk hPn hB hP ihP =>
+      simp only [shiftProc]
+      exact TypedN.mu Θ (Γ' ++ Δ ++ Γ) τk τ' ē' (shiftProc (Γ'.length + 2) Δ.length P) hk hPn
+        (hB.shift _ _)
+        (ihP (τk :: .bot :: Γ') (by simp [hΓ]))
   | fix Γ'' τ1 τ2 ē' body hBody hPn ihBody =>
       simp only [shiftProc, shiftVal]
       exact TypedN.fix Θ (Γ' ++ Δ ++ Γ) τ1 τ2 ē' (shiftProc (Γ'.length + 2) Δ.length body)
@@ -1515,6 +1550,11 @@ theorem lem_varSub_proc_generalized
       · intro l P0 hmem
         obtain ⟨P0', hmem', rfl⟩ := (lem_substBrs_mem Γ1.length V l P0 branches).mp hmem
         exact ihBrs l P0' hmem' Γ1 Γ hV hΓ'
+  | mu Γ' τk τ' ē' P hk hPn hB hP ihP =>
+      simp only [substProc]
+      exact TypedN.mu Θ (Γ1 ++ Γ) τk τ' ē' (substProc (Γ1.length + 2) V P) hk hPn
+        (hB.subst _ _)
+        (ihP (τk :: .bot :: Γ1) Γ hV (by simp [hΓ']))
   | fix Γ' τ1' τ2' ē' body hBody hPn ihBody =>
       simp only [substProc, substVal]
       exact TypedN.fix Θ (Γ1 ++ Γ) τ1' τ2' ē' (substProc (Γ1.length + 2) V body)
@@ -1757,6 +1797,8 @@ theorem lem_pctx_extend
   | choose Γ p l P0 τ ē hp hP0 ih => exact TypedN.choose _ _ p l _ _ _ (hSub hp) (ih Θ' hSub)
   | offer Γ p branches τ ē hp hNe hBrs ihBrs =>
       exact TypedN.offer _ _ p branches _ _ (hSub hp) hNe (fun l P0 hmem => ihBrs l P0 hmem Θ' hSub)
+  | mu Γ τk τ ē P hk hPn hB hP ihP =>
+      exact TypedN.mu _ _ _ _ _ _ hk (hPn.trans hSub) hB (ihP Θ' hSub)
   | fix Γ τ τ' ē body hBody hPn ihBody =>
       exact TypedN.fix _ _ _ _ _ _ (ihBody Θ' hSub) (hPn.trans hSub)
   | call Γ f ps qs τ ē body hDef hLen hNodup hInΘ =>
@@ -1868,6 +1910,11 @@ theorem lem_procsub_in_proc
       · intro l P0 hmem
         obtain ⟨P0', hmem', rfl⟩ := (lem_substPNamesBrs_mem qs ps l P0 branches).mp hmem
         exact ihBrs l P0' hmem'
+  | mu Γ τk τ ē P hk hPn hB hP ihP =>
+      simp only [substPNamesProc]
+      refine TypedN.mu (F := F) (D := D) _ _ _ _ _ _ ?_ ?_ (hB.substPNames _ _) ihP
+      · rw [hk]; simp [substPNamesTy]
+      · rw [lem_pnTy_substPNames]; exact Finset.image_subset_image hPn
   | fix Γ τ τ' ē body hBody hPn ihBody =>
       simp only [substPNamesProc, substPNamesVal]
       refine TypedN.fix (F := F) (D := D) _ _ _ _ _ _ ihBody ?_
@@ -2101,6 +2148,20 @@ theorem procRed_preservation
   | pIfFalse _ =>
       rename_i pThen
       exact (lem_inv_ite F D Θ Γ (.val (.const (.bool false))) pThen P' τ ē hP).2.2
+  | muBot t =>
+      have hGen : ∀ {Γ' : TyCtx} {M : Proc} {τ' : Ty} {ē' : List Effect},
+          TypedN F D Θ Γ' M τ' ē' → M = .mu t (.val .bot) → TypedN F D Θ Γ' (.val .bot) τ' ē' := by
+        intro Γ' M τ' ē' hM
+        induction hM with
+        | mu Γ₀ _ τ₀ ē₀ _ _ _ _ hB _ =>
+            intro hEq; cases hEq
+            have hPn := (lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hB).2
+            exact TypedN.sub Θ Γ₀ (.val .bot) .bot τ₀ [] ē₀ (TypedN.bot Θ Γ₀)
+              (lem_inv_bot F D _ _ τ₀ ē₀ hB) ⟨List.nil_subset _, hPn⟩
+        | sub _ _ _ _ _ _ _ hS hE ih =>
+            intro hEq; exact TypedN.sub _ _ _ _ _ _ _ (ih hEq) hS hE
+        | _ => intro hEq; cases hEq
+      exact hGen hP rfl
   | pBot =>
       obtain ⟨t, hFun, hArg⟩ := lem_inv_app F D hWFF hWFD Θ Γ (.val .bot) (.val .bot) τ ē hP
       have hFunBot := lem_inv_bot F D Θ Γ (.arrow t ē τ) ē hFun
@@ -2221,6 +2282,7 @@ theorem pnProc_ctx_irrel (Γ Δ : TyCtx) : ∀ P : Proc, pnProc Γ P = pnProc Δ
   | .offer _ brs  => by simp only [pnProc, pnBranches_ctx_irrel Γ Δ brs]
   | .handle P h   => by simp only [pnProc, pnProc_ctx_irrel Γ Δ P, pnHandler_ctx_irrel Γ Δ h]
   | .call _ _     => rfl
+  | .mu t P       => by simp only [pnProc, pnProc_ctx_irrel (t :: .bot :: Γ) (t :: .bot :: Δ) P]
 
 theorem pnHandler_ctx_irrel (Γ Δ : TyCtx) : ∀ h : Handler, pnHandler Γ h = pnHandler Δ h
   | .mk _ tx tk Peff tr Pret => by
@@ -2261,6 +2323,8 @@ theorem pnProc_shift : ∀ (Γ : TyCtx) (c d : Nat) (P : Proc), pnProc Γ (shift
   | Γ, c, d, .handle P h   => by
       simp only [shiftProc, pnProc, pnProc_shift Γ c d P, pnHandler_shift Γ c d h]
   | _, _, _, .call _ _     => rfl
+  | Γ, c, d, .mu t P       => by
+      simp only [shiftProc, pnProc, pnProc_shift (t :: .bot :: Γ) (c + 2) d P]
 
 theorem pnHandler_shift :
     ∀ (Γ : TyCtx) (c d : Nat) (h : Handler), pnHandler Γ (shiftHandler c d h) = pnHandler Γ h
@@ -2326,5 +2390,67 @@ theorem lem_val_bot {F : List EffSig} {D : List ProcDef}
     (hV : TypedN F D Θ Γ (.val v) .bot ē) :
     (∃ i, v = .var i) ∨ v = .bot :=
   lem_val_bot_shape hV rfl
+
+/-- Inversion for `μk:t. P` (branch `handler-muoffer`), through `sub` wrappers. -/
+theorem lem_inv_mu (F : List EffSig) (D : List ProcDef)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P : Proc} {τ : Ty} {ē : List Effect}
+    (hM : TypedN F D Θ Γ (.mu t P) τ ē) :
+    ∃ ē0 τ0, t = .arrow .bot ē0 τ0 ∧ pnTy t ⊆ Θ ∧ TySub Θ τ0 τ ∧ EffRow.sub Θ ē0 ē ∧
+      MuBody P ∧ TypedN F D Θ (t :: .bot :: Γ) P τ0 ē0 := by
+  generalize hS : Proc.mu t P = S at hM
+  induction hM with
+  | mu Γ₀ τk τ₀ ē₀ P₀ hk hpn hB hP _ =>
+      simp only [Proc.mu.injEq] at hS
+      obtain ⟨rfl, rfl⟩ := hS
+      have hPn := lem_pn_in_pctx F D hWFF hWFD _ _ _ _ _ hP
+      exact ⟨ē₀, τ₀, hk, hpn, TySub.refl Θ _ hPn.1, ⟨List.Subset.refl _, hPn.2⟩, hB, hP⟩
+  | sub _ _ _ _ _ _ _ hT hE ih =>
+      obtain ⟨ē0, τ0, hk, hpn, hτ, hē, hB, hP⟩ := ih hS
+      exact ⟨ē0, τ0, hk, hpn, TySub.trans _ _ _ hτ hT, ⟨hē.1.trans hE.1, hE.2⟩, hB, hP⟩
+  | _ => cases hS
+
+/-- Unrolling a `μ` keeps its type: a term `B` typed like the body, with `x := ⊥` and
+`k := λ_:⊥. μk:t. P`.  `B = P` is the `muUnfold` prophecy rule; `B` a branch of the offer
+is the `muOffer` step. -/
+theorem lem_mu_unfold_body_typed (F : List EffSig) (D : List ProcDef)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P B : Proc} {τ : Ty} {ē : List Effect}
+    (hM : TypedN F D Θ Γ (.mu t P) τ ē)
+    (hPB : ∀ τ0 ē0, TypedN F D Θ (t :: .bot :: Γ) P τ0 ē0 →
+      TypedN F D Θ (t :: .bot :: Γ) B τ0 ē0) :
+    TypedN F D Θ Γ
+      (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t P))) (substProc 1 .bot B)) τ ē := by
+  obtain ⟨ē0, τ0, rfl, hpn, hτ, hē, hMB, hP⟩ := lem_inv_mu F D hWFF hWFD hM
+  have hMu : TypedN F D Θ Γ (.mu (.arrow .bot ē0 τ0) P) τ0 ē0 :=
+    .mu Θ Γ _ τ0 ē0 P rfl hpn hMB hP
+  have hW := lem_weakening_general F D Θ Γ [.bot] [] _ _ _ (by simpa using hMu)
+  simp only [List.nil_append, List.length_nil, List.length_singleton,
+    List.singleton_append] at hW
+  have hK : TypedN F D Θ Γ (.val (.lam .bot (shiftProc 0 1 (.mu (.arrow .bot ē0 τ0) P))))
+      (.arrow .bot ē0 τ0) [] := .abs Θ Γ .bot τ0 ē0 _ hW hpn
+  have h1 := lem_varSub_proc_generalized F D Θ [.arrow .bot ē0 τ0] Γ B .bot τ0 .bot ē0 []
+    (by simpa using hPB τ0 ē0 hP) (.bot Θ Γ)
+  have h2 := lem_varSub_proc_generalized F D Θ [] Γ _ _ τ0 _ ē0 [] (by simpa using h1) hK
+  exact .sub _ _ _ _ _ _ _ (by simpa using h2) hτ hē
+
+theorem lem_mu_unfold_typed (F : List EffSig) (D : List ProcDef)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P : Proc} {τ : Ty} {ē : List Effect}
+    (hM : TypedN F D Θ Γ (.mu t P) τ ē) :
+    TypedN F D Θ Γ
+      (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t P))) (substProc 1 .bot P)) τ ē :=
+  lem_mu_unfold_body_typed F D hWFF hWFD hM (fun _ _ h => h)
+
+/-- The `muOffer` step keeps the type (the chosen branch, unrolled). -/
+theorem lem_muOffer_typed (F : List EffSig) (D : List ProcDef)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {q : PName} {brs : List (BrLabel × Proc)}
+    {l : BrLabel} {B : Proc} {τ : Ty} {ē : List Effect}
+    (hM : TypedN F D Θ Γ (.mu t (.offer q brs)) τ ē) (hmem : (l, B) ∈ brs) :
+    TypedN F D Θ Γ
+      (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t (.offer q brs)))) (substProc 1 .bot B)) τ ē :=
+  lem_mu_unfold_body_typed F D hWFF hWFD hM
+    (fun τ0 ē0 h => (lem_inv_offer F D Θ _ q brs τ0 ē0 h).2.2 l B hmem)
 
 end Choreff.Network

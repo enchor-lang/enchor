@@ -29,63 +29,7 @@ open Choreo (Choreo)
 open Network (Proc Ty TypedN ProcDef)
 open Prophecy (ProphecyProcRedStar SilentStar)
 
--- ─── Choreography side: an outside observer takes part in a clause ──────────
 
-section ChoreoSide
-
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-
-/-- The handler's argument and return binders mention only its parameters. -/
-theorem handle_binder_names (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t) {m : Choreo}
-    {h : Choreo.CHandler} {T : Choreo.Ty} {ē : List Effect}
-    (hT : TypedC F D Θ Γ (.handle m h) T ē) :
-    pnTy h.effVarTy ⊆ h.eff.params.toFinset ∧ pnTy h.retVarTy ⊆ h.eff.params.toFinset ∧
-      pnChoreo Γ m ⊆ h.eff.params.toFinset := by
-  obtain ⟨t, ē₀, qs, rs, sig, -, -, -, -, -, hSigMem, -, hSigPs,
-    hLen, -, hTx, -, -, -, -, -, hBody⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
-  obtain ⟨-, hArgSub, -, -⟩ := hWFF.2 sig hSigMem
-  have hmPn := Choreo.lem_pn_in_pctx hWFF hWFD hBody
-  refine ⟨?_, hmPn.2.1, hmPn.1⟩
-  rw [hTx]
-  exact Choreo.lem_procsub_in_ty qs h.eff.params sig.argType hLen (hSigPs ▸ hArgSub)
-
-/-- **An outside observer of a tight handler takes part in one of its clauses**, measured
-with the continuation `k` at its own annotation.  Otherwise it would be slack (`HSlack`),
-tightness would keep it out of `tk`, and then out of the handler altogether. -/
-theorem admin_involved (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t) {m : Choreo}
-    {h : Choreo.CHandler} {T : Choreo.Ty} {ē : List Effect} {r : PName}
-    (hT : TypedC F D Θ Γ (.handle m h) T ē) (hTight : SpineTight r Γ (.handle m h))
-    (hpar : r ∉ h.eff.params) (hin : r ∈ pnCHandler Γ h) :
-    r ∈ pnChoreo (h.contVarTy :: h.effVarTy :: Γ) h.effBody ∨
-      r ∈ pnChoreo (h.retVarTy :: Γ) h.retBody := by
-  obtain ⟨hx, hr, -⟩ := handle_binder_names hWFF hWFD hΓ hT
-  have hrx : r ∉ pnTy h.effVarTy := fun h' => hpar (List.mem_toFinset.mp (hx h'))
-  have hrr : r ∉ pnTy h.retVarTy := fun h' => hpar (List.mem_toFinset.mp (hr h'))
-  by_contra hc
-  rw [not_or] at hc
-  have hsl : HSlack Γ r h := by
-    refine ⟨hpar, fun h' => hc.1 ?_, hc.2⟩
-    rcases Finset.mem_union.mp (Choreo.pnChoreo_ctx_repl h.contVarTy h.effVarTy
-      (h.effVarTy :: Γ) [] h.effBody h') with h'' | h''
-    · exact h''
-    · exact absurd h'' hrx
-  have hk := hTight.2 hsl
-  cases h with
-  | mk e tx tk be tr br =>
-  simp only [Choreo.CHandler.eff, Choreo.CHandler.effVarTy, Choreo.CHandler.contVarTy,
-    Choreo.CHandler.effBody, Choreo.CHandler.retVarTy, Choreo.CHandler.retBody] at *
-  simp only [pnCHandler, Choreo.pnEff, Finset.mem_union] at hin
-  rcases hin with ((((h1 | h1) | h1) | h1) | h1) | h1
-  · exact hpar (List.mem_toFinset.mp h1)
-  · exact hrx h1
-  · exact hk h1
-  · exact hc.1 h1
-  · exact hrr h1
-  · exact hc.2 h1
-
-end ChoreoSide
 
 -- ─── Network side: after the unrolling, only an offer ──────────────────────
 

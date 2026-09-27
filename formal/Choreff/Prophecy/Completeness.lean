@@ -534,6 +534,13 @@ theorem ParRed.under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       intro X X' h
       exact .fix Γ t τ' ē' _ _
         (ih (by simpa [DegenerateCtx.tyCtx, List.append_assoc] using h)) hPn
+  | mu Γ t p before after l C τ₁ τ₂ ē₁ ē₂ ht hPn hp hBrs _ ih =>
+      intro X X' h
+      have hC := ih (by simpa [DegenerateCtx.tyCtx, List.append_assoc] using h)
+      obtain ⟨hL, hB⟩ := brs_update (before := before) (after := after) (l := l)
+        (ParRed FSig D Θ (t :: .bot :: Γ) τ₂ ē₂) hC (fun l' P hm => ParRed.refl (hBrs l' P hm))
+      simp only [DegenerateCtx.fill, List.append_assoc, List.singleton_append]
+      exact .mu Γ t τ₂ ē₂ p _ _ ht hPn hp (by simp) hL hB
   | sub Γ C τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂' hT1 hT2 hE1 hE2 _ ih =>
       intro X X' h
       exact .sub Γ _ _ _ _ _ _ (ih (.sub _ _ _ _ _ _ _ h hT1 hE1)) hT2 hE2
@@ -604,6 +611,10 @@ theorem step_result_typed_of (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           rename_i hmem
           exact Or.inl (Network.lem_contextSub FSig D hWFF hWFD Θ [] ctx σ τ ρ ē hEC _
             ((Network.lem_inv_offer FSig D Θ [] _ _ σ ρ hX).2.2 _ _ hmem))
+      | muOffer =>
+          rename_i hmem
+          exact Or.inl (Network.lem_contextSub FSig D hWFF hWFD Θ [] ctx σ τ ρ ē hEC _
+            (Network.lem_muOffer_typed FSig D hWFF hWFD hX hmem))
       | _ => exact absurd rfl hl
 
 theorem step_result_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
@@ -832,6 +843,17 @@ theorem ProcStep.offer_red {p : PName} {brs : List (BrLabel × Proc)} {X : Proc}
       · rw [Network.EvalCtx.fill_snoc] at hS
         cases f <;> simp [Network.Frame.fill] at hS
 
+theorem ProcStep.mu_red {t : Ty} {B X : Proc} {μ : Network.PLabel}
+    (h : Network.ProcStep FSig D (.mu t B) μ X) :
+    Network.ProcRed FSig D (.mu t B) μ X := by
+  generalize hS : (Proc.mu t B) = S at h
+  cases h with
+  | step R R' ctx lbl hRed =>
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, f, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hS ⊢; subst hS; exact hRed
+      · rw [Network.EvalCtx.fill_snoc] at hS
+        cases f <;> simp [Network.Frame.fill] at hS
+
 /-- A root prophecy rule followed by a labelled real step: the real step can go
 first.  Unlike `ncStep_postpone` the result must be *typed* by hand, since
 typing is not preserved by a `recv` step; `hY₁` supplies what is needed. -/
@@ -850,6 +872,21 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       cases hRed
       rename_i l hmem
       exact ⟨Y₁, .step _ _ [] _ (.offer q l brs Y₁ (hSub.subset hmem)), hY₁, Or.inl rfl⟩
+  | muUnfold t q brs =>
+      -- the unrolled offer fires a branch; the `μ` fires the same one (`muOffer`)
+      simp only [Network.substProc] at hStep
+      have hRed := ProcStep.offer_red hStep
+      cases hRed
+      rename_i l hmem
+      rw [Network.substBrs_eq_map, List.mem_map] at hmem
+      obtain ⟨⟨l1, b1⟩, hb1, hEq1⟩ := hmem
+      simp only [Prod.mk.injEq] at hEq1
+      obtain ⟨rfl, rfl⟩ := hEq1
+      rw [Network.substBrs_eq_map, List.mem_map] at hb1
+      obtain ⟨⟨l0, b0⟩, hb0, hEq0⟩ := hb1
+      simp only [Prod.mk.injEq] at hEq0
+      obtain ⟨rfl, rfl⟩ := hEq0
+      exact ⟨_, .step _ _ [] _ (.muOffer t q l0 brs b0 hb0), hY₁, Or.inl rfl⟩
   | botLam => exact absurd hStep (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
   | botVar i hΓ => simp at hΓ
   | bottom Q =>
@@ -1043,6 +1080,7 @@ theorem ParRedInt.recv_redex_source (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs F
       have hX₁ := ih hB
       cases hNC with
       | commute F B0 R hSide => cases B0 <;> simp [DegenerateFrame.fill] at hX₁
+      | muUnfold t q brs => simp [Network.substProc] at hX₁
       | _ => simp at hX₁
   | ann τ' ē' X X₁ X' _ _ hE _ ih =>
       -- a `recv` redex carries no annotation, so retyping fixes it
@@ -1203,6 +1241,41 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
           have hbi : brs[i]? = some (l, b.2) := by rw [hb, ← hb1]
           exact ⟨b.2, .step _ _ [] _ (.offer p l brs b.2 (List.mem_of_getElem? hbi)),
             hBrs i l b.2 R hbi hi⟩
+  | mu τk τ' ē' q brs brs' hk hPn hq hNe hLbl hBrs =>
+      -- the source fires the same branch; the continuations are related through the
+      -- `μ`'s own parallel step
+      have hRed := ProcStep.mu_red hStep
+      cases hRed with
+      | muOffer _ _ l _ b' hmem =>
+          obtain ⟨i, hi⟩ := List.getElem?_of_mem hmem
+          have hL := hLbl i
+          rw [hi] at hL
+          cases hb : brs[i]? with
+          | none => rw [hb] at hL; simp at hL
+          | some b =>
+              rw [hb] at hL
+              have hb1 : b.1 = l := by simpa using hL
+              have hbi : brs[i]? = some (l, b.2) := by rw [hb, ← hb1]
+              refine ⟨_, .step _ _ [] _ (.muOffer τk q l brs b.2 (List.mem_of_getElem? hbi)), ?_⟩
+              have hMu : ParRed FSig D Θ [] τ' ē' (.mu τk (.offer q brs)) (.mu τk (.offer q brs')) :=
+                .mu [] τk τ' ē' q brs brs' hk hPn hq hNe hLbl hBrs
+              -- x := ⊥
+              have h1 := ParRed.subst (Γ₁ := [τk]) (Γ := []) hWFD (.bot Θ []) (.bot [])
+                (hBrs i l b.2 b' hbi hi)
+              -- k := λ_:⊥. μ…, one parallel step
+              have hK : ParRed FSig D Θ [] τk []
+                  (.val (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs)))))
+                  (.val (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs'))))) := by
+                have hS := ParRed.shift (Γ₁ := []) (Δ := [.bot]) (Γ := []) hWFD hMu
+                have hA := ParRed.abs (FSig := FSig) (D := D) (Θ := Θ) [] .bot τ' ē' _ _
+                  (by simpa using hS) (by rw [← hk]; exact hPn)
+                rwa [← hk] at hA
+              have h2 := ParRed.subst (Γ₁ := []) (Γ := []) hWFD (hK.typed_left hWFF hWFD) hK
+                (by simpa using h1)
+              simpa using h2
+  | muBot τk τ' ē' _ _ _ =>
+      have hRed := ProcStep.mu_red hStep
+      cases hRed; exact absurd rfl hμ
   | call f ps qs τ' ē' body hD hLen hNodup hΘ =>
       have hRed := ProcStep.call_decomp hStep
       cases hRed; exact absurd rfl hμ

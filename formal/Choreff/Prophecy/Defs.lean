@@ -47,6 +47,11 @@ inductive DegenerateCtx : Type where
   | ifElse : Proc → Proc → DegenerateCtx → DegenerateCtx
   | handle : Proc → DegenerateHdlCtx → DegenerateCtx
   | fix : Ty → Ty → DegenerateCtx → DegenerateCtx
+  -- μk:t. &_p ({…before…} ∪ {l : •} ∪ {…after…})  (branch `handler-muoffer`).  The hole
+  -- is always in a branch: a `μ`'s own rules read the offer at its head, so a prophecy
+  -- step never rewrites that head.
+  | mu : Ty → PName → List (BrLabel × Proc) → BrLabel → DegenerateCtx →
+           List (BrLabel × Proc) → DegenerateCtx
 
 inductive DegenerateHdlCtx : Type where
   | handler : Effect → Ty → Ty → DegenerateCtx → Ty → Proc → DegenerateHdlCtx
@@ -67,6 +72,7 @@ def DegenerateCtx.fill: DegenerateCtx → Proc → Proc
   | .ifElse P' P1 C, P => Proc.ite P' P1 (C.fill P)
   | .handle P' hdlCtx ,P => Proc.handle P' (hdlCtx.fill P)
   | .fix tf t C, P => Proc.val (.fix tf t (C.fill P))
+  | .mu t p before l C after, P => Proc.mu t (.offer p (before ++ [(l, C.fill P)] ++ after))
 
 def DegenerateHdlCtx.fill : DegenerateHdlCtx → Proc → Handler
   | .handler e tx tk C tr P_ret, P => Handler.mk e tx tk (C.fill P) tr P_ret
@@ -99,6 +105,8 @@ def DegenerateCtx.tyCtx : DegenerateCtx → Network.TyCtx
   | .handle _ hc     => hc.tyCtx
   -- μ f. λ x. •  — idx 0 = x : t, idx 1 = f : tf
   | .fix tf t C      => C.tyCtx ++ [t, tf]
+  -- μk:t. …  — idx 0 = k : t, idx 1 = x : ⊥
+  | .mu t _ _ _ C _  => C.tyCtx ++ [t, .bot]
 
 def DegenerateHdlCtx.tyCtx : DegenerateHdlCtx → Network.TyCtx
   -- effect clause binds k : tk (idx 0) and x : tx (idx 1)
@@ -243,6 +251,17 @@ inductive TypedDegenerateCtx (F : List Network.EffSig) (D : List Network.ProcDef
       Network.pnTy (.arrow t ē' τ') ⊆ Θ →
       TypedDegenerateCtx F D Θ Γ (.fix (.arrow t ē' τ') t C) τ₁ ē₁ (.arrow t ē' τ') []
 
+  -- μk:t. &_p ({…before…} ∪ {l : •} ∪ {…after…})   (mirrors `Network.TypedN.mu`)
+  | mu (Γ : Network.TyCtx) (t : Ty) (p : PName) (before after : List (BrLabel × Proc))
+       (l : BrLabel) (C : DegenerateCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+      t = .arrow .bot ē₂ τ₂ →
+      Network.pnTy t ⊆ Θ →
+      p ∈ Θ →
+      (∀ l' P', (l', P') ∈ before ++ after →
+        Network.TypedN F D Θ (t :: .bot :: Γ) P' τ₂ ē₂) →
+      TypedDegenerateCtx F D Θ (t :: .bot :: Γ) C τ₁ ē₁ τ₂ ē₂ →
+      TypedDegenerateCtx F D Θ Γ (.mu t p before l C after) τ₁ ē₁ τ₂ ē₂
+
   | sub (Γ : Network.TyCtx) (C : DegenerateCtx) (τ₁ τ₂ τ₁' τ₂' : Ty)
         (ē₁ ē₂ ē₁' ē₂' : List Effect) :
       Network.TySub Θ τ₁' τ₁ →
@@ -366,6 +385,18 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
   -- other rule rewrites a variable.
   | botVar (i : Nat) (hΓ : Γ[i]? = some .bot) :
       ProphecyRed FSig D Θ Γ ē (.val (.var i)) (.val .bot)
+
+  -- (MuUnfold)  μk:t. &_q{…}  ⇝  &_q{…}[1 := ⊥][0 := λ_:⊥. μk:t. &_q{…}]
+  --
+  -- An outside observer's handler (branch `handler-muoffer`) anticipates its own
+  -- unrolling: after the choreography's (handle) step, the observer's projection is the
+  -- effect clause with the continuation substituted, i.e. the unrolled offer.  Only for
+  -- an offer body, so the unrolled term still waits for the same selection: the real
+  -- `muOffer` step and `offer` after unrolling land on the same term.
+  | muUnfold (t : Ty) (q : PName) (brs : List (BrLabel × Proc)) :
+      ProphecyRed FSig D Θ Γ ē (.mu t (.offer q brs))
+        (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 (.mu t (.offer q brs))))
+          (Network.substProc 1 .bot (.offer q brs)))
 
 -- A prophecy step under a well-typed degenerate context.  The context typing
 -- fixes the type and effect row at the hole, which is what the `commute` side

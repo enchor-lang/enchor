@@ -48,6 +48,7 @@ mutual
     | .handle body h     => .handle (eraseProc body) (eraseHandler h)
     | .raise e P         => .raise e (eraseProc P)
     | .call f ps         => .call f ps
+    | .mu t P            => .mu (eraseTy t) (eraseProc P)
 
   def eraseHandler : Handler → Handler
     | .mk eff tx tk be tr br =>
@@ -103,6 +104,7 @@ theorem eraseProc_shift : ∀ (c d : Nat) (P : Proc),
       simp [eraseProc, shiftProc, eraseProc_shift c d b, eraseHandler_shift c d h]
   | c, d, .raise _ P => by simp [eraseProc, shiftProc, eraseProc_shift c d P]
   | _, _, .call _ _ => rfl
+  | c, d, .mu t P => by simp [eraseProc, shiftProc, eraseProc_shift (c + 2) d P]
 
 theorem eraseHandler_shift : ∀ (c d : Nat) (h : Handler),
     eraseHandler (shiftHandler c d h) = shiftHandler c d (eraseHandler h)
@@ -144,6 +146,7 @@ theorem eraseProc_subst : ∀ (i : Nat) (w : Val) (P : Proc),
       simp [eraseProc, substProc, eraseProc_subst i w b, eraseHandler_subst i w h]
   | i, w, .raise _ P => by simp [eraseProc, substProc, eraseProc_subst i w P]
   | _, _, .call _ _ => rfl
+  | i, w, .mu t P => by simp [eraseProc, substProc, eraseProc_subst (i + 2) w P]
 
 theorem eraseHandler_subst : ∀ (i : Nat) (w : Val) (h : Handler),
     eraseHandler (substHandler i w h) = substHandler i (eraseVal w) (eraseHandler h)
@@ -227,6 +230,10 @@ theorem eraseProc_eq_raise {P B : Proc} {e : Effect} (h : eraseProc P = .raise e
 
 theorem eraseProc_eq_call {P : Proc} {f : ProcName} {ps : List PName}
     (h : eraseProc P = .call f ps) : P = .call f ps := by
+  cases P <;> simp [eraseProc] at h ⊢; exact h
+
+theorem eraseProc_eq_mu {P B : Proc} {t : Ty} (h : eraseProc P = .mu t B) :
+    ∃ t' B', P = .mu t' B' ∧ eraseTy t' = t ∧ eraseProc B' = B := by
   cases P <;> simp [eraseProc] at h ⊢; exact h
 
 theorem eraseProc_isVal_iff {P Q : Proc} (h : eraseProc P = eraseProc Q) :
@@ -390,6 +397,23 @@ theorem ProcRed.erase_lockstep {F : List EffSig} {D : List ProcDef} {P P₁ X : 
       obtain ⟨t1', t2', B', rfl, h1, h2, hB'⟩ := eraseVal_eq_fix hu
       refine ⟨_, .pFix t1' t2' B' w, eraseProc_subst_congr hw (eraseProc_subst_congr ?_ hB')⟩
       simp [eraseVal, hB', h1, h2]
+  | muOffer t p l brs body hMem =>
+      obtain ⟨t', B, rfl, ht, hB⟩ := eraseProc_eq_mu hE
+      obtain ⟨brs', rfl, hbrs⟩ := eraseProc_eq_offer hB
+      have hMem' : (l, eraseProc body) ∈ eraseBrs brs' := by
+        rw [hbrs, eraseBrs_eq_map]; exact List.mem_map.mpr ⟨_, hMem, rfl⟩
+      rw [eraseBrs_eq_map] at hMem'
+      obtain ⟨⟨l', b'⟩, hb', hEq⟩ := List.mem_map.mp hMem'
+      simp only [Prod.mk.injEq] at hEq
+      obtain ⟨rfl, hb⟩ := hEq
+      refine ⟨_, .muOffer t' p l' brs' b' hb', eraseProc_subst_congr ?_
+        (eraseProc_subst_congr rfl hb)⟩
+      simp only [eraseVal, eraseProc_shift, eraseProc, ht, hbrs]
+  | muBot t =>
+      obtain ⟨t', B, rfl, _, hB⟩ := eraseProc_eq_mu hE
+      obtain ⟨u, rfl, hu⟩ := eraseProc_eq_val hB
+      rw [eraseVal_eq_bot hu]
+      exact ⟨_, .muBot t', rfl⟩
   | pDef f ps qs ty ē body hMem hLen =>
       rw [eraseProc_eq_call hE]
       exact ⟨_, .pDef f ps qs ty ē body hMem hLen, rfl⟩

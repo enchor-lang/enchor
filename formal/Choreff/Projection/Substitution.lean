@@ -338,19 +338,19 @@ theorem proj_choreo_subst_total
         proj_handler_in_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV Δ h nh hh
       exact ⟨_, .handle_in _ _ _ _ _ (by rw [Choreo.substCHandler_eff]; exact hps) hQ0 hnh',
         by intro q bs hx; simp at hx⟩
-  | .handle_handler _ M0 h PM0 fixProc hps hpn h0 hh => by
-      obtain ⟨Q0, hQ0, -⟩ :=
-        proj_choreo_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV Δ M0 PM0 h0
+  | .handle_handler _ M0 h fixProc hps hpm hpn hh => by
       obtain ⟨fp', hfp'⟩ :=
         proj_handler_out_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV Δ h fixProc hh
       simp only [Choreo.substChoreo]
+      have hpm' : p ∉ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) := fun hx =>
+        hpm (Choreo.lem_varSub_pn_choreo F D hWFF hWFD Θ Δ Γ M0 V T hTV hx)
       by_cases hc : p ∈ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) ∪
           pnCHandler (Δ ++ Γ) (Choreo.substCHandler Δ.length V h)
-      · exact ⟨_, .handle_handler _ _ _ _ _
-          (by rw [Choreo.substCHandler_eff]; exact hps) hc hQ0 hfp',
-          by intro q bs hx; simp at hx⟩
-      · exact ⟨_, .handle_bot _ _ _ (by rw [Choreo.substCHandler_eff]; exact hps) hc,
-          by intro q bs hx; simp at hx⟩
+      · refine ⟨_, .handle_handler _ _ _ _
+          (by rw [Choreo.substCHandler_eff]; exact hps) hpm' hc hfp', ?_⟩
+        intro q bs hx; cases hh; simp at hx
+      · refine ⟨_, .handle_bot _ _ _ (by rw [Choreo.substCHandler_eff]; exact hps) hc, ?_⟩
+        intro q bs hx; cases hh; simp at hx
   | .handle_bot _ M0 h hps hpn => by
       simp only [Choreo.substChoreo]
       have hc : p ∉ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) ∪
@@ -401,7 +401,7 @@ theorem proj_handler_out_subst_total
     (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
     (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
     (v : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v)
-    (Δ : List Choreo.Ty) (h : Choreo.CHandler) (fp : Network.Val)
+    (Δ : List Choreo.Ty) (h : Choreo.CHandler) (fp : Network.Proc)
     (hh : ProjHandlerOutOfScope F D hWFF hWFD p (Δ ++ T :: Γ) h fp) :
     ∃ fp', ProjHandlerOutOfScope F D hWFF hWFD p (Δ ++ Γ)
       (Choreo.substCHandler Δ.length V h) fp' :=
@@ -414,12 +414,9 @@ theorem proj_handler_out_subst_total
       have hbE := proj_subst_bot_clause hTV hEffBody hQE
       have hbR := proj_subst_bot_clause hTV hRetBody hQR
       simp only [List.cons_append, List.length_cons] at hQE hQR
-      obtain ⟨merged', hMerge', -, -⟩ := MergeProc.subst_lift hMerge
-        (fun hx => Network.shiftProc_eq_bot_iff.mpr
-          (hbE (Network.shiftProc_eq_bot_iff.mp hx)))
-        (fun hx => Network.shiftProc_eq_bot_iff.mpr (Network.shiftProc_eq_bot_iff.mpr
-          (hbR (Network.shiftProc_eq_bot_iff.mp (Network.shiftProc_eq_bot_iff.mp hx)))))
-        (SameOffer.shift 2 1 hSE) (SameOffer.shift 0 1 (SameOffer.shift 1 1 hSR))
+      obtain ⟨merged', hMerge', -, -⟩ := MergeProc.subst_lift hMerge hbE
+        (fun hx => Network.shiftProc_eq_bot_iff.mpr (hbR (Network.shiftProc_eq_bot_iff.mp hx)))
+        hSE (SameOffer.shift 0 1 hSR)
       exact ⟨_, .mk _ eff tx tk tr _ _ _ _ _ hQE hQR hMerge'⟩
 
 end

@@ -79,6 +79,7 @@ theorem proj_handle_frame_typedEC
   have hWFDn := proj_WFDef_preservation hWFD hDn
   have hNT := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT p _ hProj
   cases hProj with
+  | handle_handler _ _ _ _ _ _ _ hh => cases hh
   | handle_in _ _ _ _ _ hps hM hh =>
       cases hh with
       | mk _ eff tx tk tr effBody retBody eff' bodyEff bodyRet hEff' hEffBody' hRetBody' =>
@@ -279,7 +280,7 @@ theorem proj_frame_pair_typed
           Choreo.lem_inv_handle hWFF hWFD hΓ hT
         exact List.mem_toFinset.mp ((Choreo.lem_pn_in_pctx hWFF hWFD hBody).1 hpN)
       cases hProj with
-      | handle_handler _ _ _ _ _ hps _ _ _ => exact absurd hpH hps
+      | handle_handler _ _ _ _ hps _ _ _ => exact absurd hpH hps
       | handle_bot _ _ _ hps _ => exact absurd hpH hps
       | handle_in _ _ _ PM nh hps hM hh =>
           obtain rfl : PM = nN := ProjChoreo.inj_eq hM hN
@@ -291,7 +292,7 @@ theorem proj_frame_pair_typed
               obtain rfl := ProjHandlerInScope.inj_eq hh hh'
               obtain rfl := ProjChoreo.inj_eq hN' hM'
               exact .refl _
-          | handle_handler _ _ _ _ _ hps' _ _ _ => exact absurd hpH hps'
+          | handle_handler _ _ _ _ hps' _ _ _ => exact absurd hpH hps'
           | handle_bot _ _ _ hps' _ => exact absurd hpH hps'
 
 -- ─── Lemma B: a kept answering context projects to a typed degenerate frame ─

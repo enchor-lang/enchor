@@ -67,6 +67,7 @@ theorem prophecyRed_preservation
           ⟨by simp, he.2⟩
       exact .app _ _ _ _ _ _ _ hL'
         (.sub _ _ _ _ _ _ _ hQ' (Network.TySub.refl Θ τ' hp) ⟨hē', hPnR.2⟩)
+  | muUnfold t q brs => exact Network.lem_mu_unfold_typed FSig D hWFF hWFD hR
   | bottom P0 =>
       -- ⊥ P₀ : τ | ē  ⟹  (λ x:⊥. ⊥) P₀ : τ | ē
       obtain ⟨t, hBot, hP0⟩ :=

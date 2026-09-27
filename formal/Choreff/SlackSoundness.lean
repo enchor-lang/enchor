@@ -219,38 +219,29 @@ theorem r_return :
 theorem r_select : Network.ProcRed (projCEffSigs F) [] selRet (.selectL s "ret") (.val .bot) :=
   .choice s "ret" _
 
--- ─── `s`: unrolls its handler projection and waits on `&_r {eff, ret}` ──────
+-- ─── `s`: an outside observer, waiting on `μk. &_r {eff, ret}` ──────────────
+-- (Branch `handler-muoffer`: the observer's handler is a recursive offer, so it no
+-- longer unrolls silently; it moves only when `r` selects.)
 
 abbrev offEff : Network.Proc := .offer r [("eff", .val (.const .unit))]
 abbrev offRet : Network.Proc := .offer r [("ret", .val (.const .unit))]
 abbrev merged : Network.Proc := .offer r [("eff", .val (.const .unit)), ("ret", .val (.const .unit))]
-abbrev fixS : Network.Val :=
-  .fix (projTy tk s) (projTy tr s)
-    (.app (.val (.lam (projTy tk s) merged))
-      (.val (.lam (projTy Up s) (.app (.val (.var 2)) (.val .bot)))))
 
-theorem proj_M_s : ProjChoreo F D hWFF hWFD s [] M (.app (.val fixS) (.val .bot)) := by
-  refine .handle_handler [] body H _ fixS (by simp)
+theorem proj_M_s : ProjChoreo F D hWFF hWFD s [] M (.mu (projTy tk s) merged) := by
+  refine .handle_handler [] body H _ (by simp)
+    (by simp [Choreo.pnChoreo, Choreo.pnVal])
     (by simp [Choreo.pnChoreo, Choreo.pnCHandler, Choreo.pnVal, Choreo.pnTy, Choreo.pnEffRow,
-      Choreo.pnEff]) ?_ ?_
-  · exact .app_bot [] _ _ .bot (.val .bot) (by simp [Choreo.pnVal, Choreo.pnChoreo])
-      (.com_bot [] p q (by simp) (by simp)) (.val _ _ _ (.const_bot [] p _ (by simp)))
-  · refine .mk [] effE Up tk tr effB retB offEff offRet merged ?_ ?_ ?_
-    · exact .select_receiver _ r "eff" _ _ (by simp) (.val _ _ _ (.const_in _ .unit))
-    · exact .select_receiver _ r "ret" _ _ (by simp) (.val _ _ _ (.const_in _ .unit))
-    · simpa [Network.shiftProc, Network.shiftBrs, Network.shiftVal] using
-        MergeProc.merge_offer [("eff", .val (.const .unit))] [("ret", .val (.const .unit))] r
-          (by simp) (by simp) (by decide)
+      Choreo.pnEff]) ?_
+  refine .mk [] effE Up tk tr effB retB offEff offRet merged ?_ ?_ ?_
+  · exact .select_receiver _ r "eff" _ _ (by simp) (.val _ _ _ (.const_in _ .unit))
+  · exact .select_receiver _ r "ret" _ _ (by simp) (.val _ _ _ (.const_in _ .unit))
+  · simpa [Network.shiftProc, Network.shiftBrs, Network.shiftVal] using
+      MergeProc.merge_offer [("eff", .val (.const .unit))] [("ret", .val (.const .unit))] r
+        (by simp) (by simp) (by decide)
 
-theorem s_unroll : ∃ X, Network.ProcRed (projCEffSigs F) [] (.app (.val fixS) (.val .bot)) .silent X ∧
-    Network.ProcRed (projCEffSigs F) [] X .silent merged := by
-  refine ⟨_, .pFix _ _ _ _, ?_⟩
-  simp only [Network.substProc, Network.substVal, Network.substBrs]
-  simpa [Network.substProc, Network.substVal, Network.substBrs] using
-    Network.ProcRed.pApp (F := projCEffSigs F) (D := []) (projTy tk s) merged _
-
-theorem s_offer : Network.ProcRed (projCEffSigs F) [] merged (.offerL r "ret") (.val (.const .unit)) :=
-  .offer r "ret" _ _ (by simp)
+theorem s_offer : ∃ X, Network.ProcRed (projCEffSigs F) [] (.mu (projTy tk s) merged)
+    (.offerL r "ret") X :=
+  ⟨_, .muOffer _ r "ret" _ (.val (.const .unit)) (by simp)⟩
 
 -- ─── the choreography can only do `com_{p,q}` ───────────────────────────────
 

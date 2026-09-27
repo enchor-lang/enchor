@@ -221,6 +221,8 @@ mutual
         simp only [shiftProc, substProc]; rw [substProc_bot_shift c b, substHandler_bot_shift c h]
     | .raise _ b => by simp only [shiftProc, substProc]; rw [substProc_bot_shift c b]
     | .call _ _ => rfl
+    | .mu _ b => by
+        simp only [shiftProc, substProc]; rw [substProc_bot_shift (c + 2) b]
 
   theorem substHandler_bot_shift (c : Nat) : ∀ (h : Handler),
       substHandler c .bot (shiftHandler (c + 1) 1 h) = shiftHandler c 1 (substHandler c .bot h)
@@ -292,6 +294,17 @@ theorem shiftProc_bot_iff {c d : Nat} {P : Proc} :
   cases P with
   | val v => cases v <;> simp [Network.shiftProc, Network.shiftVal]
   | _ => simp [Network.shiftProc]
+
+/-- A recursive offer's body is only rewritten branch by branch (branch `handler-muoffer`). -/
+theorem RedStarAt.mu_of_offerSim (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D)
+    (t : Network.Ty) {C C' : Proc} (hMB : Network.MuBody C) (hbot : C = .val .bot → C' = .val .bot)
+    (hO : OfferSim FSig D Θn C C') :
+    RedStarAt FSig D Θn (.mu t C) (.mu t C') := by
+  match C, hMB with
+  | .val .bot, _ => rw [hbot rfl]; exact RedStarAt.rfl' _
+  | .offer q bs, _ =>
+      obtain ⟨bs', rfl, hsim⟩ := hO q bs rfl
+      exact RedStarAt.muOffer hWFFn hWFDn t q hsim
 
 theorem OfferSim.shift (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (n : Nat)
     {A B : Proc} (h : OfferSim FSig D Θn A B) :
@@ -536,47 +549,32 @@ theorem proj_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : P
                   (projTy tr p) bodyRet rE)
                 (RedStarAt.handleRet hWFFn hWFDn PM' eff' (projTy tx p) (projTy tk p)
                   (projTy tr p) bE' rR)
-      | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
+      | handle_handler _ _ _ muProc hps hpm hpn hh =>
           cases hh with
           | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge =>
-              obtain ⟨PM', hPM', rM, -⟩ := proj_retight hWFFn hWFDn p m hBody hΓ hM
               obtain ⟨bE', hbE', rE, oE⟩ := proj_retight hWFFn hWFDn p eb hEffB hΓe hEb
               obtain ⟨bR', hbR', rR, oR⟩ := proj_retight hWFFn hWFDn p rb hRetB hΓr hRb
-              have hbotE : Network.shiftProc 2 1 bodyEff = .val .bot →
-                  Network.shiftProc 2 1 bE' = .val .bot := by
+              have hbotE : bodyEff = .val .bot → bE' = .val .bot := retight_bot hEb hbE'
+              have hbotR : Network.shiftProc 0 1 bodyRet = .val .bot →
+                  Network.shiftProc 0 1 bR' = .val .bot := by
                 intro hx
                 rw [shiftProc_bot_iff] at hx ⊢
-                exact retight_bot hEb hbE' hx
-              have hbotR : Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet) = .val .bot →
-                  Network.shiftProc 0 1 (Network.shiftProc 1 1 bR') = .val .bot := by
-                intro hx
-                rw [shiftProc_bot_iff, shiftProc_bot_iff] at hx ⊢
                 exact retight_bot hRb hbR' hx
-              have oE2 := OfferSim.shift hWFFn hWFDn 2 oE
-              have oR2 := OfferSim.shift hWFFn hWFDn 0 (OfferSim.shift hWFFn hWFDn 1 oR)
+              have oR1 := OfferSim.shift hWFFn hWFDn 0 oR
               obtain ⟨merged', hMerge', hbotM, -⟩ :=
-                MergeProc.subst_lift hMerge hbotE hbotR oE2.same oR2.same
-              obtain ⟨rMg, -⟩ := merge_red hWFFn hWFDn hMerge hMerge' hbotE hbotR oE2 oR2
-              -- the chain inside the `fix` value, then the two application frames
-              have rFix := RedStarAt.fix hWFFn hWFDn (projTy tk p) (projTy tr p)
-                (RedStarAt.frame hWFFn hWFDn
-                  (.appL (.val (.lam (projTy tx p) ((Proc.val (.var 2)).app (Proc.val .bot)))))
-                  (RedStarAt.lam hWFFn hWFDn (projTy tk p) rMg))
-              have rTop := RedStarAt.trans hWFFn hWFDn
-                (RedStarAt.frame hWFFn hWFDn (.appL PM) rFix)
-                (RedStarAt.frame hWFFn hWFDn
-                  (.appR (.fix (projTy tk p) (projTy tr p)
-                    ((Proc.val (.lam (projTy tk p) merged')).app
-                      (Proc.val (.lam (projTy tx p) ((Proc.val (.var 2)).app (Proc.val .bot)))))))
-                  rM)
+                MergeProc.subst_lift hMerge hbotE hbotR oE.same oR1.same
+              obtain ⟨-, oMg⟩ := merge_red hWFFn hWFDn hMerge hMerge' hbotE hbotR oE oR1
+              -- the chain inside the `μ`, branch by branch
+              have rMu := RedStarAt.mu_of_offerSim hWFFn hWFDn (projTy tk p)
+                (MergeProc.muBody hMerge) hbotM oMg
               by_cases hc : p ∈ pnChoreo Γ (retight p Γ m) ∪
                   Choreo.pnCHandler Γ (retightH p Γ (.mk eff tx tk eb tr rb))
-              · exact ⟨_, .handle_handler _ _ _ _ _ hps hc hPM'
+              · exact ⟨_, .handle_handler _ _ _ _ hps
+                  (fun hx => hpm (Choreo.retight_pn_self p Γ m hx)) hc
                   (.mk _ eff tx tk tr _ _ bE' bR' merged' hbE' hbR' hMerge'),
-                  rTop, OfferSim.none (by simp)⟩
-              · -- `p` leaves the term: everything collapses to `⊥`
+                  rMu, OfferSim.none (by simp)⟩
+              · -- `p` leaves the term: the all-`⊥` recursive offer steps to `⊥`
                 simp only [Finset.mem_union, not_or] at hc
-                have hPMbot : PM' = .val .bot := (lem_proj_bot hPM').mpr hc.1
                 have hEbot : bE' = .val .bot := by
                   refine (lem_proj_bot hbE').mpr (fun hx => hc.2 ?_)
                   simp only [retightH, Choreo.pnCHandler, Finset.mem_union]
@@ -589,20 +587,11 @@ theorem proj_retight (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig D) (p : P
                   rw [hEbot, hRbot] at hMerge'
                   cases hMerge' with
                   | merge_bot => rfl
-                have htk : projTy tk p = .bot := projTy_bot_of_not_mem (fun hx => hc.2 (by
-                  simp only [retightH, Choreo.pnCHandler, Finset.mem_union]
-                  exact Or.inl (Or.inl (Or.inl (Or.inr hx)))))
-                have htx : projTy tx p = .bot := projTy_bot_of_not_mem (fun hx => hc.2 (by
-                  simp only [retightH, Choreo.pnCHandler, Finset.mem_union]
-                  exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hx))))))
-                have htr : projTy tr p = .bot := projTy_bot_of_not_mem (fun hx => hc.2 (by
-                  simp only [retightH, Choreo.pnCHandler, Finset.mem_union]
-                  exact Or.inl (Or.inr hx)))
                 refine ⟨_, .handle_bot _ _ _ hps (by
                   simp only [Finset.mem_union, not_or]; exact hc), ?_, OfferSim.none (by simp)⟩
-                refine RedStarAt.trans hWFFn hWFDn rTop ?_
-                rw [hPMbot, hmbot, htk, htx, htr]
-                exact RedStarAt.fixBotCollapse hWFFn hWFDn
+                rw [hmbot] at rMu
+                exact RedStarAt.trans hWFFn hWFDn rMu
+                  (RedStarAt.ofRed (fun _ _ _ _ => .compute _ _ (.muBot (projTy tk p))))
       | handle_bot _ _ _ hps hpn =>
           have hc : p ∉ pnChoreo Γ (retight p Γ m) ∪ Choreo.pnCHandler Γ (retightH p Γ hd) := by
             intro hx

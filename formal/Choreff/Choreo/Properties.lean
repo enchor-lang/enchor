@@ -4306,4 +4306,120 @@ theorem lem_handle_to_let_typed
     exact TypedC.sub Θ (h.retVarTy :: Γ) h.retBody t τ ē₀ ē
       (lem_pctx_extend F D _ Θ _ _ _ _ hRetBody hContΘ) hTySub hEffSub
 
+-- ─── Changing one context entry's type ───────────────────────────────────────
+
+-- Replacing one context entry's type changes `pn` by at most that type's names.
+mutual
+theorem pnVal_ctx_repl (T T' : Ty) (Γ : TyCtx) : ∀ (Δ : TyCtx) (V : Val),
+    pnVal (Δ ++ T' :: Γ) V ⊆ pnVal (Δ ++ T :: Γ) V ∪ pnTy T'
+  | Δ, .var i => by
+      simp only [pnVal]
+      rcases Nat.lt_trichotomy i Δ.length with h | rfl | h
+      · rw [List.getElem?_append_left h, List.getElem?_append_left h]
+        exact Finset.subset_union_left
+      · rw [List.getElem?_append_right (le_refl _), List.getElem?_append_right (le_refl _)]
+        simp
+      · have hle : Δ.length ≤ i := le_of_lt h
+        rw [List.getElem?_append_right hle, List.getElem?_append_right hle]
+        obtain ⟨n, hn⟩ : ∃ n, i - Δ.length = n + 1 := ⟨i - Δ.length - 1, by omega⟩
+        rw [hn]; simp only [List.getElem?_cons_succ]; exact Finset.subset_union_left
+  | Δ, .lam t b => by
+      have hb := pnChoreo_ctx_repl T T' Γ (t :: Δ) b
+      simp only [List.cons_append] at hb
+      simp only [pnVal]
+      intro x hx
+      simp only [Finset.mem_union] at hx ⊢
+      rcases hx with hx | hx
+      · exact Or.inl (Or.inl hx)
+      · rcases Finset.mem_union.mp (hb hx) with h | h
+        · exact Or.inl (Or.inr h)
+        · exact Or.inr h
+  | _, .com _ _ => by simp [pnVal]
+  | _, .const _ _ => by simp [pnVal]
+
+theorem pnCHandler_ctx_repl (T T' : Ty) (Γ : TyCtx) : ∀ (Δ : TyCtx) (h : CHandler),
+    pnCHandler (Δ ++ T' :: Γ) h ⊆ pnCHandler (Δ ++ T :: Γ) h ∪ pnTy T'
+  | Δ, .mk eff tx tk be tr br => by
+      have h1 := pnChoreo_ctx_repl T T' Γ (tk :: tx :: Δ) be
+      have h2 := pnChoreo_ctx_repl T T' Γ (tr :: Δ) br
+      simp only [List.cons_append] at h1 h2
+      simp only [pnCHandler]
+      intro x hx
+      simp only [Finset.mem_union] at hx ⊢
+      rcases hx with ((((hx | hx) | hx) | hx) | hx) | hx
+      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl hx)))))
+      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hx)))))
+      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hx))))
+      · rcases Finset.mem_union.mp (h1 hx) with h | h
+        · exact Or.inl (Or.inl (Or.inl (Or.inr h)))
+        · exact Or.inr h
+      · exact Or.inl (Or.inl (Or.inr hx))
+      · rcases Finset.mem_union.mp (h2 hx) with h | h
+        · exact Or.inl (Or.inr h)
+        · exact Or.inr h
+
+theorem pnChoreo_ctx_repl (T T' : Ty) (Γ : TyCtx) : ∀ (Δ : TyCtx) (M : Choreo),
+    pnChoreo (Δ ++ T' :: Γ) M ⊆ pnChoreo (Δ ++ T :: Γ) M ∪ pnTy T'
+  | Δ, .val v => by simp only [pnChoreo]; exact pnVal_ctx_repl T T' Γ Δ v
+  | Δ, .app v m => by
+      have h1 := pnVal_ctx_repl T T' Γ Δ v
+      have h2 := pnChoreo_ctx_repl T T' Γ Δ m
+      simp only [pnChoreo]
+      intro x hx
+      simp only [Finset.mem_union] at hx ⊢
+      rcases hx with hx | hx
+      · rcases Finset.mem_union.mp (h1 hx) with h | h <;> tauto
+      · rcases Finset.mem_union.mp (h2 hx) with h | h <;> tauto
+  | Δ, .letIn t m1 m2 => by
+      have h1 := pnChoreo_ctx_repl T T' Γ Δ m1
+      have h2 := pnChoreo_ctx_repl T T' Γ (t :: Δ) m2
+      simp only [List.cons_append] at h2
+      simp only [pnChoreo]
+      intro x hx
+      simp only [Finset.mem_union] at hx ⊢
+      rcases hx with (hx | hx) | hx
+      · tauto
+      · rcases Finset.mem_union.mp (h1 hx) with h | h <;> tauto
+      · rcases Finset.mem_union.mp (h2 hx) with h | h <;> tauto
+  | Δ, .ite p m m1 m2 => by
+      have h0 := pnChoreo_ctx_repl T T' Γ Δ m
+      have h1 := pnChoreo_ctx_repl T T' Γ Δ m1
+      have h2 := pnChoreo_ctx_repl T T' Γ Δ m2
+      simp only [pnChoreo]
+      intro x hx
+      simp only [Finset.mem_union] at hx ⊢
+      rcases hx with ((hx | hx) | hx) | hx
+      · tauto
+      · rcases Finset.mem_union.mp (h0 hx) with h | h <;> tauto
+      · rcases Finset.mem_union.mp (h1 hx) with h | h <;> tauto
+      · rcases Finset.mem_union.mp (h2 hx) with h | h <;> tauto
+  | Δ, .select p q l m => by
+      have h0 := pnChoreo_ctx_repl T T' Γ Δ m
+      simp only [pnChoreo]
+      intro x hx
+      simp only [Finset.mem_union] at hx ⊢
+      rcases hx with hx | hx
+      · tauto
+      · rcases Finset.mem_union.mp (h0 hx) with h | h <;> tauto
+  | Δ, .handle m h => by
+      have h0 := pnChoreo_ctx_repl T T' Γ Δ m
+      have h1 := pnCHandler_ctx_repl T T' Γ Δ h
+      simp only [pnChoreo]
+      intro x hx
+      simp only [Finset.mem_union] at hx ⊢
+      rcases hx with hx | hx
+      · rcases Finset.mem_union.mp (h0 hx) with h | h <;> tauto
+      · rcases Finset.mem_union.mp (h1 hx) with h | h <;> tauto
+  | Δ, .raise eff v => by
+      have h1 := pnVal_ctx_repl T T' Γ Δ v
+      simp only [pnChoreo]
+      intro x hx
+      simp only [Finset.mem_union] at hx ⊢
+      rcases hx with hx | hx
+      · tauto
+      · rcases Finset.mem_union.mp (h1 hx) with h | h <;> tauto
+  | _, .call _ _ => by simp [pnChoreo]
+end
+
+
 end Choreff.Choreo

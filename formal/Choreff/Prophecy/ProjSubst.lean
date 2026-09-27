@@ -136,6 +136,15 @@ theorem lem_strengthening_general
       rcases P with _ | _ | _ | _ | _ | _ | ⟨e', A⟩ | _ <;> simp [shiftProc] at hEq
       obtain ⟨rfl, rfl⟩ := hEq
       exact .raise _ _ _ _ _ hSig hName hLen hNodup hPs (ih0 Γ' hΓ _ rfl)
+  | mu G tk t e P0 hk hPn hMB h0 ih0 =>
+      intro P hEq
+      rcases P with _ | _ | _ | _ | _ | _ | _ | _ | ⟨tk', A⟩ <;> simp [shiftProc] at hEq
+      obtain ⟨rfl, rfl⟩ := hEq
+      refine .mu _ _ _ _ _ _ hk hPn ?_
+        (ih0 (tk :: .bot :: Γ') (by rw [← hΓ]; simp) _ (by simp))
+      revert hMB
+      rcases A with ⟨w⟩ | _ | _ | _ | _ | _ | _ | _ | _ <;> simp [shiftProc, MuBody]
+      cases w <;> simp [shiftVal]
   | sub G P0 t1 t2 e1 e2 h0 hT hE ih0 =>
       intro P hEq
       exact .sub _ _ _ _ _ _ _ (ih0 Γ' hΓ P hEq) hT hE
@@ -351,6 +360,52 @@ theorem RedStarAt.offer (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (q : PName) {bs bs' : List (BrLabel × Proc)} (h : BranchSim FSig D Θ bs bs') :
     RedStarAt FSig D Θ (.offer q bs) (.offer q bs') := by
   simpa using RedStarAt.offer_aux hWFF hWFD q h []
+
+/-- A branch of a recursive offer `μk:t. &_q{…}` (branch `handler-muoffer`); the branch
+sits under the `μ`'s two binders. -/
+theorem RedStarAt.muBranch (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    (t : Ty) (q : PName) (before after : List (BrLabel × Proc)) (l : BrLabel) {X Y : Proc}
+    (h : RedStarAt FSig D Θ X Y) :
+    RedStarAt FSig D Θ (.mu t (.offer q (before ++ (l, X) :: after)))
+      (.mu t (.offer q (before ++ (l, Y) :: after))) := by
+  intro Γ τ ē hT
+  obtain ⟨ē0, τ0, hk, hPnk, hτ, hē, -, hBody⟩ := Network.lem_inv_mu FSig D hWFF hWFD hT
+  obtain ⟨hq, -, hBrs⟩ :=
+    Network.lem_inv_offer FSig D Θ _ q (before ++ (l, X) :: after) τ0 ē0 hBody
+  have hCtx : TypedDegenerateCtx FSig D Θ Γ (.mu t q before l .hole after) τ0 ē0 τ0 ē0 := by
+    refine .mu Γ t q before after l .hole τ0 τ0 ē0 ē0 hk hPnk hq ?_ (.hole _ _ _)
+    intro l' P' hmem
+    refine hBrs l' P' ?_
+    rcases List.mem_append.mp hmem with hm | hm
+    · exact List.mem_append_left _ hm
+    · exact List.mem_append_right _ (List.mem_cons_of_mem _ hm)
+  have hX : TypedN FSig D Θ (t :: .bot :: Γ) X τ0 ē0 :=
+    hBrs l X (List.mem_append_right _ List.mem_cons_self)
+  have hU := ProphecyProcRedStar.under hWFF hWFD (.mu t q before l .hole after) hCtx
+    (by simpa [DegenerateCtx.tyCtx] using h (t :: .bot :: Γ) τ0 ē0 hX)
+  exact ProphecyProcRedStar.sub hWFF hWFD hτ hē (by simpa [DegenerateCtx.fill] using hU)
+
+private theorem RedStarAt.muOffer_aux (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    (t : Ty) (q : PName) {bs bs' : List (BrLabel × Proc)} (h : BranchSim FSig D Θ bs bs') :
+    ∀ before : List (BrLabel × Proc),
+      RedStarAt FSig D Θ (.mu t (.offer q (before ++ bs))) (.mu t (.offer q (before ++ bs'))) := by
+  induction h with
+  | nil => intro before; simpa using RedStarAt.rfl' _
+  | @cons a b as bs hab hrest ih =>
+      intro before
+      have hStep : RedStarAt FSig D Θ (.mu t (.offer q (before ++ a :: as)))
+          (.mu t (.offer q (before ++ b :: as))) := by
+        have := RedStarAt.muBranch hWFF hWFD t q before as a.1 hab.2
+        rw [show (a.1, a.2) = a from rfl, hab.1] at this
+        simpa using this
+      have hRest := ih (before ++ [b])
+      simp only [List.append_assoc, List.singleton_append] at hRest
+      exact RedStarAt.trans hWFF hWFD hStep hRest
+
+theorem RedStarAt.muOffer (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    (t : Ty) (q : PName) {bs bs' : List (BrLabel × Proc)} (h : BranchSim FSig D Θ bs bs') :
+    RedStarAt FSig D Θ (.mu t (.offer q bs)) (.mu t (.offer q bs')) := by
+  simpa using RedStarAt.muOffer_aux hWFF hWFD t q h []
 
 -- ─── The collapses ──────────────────────────────────────────────────────────
 --
@@ -1000,92 +1055,73 @@ theorem proj_choreo_subst_red
           (RedStarAt.handleRet hWFFn hWFDn _ eff' (projTy tx p) (projTy tk p) (projTy tr p) _ rR)
           (RedStarAt.frame hWFFn hWFDn (.handle (.mk eff' (projTy tx p) (projTy tk p) QE
             (projTy tr p) QR)) r0))
-  | .handle_handler _ M0 h PM0 fixProc hps hpn h0 hh => by
+  | .handle_handler _ M0 h muProc hps hpm hpn hh => by
       cases hh with
       | mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hEffBody hRetBody hMerge =>
-      obtain ⟨Q0, hQ0, -⟩ :=
-        proj_choreo_subst_total F Dc hWFF hWFD Θc Γ T V p hTV v hPV Δ M0 PM0 h0
       obtain ⟨QE, hQE, hSE⟩ := proj_choreo_subst_total F Dc hWFF hWFD Θc Γ T V p hTV v hPV
         (tk :: tx :: Δ) effBody bodyEff hEffBody
       obtain ⟨QR, hQR, hSR⟩ := proj_choreo_subst_total F Dc hWFF hWFD Θc Γ T V p hTV v hPV
         (tr :: Δ) retBody bodyRet hRetBody
       have hbE := proj_subst_bot_clause hTV hEffBody hQE
       have hbR := proj_subst_bot_clause hTV hRetBody hQR
-      have r0 := (proj_choreo_subst_red F Dc hWFF hWFD hWFFn hWFDn Θc Γ T V p hTV v hPV
-        Δ M0 PM0 h0 Q0 hQ0).1
       have oE := (proj_choreo_subst_red F Dc hWFF hWFD hWFFn hWFDn Θc Γ T V p hTV v hPV
         (tk :: tx :: Δ) effBody bodyEff hEffBody QE hQE).2
       have oR := (proj_choreo_subst_red F Dc hWFF hWFD hWFFn hWFDn Θc Γ T V p hTV v hPV
         (tr :: Δ) retBody bodyRet hRetBody QR hQR).2
       simp only [List.cons_append, List.length_cons] at hQE hQR oE oR
-      have hbotA : Network.shiftProc 2 1 bodyEff = .val .bot →
-          Network.shiftProc 2 1 QE = .val .bot := fun hx =>
-        Network.shiftProc_eq_bot_iff.mpr (hbE (Network.shiftProc_eq_bot_iff.mp hx))
-      have hbotB : Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet) = .val .bot →
-          Network.shiftProc 0 1 (Network.shiftProc 1 1 QR) = .val .bot := fun hx =>
-        Network.shiftProc_eq_bot_iff.mpr (Network.shiftProc_eq_bot_iff.mpr
-          (hbR (Network.shiftProc_eq_bot_iff.mp (Network.shiftProc_eq_bot_iff.mp hx))))
-      obtain ⟨merged', hMerge', -, -⟩ := MergeProc.subst_lift hMerge hbotA hbotB
-        (SameOffer.shift 2 1 hSE) (SameOffer.shift 0 1 (SameOffer.shift 1 1 hSR))
-      have hoA : ∀ q bs, Network.shiftProc 2 1 bodyEff = .offer q bs →
-          ∃ bs', Network.shiftProc 2 1 QE = .offer q bs' ∧
-            BranchSim FSig D Θ (Network.substBrs (Δ.length + 2 + 1) v bs) bs' := by
+      have hbotB : Network.shiftProc 0 1 bodyRet = .val .bot →
+          Network.shiftProc 0 1 QR = .val .bot := fun hx =>
+        Network.shiftProc_eq_bot_iff.mpr (hbR (Network.shiftProc_eq_bot_iff.mp hx))
+      obtain ⟨merged', hMerge', -, -⟩ := MergeProc.subst_lift hMerge hbE hbotB
+        hSE (SameOffer.shift 0 1 hSR)
+      have hoA : ∀ q bs, bodyEff = .offer q bs → ∃ bs', QE = .offer q bs' ∧
+          BranchSim FSig D Θ (Network.substBrs (Δ.length + 2) v bs) bs' := by
+        intro q bs hx
+        simpa using oE q bs hx
+      have hoB : ∀ q bs, Network.shiftProc 0 1 bodyRet = .offer q bs →
+          ∃ bs', Network.shiftProc 0 1 QR = .offer q bs' ∧
+            BranchSim FSig D Θ (Network.substBrs (Δ.length + 2) v bs) bs' := by
         intro q bs hx
         obtain ⟨bs0, rfl, rfl⟩ := Network.shiftProc_eq_offer_iff.mp hx
-        obtain ⟨bs0', rfl, hsim⟩ := oE q bs0 rfl
-        refine ⟨Network.shiftBrs 2 1 bs0', by simp [Network.shiftProc], ?_⟩
-        rw [Network.substBrs_shiftBrs_comm_gen 2 (Δ.length + 2) (by omega)]
-        exact BranchSim.shift hWFFn hWFDn 2 hsim
-      have hoB : ∀ q bs, Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet) = .offer q bs →
-          ∃ bs', Network.shiftProc 0 1 (Network.shiftProc 1 1 QR) = .offer q bs' ∧
-            BranchSim FSig D Θ (Network.substBrs (Δ.length + 2 + 1) v bs) bs' := by
-        intro q bs hx
-        obtain ⟨bs1, hx1, rfl⟩ := Network.shiftProc_eq_offer_iff.mp hx
-        obtain ⟨bs0, rfl, rfl⟩ := Network.shiftProc_eq_offer_iff.mp hx1
         obtain ⟨bs0', rfl, hsim⟩ := oR q bs0 rfl
-        refine ⟨Network.shiftBrs 0 1 (Network.shiftBrs 1 1 bs0'), by simp [Network.shiftProc], ?_⟩
-        rw [Network.substBrs_shiftBrs_comm_gen 0 (Δ.length + 2) (by omega),
-          Network.substBrs_shiftBrs_comm_gen 1 (Δ.length + 1) (by omega)]
-        exact BranchSim.shift hWFFn hWFDn 0 (BranchSim.shift hWFFn hWFDn 1 hsim)
-      obtain ⟨hm, -⟩ := merge_redStar hWFFn hWFDn hMerge hMerge' hbotA hbotB hoA hoB
+        refine ⟨Network.shiftBrs 0 1 bs0', by simp [Network.shiftProc], ?_⟩
+        rw [Network.substBrs_shiftBrs_comm_gen 0 (Δ.length + 1) (by omega)]
+        exact BranchSim.shift hWFFn hWFDn 0 hsim
+      obtain ⟨-, hoC⟩ := merge_redStar hWFFn hWFDn hMerge hMerge' hbE hbotB hoA hoB
+      -- the `μ`: only `merged` changes inside it
+      have hmu : RedStarAt FSig D Θ
+          (Network.substProc Δ.length v (.mu (projTy tk p) merged))
+          (.mu (projTy tk p) merged') := by
+        simp only [Network.substProc]
+        generalize hA : bodyEff = A at hMerge hbE
+        generalize hB : Network.shiftProc 0 1 bodyRet = B at hMerge hbotB
+        cases hMerge with
+        | merge_bot =>
+            rw [hbE rfl, hbotB rfl] at hMerge'
+            cases hMerge'
+            simpa [Network.substProc, Network.substVal] using RedStarAt.rfl' _
+        | merge_offer bs1 bs2 q _ _ _ =>
+            obtain ⟨bs', rfl, hsim⟩ := hoC q _ rfl
+            simp only [Network.substProc]
+            exact RedStarAt.muOffer hWFFn hWFDn _ q hsim
       have hfp' : ProjHandlerOutOfScope F Dc hWFF hWFD p (Δ ++ Γ)
           (Choreo.substCHandler Δ.length V (.mk eff tx tk effBody tr retBody)) _ :=
         .mk (Δ ++ Γ) eff tx tk tr _ _ QE QR merged' hQE hQR hMerge'
       have hps' : p ∉ (Choreo.substCHandler Δ.length V (.mk eff tx tk effBody tr retBody)).eff.params := by
         rw [Choreo.substCHandler_eff]; exact hps
-      -- the fix value's reduction: only `merged` changes inside it
-      have hfix : RedStarAt FSig D Θ
-          (.val (Network.substVal Δ.length v (.fix (projTy tk p) (projTy tr p)
-            ((Proc.val (.lam (projTy tk p) merged)).app
-              (Proc.val (.lam (projTy tx p) ((Proc.val (.var 2)).app (Proc.val .bot))))))))
-          (.val (.fix (projTy tk p) (projTy tr p)
-            ((Proc.val (.lam (projTy tk p) merged')).app
-              (Proc.val (.lam (projTy tx p) ((Proc.val (.var 2)).app (Proc.val .bot))))))) := by
-        have hv2 : Network.substProc (Δ.length + 2 + 1) v
-            ((Proc.val (.var 2)).app (Proc.val .bot)) = (Proc.val (.var 2)).app (Proc.val .bot) := by
-          simp [Network.substProc, Network.substVal]
-        simp only [Network.substVal, Network.substProc] at hv2 ⊢
-        rw [hv2]
-        exact RedStarAt.fix hWFFn hWFDn _ _
-          (RedStarAt.frame hWFFn hWFDn (.appL _) (RedStarAt.lam hWFFn hWFDn _ hm))
+      have hpm' : p ∉ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) := fun hx =>
+        hpm (Choreo.lem_varSub_pn_choreo F Dc hWFF hWFD Θc Δ Γ M0 V T hTV hx)
       by_cases hc : p ∈ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) ∪
           pnCHandler (Δ ++ Γ) (Choreo.substCHandler Δ.length V (.mk eff tx tk effBody tr retBody))
-      · rw [ProjChoreo.inj_eq hQ (.handle_handler _ _ _ _ _ hps' hc hQ0 hfp')]
-        refine ⟨?_, by intro q bs hx; simp at hx⟩
-        simp only [Network.substProc]
-        exact RedStarAt.trans hWFFn hWFDn
-          (RedStarAt.frame hWFFn hWFDn (.appL (Network.substProc Δ.length v PM0)) hfix)
-          (RedStarAt.frame hWFFn hWFDn (.appR _) r0)
+      · rw [ProjChoreo.inj_eq hQ (.handle_handler _ _ _ _ hps' hpm' hc hfp')]
+        exact ⟨hmu, by intro q bs hx; simp at hx⟩
       · rw [ProjChoreo.inj_eq hQ (.handle_bot _ _ _ hps' hc)]
         simp only [Finset.mem_union, not_or] at hc
-        rw [(lem_proj_bot hQ0).mpr hc.1] at r0
-        rw [projHandlerOutOfScope_bot hfp' hc.2] at hfix
-        refine ⟨?_, by intro q bs hx; simp at hx⟩
-        simp only [Network.substProc]
-        exact RedStarAt.trans hWFFn hWFDn
-          (RedStarAt.frame hWFFn hWFDn (.appL (Network.substProc Δ.length v PM0)) hfix)
-          (RedStarAt.trans hWFFn hWFDn (RedStarAt.frame hWFFn hWFDn (.appR _) r0)
-            (RedStarAt.fixBotCollapse hWFFn hWFDn))
+        rw [projHandlerOutOfScope_bot hfp' hc.2] at hmu
+        -- the all-`⊥` recursive offer steps to `⊥` (`muBot`)
+        exact ⟨RedStarAt.trans hWFFn hWFDn hmu
+          (RedStarAt.ofRed (fun _ _ _ _ => .compute _ _ (.muBot _))),
+          by intro q bs hx; simp at hx⟩
   | .handle_bot _ M0 h hps hpn => by
       have hPn := Choreo.lem_varSub_pn_choreo F Dc hWFF hWFD Θc Δ Γ (.handle M0 h) V T hTV
       simp only [Choreo.substChoreo, pnChoreo] at hPn

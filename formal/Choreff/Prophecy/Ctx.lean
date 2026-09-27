@@ -209,6 +209,13 @@ theorem substProc_comp (j n : Nat) (v w : Val) : ∀ P : Proc,
   | .handle body h => by
       simp [substProc, substProc_comp j n v w body, substHandler_comp j n v w h]
   | .call _ _ => rfl
+  | .mu t body => by
+      show Proc.mu t (substProc (j + n + 2) v (substProc (j + 2) w body))
+         = Proc.mu t (substProc (j + 2) (substVal n v w) (substProc (j + n + 1 + 2) v body))
+      have := substProc_comp (j + 2) n v w body
+      rw [show j + 2 + n = j + n + 2 from by omega,
+          show j + n + 2 + 1 = j + n + 1 + 2 from by omega] at this
+      exact congrArg (Proc.mu t) this
 
 theorem substHandler_comp (j n : Nat) (v w : Val) : ∀ h : Handler,
     substHandler (j + n) v (substHandler j w h)
@@ -554,6 +561,15 @@ theorem EvalCtx.fill_raise_ne_call {ctx : EvalCtx} {eff : Effect} {v : Val}
   · rw [EvalCtx.fill_snoc] at hEq
     cases g <;> simp [Frame.fill] at hEq
 
+theorem EvalCtx.fill_raise_ne_mu {ctx : EvalCtx} {eff : Effect} {v : Val}
+    {t : Ty} {B : Proc} :
+    ctx.fill (.raise eff (.val v)) ≠ .mu t B := by
+  intro hEq
+  rcases EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨ctx₀, g, rfl⟩
+  · rw [EvalCtx.fill_nil] at hEq; simp at hEq
+  · rw [EvalCtx.fill_snoc] at hEq
+    cases g <;> simp [Frame.fill] at hEq
+
 theorem EvalCtx.fill_raise_ne_offer {ctx : EvalCtx} {eff : Effect} {v : Val}
     {p : PName} {brs : List (BrLabel × Proc)} :
     ctx.fill (.raise eff (.val v)) ≠ .offer p brs := by
@@ -645,6 +661,7 @@ theorem raise_not_redex {F : List EffSig} {D : List ProcDef}
   cases h with
   | pApp ty body v0 => exact EvalCtx.fill_raise_ne_app_val hS
   | pBot => exact EvalCtx.fill_raise_ne_app_val hS
+  | muBot t => exact EvalCtx.fill_raise_ne_mu hS
   | pFix tf ty body v0 => exact EvalCtx.fill_raise_ne_app_val hS
   | pIfTrue pt pe => exact EvalCtx.fill_raise_ne_ite hS
   | pIfFalse pt pe => exact EvalCtx.fill_raise_ne_ite hS
@@ -780,6 +797,8 @@ theorem narrowing {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCtx} 
       intro _ hN; exact .offer _ _ _ _ _ _ hp hne (fun l P hm => ih l P hm hN)
   | fix _ τ τ' ē _ _ hpn ih =>
       intro _ hN; exact .fix _ _ _ _ _ _ (ih ((hN.cons _).cons τ)) hpn
+  | mu _ τk τ ē _ hk hpn hB _ ih =>
+      intro _ hN; exact .mu _ _ _ _ _ _ hk hpn hB (ih ((hN.cons _).cons τk))
   | call _ _ _ _ _ _ _ h1 h2 h3 h4 => intro _ _; exact .call _ _ _ _ _ _ _ _ h1 h2 h3 h4
   | handle _ _ _ hd _ _ _ h1 h2 h3 h4 h5 h6 h7 h8 _ _ _ ihE ihR ihP =>
       intro _ hN
@@ -811,6 +830,7 @@ def DegenerateCtx.comp : DegenerateCtx → DegenerateCtx → DegenerateCtx
   | .ifElse P' P1 C,   C2 => .ifElse P' P1 (C.comp C2)
   | .handle P' hc,     C2 => .handle P' (hc.comp C2)
   | .fix tf t C,       C2 => .fix tf t (C.comp C2)
+  | .mu t p bs l C as, C2 => .mu t p bs l (C.comp C2) as
 
 def DegenerateHdlCtx.comp : DegenerateHdlCtx → DegenerateCtx → DegenerateHdlCtx
   | .handler e tx tk C tr Pr, C2 => .handler e tx tk (C.comp C2) tr Pr
@@ -840,6 +860,8 @@ theorem DegenerateCtx.fill_comp : ∀ (C1 C2 : DegenerateCtx) (P : Proc),
   | .handle P' hc,    C2, P => by
       simp [DegenerateCtx.comp, DegenerateCtx.fill, DegenerateHdlCtx.fill_comp hc C2 P]
   | .fix tf t C,      C2, P => by
+      simp [DegenerateCtx.comp, DegenerateCtx.fill, DegenerateCtx.fill_comp C C2 P]
+  | .mu t p bs l C as, C2, P => by
       simp [DegenerateCtx.comp, DegenerateCtx.fill, DegenerateCtx.fill_comp C C2 P]
 
 theorem DegenerateHdlCtx.fill_comp : ∀ (H1 : DegenerateHdlCtx) (C2 : DegenerateCtx) (P : Proc),
@@ -875,6 +897,8 @@ theorem DegenerateCtx.tyCtx_comp : ∀ (C1 C2 : DegenerateCtx),
   | .handle P' hc,    C2 => by
       simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx_comp hc C2]
   | .fix tf t C,      C2 => by
+      simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
+  | .mu t p bs l C as, C2 => by
       simp [DegenerateCtx.comp, DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_comp C C2]
 
 theorem DegenerateHdlCtx.tyCtx_comp : ∀ (H1 : DegenerateHdlCtx) (C2 : DegenerateCtx),
@@ -948,6 +972,10 @@ theorem TypedDegenerateCtx.comp
   | fix Γ t τ' ē' C _ _ _ hPn ih =>
       intro h2
       exact .fix Γ t τ' ē' _ _ _ (ih (by simpa [DegenerateCtx.tyCtx] using h2)) hPn
+  | mu Γ t p bs as l C _ _ _ _ ht hPn hp hBrs _ ih =>
+      intro h2
+      exact .mu Γ t p bs as l _ _ _ _ _ ht hPn hp hBrs
+        (ih (by simpa [DegenerateCtx.tyCtx] using h2))
   | sub Γ C τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
       -- Re-type the inner context's *output* from (τa', ēa') back down to
       -- (τa, ēa) so the induction hypothesis applies.
@@ -1178,6 +1206,7 @@ theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : List Effect}
   | bottom _ => simp at hS
   | handleRet _ _ _ => simp at hS
   | narrow _ _ _ _ _ _ _ => simp at hS
+  | muUnfold _ _ _ => simp at hS
   | botLam => simp only [Proc.val.injEq] at hS; exact ⟨.inl hS, rfl⟩
   | botVar i hΓ => simp only [Proc.val.injEq] at hS; exact ⟨.inr ⟨i, hS, hΓ⟩, rfl⟩
 
@@ -1387,6 +1416,20 @@ theorem TypedDegenerateCtx.fill_typed
   | fix Γ t τ' ē' C _ _ _ hPn ih =>
       intro X hX
       exact .fix Θ Γ t τ' ē' _ (ih X (by simpa [DegenerateCtx.tyCtx] using hX)) hPn
+  | mu Γ t p bs as l C _ _ _ _ ht hPn hp hBrs _ ih =>
+      intro X hX
+      refine .mu Θ Γ t _ _ _ ht hPn (by simp [Network.MuBody])
+        (.offer Θ _ p _ _ _ hp (by simp) ?_)
+      intro l' P' hmem
+      rw [List.append_assoc, List.mem_append] at hmem
+      rcases hmem with hb | hrest
+      · exact hBrs l' P' (List.mem_append_left _ hb)
+      · rw [List.singleton_append, List.mem_cons] at hrest
+        rcases hrest with hh | ha
+        · simp only [Prod.mk.injEq] at hh
+          obtain ⟨_, rfl⟩ := hh
+          exact ih X (by simpa [DegenerateCtx.tyCtx] using hX)
+        · exact hBrs l' P' (List.mem_append_right _ ha)
   | sub Γ C _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
       intro X hX
       exact .sub Θ Γ _ _ _ _ _ (ih X (.sub Θ _ X _ _ _ _ hX hT1 hE1)) hT2 hE2
@@ -1404,6 +1447,9 @@ theorem DegenerateCtx.erase_fill_congr : ∀ (O : DegenerateCtx) {P P' : Proc},
       cases df <;> simp [DegenerateCtx.fill, DegenerateFrame.fill, Network.eraseProc,
         Network.eraseVal, Network.eraseBrs, C.erase_fill_congr h]
   | .offer p before l C after, _, _, h => by
+      simp [DegenerateCtx.fill, Network.eraseProc, Network.eraseBrs_eq_map,
+        C.erase_fill_congr h]
+  | .mu t p before l C after, _, _, h => by
       simp [DegenerateCtx.fill, Network.eraseProc, Network.eraseBrs_eq_map,
         C.erase_fill_congr h]
   | .lam t C, _, _, h => by
@@ -1482,6 +1528,7 @@ def DegenerateCtx.depth : DegenerateCtx → Nat
   | .ifElse _ _ C    => C.depth
   | .handle _ hc     => hc.depth
   | .fix _ _ C       => 2 + C.depth                   -- μ f. λ x. •
+  | .mu _ _ _ _ C _  => 2 + C.depth                   -- μk. (k, x) &{…}
 
 def DegenerateHdlCtx.depth : DegenerateHdlCtx → Nat
   | .handler _ _ _ C _ _ => 2 + C.depth               -- effect clause binds x, k
@@ -1512,6 +1559,8 @@ theorem DegenerateCtx.depth_eq_tyCtx_length : ∀ C : DegenerateCtx, C.depth = C
   | .handle _ hc     => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
                                  DegenerateHdlCtx.depth_eq_tyCtx_length hc]
   | .fix _ _ C       => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.depth_eq_tyCtx_length C, Nat.add_comm]
+  | .mu _ _ _ _ C _  => by simp [DegenerateCtx.depth, DegenerateCtx.tyCtx,
                                  DegenerateCtx.depth_eq_tyCtx_length C, Nat.add_comm]
 
 theorem DegenerateHdlCtx.depth_eq_tyCtx_length : ∀ H : DegenerateHdlCtx, H.depth = H.tyCtx.length
@@ -1544,6 +1593,8 @@ def DegenerateCtx.subst (i : Nat) (v : Val) : DegenerateCtx → DegenerateCtx
   | .ifElse P' P1 C  => .ifElse (substProc i v P') (substProc i v P1) (C.subst i v)
   | .handle P' hc    => .handle (substProc i v P') (hc.subst i v)
   | .fix tf t C      => .fix tf t (C.subst (i + 2) v)
+  | .mu t p bs l C as =>
+      .mu t p (substBrs (i + 2) v bs) l (C.subst (i + 2) v) (substBrs (i + 2) v as)
 
 def DegenerateHdlCtx.subst (i : Nat) (v : Val) : DegenerateHdlCtx → DegenerateHdlCtx
   | .handler e tx tk C tr Pr => .handler e tx tk (C.subst (i + 2) v) tr (substProc (i + 1) v Pr)
@@ -1593,6 +1644,10 @@ theorem DegenerateCtx.subst_fill : ∀ (i : Nat) (v : Val) (C : DegenerateCtx) (
       simp only [DegenerateCtx.fill, DegenerateCtx.subst, DegenerateCtx.depth,
         substProc, substVal, ← Nat.add_assoc]
       rw [DegenerateCtx.subst_fill (i + 2) v C P]
+  | i, v, .mu t p bs l C as, P => by
+      simp only [DegenerateCtx.fill, DegenerateCtx.subst, DegenerateCtx.depth,
+        substProc, Network.substBrs_append, substBrs, ← Nat.add_assoc]
+      rw [DegenerateCtx.subst_fill (i + 2) v C P]
 
 theorem DegenerateHdlCtx.subst_fill : ∀ (i : Nat) (v : Val) (H : DegenerateHdlCtx) (P : Proc),
     Network.substHandler i v (H.fill P) = (H.subst i v).fill (substProc (i + H.depth) v P)
@@ -1631,6 +1686,8 @@ def DegenerateCtx.shift (c d : Nat) : DegenerateCtx → DegenerateCtx
   | .ifElse P' P1 C  => .ifElse (shiftProc c d P') (shiftProc c d P1) (C.shift c d)
   | .handle P' hc    => .handle (shiftProc c d P') (hc.shift c d)
   | .fix tf t C      => .fix tf t (C.shift (c + 2) d)
+  | .mu t p bs l C as =>
+      .mu t p (shiftBrs (c + 2) d bs) l (C.shift (c + 2) d) (shiftBrs (c + 2) d as)
 
 def DegenerateHdlCtx.shift (c d : Nat) : DegenerateHdlCtx → DegenerateHdlCtx
   | .handler e tx tk C tr Pr => .handler e tx tk (C.shift (c + 2) d) tr (shiftProc (c + 1) d Pr)
@@ -1680,6 +1737,10 @@ theorem DegenerateCtx.shift_fill : ∀ (c d : Nat) (C : DegenerateCtx) (P : Proc
       simp only [DegenerateCtx.fill, DegenerateCtx.shift, DegenerateCtx.depth,
         shiftProc, shiftVal, ← Nat.add_assoc]
       rw [DegenerateCtx.shift_fill (c + 2) d C P]
+  | c, d, .mu t p bs l C as, P => by
+      simp only [DegenerateCtx.fill, DegenerateCtx.shift, DegenerateCtx.depth,
+        shiftProc, Network.shiftBrs_append, shiftBrs, ← Nat.add_assoc]
+      rw [DegenerateCtx.shift_fill (c + 2) d C P]
 
 theorem DegenerateHdlCtx.shift_fill : ∀ (c d : Nat) (H : DegenerateHdlCtx) (P : Proc),
     shiftHandler c d (H.fill P) = (H.shift c d).fill (shiftProc (c + H.depth) d P)
@@ -1720,6 +1781,8 @@ theorem DegenerateCtx.tyCtx_subst (i : Nat) (v : Val) :
                                  DegenerateHdlCtx.tyCtx_subst i v hc]
   | .fix _ _ C       => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
                                  DegenerateCtx.tyCtx_subst (i + 2) v C]
+  | .mu _ _ _ _ C _  => by simp [DegenerateCtx.subst, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_subst (i + 2) v C]
 
 theorem DegenerateHdlCtx.tyCtx_subst (i : Nat) (v : Val) :
     ∀ H : DegenerateHdlCtx, (H.subst i v).tyCtx = H.tyCtx
@@ -1754,6 +1817,8 @@ theorem DegenerateCtx.tyCtx_shift (c d : Nat) :
   | .handle _ hc     => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
                                  DegenerateHdlCtx.tyCtx_shift c d hc]
   | .fix _ _ C       => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
+                                 DegenerateCtx.tyCtx_shift (c + 2) d C]
+  | .mu _ _ _ _ C _  => by simp [DegenerateCtx.shift, DegenerateCtx.tyCtx,
                                  DegenerateCtx.tyCtx_shift (c + 2) d C]
 
 theorem DegenerateHdlCtx.tyCtx_shift (c d : Nat) :

@@ -461,19 +461,19 @@ theorem proj_substPNames
               exact .mk _ _ _ _ _ _ _ _ _ _ (by rw [hproj, hE]; rfl)
                 (by simpa using ihEff hΘ1 hΓE hΓEpn _ hBe)
                 (by simpa using ihRet hΘ1 hΓR hΓRpn _ hBr)
-      | handle_handler _ _ _ PM fp hps hpn h0 hh =>
+      | handle_handler _ _ _ fp hps hpm hpn hh =>
+          have hpmGuard : r ∈ pnChoreo (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m) ↔
+              q ∈ pnChoreo Γ m := by
+            rw [pnChoreo_substPNames, rename_guard hNDqs hNDps hLen hq hr
+              (fun x hx => hpnAll (by simp only [pnChoreo, Finset.mem_union]; exact Or.inl hx))]
           cases hh with
           | mk _ _ _ _ _ _ _ bodyEff bodyRet merged hBe hBr hMerge =>
-              simp only [substPNamesChoreo, substPNamesCHandler, Network.substPNamesProc,
-                Network.substPNamesVal]
-              rw [← lem_projTy_substPNames hNDqs hNDps hLen hq hr htx hNdx,
-                ← lem_projTy_substPNames hNDqs hNDps hLen hq hr htk hNdk,
-                ← lem_projTy_substPNames hNDqs hNDps hLen hq hr htr hNdr]
+              simp only [substPNamesChoreo, substPNamesCHandler, Network.substPNamesProc]
+              rw [← lem_projTy_substPNames hNDqs hNDps hLen hq hr htk hNdk]
               have hM' := MergeProc.substPNames (qs.eraseIdx i) (ps.eraseIdx i) hMerge
-              rw [← Network.lem_shift_substPNames_comm, ← Network.lem_shift_substPNames_comm,
-                ← Network.lem_shift_substPNames_comm] at hM'
-              refine .handle_handler _ _ _ _ _ (fun h => hps (hpsIn.mp h)) (hpnGuard.mpr hpn)
-                (ihm hΘm hΓ hΓpn _ h0) ?_
+              rw [← Network.lem_shift_substPNames_comm] at hM'
+              refine .handle_handler _ _ _ _ (fun h => hps (hpsIn.mp h))
+                (fun h => hpm (hpmGuard.mp h)) (hpnGuard.mpr hpn) ?_
               exact .mk _ _ _ _ _ _ _ _ _ _ (by simpa using ihEff hΘ1 hΓE hΓEpn _ hBe)
                 (by simpa using ihRet hΘ1 hΓR hΓRpn _ hBr) hM'
       | handle_bot _ _ _ hps hpn =>

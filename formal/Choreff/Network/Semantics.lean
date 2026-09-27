@@ -87,6 +87,20 @@ inductive ProcRed (F : List EffSig) (D : List ProcDef) : Proc → PLabel → Pro
       (l, body) ∈ branches →
       ProcRed F D (.offer p branches) (.offerL p l) body
 
+  -- (mu-offer)   μk:τ. &_p{l : B, …}  ↦^{&_p l}  B[1 := ⊥][0 := λ_:⊥. μk:τ. &_p{…}]
+  --   The recursive offer unfolds only together with the offer (branch `handler-muoffer`).
+  | muOffer (t : Ty) (p : PName) (l : BrLabel) (branches : List (BrLabel × Proc)) (body : Proc) :
+      (l, body) ∈ branches →
+      ProcRed F D (.mu t (.offer p branches)) (.offerL p l)
+        (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t (.offer p branches)))) (substProc 1 .bot body))
+
+  -- (mu-bot)   μk:τ. ⊥  ↦  ⊥
+  --   An outside observer that takes part in neither clause (it occurs in the handler only
+  --   through a type annotation) has nothing to wait for.  On a spine-tight choreography its
+  --   projection is already `⊥`, so this step is absorbed, never ahead.
+  | muBot (t : Ty) :
+      ProcRed F D (.mu t (.val .bot)) .silent (.val .bot)
+
   -- (β)   (λ τ. P) v  ↦  P[0 := v]
   | pApp (ty : Ty) (body : Proc) (v : Val) :
       ProcRed F D
