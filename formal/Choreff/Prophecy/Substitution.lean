@@ -448,6 +448,11 @@ lemma prophecy_sub (hWFD : WFProcDefs FSig D)
         exact Network.lem_varSub_proc_generalized FSig D Θ (O.tyCtx ++ Γ₁) Γ R v τ₁ τ₂ ē₁ ē₂
           (by rw [← List.append_assoc] at hR; exact hR) hv
       · exact .inr (by rw [hEq])
+  | retype _ _ hP hP' hE =>
+      exact .inl (.retype _ _
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ _ v τ τ₂ ē ē₂ hP hv)
+        (Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ _ v τ τ₂ ē ē₂ hP' hv)
+        (Network.eraseProc_subst_congr rfl hE))
 
 -- Weakening for context typing — the `shift` counterpart of
 -- `TypedDegenerateCtx.subst`, mirroring `Network.lem_weakening_TypedEC`.
@@ -633,6 +638,10 @@ theorem prophecyProcRed_shift
           (by rw [← List.append_assoc] at hR; exact hR)
       · rw [DegenerateCtx.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
         exact prophecyRed_shift hWFD (by rw [← List.append_assoc] at hStep; exact hStep)
+  | retype _ _ hP hP' hE =>
+      exact .retype _ _ (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ _ τ ē hP)
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ _ τ ē hP')
+        (Network.eraseProc_shift_congr hE)
 
 -- An unhandled `raise` forces its effect into the row.  This is what discharges
 -- the "impossible" `commute` case of `raise_prophecy_converse`: with the
@@ -689,6 +698,48 @@ theorem raise_fill_typed
     (Network.shiftEvalCtx 0 1 ctx) τh τ ēh ē hEC' _
     (.sub Θ _ _ τh τh [] ēh hVar (Network.TySub.refl Θ τh hPn.1)
       ⟨List.nil_subset _, hPn.2⟩)
+
+/-- Two raises of the same effect, each under an evaluation context of a typed term: both
+values type at the effect's (unique) argument type, and either raise types wherever the
+other does.  Used by the `retype` cases of `raise_prophecy{,_converse}`. -/
+theorem raise_retype_typed
+    (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : TyCtx} {ctx ctx' : Network.EvalCtx} {eff : Effect} {v v' : Network.Val}
+    {τ : Ty} {ē : List Effect}
+    (hS : Network.TypedN FSig D Θ Γ (ctx.fill (Proc.raise eff (Proc.val v))) τ ē)
+    (hS' : Network.TypedN FSig D Θ Γ (ctx'.fill (Proc.raise eff (Proc.val v'))) τ ē) :
+    ∃ τarg, Network.TypedN FSig D Θ Γ (Proc.val v) τarg [] ∧
+      Network.TypedN FSig D Θ Γ (Proc.val v') τarg [] ∧
+      (∀ (τh : Ty) (ēh : List Effect),
+        Network.TypedN FSig D Θ Γ (Proc.raise eff (Proc.val v')) τh ēh →
+        Network.TypedN FSig D Θ Γ (Proc.raise eff (Proc.val v)) τh ēh) ∧
+      (∀ (τh : Ty) (ēh : List Effect),
+        Network.TypedN FSig D Θ Γ (Proc.raise eff (Proc.val v)) τh ēh →
+        Network.TypedN FSig D Θ Γ (Proc.raise eff (Proc.val v')) τh ēh) := by
+  obtain ⟨τh, ēh, -, hA⟩ := Network.lem_effectsToContexts FSig D hWFF hWFD Θ Γ ctx τ ē _ hS
+  obtain ⟨τh', ēh', -, hA'⟩ := Network.lem_effectsToContexts FSig D hWFF hWFD Θ Γ ctx' τ ē _ hS'
+  obtain ⟨sig, hSig, hName, hLen, hNodup, hPs, -, hv, -⟩ :=
+    Network.lem_inv_raise FSig D hWFF Θ Γ eff _ τh ēh hA
+  obtain ⟨sig', hSig', hName', -, -, -, -, hv', -⟩ :=
+    Network.lem_inv_raise FSig D hWFF Θ Γ eff _ τh' ēh' hA'
+  have huniq : ∀ s ∈ FSig, s.name = eff.name → s = sig := fun s hs hn =>
+    List.inj_on_of_nodup_map hWFF.1 hs hSig (hn.trans hName.symm)
+  obtain rfl := huniq sig' hSig' hName'
+  -- retyping one raise as the other: invert, then rebuild with the other value
+  have conv : ∀ {w w' : Network.Val},
+      Network.TypedN FSig D Θ Γ (Proc.val w)
+        (Network.substPNamesTy sig'.params eff.params sig'.argType) [] →
+      ∀ (τh : Ty) (ēh : List Effect),
+        Network.TypedN FSig D Θ Γ (Proc.raise eff (Proc.val w')) τh ēh →
+        Network.TypedN FSig D Θ Γ (Proc.raise eff (Proc.val w)) τh ēh := by
+    intro w w' hw τh ēh hR
+    obtain ⟨s, hs, hn, -, -, -, hIn, -, hSub⟩ :=
+      Network.lem_inv_raise FSig D hWFF Θ Γ eff _ τh ēh hR
+    obtain rfl := huniq s hs hn
+    have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ τh ēh hR
+    exact .sub _ _ _ _ _ _ _ (.raise _ _ s eff _ hs hn hLen hNodup hPs hw) hSub
+      ⟨fun x hx => by simp at hx; exact hx ▸ hIn, hPn.2⟩
+  exact ⟨_, hv, hv', conv hv, conv hv'⟩
 
 -- The shape of `raise_prophecy`'s induction, isolated so that `O` can be the
 -- recursion target.  `hEq` is the only interesting hypothesis: it says the
@@ -1442,6 +1493,22 @@ lemma raise_prophecy
   | step R R' O τ₁ ē₁ hCtx hP hStep =>
       exact raise_prophecy_aux hWFF hWFD eff O ctx v R R' Γ τ τ₁ ē ē₁
         hNotBound hCtx hP hStep hS
+  | retype _ _ hP hP' hE =>
+      -- only annotations change: take the raise apart on the other side by erasure
+      subst hS
+      rw [Network.eraseProc_ctx_fill] at hE
+      obtain ⟨ctx', R', rfl, hctx, hR'⟩ := Network.eraseProc_eq_ctx_fill ctx hE.symm
+      simp only [Network.eraseProc] at hR'
+      obtain ⟨B, rfl, hB⟩ := Network.eraseProc_eq_raise hR'
+      obtain ⟨u, rfl, hu⟩ := Network.eraseProc_eq_val hB
+      obtain ⟨τarg, hv, hu', hconv, -⟩ := raise_retype_typed hWFF hWFD hP hP'
+      refine ⟨ctx', u, τarg, by rw [Network.boundHandlers_of_eraseCtx hctx]; exact hNotBound,
+        rfl, .single (.retype _ _ hv hu' (by simp [Network.eraseProc, hu])), ?_⟩
+      intro τret hFill
+      exact .single (.retype _ _ (raise_fill_typed hWFF hWFD hP hFill)
+        (raise_fill_typed hWFF hWFD hP' fun τh ēh h => hFill τh ēh (hconv τh ēh h))
+        (by rw [Network.eraseProc_ctx_fill, Network.eraseProc_ctx_fill, Network.eraseCtx_shift,
+              Network.eraseCtx_shift, hctx]))
 
 -- The converse's induction.  The decomposition analysis is the *mirror* of
 -- `raise_prophecy_aux`'s — there `ctx.fill A = O.fill R`, here
@@ -2205,6 +2272,21 @@ lemma raise_prophecy_converse
       rw [← hS]
       exact raise_prophecy_converse_aux hWFF hWFD eff O ctx v R R' Γ τ τ₁ ē ē₁
         hNotBound hCtx hP hStep hS
+  | retype _ _ hP hP' hE =>
+      subst hS
+      rw [Network.eraseProc_ctx_fill] at hE
+      obtain ⟨ctx', R', rfl, hctx, hR'⟩ := Network.eraseProc_eq_ctx_fill ctx hE
+      simp only [Network.eraseProc] at hR'
+      obtain ⟨B, rfl, hB⟩ := Network.eraseProc_eq_raise hR'
+      obtain ⟨u, rfl, hu⟩ := Network.eraseProc_eq_val hB
+      obtain ⟨τarg, hv, hu', -, hconv⟩ := raise_retype_typed hWFF hWFD hP' hP
+      refine .inr ⟨ctx', u, τarg, by rw [Network.boundHandlers_of_eraseCtx hctx]; exact hNotBound,
+        rfl, .single (.retype _ _ hu' hv (by simp [Network.eraseProc, hu])), ?_⟩
+      intro τret hFill
+      exact .single (.retype _ _ (raise_fill_typed hWFF hWFD hP hFill)
+        (raise_fill_typed hWFF hWFD hP' fun τh ēh h => hFill τh ēh (hconv τh ēh h))
+        (by rw [Network.eraseProc_ctx_fill, Network.eraseProc_ctx_fill, Network.eraseCtx_shift,
+              Network.eraseCtx_shift, hctx]))
 
 -- ─── lem:prophecy-closed ─────────────────────────────────────────────────────
 

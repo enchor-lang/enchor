@@ -960,26 +960,6 @@ theorem TypedDegenerateCtx.comp
       exact .sub _ _ τ₁ _ τ₁ _ ē₁ _ ē₁ _
         (Network.TySub.refl Θ τ₁ hPnτ) hT1 ⟨List.Subset.refl _, hPnē⟩ hE1 h2
 
--- A prophecy step stays a prophecy step under any surrounding *well-typed*
--- degenerate context: the appendix's ubiquitous "by taking 𝒞 = …" move.
-theorem ProphecyProcRed.under
-    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} (O : DegenerateCtx) {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
-    (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ ē τ' ē')
-    (h : ProphecyProcRed FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
-    ProphecyProcRed FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
-  cases h with
-  | step R R' O₂ τ₁ ē₁ hCtx₂ hR hStep =>
-      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ R τ₁ ē₁ hR
-      have hAssoc : (O.comp O₂).tyCtx ++ Γ = O₂.tyCtx ++ (O.tyCtx ++ Γ) := by
-        rw [DegenerateCtx.tyCtx_comp, List.append_assoc]
-      have hstep := ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
-        (τ := τ') (ē := ē') R R' (O.comp O₂) τ₁ ē₁
-        (TypedDegenerateCtx.comp hPn.1 hPn.2 hCtx hCtx₂)
-        (by rw [hAssoc]; exact hR)
-        (by rw [hAssoc]; exact hStep)
-      rwa [DegenerateCtx.fill_comp, DegenerateCtx.fill_comp] at hstep
-
 -- Widening the type/effect index of a step, via `TypedDegenerateCtx.sub`.
 theorem ProphecyProcRed.sub
     (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
@@ -993,6 +973,8 @@ theorem ProphecyProcRed.sub
       refine .step R R' O τ₁ ē₁ ?_ hR hStep
       exact .sub _ O τ₁ τ τ₁ τ' ē₁ ē ē₁ ē'
         (Network.TySub.refl Θ τ₁ hPn.1) hT ⟨List.Subset.refl _, hPn.2⟩ hE hCtx
+  | retype _ _ hP hP' hEr =>
+      exact .retype _ _ (.sub _ _ _ _ _ _ _ hP hT hE) (.sub _ _ _ _ _ _ _ hP' hT hE) hEr
 
 theorem ProphecyProcRedStar.sub
     (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
@@ -1307,16 +1289,6 @@ theorem ProphecyProcRedStar.append {Γ : Network.TyCtx} {τ : Ty} {ē : List Eff
   | refl _ => exact h2
   | trans A B C hStep _ ih => exact .trans A B P'' hStep (ih h2)
 
-theorem ProphecyProcRedStar.under
-    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} (O : DegenerateCtx) {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
-    (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ ē τ' ē')
-    (h : ProphecyProcRedStar FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
-    ProphecyProcRedStar FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
-  induction h with
-  | refl A => exact .refl _
-  | trans A B C hStep _ ih => exact .trans _ _ _ (hStep.under hWFF hWFD O hCtx) ih
-
 -- Plugging a well-typed term into a well-typed context gives a well-typed
 -- whole: the `DegenerateCtx` analogue of `Network.lem_contextSub`.
 theorem TypedDegenerateCtx.fill_typed
@@ -1418,6 +1390,77 @@ theorem TypedDegenerateCtx.fill_typed
   | sub Γ C _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
       intro X hX
       exact .sub Θ Γ _ _ _ _ _ (ih X (.sub Θ _ X _ _ _ _ hX hT1 hE1)) hT2 hE2
+
+-- ─── Erasure through a degenerate context ────────────────────────────────────
+
+mutual
+theorem DegenerateCtx.erase_fill_congr : ∀ (O : DegenerateCtx) {P P' : Proc},
+    Network.eraseProc P = Network.eraseProc P' →
+      Network.eraseProc (O.fill P) = Network.eraseProc (O.fill P')
+  | .hole, _, _, h => h
+  | .frame F C, _, _, h => by
+      simp only [DegenerateCtx.fill, Network.eraseProc_frame_fill, C.erase_fill_congr h]
+  | .degFrame df C, _, _, h => by
+      cases df <;> simp [DegenerateCtx.fill, DegenerateFrame.fill, Network.eraseProc,
+        Network.eraseVal, Network.eraseBrs, C.erase_fill_congr h]
+  | .offer p before l C after, _, _, h => by
+      simp [DegenerateCtx.fill, Network.eraseProc, Network.eraseBrs_eq_map,
+        C.erase_fill_congr h]
+  | .lam t C, _, _, h => by
+      simp [DegenerateCtx.fill, Network.eraseProc, Network.eraseVal, C.erase_fill_congr h]
+  | .appR Q C, _, _, h => by
+      simp [DegenerateCtx.fill, Network.eraseProc, C.erase_fill_congr h]
+  | .ifThen Q C R, _, _, h => by
+      simp [DegenerateCtx.fill, Network.eraseProc, C.erase_fill_congr h]
+  | .ifElse Q R C, _, _, h => by
+      simp [DegenerateCtx.fill, Network.eraseProc, C.erase_fill_congr h]
+  | .handle Q hc, _, _, h => by
+      simp [DegenerateCtx.fill, Network.eraseProc, hc.erase_fill_congr h]
+  | .fix tf t C, _, _, h => by
+      simp [DegenerateCtx.fill, Network.eraseProc, Network.eraseVal, C.erase_fill_congr h]
+
+theorem DegenerateHdlCtx.erase_fill_congr : ∀ (hc : DegenerateHdlCtx) {P P' : Proc},
+    Network.eraseProc P = Network.eraseProc P' →
+      Network.eraseHandler (hc.fill P) = Network.eraseHandler (hc.fill P')
+  | .handler e tx tk C tr Pr, _, _, h => by
+      simp [DegenerateHdlCtx.fill, Network.eraseHandler, C.erase_fill_congr h]
+  | .return_ e tx tk Pe tr C, _, _, h => by
+      simp [DegenerateHdlCtx.fill, Network.eraseHandler, C.erase_fill_congr h]
+end
+
+-- A prophecy step stays a prophecy step under any surrounding *well-typed*
+-- degenerate context: the appendix's ubiquitous "by taking 𝒞 = …" move.
+theorem ProphecyProcRed.under
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} (O : DegenerateCtx) {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ ē τ' ē')
+    (h : ProphecyProcRed FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
+    ProphecyProcRed FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
+  cases h with
+  | step R R' O₂ τ₁ ē₁ hCtx₂ hR hStep =>
+      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ R τ₁ ē₁ hR
+      have hAssoc : (O.comp O₂).tyCtx ++ Γ = O₂.tyCtx ++ (O.tyCtx ++ Γ) := by
+        rw [DegenerateCtx.tyCtx_comp, List.append_assoc]
+      have hstep := ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
+        (τ := τ') (ē := ē') R R' (O.comp O₂) τ₁ ē₁
+        (TypedDegenerateCtx.comp hPn.1 hPn.2 hCtx hCtx₂)
+        (by rw [hAssoc]; exact hR)
+        (by rw [hAssoc]; exact hStep)
+      rwa [DegenerateCtx.fill_comp, DegenerateCtx.fill_comp] at hstep
+  | retype _ _ hP hP' hE =>
+      exact .retype _ _ (hCtx.fill_typed hWFF hWFD _ hP) (hCtx.fill_typed hWFF hWFD _ hP')
+        (DegenerateCtx.erase_fill_congr O hE)
+
+theorem ProphecyProcRedStar.under
+    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    {Γ : Network.TyCtx} (O : DegenerateCtx) {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ ē τ' ē')
+    (h : ProphecyProcRedStar FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
+    ProphecyProcRedStar FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
+  induction h with
+  | refl A => exact .refl _
+  | trans A B C hStep _ ih => exact .trans _ _ _ (hStep.under hWFF hWFD O hCtx) ih
+
 
 -- ─── Binder depth ────────────────────────────────────────────────────────────
 --

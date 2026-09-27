@@ -315,7 +315,7 @@ for it):**
 - `net_soundness` also needs its three premises discharged (recv typing, nodup
   labels, `SelectCoherent`).
 
-## Stage 8: unrolled observers and tight handler annotations (in progress, branch `handler-tight`)
+## Stage 8: handler observers and tight handler annotations (in progress, branch `handler-tight`)
 
 **Why.**  Two findings after stage 7.
 1. The paper's soundness proof has no case for an out-of-scope observer's `(fix)` step.
@@ -346,16 +346,64 @@ for it):**
 | `Choreo.pnChoreo_ctx_repl` | replacing one context entry's type changes `pn` by at most that type's names |
 | `proj_handle_erase_other` | at `s ≠ r` with no effect of `tk` mentioning both, the projection is unchanged |
 
+**Observers (revised).**  The unrolled projection conflicts with the `RedStarAt`-based
+substitution theory (`proj_choreo_subst_red` cannot push a chain through the substitution
+without typing the pieces).  Option (c) is taken instead: keep the folded projection
+`(fix …) ⊥` and let GRelA (stage 7) absorb the early unrolling as the network running ahead.
+
 **Network side.**  At other processes the erasure is invisible, except when an effect of
 `tk` mentions both `r` and `s` (`shared_changes`, branch `derivation-combos`).  Then `⟦tk⟧_s`
-shrinks, and the network needs a `narrow`-like prophecy rule for handler annotations: the
-in-scope handler's `contVarTy`, and an observer's `fix`/`λ`.  Planned from the start (not
-deferred).  At `r` itself: with the old projection, `(fix …) ⊥ ⇝* ⊥` by `compute`; with the
-unrolled projection, `⊥` before and after.
+shrinks: the in-scope handler's `contVarTy` changes, or an out-of-scope observer's `fix`/`λ`
+annotations.  Handled from the start (not deferred).  At `r` itself: `(fix …) ⊥ ⇝* ⊥` by
+`compute`.
 
-**Order.**  (1) Combine with the unrolled projection (repair the `global-tight-unroll` WIP on
-this branch).  (2) Handler re-tightening on the spine, with the handler-annotation `narrow`
-rule for the shared case.  (3) Soundness with handlers.
+*First attempt: root rules (abandoned).*  `hnarrow` (narrow `contVarTy` at a `handle`) and
+`fnarrow` (narrow the observer's `fix`) as `ProphecyRed` rules, mirroring `narrow`.  They
+thread through Defs/Preservation/Substitution, but break Lemma R (`ncStep_postpone`): real
+steps *copy* these annotations.  (p-handle) reinstalls `h` inside the continuation
+`λx. handle ctx[x] h`, and (p-fix) substitutes the `fix` into its own body, so after the real
+step the two sides differ by the rule under binders, not by one root step.  `narrow` escapes
+this because β discards the λ annotation.
+
+*Taken: whole-term retyping (option A, done).*  One `ProphecyProcRed` rule, at the layer
+that knows `τ`: `retype : P ⇝ P'` when `eraseProc P = eraseProc P'` and both are typed at the
+ambient `τ | ē`.  Real steps never inspect annotations, so Lemma R becomes an untyped
+lockstep lemma (`Network.ProcStep.erase_lockstep`).  The rule is stable under substitution
+and shifting, because its side condition is typing at `τ | ē`.  It subsumes
+`hnarrow`/`fnarrow` and their copies.
+
+*Erasure collapses arrow annotations only* (`Network.eraseTy`: base and `⊥` kept).  Erasing
+everything breaks prophecy completeness through the `recv` gap.
+`(λx:Int. B) (recv q ⊥)` and `(λx:Bool. B) (recv q ⊥)` erase alike and are both typed
+(`recv` types at anything), so the first retypes to the second.  After receiving `true` the
+second is typed and the first is not, so no typed `⇝*` can close the square.  A received
+constant only ever types at a base type, and the annotation that caps it (a λ's or `fix`'s
+domain, a handler's return binder) is kept exactly when it is a base type
+(`frame_recv_retype_erase`).  Every annotation that re-tightening `tk` changes is an
+arrow: `tk` itself, the observer `fix`'s self type, and its `λk` domain.
+
+*Threaded through the prophecy metatheory* (branch `handler-tight`, full build, no `sorry`):
+- `Network/Erase.lean`: erasure, its commutation with shift, substitution and filling
+  contexts, context decomposition, `ProcRed/ProcStep.erase_lockstep`.
+- Preservation and substitution: `prophecy_sub`, `prophecyProcRed_shift`,
+  `raise_prophecy{,_converse}` (`raise_retype_typed`).
+- Parallel reduction: `ParRed.ann` / `ParRedInt.ann`.  These are prefix constructors like
+  `step`, because a standalone retype would break Crary's Lemma 1: substituting a parallel
+  step into it gives two steps.  Lemma 6 (`toStrong`, via `SilentStar.erase_lockstep`),
+  Lemma 7 (`postpone`), `raise_inv`.  The value inversions (`val_target_*`,
+  `val_source_*`) now return the source up to erasure.
+- Completeness: `postpone_label` via `ProcStep.erase_lockstep_typed`, and
+  `val_domain_swap(_src)` now takes the domain to be a base type, which is what the
+  `recv` call sites supply.
+- Soundness: the strip lemma, `raise_fwd`, `offer_track` (`OfferNodup.of_erase`).
+
+*Recorded for later: drop `tk` from network handlers (option B).*  See `DEFERRED.md` §3.
+Likely preferable long-term: re-tightening `tk` is in effect removing the annotation on the
+choreography side.
+
+**Order.**  (1) Observers via option (c).  (2) Handler re-tightening on the spine, with
+retyping for the shared case (metatheory done; the spine lemmas are next).  (3) Soundness
+with handlers.
 
 ## Alternative design (not taken here): re-tightening as a choreography step
 

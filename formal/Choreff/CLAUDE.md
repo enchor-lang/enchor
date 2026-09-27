@@ -255,7 +255,11 @@ also carrying the result type `τ`. This is not cosmetic — see "Why typed" bel
   continuation is `λ x:⊥. handle ℰ[x] with h`, while projecting the choreography's
   continuation at a handler participant absent from the resumed type gives
   `λ x:⊥. handle ℰ'[⊥] with h` (the variable projects to `⊥`, and `ℰ` collapses).
-- `ProphecyProcRed` / `ProphecyProcRedStar` / `ProphecyStep`.
+- `ProphecyProcRed` / `ProphecyProcRedStar` / `ProphecyStep`.  `ProphecyProcRed.retype`
+  (branch `handler-tight`): `P ⇝ P'` when `Network.eraseProc P = eraseProc P'` (arrow
+  annotations collapsed, base/`⊥` kept) and both are typed at the ambient `τ | ē`.  It is the
+  one rule not built from `ProphecyRed`.  Needed because real steps copy handler/`fix`
+  annotations; see `../GLOBAL_TIGHT.md` stage 8 for why only arrows may change.
 
 ### Why typed (do not "simplify" this away)
 
@@ -345,6 +349,14 @@ The shift is not optional: the evaluation context binds nothing, but the continu
 does. Generalising to an arbitrary filler under an arbitrary weakening is the same proof
 with `shiftEvalCtx 0 Δ.length`.
 
+### Network/Erase.lean (branch `handler-tight`)
+
+`eraseTy` (arrows collapse), `eraseVal`/`eraseProc`/`eraseHandler`/`eraseBrs`,
+`eraseFrame`/`eraseCtx`; commutation with shift/subst/fill; shape inversions
+(`eraseProc_eq_*`, `eraseVal_eq_*`); `eraseProc_eq_ctx_fill` (a context is determined up to
+erasure); **`ProcRed.erase_lockstep` / `ProcStep.erase_lockstep`** (erasure-equal terms take
+the same real steps).
+
 ### Par.lean
 
 `ParRed` — typed *parallel* prophecy reduction, plus Crary's standardization development
@@ -380,6 +392,10 @@ Two lemmas have no Crary analogue, both because his `int⇛` cannot contract at 
 - **`ParRedInt.raise_inv`** — `raise_prophecy_converse` at `ParRed`.  Postponement's
   conclusion must be ONE parallel step, where the existing lemma's continuation clause
   yields `⇝*`.  Used for the (p-handle) case of `postpone`.
+
+`ann` (both `ParRed` and `ParRedInt`, branch `handler-tight`): retyping as a *prefix*,
+like `step`.  Every lemma treats it by erasure lockstep; the value inversions return the
+source up to erasure.
 
 Supporting: `toStar` (`⇛ ⊆ ⇝*`), `shift`, `refl`, `typed_left`/`typed_right`,
 `ParRedInt.isVal_iff`, the `ParRed`-into-a-value inversions (`val_target_lam`/`_fix`/`_bot`/

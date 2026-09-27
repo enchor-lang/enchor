@@ -8,6 +8,7 @@ import Choreff.Network.Subst
 import Choreff.Network.Semantics
 import Choreff.Network.Typing
 import Choreff.Network.Properties
+import Choreff.Network.Erase
 
 import Choreff.Choreo.Syntax
 import Choreff.Choreo.Subst

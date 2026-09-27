@@ -82,3 +82,31 @@ proofs, `⟦handle M with H⟧'_s = merged[k := F]` and `F` unfolds to exactly `
 **Decide** whether the paper presentation should switch (cleaner rule, one more
 prophecy rule) or keep the layer (no new rule).  Discussed on branch `global-tight`,
 see `GLOBAL_TIGHT.md` stage 8.
+
+## 3. Network handlers: drop the continuation annotation `tk` (design decision pending)
+
+**Where.** `Network.Handler` (`Network/Syntax.lean`), `TypedN.handle`, `ProcRed.pHandle`,
+the handler projections in `Projection/Defs.lean`; everything that builds or matches
+`Handler.mk`.
+
+**Observation.** The network `tk` is redundant.  `TypedN.handle` forces
+`h.contVarTy = retType →ē τ`, where `τ | ē` is the handle's own type and row, and
+(p-handle) takes the continuation λ's annotation from the effect signature, not from `tk`.
+Its only role is to be copied: (p-handle) reinstalls `h` inside the continuation.
+
+**Why it matters.** Re-tightening a choreography handler's `tk` (branch `handler-tight`,
+`GLOBAL_TIGHT.md` stage 8) is in effect removing that annotation on the choreography side.
+With `tk` gone from network handlers, the in-scope shared case needs no prophecy rule at
+all: narrowing the handle's type is subsumption.  The branch instead uses a whole-term
+retyping prophecy rule (option A), which also covers the other copied annotation below.
+
+**What remains.** The out-of-scope observer's `fix` is annotated with `projTy tk s`
+(`ProjHandlerOutOfScope.mk`), and (p-fix) copies it too.  Option B alone therefore still
+needs either retyping restricted to that `fix`, or an observer projection whose
+annotations do not depend on `tk`.
+
+**Cost.** A syntax change to `Handler.mk` (one field fewer) across the whole development;
+mechanical.
+
+**Decide** after the handler soundness experiment, whether the paper and the formalization
+switch to (B).

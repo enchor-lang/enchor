@@ -36,6 +36,7 @@ Choreff/
     Typing.lean               -- TypedN, TySub (with bot-unfolding rules), WF conditions
     Semantics.lean            -- ProcRed, ProcStep, NetStep, NetStepSilent_Star
     Properties.lean           -- weakening, inversion lemmas, procRed_preservation/procStep_preservation
+    Erase.lean                -- annotation erasure; erasure-equal terms step in lockstep (branch handler-tight)
   Projection/
     Defs.lean                 -- EPP relations: ProjChoreo, ProjVal, projTy, MergeProc, projEffect
     Properties.lean           -- inj_eq, lem_proj_bot, lem_proj_modularity, proj_type_preservation, proj_WFDef_preservation

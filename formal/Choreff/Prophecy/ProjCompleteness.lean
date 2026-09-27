@@ -354,6 +354,10 @@ theorem sub_prophecy_star {FSig : List Network.EffSig} {D : List ProcDef} {Θ : 
         generalize hV : (Proc.val v) = S at hS
         cases hS with
         | step R R' O τ₁ ē₁ _ _ hRed => exact DegenerateCtx.fill_val_of_fill_val hRed hV.symm
+        | retype _ _ _ _ hE =>
+            subst hV
+            obtain ⟨w, hw, -⟩ := Network.eraseProc_eq_val hE.symm
+            exact ⟨w, hw⟩
       exact (sub_prophecy hWFF hWFD hv hStep hP).append
         (ih (preservation_prophecy _ _ hWFF hWFD hStep) rfl hB)
 
