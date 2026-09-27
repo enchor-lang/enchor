@@ -386,11 +386,27 @@ theorem proj_offer_partner {r : PName} : ∀ {Γ : Choreo.TyCtx} {M : Choreo} {P
 
 -- ─── what a redex's projection can do ───────────────────────────────────────
 
-/-- The label of a network step of a projected redex determines the redex. -/
+/-- `r` sees a handler it observes from outside (not a parameter) and has no part in the
+handled body: its projection `(fix …) ⊥` may unroll at once, with no choreography step
+to match — an *administrative* step (branch `handler-tight`). -/
+def AdminAt (Γ : Choreo.TyCtx) (r : PName) (Δ : Choreo) : Prop :=
+  ∃ m H, Δ = .handle m H ∧ r ∉ H.eff.params ∧ r ∉ pnChoreo Γ m
+
+theorem ProcRed.handle_silent {A X : Proc} {h : Network.Handler} {l : Network.PLabel}
+    (hR : Network.ProcRed (projCEffSigs F) D_n (.handle A h) l X) : l = .silent := by
+  cases hR <;> rfl
+
+theorem ProcRed.fix_silent {tf t : Network.Ty} {B A X : Proc} {l : Network.PLabel}
+    (hR : Network.ProcRed (projCEffSigs F) D_n (.app (.val (.fix tf t B)) A) l X) :
+    l = .silent := by
+  cases hR <;> rfl
+
+/-- The label of a network step of a projected redex determines the redex.  A silent step
+is a `.parts` step at `r`, or an administrative step (`AdminAt`). -/
 theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc}
     {l : Network.PLabel}
     (hRedex : redexAt F D Γ r Δ) (hNotNorm : ¬∃ M, ChoreoRed F D Γ Δ .norm M)
-    (hnh : NoHandle Δ) (hQ : ProjChoreo F D hWFF hWFD r Γ Δ Q)
+    (hQ : ProjChoreo F D hWFF hWFD r Γ Δ Q)
     (hRed : Network.ProcRed (projCEffSigs F) D_n Q l Q₀) :
     (∀ q c, l = .sendL q c → Δ = .app (.com r q) (.val (.const c r))) ∧
     (∀ q c, l = .recvL q c → ∃ m2, Δ = .app (.com q r) m2 ∧
@@ -399,7 +415,28 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
     (∀ q' l₀, l = .offerL q' l₀ → (∃ m, Δ = .select q' r l₀ m) ∨
       (∃ p'' m0 m1 m2, Δ = .ite p'' m0 m1 m2 ∧ r ∉ pnChoreo Γ m0 ∧
         q' ∈ Choreff.Choreo.pnCore Δ)) ∧
-    (l = .silent → ∃ ps Δ', ChoreoRed F D Γ Δ (.parts ps) Δ' ∧ r ∈ ps) := by
+    (l = .silent → (∃ ps Δ', ChoreoRed F D Γ Δ (.parts ps) Δ' ∧ r ∈ ps) ∨ AdminAt Γ r Δ) := by
+  -- a handler redex at a parameter: the projection is a `handle`, whose steps are silent
+  have handleCase : ∀ {m : Choreo} {h : Choreo.CHandler} {ps : Finset PName} {Δ' : Choreo},
+      Δ = .handle m h → r ∈ h.eff.params → ChoreoRed F D Γ Δ (.parts ps) Δ' → r ∈ ps →
+      (∀ q c, l = .sendL q c → Δ = .app (.com r q) (.val (.const c r))) ∧
+      (∀ q c, l = .recvL q c → ∃ m2, Δ = .app (.com q r) m2 ∧
+        ((∃ c', m2 = .val (.const c' q)) ∨ r ∉ pnChoreo Γ m2)) ∧
+      (∀ q l₀, l = .selectL q l₀ → ∃ m, Δ = .select r q l₀ m) ∧
+      (∀ q' l₀, l = .offerL q' l₀ → (∃ m, Δ = .select q' r l₀ m) ∨
+        (∃ p'' m0 m1 m2, Δ = .ite p'' m0 m1 m2 ∧ r ∉ pnChoreo Γ m0 ∧
+          q' ∈ Choreff.Choreo.pnCore Δ)) ∧
+      (l = .silent → (∃ ps Δ', ChoreoRed F D Γ Δ (.parts ps) Δ' ∧ r ∈ ps) ∨ AdminAt Γ r Δ) := by
+    intro m h ps Δ' hΔ hpar hR hps
+    subst hΔ
+    have hsil : l = .silent := by
+      cases hQ with
+      | handle_in _ _ _ _ _ _ _ _ => exact ProcRed.handle_silent hRed
+      | handle_handler _ _ _ _ _ hn _ _ _ => exact absurd hpar hn
+      | handle_bot _ _ _ hn _ => exact absurd hpar hn
+    subst hsil
+    exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+      fun _ => Or.inl ⟨ps, Δ', hR, hps⟩⟩
   cases hRedex with
   | norm _ Δ' h => exact absurd ⟨Δ', h⟩ hNotNorm
   | step _ Δ' lbl hRedC hp =>
@@ -465,7 +502,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
                 exact absurd (Or.inr (by simpa [pnChoreo] using hp)) hpn
           obtain ⟨rfl, hv⟩ := hsil
           exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
-            fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
+            fun _ => Or.inl ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
       | ifTrue p mt me =>
           simp only [pnLbl, Finset.mem_singleton] at hp
           subst hp
@@ -481,7 +518,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
             | ite_obs_out _ _ _ _ _ _ _ _ _ hne _ _ _ => exact absurd rfl hne
           subst this
           exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
-            fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
+            fun _ => Or.inl ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
       | ifFalse p mt me =>
           simp only [pnLbl, Finset.mem_singleton] at hp
           subst hp
@@ -497,7 +534,7 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
             | ite_obs_out _ _ _ _ _ _ _ _ _ hne _ _ _ => exact absurd rfl hne
           subst this
           exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
-            fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
+            fun _ => Or.inl ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
       | def_ f ps qs t ē body hmem hlen hnd =>
           have : l = .silent := by
             cases hQ with
@@ -506,10 +543,15 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
                 exact absurd hRed (by intro h; cases h)
           subst this
           exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
-            fun _ => ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
-      | handle => simp [NoHandle] at hnh
-      | return_ => simp [NoHandle] at hnh
-      | retEarly => simp [NoHandle] at hnh
+            fun _ => Or.inl ⟨_, _, hOrig, by simpa [pnLbl] using hp⟩⟩
+      | handle sig ctx h v _ _ _ =>
+          exact handleCase rfl (by simpa [pnLbl] using hp) hOrig hp
+      | return_ h v =>
+          exact handleCase rfl (by simpa [pnLbl] using hp) hOrig hp
+      | retEarly h m _ =>
+          have hp' := hp
+          simp only [pnLbl, Finset.mem_sdiff, List.mem_toFinset] at hp'
+          exact handleCase rfl hp'.1 hOrig hp
   | ite p' m m1 m2 hp =>
       simp only [Finset.mem_sdiff, Finset.mem_union] at hp
       have : ∃ q l₀ brs, l = .offerL q l₀ ∧ Q = .offer q brs := by
@@ -527,7 +569,25 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
       refine ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), ?_, (by rintro ⟨⟩)⟩
       rintro q'' l'' ⟨⟩
       exact Or.inr ⟨p', m, m1, m2, rfl, hp.2, proj_offer_partner hQ hQoff⟩
-  | handle => simp [NoHandle] at hnh
+  | handle m H hp =>
+      simp only [Finset.mem_sdiff] at hp
+      by_cases hpar : r ∈ H.eff.params
+      · -- a parameter with no part in the body: `retEarly`
+        have hCond : ¬ (H.eff.params.toFinset ⊆ pnChoreo Γ m) :=
+          fun hs => hp.2 (hs (List.mem_toFinset.mpr hpar))
+        exact handleCase rfl hpar (.retEarly H m hCond)
+          (Finset.mem_sdiff.mpr ⟨List.mem_toFinset.mpr hpar, hp.2⟩)
+      · -- an outside observer: its `(fix …) ⊥` unrolls, administratively
+        have hsil : l = .silent := by
+          cases hQ with
+          | handle_in _ _ _ _ _ hps _ _ => exact absurd hps hpar
+          | handle_handler _ _ _ _ _ _ _ _ hh =>
+              cases hh; exact ProcRed.fix_silent hRed
+          | handle_bot _ _ _ _ hn =>
+              exact absurd (Finset.mem_union.mpr (Or.inr hp.1)) hn
+        subst hsil
+        exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
+          fun _ => Or.inr ⟨m, H, rfl, hpar, hp.2⟩⟩
   | app_com_recv q m2 hpm =>
       have : ∃ c, l = .recvL q c := by
         cases hQ with
@@ -543,6 +603,25 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
       obtain ⟨c, rfl⟩ := this
       exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩; exact ⟨m2, rfl, Or.inr hpm⟩),
         (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro ⟨⟩)⟩
+
+/-- `redex_label` for a handler-free redex: no administrative steps. -/
+theorem redex_label_nh {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc}
+    {l : Network.PLabel}
+    (hRedex : redexAt F D Γ r Δ) (hNotNorm : ¬∃ M, ChoreoRed F D Γ Δ .norm M)
+    (hnh : NoHandle Δ) (hQ : ProjChoreo F D hWFF hWFD r Γ Δ Q)
+    (hRed : Network.ProcRed (projCEffSigs F) D_n Q l Q₀) :
+    (∀ q c, l = .sendL q c → Δ = .app (.com r q) (.val (.const c r))) ∧
+    (∀ q c, l = .recvL q c → ∃ m2, Δ = .app (.com q r) m2 ∧
+      ((∃ c', m2 = .val (.const c' q)) ∨ r ∉ pnChoreo Γ m2)) ∧
+    (∀ q l₀, l = .selectL q l₀ → ∃ m, Δ = .select r q l₀ m) ∧
+    (∀ q' l₀, l = .offerL q' l₀ → (∃ m, Δ = .select q' r l₀ m) ∨
+      (∃ p'' m0 m1 m2, Δ = .ite p'' m0 m1 m2 ∧ r ∉ pnChoreo Γ m0 ∧
+        q' ∈ Choreff.Choreo.pnCore Δ)) ∧
+    (l = .silent → ∃ ps Δ', ChoreoRed F D Γ Δ (.parts ps) Δ' ∧ r ∈ ps) := by
+  obtain ⟨c1, c2, c3, c4, c5⟩ := redex_label hRedex hNotNorm hQ hRed
+  refine ⟨c1, c2, c3, c4, fun hs => (c5 hs).resolve_right ?_⟩
+  rintro ⟨m, H, rfl, -, -⟩
+  exact hnh
 
 -- ─── from a network step to the official term's redex ───────────────────────
 
@@ -658,7 +737,7 @@ theorem view_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     · subst hsil
       have : l' = .silent := by cases l' <;> simp [DF.SameAct] at hSame ⊢
       subst this
-      exact redex_label (by simpa [List.append_nil] using hRedexV) hNotNorm
+      exact redex_label_nh (by simpa [List.append_nil] using hRedexV) hNotNorm
         (Choreo.NoHandle.fill ctxV hv.nh).1 hQδ hδ
     · cases hStep with
       | step R R' ctx'' _ hRedR =>
@@ -668,7 +747,7 @@ theorem view_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
           obtain ⟨hL2, hNV2⟩ := Prophecy.ProcRed.labelled_leaf hl'ne hδ
           have hR : R = Qδ := Prophecy.EvalCtx.leaf_unique hL1 hL2 hNV1 hNV2 ctx'' hfill
           subst hR
-          exact redex_label (by simpa [List.append_nil] using hRedexV) hNotNorm
+          exact redex_label_nh (by simpa [List.append_nil] using hRedexV) hNotNorm
             (Choreo.NoHandle.fill ctxV hv.nh).1 hQδ hRedR
   obtain ⟨c1, c2, c3, c5, c4⟩ := hcl
   have htV := (Choreo.TightC.fill r ctxV [] ΔV hv.tight).2

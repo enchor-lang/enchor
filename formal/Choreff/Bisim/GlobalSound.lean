@@ -88,7 +88,7 @@ theorem g_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   · subst hsil
     have : l' = .silent := by cases l' <;> simp [DF.SameAct] at hSame ⊢
     subst this
-    exact redex_label (by simpa [List.append_nil] using hRedex) hNotNorm hnhΔ hQδ hδ
+    exact redex_label_nh (by simpa [List.append_nil] using hRedex) hNotNorm hnhΔ hQδ hδ
   · cases hStep with
     | step R R' ctx'' _ hRedR =>
         have hl'ne : l' ≠ .silent := by
@@ -97,7 +97,7 @@ theorem g_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         obtain ⟨hL2, hNV2⟩ := Prophecy.ProcRed.labelled_leaf hl'ne hδ
         have hR : R = Qδ := Prophecy.EvalCtx.leaf_unique hL1 hL2 hNV1 hNV2 ctx'' hfill
         subst hR
-        exact redex_label (by simpa [List.append_nil] using hRedex) hNotNorm hnhΔ hQδ hRedR
+        exact redex_label_nh (by simpa [List.append_nil] using hRedex) hNotNorm hnhΔ hQδ hRedR
 
 /-- A process that does not act: its projection `⇝*`-reaches the projection of the
 re-tightened successor. -/
