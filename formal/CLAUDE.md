@@ -139,6 +139,11 @@ ProjCompleteness.lean).  It needed a new prophecy rule, `botVar` (a `⊥`-typed 
 deterministic, so network steps have the diamond property (`DF.net_diamond`), and
 random descent plus projection completeness finish the job.  See `DF_EXPERIMENTS.md`.
 
+**Branch `handler-muoffer`: weak bisimulation and deadlock freedom with handlers are
+proved** for plain `GRel` (`𝒩 ⇝* ⟦M⟧`), with no side conditions (`Bisim/HandlerGDF.lean`:
+`gbisimH_weak_complete`, `gbisimH_weak_sound`, `deadlock_freedom_h`).  The choreography side
+is the *official* term (spine re-tightened after each step); see `GLOBAL_TIGHT.md` stage 9.
+
 **Projection soundness is false as currently defined**: `Choreff/SlackSoundness.lean`
 machine-checks two counterexamples (a `let` whose annotation mentions `p` only as slack;
 a handler whose return clause runs early at processes with no part left in the body).

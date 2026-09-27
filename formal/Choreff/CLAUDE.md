@@ -585,8 +585,14 @@ ahead of the projection by silent steps (`P ⇝* X`, `⟦M⟧_r →τ* X`); `pus
 `net_ahead_complete`, **`global_simulation_ahead`** (handlers included); `ga_catch_up`,
 **`ga_sound`** (handler-free; τ absorbed, visible steps after the choreography catches up).
 
-(`HandlerSound.lean` is not built on branch `handler-muoffer`, see `../GLOBAL_TIGHT.md`
-stage 9.)  `HandlerErase.lean` / `HandlerTight.lean` / `HandlerSound.lean` (branch `handler-tight`,
+Branch `handler-muoffer` (`../GLOBAL_TIGHT.md` stage 9), plain `GRel` with handlers:
+`HandlerGSound.lean` (`admin_silent_absurd`, `g_redex_label_h`, `tight_successor_at`,
+**`g_soundness_rel_h`**), `HandlerGBisim.lean` (`GBisimH`, `OStepH`, `gbisimH_complete/
+_normalize/_sound/_init`), `RecvTrack.lean` (`recv_track`: a pending receive persists along
+`⇝*`), `HandlerGTyped.lean` (**`gbisimH_step_typed`**: the typed-result premise),
+`HandlerGDF.lean` (`GRelH`, **`gbisimH_weak_complete` / `gbisimH_weak_sound`**,
+`tight_successor_nf`, **`deadlock_freedom_h`**).  `HandlerSound.lean` is not built there.
+`HandlerErase.lean` / `HandlerTight.lean` / `HandlerSound.lean` (branch `handler-tight`,
 `../GLOBAL_TIGHT.md` stage 8): handler `tk` re-tightening on the spine (`eraseH`,
 `handle_erase_typed`, `proj_handle_eraseH` via `retype`), and **soundness with handlers**:
 `redex_label` with `AdminAt`, `admin_run`, `tight_successor_at`, `ga_catch_up_h`,

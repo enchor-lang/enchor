@@ -479,11 +479,34 @@ into branches, so a prophecy step never rewrites the offer a μ's rules read.  C
 either clause; the effect clause's `k := λ_:⊥. μk. …` is *exactly* the observer's
 projection of the choreography's continuation (no dummy continuation any more).
 
-**Status.**  Full build green, no `sorry`.  `Bisim/HandlerSound.lean` (GRelA soundness with
-handlers) is superseded and not built.  Next: soundness with handlers for plain `GRel`
-(`redex_label` already classifies an outside observer's μ step as `AdminAt`, offer or
-silent), then the paper-style bisimulation and deadlock freedom via bisimulation plus
-progress.
+**Soundness with handlers, plain `GRel`** (`Bisim/HandlerGSound.lean`).  An outside observer's
+μ never moves on its own on a spine-tight term: no silent step (`admin_silent_absurd`, via
+`admin_involved`), and its offer cannot meet a selection (`sel_vs_admin`; `redex_label`
+records that the offer's partner is in the handler).  So every step of `⟦M⟧` (M official, in
+normal form) is matched by one choreography step, at the tight successor
+(`g_soundness_rel_h`).
+
+**The premises, discharged.**  *Typed results* (`Bisim/HandlerGTyped.lean`,
+`gbisimH_step_typed`): only a receive can fail in general; for a related network the
+receiver's pending `recv p ⊥` persists along its `⇝*` chain (`Bisim/RecvTrack.lean`), the
+sender pins the choreography's `com` redex, and prophecy completeness plus determinism replay
+the projection's typed receive on the network process.  *Distinct labels*: `DF.NetNd` holds
+of projections and every network step preserves it.  *SelectCoherent*: `g_selectCoherent_h`.
+
+**The paper's theorems** (`Bisim/HandlerGBisim.lean`, `Bisim/HandlerGDF.lean`):
+`GRelH` = official term + `𝒩 ⇝* ⟦M⟧` + distinct labels.
+* `gbisimH_weak_complete` / `gbisimH_weak_sound` — `thm:bisimulation` (weak bisimulation),
+  with no side conditions; official steps are choreography steps followed by spine
+  re-tightening, at the tight successor for an early return (`OStepH`).
+* `deadlock_freedom_h` — `thm:deadlock-freedom`: `⟦M₀⟧ →* N` stuck implies every process of
+  `N` is a value.  By soundness along the run, normalization, `thm_progress`, and
+  completeness at a normal form (`tight_successor_nf`: there a step is never `.norm`, so the
+  projection takes it for real).  No confluence.
+
+**Status.**  Full build green, no `sorry` (axioms: `propext`, `Classical.choice`,
+`Quot.sound`).  `Bisim/HandlerSound.lean` (GRelA) is superseded and not built.
+Not formalized: trace equivalence as a separate statement (it is a corollary of the weak
+bisimulation).
 
 ## Alternative design (not taken here): re-tightening as a choreography step
 
