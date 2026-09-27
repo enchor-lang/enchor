@@ -78,7 +78,8 @@ theorem g_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       0 ctx.depth] at this
   rw [ProjChoreo.inj_eq hnf hQδ] at hfill
   obtain ⟨l', δ', hδ⟩ := lem_proj_redex_to_redex hWFF hWFD hΓ' D_n hDn hTΔ
-    (by simpa [List.append_nil] using hRedex) hNotNorm Qδ hQδ
+    (by simpa [List.append_nil] using hRedex) hNotNorm
+    (SpineTight.fill r ctx [] Δ hTight).2 Qδ hQδ
   have hStep' : Network.ProcStep (projCEffSigs F) D_n P l' (netCtx.fill δ') := by
     rw [hfill]; exact .step Qδ δ' netCtx l' hδ
   have hSame := (DF.ProcStep.det hWFFn hWFDn hStep hStep' (DF.ProjChoreo.nd hQ).offerNodup).1

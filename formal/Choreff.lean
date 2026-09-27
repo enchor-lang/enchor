@@ -71,7 +71,8 @@ import Choreff.Bisim.GlobalRet
 import Choreff.Bisim.GlobalAhead
 import Choreff.Bisim.GlobalAheadSound
 import Choreff.Bisim.HandlerTight
-import Choreff.Bisim.HandlerSound
+-- `Bisim/HandlerSound.lean` (GRelA soundness with handlers) is superseded on branch
+-- `handler-muoffer` and not built; see the note at its top.
 import Choreff.DF.Measure
 import Choreff.DF.Determinism
 import Choreff.DF.Nodup

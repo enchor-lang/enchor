@@ -85,6 +85,8 @@ theorem narrowing {Θ : PCtx} {Γ : TyCtx} {P : Proc} {σ : Ty} {ē : List Effec
       intro _ hN; exact .offer _ _ _ _ _ _ hp hne (fun l P hm => ih l P hm hN)
   | fix _ τ τ' ē _ _ hpn ih =>
       intro _ hN; exact .fix _ _ _ _ _ _ (ih ((hN.cons _).cons τ)) hpn
+  | mu _ τk τ ē _ hk hpn hMB _ ih =>
+      intro _ hN; exact .mu _ _ _ _ _ _ hk hpn hMB (ih ((hN.cons _).cons τk))
   | call _ _ _ _ _ _ _ h1 h2 h3 h4 => intro _ _; exact .call _ _ _ _ _ _ _ _ h1 h2 h3 h4
   | handle _ _ _ hd _ _ _ h1 h2 h3 h4 h5 h6 h7 h8 _ _ _ ihE ihR ihP =>
       intro _ hN

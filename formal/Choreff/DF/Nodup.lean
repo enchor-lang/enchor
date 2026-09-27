@@ -28,6 +28,7 @@ mutual
     | .handle b h   => NdP b ∧ NdH h
     | .raise _ b    => NdP b
     | .call _ _     => True
+    | .mu _ b       => NdP b
 
   def NdH : Handler → Prop
     | .mk _ _ _ be _ br => NdP be ∧ NdP br
@@ -87,6 +88,7 @@ mutual
         simp only [Network.shiftProc, NdP]; rw [NdP_shift c d b, NdH_shift c d h]
     | c, d, .raise _ b => by simp only [Network.shiftProc, NdP]; exact NdP_shift c d b
     | _, _, .call _ _ => by simp [Network.shiftProc, NdP]
+    | c, d, .mu _ b => by simp only [Network.shiftProc, NdP]; exact NdP_shift (c + 2) d b
 
   theorem NdH_shift : ∀ (c d : Nat) (h : Handler), NdH (Network.shiftHandler c d h) ↔ NdH h
     | c, d, .mk _ _ _ be _ br => by
@@ -127,6 +129,7 @@ mutual
     | i, u, .handle b h, hu, ⟨h1, h2⟩ => ⟨NdP_subst i u b hu h1, NdH_subst i u h hu h2⟩
     | i, u, .raise _ b, hu, h => NdP_subst i u b hu h
     | _, _, .call _ _, _, _ => trivial
+    | i, u, .mu _ b, hu, h => NdP_subst (i + 2) u b hu h
 
   theorem NdH_subst : ∀ (i : Nat) (u : Val) (h : Handler), NdV u → NdH h →
       NdH (Network.substHandler i u h)
@@ -159,6 +162,7 @@ mutual
     | qs, ps, .handle b h, ⟨h1, h2⟩ => ⟨NdP_pn qs ps b h1, NdH_pn qs ps h h2⟩
     | qs, ps, .raise _ b, h => NdP_pn qs ps b h
     | _, _, .call _ _, _ => trivial
+    | qs, ps, .mu _ b, h => NdP_pn qs ps b h
 
   theorem NdH_pn : ∀ (qs ps : List PName) (h : Handler), NdH h → NdH (Network.substPNamesHandler qs ps h)
     | qs, ps, .mk _ _ _ be _ br, ⟨h1, h2⟩ => ⟨NdP_pn qs ps be h1, NdP_pn qs ps br h2⟩
@@ -212,9 +216,11 @@ theorem NdCtx_shift (c d : Nat) (ctx : Network.EvalCtx) (h : NdCtx ctx) :
   exact (NdF_shift c d g).mpr (h g hg)
 
 theorem NdP.offerNodup {P : Proc} (h : NdP P) : Prophecy.OfferNodup P := by
-  intro ctx q brs hP
-  rw [hP, NdP_fill] at h
-  exact h.2.1
+  refine ⟨fun ctx q brs hP => ?_, fun ctx t q brs hP => ?_⟩
+  · rw [hP, NdP_fill] at h
+    exact h.2.1
+  · rw [hP, NdP_fill] at h
+    exact h.2.1
 
 -- ─── real steps ─────────────────────────────────────────────────────────────
 
@@ -231,6 +237,10 @@ theorem NdP_procRed (hD : ∀ d ∈ D, NdP d.body) {P P' : Proc} {l : Network.PL
   | pIfTrue => exact h.2.1
   | pIfFalse => exact h.2.2
   | pBot => trivial
+  | muBot => trivial
+  | muOffer t p l brs body hmem =>
+      refine NdP_subst 0 _ _ ((NdP_shift 0 1 (.mu t (.offer p brs))).mpr h) ?_
+      exact NdP_subst 1 .bot body trivial ((NdB_iff brs).mp h.2 _ hmem)
   | pFix tf t body v => exact NdP_subst 0 v _ h.2 (NdP_subst 1 _ body h.1 h.1)
   | pDef f ps qs ty ē body hmem _ => exact NdP_pn qs ps body (hD _ hmem)
   | pHandle ctx hd v sig _ _ _ =>
@@ -317,7 +327,7 @@ mutual
     | .select_receiver _ _ _ _ PM _ hM => ⟨by simp, (ProjChoreo.nd hM : NdP PM), trivial⟩
     | .select_obs _ _ _ _ _ _ _ _ hM => ProjChoreo.nd hM
     | .handle_in _ _ _ PM nh _ hM hh => ⟨(ProjChoreo.nd hM : NdP PM), (ProjHandlerInScope.nd hh : NdH nh)⟩
-    | .handle_handler _ _ _ PM fx _ _ hM hh => ⟨(ProjHandlerOutOfScope.nd hh : NdV fx), (ProjChoreo.nd hM : NdP PM)⟩
+    | .handle_handler _ _ _ fx _ _ _ hh => (ProjHandlerOutOfScope.nd hh : NdP fx)
     | .handle_bot _ _ _ _ _ => trivial
     | .raise_in _ _ _ _ v _ hv => (ProjVal.nd hv : NdV v)
     | .raise_bot _ _ _ _ _ => trivial
@@ -329,12 +339,11 @@ mutual
     | .mk _ _ _ _ _ _ _ _ be br _ hEffBody hRetBody =>
         ⟨(ProjChoreo.nd hEffBody : NdP be), (ProjChoreo.nd hRetBody : NdP br)⟩
 
-  theorem ProjHandlerOutOfScope.nd {Γ : List Choreo.Ty} {h : Choreo.CHandler} {v : Val} :
-      ProjHandlerOutOfScope F Dc hWFF hWFD p Γ h v → NdV v
+  theorem ProjHandlerOutOfScope.nd {Γ : List Choreo.Ty} {h : Choreo.CHandler} {P : Proc} :
+      ProjHandlerOutOfScope F Dc hWFF hWFD p Γ h P → NdP P
     | .mk _ _ _ _ _ _ _ be br merged hEffBody hRetBody hMerge =>
-        ⟨(MergeProc.nd hMerge ((NdP_shift 2 1 be).mpr (ProjChoreo.nd hEffBody))
-          ((NdP_shift 0 1 _).mpr ((NdP_shift 1 1 br).mpr (ProjChoreo.nd hRetBody))) : NdP merged),
-         trivial, trivial⟩
+        (MergeProc.nd hMerge (ProjChoreo.nd hEffBody)
+          ((NdP_shift 0 1 _).mpr (ProjChoreo.nd hRetBody)) : NdP merged)
 end
 
 end Proj

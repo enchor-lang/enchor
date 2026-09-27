@@ -182,19 +182,17 @@ theorem proj_retEarly_redex_tight (hDn : IsProjProcDefs F D hWFF hWFD D_n)
               (Network.ProcRed.pReturn _ _)
             exact rQ _ _ _ (by simpa [Network.Handler.retBody] using hXty)
           · exact absurd (Finset.mem_sdiff.mpr ⟨by simpa using hps, hrm⟩) hno
-  | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
-      -- out of scope: the `fix` unrolls and prunes to the return clause
-      have hrm : r ∉ pnChoreo Γ m := fun hc => hps (by
-        simpa using List.mem_toFinset.mp (hmPn.1 hc))
+  | handle_handler _ _ _ muP hps hpm hpn hh =>
+      -- out of scope: the recursive offer unrolls and prunes to the return clause
+      have hrm : r ∉ pnChoreo Γ m := hpm
       have hrTy : r ∉ pnTy h.retVarTy := fun hc => hps (by
         simpa using List.mem_toFinset.mp (hmPn.2.1 hc))
       have hrA : r ∉ A := fun hc => hps (by simpa using (hmemA.mp hc).1)
-      obtain ⟨rfl⟩ := (lem_proj_bot hM).mpr hrm
       refine ⟨fun hact => absurd (by simpa using (Finset.mem_sdiff.mp hact).1) hps, fun _ => ?_⟩
       rcases proj_letIn_shape hQ' with ⟨P1, P2, rfl, h1, h2, hp⟩ | ⟨hp, h2⟩
       · exact absurd hp (by rw [not_or]; exact ⟨fun hc => hrTy (hEpn hc), hrm⟩)
       · obtain ⟨bodyEff, bodyRet, hEb, hRb, hChain, -⟩ :=
-          outScope_handler_chain (D_n := D_n) (Θn := Θ \ {r}) hDn hWFFn hh .bot
+          outScope_handler_chain (D_n := D_n) (Θn := Θ \ {r}) hDn hWFFn hh
         have hRetEq : bodyRet = Network.shiftProc 0 1 Q' :=
           ProjChoreo.inj_eq hRb (ProjChoreo.agree (agreeOut hrA) h2)
         have hch := hChain (projCtx Γ r) (projTy T r) (projEffRow ē r)

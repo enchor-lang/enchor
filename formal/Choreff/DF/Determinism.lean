@@ -67,7 +67,15 @@ theorem root_det (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig
       | offer _ l' _ body' hmem' =>
           refine ⟨rfl, fun hl => ?_⟩
           cases hl
-          exact branch_unique (hN [] p brs rfl) hmem' hmem
+          exact branch_unique (hN.1 [] p brs rfl) hmem' hmem
+  | muOffer t p l brs body hmem =>
+      have h := Prophecy.ProcStep.mu_red hStep
+      cases h with
+      | muOffer _ _ l' _ body' hmem' =>
+          refine ⟨rfl, fun hl => ?_⟩
+          cases hl
+          rw [branch_unique (hN.2 [] t p brs rfl) hmem' hmem]
+  | muBot => exact silent rfl
   | pApp => exact silent rfl
   | pIfTrue => exact silent rfl
   | pIfFalse => exact silent rfl

@@ -493,11 +493,11 @@ theorem ProjChoreo.agree : ∀ {Γ Γ' : List Choreo.Ty} {M : Choreo.Choreo} {P 
       .select_obs _ q r l _ _ hpq hpr (ProjChoreo.agree a hM)
   | _, _, _, _, a, .handle_in _ M h PM nh hps hM hh =>
       .handle_in _ _ _ _ _ hps (ProjChoreo.agree a hM) (ProjHandlerInScope.agree a hh)
-  | _, _, _, _, a, .handle_handler _ M h PM fixProc hps hpn hM hh =>
-      .handle_handler _ _ _ _ _ hps
+  | _, _, _, _, a, .handle_handler _ M h muP hps hpm hpn hh =>
+      .handle_handler _ _ _ _ hps (by rwa [← Choreo.pnChoreo_agree M a])
         (by rw [Finset.mem_union] at hpn ⊢
             rwa [← Choreo.pnChoreo_agree M a, ← Choreo.pnCHandler_agree h a])
-        (ProjChoreo.agree a hM) (ProjHandlerOutOfScope.agree a hh)
+        (ProjHandlerOutOfScope.agree a hh)
   | _, _, _, _, a, .handle_bot _ M h hps hpn =>
       .handle_bot _ _ _ hps (by
         rw [Finset.mem_union] at hpn ⊢
@@ -517,7 +517,7 @@ theorem ProjHandlerInScope.agree : ∀ {Γ Γ' : List Choreo.Ty} {h : Choreo.CHa
         (ProjChoreo.agree (List.Forall₂.cons Iff.rfl a) hBr)
 
 theorem ProjHandlerOutOfScope.agree : ∀ {Γ Γ' : List Choreo.Ty} {h : Choreo.CHandler}
-    {fp : Network.Val}, CtxAgree p Γ Γ' →
+    {fp : Network.Proc}, CtxAgree p Γ Γ' →
     ProjHandlerOutOfScope F D hWFF hWFD p Γ h fp → ProjHandlerOutOfScope F D hWFF hWFD p Γ' h fp
   | _, _, _, _, a, .mk _ eff tx tk tr be br bodyEff bodyRet merged hBe hBr hM =>
       .mk _ eff tx tk tr _ _ _ _ _
@@ -688,15 +688,15 @@ theorem proj_handle_eraseH {q r : PName} (hrq : r ≠ q) {Γ : Choreo.TyCtx}
           (hWFF := hWFF) (hWFD := hWFD) (p := r) Γ e tx (Choreo.eraseP q tk) tr be br eff' bodyEff
           bodyRet hE (ProjChoreo.agree a hBe) hBr), ?_⟩
         simp [Network.eraseProc, Network.eraseHandler, hkE]
-  | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
+  | handle_handler _ _ _ muP hps hpm hpn hh =>
       cases hh with
       | mk _ _ _ _ _ _ _ bodyEff bodyRet merged hBe hBr hMerge =>
-        refine ⟨_, .handle_handler _ _ _ _ _ hps
-          (by simp only [Finset.mem_union] at hpn ⊢; rw [hpnH]; exact hpn) hM
+        refine ⟨_, .handle_handler _ _ _ _ hps hpm
+          (by simp only [Finset.mem_union] at hpn ⊢; rw [hpnH]; exact hpn)
           (ProjHandlerOutOfScope.mk (F := F) (D := D) (hWFF := hWFF) (hWFD := hWFD) (p := r)
             Γ e tx (Choreo.eraseP q tk) tr be br bodyEff bodyRet merged (ProjChoreo.agree a hBe)
             hBr hMerge), ?_⟩
-        simp [Network.eraseProc, Network.eraseVal, Choreo.CHandler.contVarTy, hkE]
+        simp [Network.eraseProc, Choreo.CHandler.contVarTy, hkE]
   | handle_bot _ _ _ hps hpn =>
       exact ⟨_, .handle_bot _ _ _ hps
         (by simp only [Finset.mem_union] at hpn ⊢; rw [hpnH]; exact hpn), rfl⟩
@@ -1148,57 +1148,29 @@ theorem proj_spineRetight_self (hWFFn : WFEffSigs FSig) (hWFDn : WFProcDefs FSig
         cases hP with
         | handle_in _ _ _ PM nh hps _ _ => exact absurd hps hsl.1
         | handle_bot _ _ _ _ _ => exact RedStarAt.rfl' _
-        | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
-            rw [(lem_proj_bot hM).mpr hpm]
+        | handle_handler _ _ _ muP hps _ hpn hh =>
             cases hh with
             | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge =>
                 have hRbot : bodyRet = .val .bot := (lem_proj_bot hRb).mpr hsl.2.2
                 rw [hRbot] at hMerge
                 simp only [Network.shiftProc, Network.shiftVal] at hMerge
-                generalize Network.shiftProc 2 1 bodyEff = X at hMerge
+                generalize bodyEff = X at hMerge
                 cases hMerge
-                exact RedStarAt.fixCollapse hWFFn hWFDn _ _ _ _
+                exact RedStarAt.ofRed fun _ _ _ _ => .compute _ _ (.muBot _)
       · rename_i hsl
         cases hP with
         | handle_in _ _ _ PM nh hps hM hh =>
             obtain ⟨PM', hPM', rM⟩ := proj_spineRetight_self hWFFn hWFDn p m hTin hΓ hM
             exact ⟨_, .handle_in _ _ _ _ _ hps hPM' hh, RedStarAt.frame hWFFn hWFDn (.handle _) rM⟩
-        | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
-            obtain ⟨PM', hPM', rM⟩ := proj_spineRetight_self hWFFn hWFDn p m hTin hΓ hM
-            have rTop := RedStarAt.frame hWFFn hWFDn (.appR fixProc) rM
-            by_cases hc : p ∈ pnChoreo Γ (Choreo.spineRetight p Γ m) ∪ Choreo.pnCHandler Γ hd
-            · exact ⟨_, .handle_handler _ _ _ _ _ hps hc hPM' hh, rTop⟩
-            · -- `p` leaves the term: everything collapses to `⊥`
-              simp only [Finset.mem_union, not_or] at hc
-              refine ⟨_, .handle_bot _ _ _ hps (by simp only [Finset.mem_union, not_or]; exact hc),
-                ?_⟩
-              refine RedStarAt.trans hWFFn hWFDn rTop ?_
-              rw [(lem_proj_bot hPM').mpr hc.1]
-              cases hh with
-              | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge =>
-                  have hEbot : bodyEff = .val .bot := by
-                    refine (lem_proj_bot hEb).mpr (fun hx => hc.2 ?_)
-                    simp only [Choreo.pnCHandler, Finset.mem_union]
-                    exact Or.inl (Or.inl (Or.inr hx))
-                  have hRbot : bodyRet = .val .bot := by
-                    refine (lem_proj_bot hRb).mpr (fun hx => hc.2 ?_)
-                    simp only [Choreo.pnCHandler, Finset.mem_union]
-                    exact Or.inr hx
-                  have hmbot : merged = .val .bot := by
-                    rw [hEbot, hRbot] at hMerge
-                    cases hMerge with
-                    | merge_bot => rfl
-                  have htk : projTy tk p = .bot := projTy_bot_of_not_mem (fun hx => hc.2 (by
-                    simp only [Choreo.pnCHandler, Finset.mem_union]
-                    exact Or.inl (Or.inl (Or.inl (Or.inr hx)))))
-                  have htx : projTy tx p = .bot := projTy_bot_of_not_mem (fun hx => hc.2 (by
-                    simp only [Choreo.pnCHandler, Finset.mem_union]
-                    exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hx))))))
-                  have htr : projTy tr p = .bot := projTy_bot_of_not_mem (fun hx => hc.2 (by
-                    simp only [Choreo.pnCHandler, Finset.mem_union]
-                    exact Or.inl (Or.inr hx)))
-                  rw [hmbot, htk, htx, htr]
-                  exact RedStarAt.fixBotCollapse hWFFn hWFDn
+        | handle_handler _ _ _ muP hps hpm hpn hh =>
+            -- the handled body is not projected at the observer: re-tightening it changes
+            -- nothing there
+            have hpm' : p ∉ pnChoreo Γ (Choreo.spineRetight p Γ m) := fun h =>
+              hpm (Choreo.spineRetight_pn p m (Choreo.CtxPnSub.refl Γ) h)
+            have hc : p ∈ pnChoreo Γ (Choreo.spineRetight p Γ m) ∪ Choreo.pnCHandler Γ hd := by
+              simp only [Finset.mem_union] at hpn ⊢
+              exact Or.inr (hpn.resolve_left hpm)
+            exact ⟨_, .handle_handler _ _ _ _ hps hpm' hc hh, RedStarAt.rfl' _⟩
         | handle_bot _ _ _ hps hpn =>
             have hc : p ∉ pnChoreo Γ (Choreo.spineRetight p Γ m) ∪ Choreo.pnCHandler Γ hd := by
               intro hx

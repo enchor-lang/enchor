@@ -3,6 +3,13 @@ import Choreff.Bisim.GlobalRet
 import Choreff.DF.Measure
 
 /-!
+**NOT BUILT on branch `handler-muoffer`.**  This file is the `GRelA` (network-ahead)
+soundness proof of branch `handler-tight`, written against the `fix`-based observer
+projection.  With the recursive offer `μk.P` there are no administrative unrollings
+(`admin_run` has no counterpart), and soundness with handlers is to be redone with plain
+`GRel`.  Kept for its reusable parts (`tight_successor_at`, `ga_normalize_h`, the `com`/`sel`
+cases).
+
 # The soundness half with handlers (branch `handler-tight`)
 
 `GlobalAheadSound.lean` proves soundness for `GRelA` for handler-free official terms.  With

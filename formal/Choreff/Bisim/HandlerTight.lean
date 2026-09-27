@@ -61,15 +61,15 @@ theorem proj_handle_erase_other {s r : PName} (hrs : r ≠ s) {Γ : Choreo.TyCtx
           Γ e tx (Choreo.eraseP r tk) tr be br eff' bodyEff bodyRet hE (ProjChoreo.agree a hBe) hBr
         rw [hk] at hh'
         exact .handle_in _ _ _ _ _ hps hM hh'
-  | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
+  | handle_handler _ _ _ muP hps hpm hpn hh =>
       cases hh with
       | mk _ _ _ _ _ _ _ bodyEff bodyRet merged hBe hBr hMerge =>
         have hh' := ProjHandlerOutOfScope.mk (F := F) (D := D) (hWFF := hWFF) (hWFD := hWFD) (p := s)
           Γ e tx (Choreo.eraseP r tk) tr be br bodyEff bodyRet merged (ProjChoreo.agree a hBe) hBr
           hMerge
         rw [hk] at hh'
-        exact .handle_handler _ _ _ _ _ hps
-          (by simp only [Finset.mem_union] at hpn ⊢; rw [hpnH]; exact hpn) hM hh'
+        exact .handle_handler _ _ _ _ hps hpm
+          (by simp only [Finset.mem_union] at hpn ⊢; rw [hpnH]; exact hpn) hh'
   | handle_bot _ _ _ hps hpn =>
       exact .handle_bot _ _ _ hps (by simp only [Finset.mem_union] at hpn ⊢; rw [hpnH]; exact hpn)
 

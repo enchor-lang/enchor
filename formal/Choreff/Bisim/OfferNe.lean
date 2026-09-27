@@ -28,6 +28,7 @@ mutual
     | .handle b h   => NeP b ∧ NeH h
     | .raise _ b    => NeP b
     | .call _ _     => True
+    | .mu _ b       => NeP b
 
   def NeH : Handler → Prop
     | .mk _ _ _ be _ br => NeP be ∧ NeP br
@@ -72,6 +73,7 @@ mutual
         simp only [Network.shiftProc, NeP]; rw [NeP_shift c d b, NeH_shift c d h]
     | c, d, .raise _ b => by simp only [Network.shiftProc, NeP]; exact NeP_shift c d b
     | _, _, .call _ _ => by simp [Network.shiftProc, NeP]
+    | c, d, .mu _ b => by simp only [Network.shiftProc, NeP]; exact NeP_shift (c + 2) d b
 
   theorem NeH_shift : ∀ (c d : Nat) (h : Handler), NeH (Network.shiftHandler c d h) ↔ NeH h
     | c, d, .mk _ _ _ be _ br => by
@@ -157,8 +159,7 @@ mutual
     | .select_obs _ _ _ _ _ _ _ _ hM => ProjChoreo.ne hM
     | .handle_in _ _ _ PM nh _ hM hh =>
         ⟨(ProjChoreo.ne hM : NeP PM), (ProjHandlerInScope.ne hh : NeH nh)⟩
-    | .handle_handler _ _ _ PM fx _ _ hM hh =>
-        ⟨(ProjHandlerOutOfScope.ne hh : NeV fx), (ProjChoreo.ne hM : NeP PM)⟩
+    | .handle_handler _ _ _ fx _ _ _ hh => (ProjHandlerOutOfScope.ne hh : NeP fx)
     | .handle_bot _ _ _ _ _ => trivial
     | .raise_in _ _ _ _ v _ hv => (ProjVal.ne hv : NeV v)
     | .raise_bot _ _ _ _ _ => trivial
@@ -170,12 +171,11 @@ mutual
     | .mk _ _ _ _ _ _ _ _ be br _ hEffBody hRetBody =>
         ⟨(ProjChoreo.ne hEffBody : NeP be), (ProjChoreo.ne hRetBody : NeP br)⟩
 
-  theorem ProjHandlerOutOfScope.ne {Γ : List Choreo.Ty} {h : Choreo.CHandler} {v : Val} :
-      ProjHandlerOutOfScope F Dc hWFF hWFD p Γ h v → NeV v
+  theorem ProjHandlerOutOfScope.ne {Γ : List Choreo.Ty} {h : Choreo.CHandler} {P : Proc} :
+      ProjHandlerOutOfScope F Dc hWFF hWFD p Γ h P → NeP P
     | .mk _ _ _ _ _ _ _ be br merged hEffBody hRetBody hMerge =>
-        ⟨(MergeProc.ne hMerge ((NeP_shift 2 1 be).mpr (ProjChoreo.ne hEffBody))
-          ((NeP_shift 0 1 _).mpr ((NeP_shift 1 1 br).mpr (ProjChoreo.ne hRetBody))) : NeP merged),
-         trivial, trivial⟩
+        (MergeProc.ne hMerge (ProjChoreo.ne hEffBody)
+          ((NeP_shift 0 1 _).mpr (ProjChoreo.ne hRetBody)) : NeP merged)
 end
 
 end Proj
