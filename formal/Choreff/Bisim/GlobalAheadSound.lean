@@ -137,7 +137,7 @@ theorem ga_normalize (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   obtain ⟨M₀, hNF, hRed⟩ := lem_existenceNormalForm (F := F) (D := D) (M := M)
   have hT₀ := normRed_typed hWFF hWFD hRed hB.official.1
   have hnh₀ := normRed_noHandle hDnh hRed hB.nh
-  have hsame := Choreo.spineRetightAll_same Θ.toList M₀
+  have hsame := Choreo.spineRetightAll_same Θ.toList M₀ hnh₀
   have hMv := (Moves.normRed hDn hWFFn hRed hB.official.1).trans (Moves.retightAll hDn hWFFn hT₀)
   exact ⟨M₀, hRed, normalForm_of_same hnh₀ hsame.symm hNF,
     ⟨GOfficial.of_typed hWFF hWFD hT₀, hnh₀.of_same hsame.symm,
@@ -181,7 +181,7 @@ theorem ga_catch_step (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   obtain ⟨M', hStepM, hRel⟩ := g_soundness_tau hDn hWFFn hB.official hB.nh hNF hV hNS
   have hO := hB.official.step hWFF hWFD hStepM
   have hnh' : NoHandle (Choreo.spineRetightAll Θ.toList M') :=
-    (hB.nh.step hDnh hStepM).of_same (Choreo.spineRetightAll_same Θ.toList M').symm
+    (hB.nh.step hDnh hStepM).of_same (Choreo.spineRetightAll_same Θ.toList M' (hB.nh.step hDnh hStepM)).symm
   -- the run at `r`: its first step is the matched one
   have hQ1ty := Prophecy.SilentStar.preservation hWFFn hWFDn
     (Relation.ReflTransGen.single (Network.ProcStep.step R R' ctx _ hRed)) hQty
@@ -381,7 +381,7 @@ theorem ga_sound (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       have hNS := Network.NetStep.com p q c1 c2 R1 R1' R2 R2' N₁ c hLp hLq hR1 hR2
       obtain ⟨M₂, hStepM, hRel⟩ := g_soundness_com hDn hWFFn hBc.official hBc.nh hNFc hV hNS
       refine Or.inr ⟨Mc, .com p q, M₂, hτ, hStepM, rfl, hBc.official.step hWFF hWFD hStepM,
-        (hBc.nh.step hDnh hStepM).of_same (Choreo.spineRetightAll_same Θ.toList M₂).symm, ?_⟩
+        (hBc.nh.step hDnh hStepM).of_same (Choreo.spineRetightAll_same Θ.toList M₂ (hBc.nh.step hDnh hStepM)).symm, ?_⟩
       exact ga_finish_two hDn hWFFn hpq hBc.official.1 hBc.rel hV
         (fun s => by rw [hdom s]; exact hBc.rel.1 s) hcYp hcYq hRel
   | select p q ctx1 ctx2 P1 P1' P2 P2' _ l h1 h2 hRed1 hRed2 =>
@@ -433,7 +433,7 @@ theorem ga_sound (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       have hNS := Network.NetStep.select p q c1 c2 R1 R1' R2 R2' N₁ l hLp hLq hR1 hR2
       obtain ⟨M₂, hStepM, hRel⟩ := g_soundness_sel hDn hWFFn hBc.official hBc.nh hNFc hV hNS
       refine Or.inr ⟨Mc, .sel p q l, M₂, hτ, hStepM, rfl, hBc.official.step hWFF hWFD hStepM,
-        (hBc.nh.step hDnh hStepM).of_same (Choreo.spineRetightAll_same Θ.toList M₂).symm, ?_⟩
+        (hBc.nh.step hDnh hStepM).of_same (Choreo.spineRetightAll_same Θ.toList M₂ (hBc.nh.step hDnh hStepM)).symm, ?_⟩
       exact ga_finish_two hDn hWFFn hpq hBc.official.1 hBc.rel hV
         (fun s => by rw [hdom s]; exact hBc.rel.1 s) hcYp hcYq hRel
 
@@ -455,7 +455,7 @@ theorem gabisim_complete (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N'' ∧
       GBisimA F D hWFF hWFD D_n Θ T (Choreo.spineRetightAll Θ.toList M') N'' := by
   have hnh' : NoHandle (Choreo.spineRetightAll Θ.toList M') :=
-    (hB.nh.step hDnh hStep).of_same (Choreo.spineRetightAll_same Θ.toList M').symm
+    (hB.nh.step hDnh hStep).of_same (Choreo.spineRetightAll_same Θ.toList M' (hB.nh.step hDnh hStep)).symm
   obtain ⟨Mt, hS, hOff, hrest⟩ := global_simulation_ahead hDn hWFFn hB.official hB.rel hStep
   obtain rfl := hS.of_noHandle hB.nh
   rcases hrest with ⟨N₂, N'', h1, h2, h3⟩ | ⟨hμ, h3⟩
@@ -470,7 +470,7 @@ theorem gabisim_init (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hT : TypedC F D Θ [] M T []) (hnh : NoHandle M) (hN : Projection F D hWFF hWFD Θ M N) :
     GBisimA F D hWFF hWFD D_n Θ T (Choreo.spineRetightAll Θ.toList M) N := by
   obtain ⟨hO, hR⟩ := GRelA.init (D_n := D_n) hDn hWFFn hT hN
-  exact ⟨hO, hnh.of_same (Choreo.spineRetightAll_same Θ.toList M).symm, hR⟩
+  exact ⟨hO, hnh.of_same (Choreo.spineRetightAll_same Θ.toList M hnh).symm, hR⟩
 
 end GASound
 

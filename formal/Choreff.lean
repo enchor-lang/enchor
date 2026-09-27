@@ -60,6 +60,7 @@ import Choreff.Bisim.Collapse
 import Choreff.Bisim.Transport
 import Choreff.Bisim.NoHandle
 import Choreff.Bisim.Simulation
+import Choreff.Bisim.HandlerErase
 import Choreff.Bisim.Global
 import Choreff.Bisim.OfferNe
 import Choreff.Bisim.Soundness

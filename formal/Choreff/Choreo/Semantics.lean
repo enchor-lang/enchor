@@ -232,7 +232,19 @@ def TightCtx (r : PName) : TyCtx → EvalCtx → Prop
   | Γ, .ans (.letA t m) rest    => (r ∉ pnChoreo Γ m → r ∉ pnTy t) ∧ TightCtx r (t :: Γ) rest
   | Γ, .ans (.selA _ _ _) rest  => TightCtx r Γ rest
 
-/-- Every `let` on the evaluation spine is tight at `r`. -/
+/-- `r` has no part in the handler: not a parameter, and in neither clause except
+through the continuation `k` (the effect clause is measured with `k` at `tx`, whose
+names are the parameters').  Then `r` may occur in the continuation annotation only as
+slack (branch `handler-tight`). -/
+def HSlack (Γ : TyCtx) (r : PName) (h : CHandler) : Prop :=
+  r ∉ h.eff.params ∧ r ∉ pnChoreo (h.effVarTy :: h.effVarTy :: Γ) h.effBody ∧
+    r ∉ pnChoreo (h.retVarTy :: Γ) h.retBody
+
+instance (Γ : TyCtx) (r : PName) (h : CHandler) : Decidable (HSlack Γ r h) := by
+  unfold HSlack; infer_instance
+
+/-- Every `let` and every handler's continuation annotation on the evaluation spine is
+tight at `r`. -/
 def SpineTight (r : PName) : TyCtx → Choreo → Prop
   | _, .val _            => True
   | Γ, .app _ m          => SpineTight r Γ m
@@ -240,7 +252,7 @@ def SpineTight (r : PName) : TyCtx → Choreo → Prop
       (r ∉ pnChoreo Γ m1 → r ∉ pnTy t) ∧ SpineTight r Γ m1 ∧ SpineTight r (t :: Γ) m2
   | Γ, .ite _ m _ _      => SpineTight r Γ m
   | Γ, .select _ _ _ m   => SpineTight r Γ m
-  | Γ, .handle m _       => SpineTight r Γ m
+  | Γ, .handle m h       => SpineTight r Γ m ∧ (HSlack Γ r h → r ∉ pnTy h.contVarTy)
   | _, .raise _ _        => True
   | _, .call _ _         => True
 
@@ -253,7 +265,7 @@ theorem SpineTight.fill (r : PName) : ∀ (ctx : EvalCtx) (Γ : TyCtx) (m : Chor
         · exact h
         · exact h
         · exact h.2.1
-        · exact h
+        · exact h.1
       obtain ⟨h1, h2⟩ := SpineTight.fill r rest Γ m h'
       exact ⟨h1, by simpa [EvalCtx.boundVariables] using h2⟩
   | .ans (.letA t m1) rest, Γ, m, h => by
@@ -279,19 +291,12 @@ theorem SpineTight.of_not_pn {r : PName} : ∀ {Γ : TyCtx} (M : Choreo),
       simp only [pnChoreo, Finset.mem_union]; exact Or.inl (Or.inl (Or.inr h'))))
   | _, .select _ _ _ m, h => SpineTight.of_not_pn m (fun h' => h (by
       simp only [pnChoreo, Finset.mem_union]; exact Or.inr h'))
-  | _, .handle m _, h => SpineTight.of_not_pn m (fun h' => h (by
-      simp only [pnChoreo, Finset.mem_union]; exact Or.inl h'))
-  | _, .raise _ _, _ => trivial
-  | _, .call _ _, _ => trivial
-
-/-- Full tightness implies spine tightness. -/
-theorem TightC.toSpine {r : PName} : ∀ {Γ : TyCtx} {M : Choreo}, TightC r Γ M → SpineTight r Γ M
-  | _, .val _, _ => trivial
-  | _, .app _ m, h => TightC.toSpine (M := m) h.2
-  | _, .letIn _ m1 m2, h => ⟨h.1, TightC.toSpine (M := m1) h.2.1, TightC.toSpine (M := m2) h.2.2⟩
-  | _, .ite _ m _ _, h => TightC.toSpine (M := m) h.1
-  | _, .select _ _ _ m, h => TightC.toSpine (M := m) h
-  | _, .handle m _, h => TightC.toSpine (M := m) h.1
+  | _, .handle m hd, h => by
+      refine ⟨SpineTight.of_not_pn m (fun h' => h (by
+        simp only [pnChoreo, Finset.mem_union]; exact Or.inl h')), fun _ hk => h ?_⟩
+      cases hd
+      simp only [pnChoreo, pnCHandler, CHandler.contVarTy, Finset.mem_union] at hk ⊢
+      tauto
   | _, .raise _ _, _ => trivial
   | _, .call _ _, _ => trivial
 

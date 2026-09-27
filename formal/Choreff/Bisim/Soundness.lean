@@ -136,7 +136,7 @@ theorem view_activity {Θ : Choreo.PCtx} {T : Choreo.Ty} {M V : Choreo} {r : PNa
     by_contra hc
     exact (Prophecy.ProcStep.source_not_isVal hStep) (by
       rw [(lem_proj_bot hQ).mpr hc]; simp [Prophecy.IsVal])
-  rcases lem_chorNextStep F D hWFF hWFD Θ V T r hv.typed hr hv.tight.toSpine with
+  rcases lem_chorNextStep F D hWFF hWFD Θ V T r hv.typed hr (hv.tight.toSpine hv.nh) with
     ⟨ctxV, ΔV, hStp, hRedex, rfl⟩ | ⟨as, v, hOK, hStack⟩
   · obtain ⟨ctxM, ΔM, hMf, he, hsΔ⟩ := Choreo.Same.decomp ctxV hv.same
     obtain ⟨hStpM, hAg⟩ := Choreo.steppable_transport r ctxV ctxM he hv.tight

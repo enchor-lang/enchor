@@ -138,6 +138,20 @@ theorem NoHandle.of_same {M M' : Choreo} (h : Same M M') (hn : NoHandle M) : NoH
 /-- Handler-free procedure bodies. -/
 def NoHandleDefs (D : List CProcDef) : Prop := ∀ cd ∈ D, NoHandle cd.body
 
+/-- Full tightness implies spine tightness for handler-free terms (a handler's
+continuation annotation is not covered by `TightH`). -/
+theorem TightC.toSpine {r : PName} : ∀ {Γ : TyCtx} {M : Choreo}, TightC r Γ M →
+    NoHandle M → SpineTight r Γ M
+  | _, .val _, _, _ => trivial
+  | _, .app _ m, h, hn => TightC.toSpine (M := m) h.2 hn.2
+  | _, .letIn _ m1 m2, h, hn =>
+      ⟨h.1, TightC.toSpine (M := m1) h.2.1 hn.1, TightC.toSpine (M := m2) h.2.2 hn.2⟩
+  | _, .ite _ m _ _, h, hn => TightC.toSpine (M := m) h.1 hn.1
+  | _, .select _ _ _ m, h, hn => TightC.toSpine (M := m) h hn
+  | _, .handle _ _, _, hn => hn.elim
+  | _, .raise _ _, _, _ => trivial
+  | _, .call _ _, _, _ => trivial
+
 theorem NoHandle.frame_fill {f : Frame} {m : Choreo} (h : NoHandle (f.fill m)) :
     NoHandle m ∧ ∀ m', NoHandle m' → NoHandle (f.fill m') := by
   cases f <;> simp only [NoHandle] at h ⊢

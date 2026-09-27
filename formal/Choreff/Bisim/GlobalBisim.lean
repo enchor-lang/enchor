@@ -24,41 +24,42 @@ namespace Choreff
 
 namespace Choreo
 
-theorem spineRetight_same (q : PName) : ∀ (Γ : TyCtx) (M : Choreo), Same (spineRetight q Γ M) M
-  | _, .val _ => rfl
-  | Γ, .app v m => by
-      have := spineRetight_same q Γ m
+theorem spineRetight_same (q : PName) : ∀ (Γ : TyCtx) (M : Choreo), NoHandle M →
+    Same (spineRetight q Γ M) M
+  | _, .val _, _ => rfl
+  | Γ, .app v m, hn => by
+      have := spineRetight_same q Γ m hn.2
       simp only [Same] at this ⊢
       simp only [spineRetight, eraseAnn, this]
-  | Γ, .letIn t m1 m2 => by
+  | Γ, .letIn t m1 m2, hn => by
       simp only [Same, spineRetight]
       split
-      · have h1 := spineRetight_same q Γ m1
-        have h2 := spineRetight_same q (t :: Γ) m2
+      · have h1 := spineRetight_same q Γ m1 hn.1
+        have h2 := spineRetight_same q (t :: Γ) m2 hn.2
         simp only [Same] at h1 h2
         simp only [eraseAnn, h1, h2]
-      · have h1 := spineRetight_same q Γ m1
-        have h2 := spineRetight_same q (eraseP q t :: Γ) m2
+      · have h1 := spineRetight_same q Γ m1 hn.1
+        have h2 := spineRetight_same q (eraseP q t :: Γ) m2 hn.2
         simp only [Same] at h1 h2
         simp only [eraseAnn, h1, h2]
-  | Γ, .ite p m m1 m2 => by
-      have := spineRetight_same q Γ m
+  | Γ, .ite p m m1 m2, hn => by
+      have := spineRetight_same q Γ m hn.1
       simp only [Same] at this ⊢
       simp only [spineRetight, eraseAnn, this]
-  | Γ, .select p r l m => by
-      have := spineRetight_same q Γ m
+  | Γ, .select p r l m, hn => by
+      have := spineRetight_same q Γ m hn
       simp only [Same] at this ⊢
       simp only [spineRetight, eraseAnn, this]
-  | Γ, .handle m h => by
-      have := spineRetight_same q Γ m
-      simp only [Same] at this ⊢
-      simp only [spineRetight, eraseAnn, this]
-  | _, .raise _ _ => rfl
-  | _, .call _ _ => rfl
+  | _, .handle _ _, hn => hn.elim
+  | _, .raise _ _, _ => rfl
+  | _, .call _ _, _ => rfl
 
-theorem spineRetightAll_same : ∀ (ps : List PName) (M : Choreo), Same (spineRetightAll ps M) M
-  | [], _ => rfl
-  | p :: ps, M => Same.trans (spineRetight_same p [] _) (spineRetightAll_same ps M)
+theorem spineRetightAll_same : ∀ (ps : List PName) (M : Choreo), NoHandle M →
+    Same (spineRetightAll ps M) M
+  | [], _, _ => rfl
+  | p :: ps, M, hn => Same.trans
+      (spineRetight_same p [] _ (hn.of_same (spineRetightAll_same ps M hn).symm))
+      (spineRetightAll_same ps M hn)
 
 end Choreo
 
@@ -141,7 +142,7 @@ theorem gbisim_normalize (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   obtain ⟨M₀, hNF, hRed⟩ := lem_existenceNormalForm (F := F) (D := D) (M := M)
   have hT₀ := normRed_typed hWFF hWFD hRed hB.official.1
   have hnh₀ := normRed_noHandle hDnh hRed hB.nh
-  have hsame := Choreo.spineRetightAll_same Θ.toList M₀
+  have hsame := Choreo.spineRetightAll_same Θ.toList M₀ hnh₀
   refine ⟨M₀, hRed, normalForm_of_same hnh₀ hsame.symm hNF,
     ⟨GOfficial.of_typed hWFF hWFD hT₀, hnh₀.of_same hsame.symm, ?_⟩⟩
   exact GRel.retightAll hDn hWFFn hT₀ (GRel.normRed hDn hWFFn hRed hB.official.1 hB.rel)
@@ -158,7 +159,7 @@ theorem gbisim_complete (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N'' ∧
       GBisim F D hWFF hWFD D_n Θ T (Choreo.spineRetightAll Θ.toList M') N'' := by
   have hnh' : NoHandle (Choreo.spineRetightAll Θ.toList M') :=
-    (hB.nh.step hDnh hStep).of_same (Choreo.spineRetightAll_same Θ.toList M').symm
+    (hB.nh.step hDnh hStep).of_same (Choreo.spineRetightAll_same Θ.toList M' (hB.nh.step hDnh hStep)).symm
   obtain ⟨hOff, hrest⟩ := global_simulation hDn hWFFn hB.official hB.rel hStep
     (fun ctx m m' _ hM _ => RetTightHole.of_noHandle (Choreo.NoHandle.fill ctx (hM ▸ hB.nh)).1)
   rcases hrest with ⟨N₂, N'', h1, h2, h3⟩ | ⟨hμ, h3⟩
@@ -185,7 +186,7 @@ theorem gbisim_sound (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     ⟨rfl, hR⟩ | ⟨μc, M', hlbl, hstep, hR⟩
   · exact Or.inl ⟨rfl, ⟨hB.official, hB.nh, hR⟩⟩
   · refine Or.inr ⟨μc, M', hlbl, hstep, ⟨hB.official.step hWFF hWFD hstep, ?_, hR⟩⟩
-    exact (hB.nh.step hDnh hstep).of_same (Choreo.spineRetightAll_same Θ.toList M').symm
+    exact (hB.nh.step hDnh hstep).of_same (Choreo.spineRetightAll_same Θ.toList M' (hB.nh.step hDnh hstep)).symm
 
 /-- **Start**: the projection of any typed handler-free choreography is related to
 its official form. -/
@@ -195,7 +196,7 @@ theorem gbisim_init (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hT : TypedC F D Θ [] M T []) (hnh : NoHandle M) (hN : Projection F D hWFF hWFD Θ M N) :
     GBisim F D hWFF hWFD D_n Θ T (Choreo.spineRetightAll Θ.toList M) N := by
   obtain ⟨hO, hR⟩ := GRel.init hDn hWFFn hT hN
-  exact ⟨hO, hnh.of_same (Choreo.spineRetightAll_same Θ.toList M).symm, hR⟩
+  exact ⟨hO, hnh.of_same (Choreo.spineRetightAll_same Θ.toList M hnh).symm, hR⟩
 
 end GBisim
 
