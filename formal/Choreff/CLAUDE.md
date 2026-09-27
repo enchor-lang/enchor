@@ -135,7 +135,7 @@ Namespace `Choreff.Network`.
 
 **Terms** (mutually inductive `Val` / `Proc` / `Handler`):
 - `Val`: `var`, `lam`, `fix τ body` (fixpoint; idx 0 = arg, idx 1 = self in body), `send p`, `recv p`, `const c`, `bot`
-- `Proc`: `val`, `app`, `ite`, `select p l body`, `offer p branches`, `handle`, `raise eff P` (argument is an arbitrary `Proc`, evaluated under the `raise` frame), `call f ps`
+- `Proc`: `val`, `app`, `ite`, `select p l body`, `offer p branches`, `handle`, `raise eff P` (argument is an arbitrary `Proc`, evaluated under the `raise` frame), `call f ps`, `mu τk P` (branch `handler-muoffer`: recursive offer, binds `k` idx 0 and `x` idx 1; `P` is an offer or `⊥`, `MuBody`)
 - `Handler` — same structure as `CHandler`
 
 **Network**: `abbrev Network := Finmap (fun _ : PName => Proc)` — unordered parallel composition.
@@ -155,7 +155,7 @@ Same pattern as `Choreo/Subst.lean`: `substProc`, `substVal`, `shiftProc`, `shif
 - `EvalCtx := List Frame` — `Frame` is `appL`/`appR`/`ite`/`handle`/`raise` (simpler than
   Choreo: no `AnsCtx` layer).  The `raise e •` frame is what lets a network `raise`'s
   argument reduce, and is what gives `sub_prophecy` a context to step under.
-- `ProcRed D P lbl P'` — single-process reduction with `PLabel` (`.sendL p c`, `.recvL p c`, `.selectL p l`, `.offerL p l`, `.silent`)
+- `ProcRed D P lbl P'` — single-process reduction with `PLabel` (`.sendL p c`, `.recvL p c`, `.selectL p l`, `.offerL p l`, `.silent`); `muOffer` (unroll with the offer) and `muBot` (`μk.⊥ ↦ ⊥`) on branch `handler-muoffer`
 - `ProcStep D` — `ProcRed` under an `EvalCtx`
 - `NetStep D N lbl N'` — network reduction: `.tau` (silent), `.com p q` (send/recv sync), `.sel p q l` (select/offer sync)
 - `NetStepSilent_Star` — reflexive-transitive closure of silent `NetStep`
@@ -521,9 +521,9 @@ pinned indices), and `Choreo.StepOK` (the steppability the label needs, in
   `proj_handle_redex`, dispatched by `proj_parts_redex`; `proj_com_redex`,
   `proj_sel_redex`.  Stated with `RedStarAt` except `handle`, which is pinned:
   substituting the continuation into a chain needs the binder's type.
-- `outScope_handler_chain`: an out-of-scope handler projection `fix …` applied to `w`
-  unrolls (`pFix`, `pApp`) and `prune`s to either clause (`outScopeKont` is the dummy
-  continuation, and equals `⟦cont⟧_r` out of scope).  No unique decomposition needed:
+- `outScope_handler_chain`: an out-of-scope handler projection `μk. (⟦eff⟧ ⊔ ⟦ret⟧)`
+  `muUnfold`s and `prune`s to either clause (branch `handler-muoffer`; the unrolled `k` is
+  `⟦cont⟧_r`), or `muBot`s to `⊥`.  No unique decomposition needed:
   the handled body is typed at `Θ = params`, so its projection outside is `⊥`.
 - **`proj_handle_cont_in`** — the gap: the network continuation is
   `K = λτ. handle (shift ℰ)[#0] (shift h)`, but if `r ∉ pn(T')` (resumed type) the
@@ -585,7 +585,8 @@ ahead of the projection by silent steps (`P ⇝* X`, `⟦M⟧_r →τ* X`); `pus
 `net_ahead_complete`, **`global_simulation_ahead`** (handlers included); `ga_catch_up`,
 **`ga_sound`** (handler-free; τ absorbed, visible steps after the choreography catches up).
 
-`HandlerErase.lean` / `HandlerTight.lean` / `HandlerSound.lean` (branch `handler-tight`,
+(`HandlerSound.lean` is not built on branch `handler-muoffer`, see `../GLOBAL_TIGHT.md`
+stage 9.)  `HandlerErase.lean` / `HandlerTight.lean` / `HandlerSound.lean` (branch `handler-tight`,
 `../GLOBAL_TIGHT.md` stage 8): handler `tk` re-tightening on the spine (`eraseH`,
 `handle_erase_typed`, `proj_handle_eraseH` via `retype`), and **soundness with handlers**:
 `redex_label` with `AdminAt`, `admin_run`, `tight_successor_at`, `ga_catch_up_h`,

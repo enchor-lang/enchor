@@ -441,6 +441,50 @@ handler on the spine, `HSlack Γ r h → r ∉ pnTy tk` (`Choreo/Semantics.lean`
 - Premises still carried by `ga_sound_h` (as by `ga_sound`): the step's result is typed, and
   offers in evaluation position have distinct labels (`net_soundness`'s).
 
+## Stage 9: the recursive offer `μk.P` (branch `handler-muoffer`, completeness side done)
+
+Goal: remove the network-ahead relation (`GRelA`) so that plain `GRel` (`𝒩 ⇝* ⟦M⟧`, as in
+`appendices.tex`) carries the bisimulation with handlers.  The only reason the network ran
+ahead was the outside observer's `(fix …) ⊥`, which unrolled silently before the
+choreography moved.  The proof trick: couple the unrolling with the offer.
+
+**Network construct.**  `Proc.mu τk P` binds `k` (idx 0, `τk = ⊥ →ē τ`) and `x` (idx 1,
+`⊥`); `P` is an offer or `⊥` (`MuBody`, a premise of `TypedN.mu`).
+
+* `muOffer`: `μk. &_q{l : B, …} ↦^{&_q l} B[x := ⊥][k := λ_:⊥. μk. …]` — the unrolling
+  happens together with the offer, so the observer never moves on its own.
+* `muBot`: `μk. ⊥ ↦ ⊥` (silent).  Needed because an observer that occurs in a handler only
+  through `tk` would otherwise be stuck forever while the choreography lets it continue
+  (a prophecy-only `μk. ⊥ ⇝ ⊥` breaks completeness: `(λx.P)(μ⊥)` cannot β-step).  It
+  never runs ahead: spine tightness drops such an observer from `tk` (`tx`, `tr` only
+  mention parameters), so on the spine the official projection is already `⊥` and the
+  step is absorbed.
+
+**Projection.**  An outside observer no longer projects the handled body (it has no part
+in it): `⟦handle M h⟧_r = μ(⟦tk⟧_r). (⟦effBody⟧_r ⊔ shift ⟦retBody⟧_r)` (`handle_handler`,
+now with `r ∉ pn(M)`).  The return clause's binder takes `x`'s slot.
+
+**Prophecy.**  `muUnfold`: `μk. &_q{…} ⇝ &_q{…}[x := ⊥][k := λ_:⊥. μk. …]` (a root rule that
+is never a real step, in `ProphecyRedNC`); the μ context (`DegenerateCtx.mu`) reaches only
+into branches, so a prophecy step never rewrites the offer a μ's rules read.  Consequences:
+
+* `sub_prophecy` and `ParRed.refl` needed the "branch chains too" strengthening (the IH of
+  the μ body is for the whole offer, the congruence is branch-wise);
+* `ParRed.mu` / `ParRedInt.mu` / `.muBot` congruences; Lemma R and Lemma 7 (silent and
+  labelled) get μ cases; `ParRed.mu_unfold` relates both unrollings by the μ's own step;
+* soundness: `MuTrack` (a μ-offer in evaluation position stays, with the same labels, or is
+  unrolled into a plain offer with fewer), `OfferNodup` covers μ-offers.
+
+**Completeness at the observer** (`outScope_handler_chain`): `muUnfold` then `prune` reaches
+either clause; the effect clause's `k := λ_:⊥. μk. …` is *exactly* the observer's
+projection of the choreography's continuation (no dummy continuation any more).
+
+**Status.**  Full build green, no `sorry`.  `Bisim/HandlerSound.lean` (GRelA soundness with
+handlers) is superseded and not built.  Next: soundness with handlers for plain `GRel`
+(`redex_label` already classifies an outside observer's μ step as `AdminAt`, offer or
+silent), then the paper-style bisimulation and deadlock freedom via bisimulation plus
+progress.
+
 ## Alternative design (not taken here): re-tightening as a choreography step
 
 Here re-tightening is applied to the whole spine *before* projection, and the relation
