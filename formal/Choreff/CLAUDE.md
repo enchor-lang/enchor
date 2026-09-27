@@ -585,6 +585,12 @@ ahead of the projection by silent steps (`P ⇝* X`, `⟦M⟧_r →τ* X`); `pus
 `net_ahead_complete`, **`global_simulation_ahead`** (handlers included); `ga_catch_up`,
 **`ga_sound`** (handler-free; τ absorbed, visible steps after the choreography catches up).
 
+`HandlerErase.lean` / `HandlerTight.lean` / `HandlerSound.lean` (branch `handler-tight`,
+`../GLOBAL_TIGHT.md` stage 8): handler `tk` re-tightening on the spine (`eraseH`,
+`handle_erase_typed`, `proj_handle_eraseH` via `retype`), and **soundness with handlers**:
+`redex_label` with `AdminAt`, `admin_run`, `tight_successor_at`, `ga_catch_up_h`,
+`ga_normalize_h`, **`ga_sound_h`**, `gabisim_complete_h`, `gabisim_init_h`.
+
 ## Deriv/ (experiment, branch `derivation-epp`)
 
 Self-contained fragment (no handlers) testing "drop the `let` annotation, define EPP

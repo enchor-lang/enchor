@@ -402,8 +402,44 @@ Likely preferable long-term: re-tightening `tk` is in effect removing the annota
 choreography side.
 
 **Order.**  (1) Observers via option (c).  (2) Handler re-tightening on the spine, with
-retyping for the shared case (metatheory done; the spine lemmas are next).  (3) Soundness
-with handlers.
+retyping for the shared case.  (3) Soundness with handlers.  All three done (below).
+
+**(2) Handler re-tightening on the spine (done).**  `SpineTight` now also asks, for every
+handler on the spine, `HSlack Γ r h → r ∉ pnTy tk` (`Choreo/Semantics.lean`).
+`spineRetight` erases `q` from `tk` (`eraseH`) when `HSlack Γ q h`.
+- Typing: `handle_erase_typed` (`Bisim/HandlerErase.lean`, with `handle_slack_facts`,
+  `pnCHandler_eraseH_*`).
+- At `r ≠ q`: `proj_handle_eraseH` — the projection changes only in arrow annotations
+  (`eraseTy_projTy_eraseP`: `projTy` is an arrow exactly when the process occurs), so one
+  `retype` step follows it, shared effect or not.  `NoShared` is no longer needed.
+- At `q`: the observer's `(fix …) ⊥` computes to `⊥` (`RedStarAt.fixCollapse`); its merged
+  clauses are `⊥` because the return clause is and `MergeProc` only merges like with like.
+- `global_simulation(_tight/_ahead)` go through unchanged.
+
+**(3) Soundness with handlers (done, `Bisim/HandlerSound.lean`, standard axioms only).**
+- `redex_label` (generalized in place): a silent step at a redex is a `.parts` step at `r`,
+  or *administrative*, `AdminAt`: `r` observes a handler from outside and has no part in its
+  body, so its `(fix …) ⊥` unrolls with no choreography step.  Handler steps are silent
+  (`ProcRed.handle_silent`, `ProcRed.fix_silent`).
+- `admin_involved`: under spine tightness such an observer takes part in a clause for real;
+  `admin_run`: after the unrolling the process can only β-reduce and then offer, from a
+  partner in the handler (determinism, `three_state_run`).
+- `tight_successor_at` (+ `projection_completeness_parts_at`, and
+  `projection_completeness_retEarly` now naming the step): a `.parts` step's network step is
+  at the chosen participant, which is what catch-up needs.
+- `ga_catch_step_h` / `ga_catch_up_h`: catch-up to the tight successor, stopping at an
+  administrative step (`AdminStop`).  `ga_normalize_h`: `.norm` steps alternate with
+  re-tightening (re-tightening `tk` can create `commute` redexes), terminating on
+  `(lambdaCount, commutePotential)`, which ignore annotations.
+- **`ga_sound_h`**: a silent network step is absorbed; for `com`/`sel` the leader is caught
+  up (an admin stop contradicts its send/select), then the follower (an admin stop
+  contradicts a receive; an administrative *offer* is refuted by `sel_vs_admin`, via
+  `decomp_shared` against the leader's select).  Then `g_soundness_com_h` /
+  `g_soundness_sel_h` / `g_selectCoherent_h`.
+- Packaged with `gabisim_complete_h` and `gabisim_init_h` (`GBisimH` = official term +
+  `GRelA`, no `NoHandle`).
+- Premises still carried by `ga_sound_h` (as by `ga_sound`): the step's result is typed, and
+  offers in evaluation position have distinct labels (`net_soundness`'s).
 
 ## Alternative design (not taken here): re-tightening as a choreography step
 

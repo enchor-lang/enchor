@@ -227,6 +227,13 @@ theorem proj_retEarly_redex_tight_star (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       (by simpa [Prophecy.DegenerateCtx.tyCtx] using hQty) (.compute _ _ hX)) hc
   · exact hR.2 hin
 
+/-- A silent step of one process is a network step. -/
+theorem NetStep.of_procStep_at {N : Network.Network} {p : PName} {P Y : Network.Proc}
+    (h : N.lookup p = some P) (hs : Network.ProcStep (projCEffSigs F) D_n P .silent Y) :
+    Network.NetStep (projCEffSigs F) D_n N .silent (N.insert p Y) := by
+  cases hs with
+  | step R R' ctx _ hR => exact .tau p ctx R R' N h hR
+
 /-- **Projection completeness for a `retEarly` step, tight successor.**  The acting
 process `p` (an absent handler participant, steppable in `ctx`) returns; every other
 process `⇝*`-reaches its projection of the tight successor. -/
@@ -243,9 +250,9 @@ theorem projection_completeness_retEarly (hDn : IsProjProcDefs F D hWFF hWFD D_n
     (hN₂ : Projection F D hWFF hWFD ps (ctx.fill (.letIn (Choreo.eraseAll
       (Choreo.absentOf (ctx.boundVariables ++ []) h m) h.retVarTy) m h.retBody)) N₂)
     (hps : pnChoreo [] (ctx.fill (.handle m h)) ⊆ ps) :
-    ∃ N', Network.NetStep (projCEffSigs F) D_n N₁ Choreo.EvalLabel.tau.toNLabel N' ∧
+    ∃ P Y, N₁.lookup p = some P ∧ Network.ProcStep (projCEffSigs F) D_n P .silent Y ∧
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-        (fun r => (projTy T r, projEffRow ē r)) N' N₂ := by
+        (fun r => (projTy T r, projEffRow ē r)) (N₁.insert p Y) N₂ := by
   have hΓ : ∀ t ∈ ([] : Choreo.TyCtx), Choreo.TyEffNodup t := by simp
   have hHT := Choreo.retEarly_tight_holeTyped hWFF hWFD (G := ctx.boundVariables ++ []) hCond
   have hpm : p ∈ pnChoreo (ctx.boundVariables ++ []) (.handle m h) :=
@@ -258,28 +265,26 @@ theorem projection_completeness_retEarly (hDn : IsProjProcDefs F D hWFF hWFD D_n
       obtain ⟨X, hX, hc⟩ := (proj_retEarly_redex_tight hDn hWFFn hΓ' hT' hCond hQ hQ').1 hp
       exact ⟨X, .step _ _ [] _ hX, hc⟩)
     (hN₁.lookup_some h1).2 (hN₂.lookup_some h2).2
-  cases hY with
-  | step R R' ectx _ hR =>
-      refine ⟨_, .tau p ectx R R' N₁ h1 hR, ?_⟩
-      intro r
-      by_cases hrp : r = p
-      · subst hrp; exact Or.inr ⟨_, _, Finmap.lookup_insert _, h2, hYs⟩
-      · rw [Finmap.lookup_insert_of_ne _ hrp]
-        cases g1 : N₁.lookup r with
-        | none =>
-            refine Or.inl ⟨rfl, ?_⟩
-            rw [hN₂.lookup_none_iff]; exact (hN₁.lookup_none_iff r).mp g1
-        | some Q₁ =>
-            obtain ⟨Q₂, g2⟩ := hN₂.exists_lookup (hN₁.lookup_some g1).1
-            refine Or.inr ⟨Q₁, Q₂, rfl, g2, ?_⟩
-            by_cases hrm : r ∈ pnChoreo (ctx.boundVariables ++ []) (.handle m h)
-            · exact proj_ctx_lift_star_H hDn hWFFn ctx hΓ hT hHT trivial hrm
-                (fun {_ _ _ _ _} hΓ' hT' hQ hQ' =>
-                  proj_retEarly_redex_tight_star hDn hWFFn hΓ' hT' hCond hQ hQ')
-                (hN₁.lookup_some g1).2 (hN₂.lookup_some g2).2
-            · rw [proj_evalCtx_modularity ctx hrm (fun hc => hrm (pn_retEarly_tight_sub _ hc))
-                (hN₁.lookup_some g1).2 (hN₂.lookup_some g2).2]
-              exact .refl _
+  refine ⟨P₁, Y, h1, hY, ?_⟩
+  intro r
+  by_cases hrp : r = p
+  · subst hrp; exact Or.inr ⟨_, _, Finmap.lookup_insert _, h2, hYs⟩
+  · rw [Finmap.lookup_insert_of_ne _ hrp]
+    cases g1 : N₁.lookup r with
+    | none =>
+        refine Or.inl ⟨rfl, ?_⟩
+        rw [hN₂.lookup_none_iff]; exact (hN₁.lookup_none_iff r).mp g1
+    | some Q₁ =>
+        obtain ⟨Q₂, g2⟩ := hN₂.exists_lookup (hN₁.lookup_some g1).1
+        refine Or.inr ⟨Q₁, Q₂, rfl, g2, ?_⟩
+        by_cases hrm : r ∈ pnChoreo (ctx.boundVariables ++ []) (.handle m h)
+        · exact proj_ctx_lift_star_H hDn hWFFn ctx hΓ hT hHT trivial hrm
+            (fun {_ _ _ _ _} hΓ' hT' hQ hQ' =>
+              proj_retEarly_redex_tight_star hDn hWFFn hΓ' hT' hCond hQ hQ')
+            (hN₁.lookup_some g1).2 (hN₂.lookup_some g2).2
+        · rw [proj_evalCtx_modularity ctx hrm (fun hc => hrm (pn_retEarly_tight_sub _ hc))
+            (hN₁.lookup_some g1).2 (hN₂.lookup_some g2).2]
+          exact .refl _
 
 /-- Re-annotating a `let` without processes absent from its bound term keeps it
 projectable (at an erased process, the variable projects to `⊥` and the body is
@@ -447,8 +452,10 @@ theorem tight_successor (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         have hHT := Choreo.retEarly_tight_holeTyped hWFF hWFD (G := ctx.boundVariables ++ []) hCond
         have hTt := Choreo.fill_holeTyped hWFF hWFD hΓ ctx hM.1 hHT
         refine ⟨_, Or.inr ⟨ctx, hd, m0, rfl, rfl, rfl⟩, hTt, ?_,
-          fun N₁ N₂ h1 h2 => Or.inl (projection_completeness_retEarly hDn hWFFn hM.1 hCond hp
-            (hStp.toA (tc ctx _ p rfl)) h1 h2 hps)⟩
+          fun N₁ N₂ h1 h2 => Or.inl (by
+            obtain ⟨P, Y, hl, hs, hc⟩ := projection_completeness_retEarly hDn hWFFn hM.1 hCond hp
+              (hStp.toA (tc ctx _ p rfl)) h1 h2 hps
+            exact ⟨_, NetStep.of_procStep_at hl hs, hc⟩)⟩
         intro r Q hQ
         obtain ⟨Qh, hQh⟩ := proj_evalCtx_hole ctx hΓ hM.1 hQ
         obtain ⟨Θ', T', ē', -, hTm, hbvNd⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hM.1
