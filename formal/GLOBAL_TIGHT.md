@@ -314,3 +314,110 @@ for it):**
   - `SelectCoherent` of the network.
 - `net_soundness` also needs its three premises discharged (recv typing, nodup
   labels, `SelectCoherent`).
+
+## Stage 8: unrolled observers and tight handler annotations (in progress, branch `handler-tight`)
+
+**Why.**  Two findings after stage 7.
+1. The paper's soundness proof has no case for an out-of-scope observer's `(fix)` step.
+   `if` observers are safe because their application waits on the observer's own work in
+   the condition.  A handler observer's `(fix …) ⊥` has nothing to wait for.  Fix: project
+   the observer to its **unrolled** form (`unrollFix`, WIP on branch `global-tight-unroll`):
+   an inert merged offer, or `⊥`.  This is a proof-level projection.  An implementation may
+   project to `F ⊥`, which reaches the unrolled form by `compute` prophecy steps.
+2. A handler's continuation annotation `tk = T' →_{rs} ē₀ t` can be **slack**: it can mention
+   a process `r` with no part in the handler (not a parameter, in neither clause except
+   through `k`).  `pn` counts `pnTy tk`, so `r` becomes a "type-only observer": it counts as
+   a participant (blocking, redexes) but projects to `⊥`.  This breaks `r` at an enclosing
+   `let`: the choreography blocks `r`, while the network β-reduces.  It also breaks "redex
+   maps to redex".  Dropping `tk` from `pn` is unsound: effect erasure (commute, `retEarly`)
+   needs `pnEffRow ē₀ ⊆ pn`, because the annotation fixes the handle's row.  Typing cannot
+   keep `tk` tight either: substituting a value with smaller `pn` into a clause makes `tk`
+   slack after the step.
+
+**Fix: re-tighten `tk` as we re-tighten `let`.**  Erase each slack `r` from `tk`
+(`Choreo.eraseH`).  In the derivation-based reading this is choosing a tight derivation for
+`k`, and one always exists.  This is part of the re-tightening before projection, as for
+`let`.
+
+| name | statement |
+|---|---|
+| `Choreo.HSlack` | `r ∉ p̄`, and `r` is in neither clause (effect clause measured with `k : tx`) |
+| `Choreo.handle_erase_typed` | the erased handler is typed at the same type and row: narrow `k` to `eraseP r tk` first (then `r` is gone from the clauses), then `strengthen` clauses and body, then subsume back |
+| `Choreo.pnChoreo_ctx_repl` | replacing one context entry's type changes `pn` by at most that type's names |
+| `proj_handle_erase_other` | at `s ≠ r` with no effect of `tk` mentioning both, the projection is unchanged |
+
+**Network side.**  At other processes the erasure is invisible, except when an effect of
+`tk` mentions both `r` and `s` (`shared_changes`, branch `derivation-combos`).  Then `⟦tk⟧_s`
+shrinks, and the network needs a `narrow`-like prophecy rule for handler annotations: the
+in-scope handler's `contVarTy`, and an observer's `fix`/`λ`.  Planned from the start (not
+deferred).  At `r` itself: with the old projection, `(fix …) ⊥ ⇝* ⊥` by `compute`; with the
+unrolled projection, `⊥` before and after.
+
+**Order.**  (1) Combine with the unrolled projection (repair the `global-tight-unroll` WIP on
+this branch).  (2) Handler re-tightening on the spine, with the handler-annotation `narrow`
+rule for the shared case.  (3) Soundness with handlers.
+
+## Alternative design (not taken here): re-tightening as a choreography step
+
+Here re-tightening is applied to the whole spine *before* projection, and the relation
+holds the re-tightened official term (`GOfficial`, `spineRetightAll`).  The alternative
+makes re-tightening a **reduction step of the choreography**, applied locally when needed:
+
+    let x : t = M₁ in M₂      ↦(retight-let)   let x : eraseP p t = M₁ in M₂      if p ∉ pn(M₁), p ∈ pn(t)
+    handle M with H          ↦(retight-hdl)   handle M with eraseH p H           if HSlack p H, p ∈ pn(tk)
+
+Both at evaluation positions, labelled like the other `.norm` steps (silent, no
+participants).
+
+**Pros.**
+- **The official invariant is just "normal form".**  With re-tightening among the
+  `.norm` steps, "no re-tightening redex on the spine" is part of `normalForm`.
+  `GOfficial`, `spineRetightAll`, `retightAll_chain` and the "official successor" statements
+  (`Mt`, `TightSucc`) disappear.  Theorems speak about the actual choreography reduction.
+- **The normal-form alternation problem disappears.**  Stage 5 notes that re-tightening can
+  create commute redexes (a slack annotation feeds `blk` through `pnChoreo`).  With both as
+  steps, one normalization covers β, commute and re-tightening.
+- **Soundness is more natural.**  A network β at a slack `let` (the "early" step) is matched
+  by an actual choreography τ step, the re-tightening, rather than hidden inside the
+  official term.
+- **It is local.**  Only annotations that matter get erased, when they matter.
+
+**Cons.**
+- **The language changes.**  The choreography semantics gains type-level steps that only
+  change annotations.  Harmless operationally, but a paper must justify them.  With
+  annotations read as "chosen derivations", they are derivation changes made explicit.
+- **A termination measure is needed.**  Normalization must terminate with re-tightening
+  included: lexicographic, (annotation-blind measure: β count / commute potential,
+  `DF/Measure.lean`) then (total annotation size).  β/commute decrease the first
+  component; re-tightening leaves it unchanged and decreases the second.  The order
+  matters: substitution can duplicate annotations.
+- **More `.norm` cases.**  Every `.norm` case analysis (`projection_normal_step`,
+  `redex_label`'s `hNotNorm`, `lem_existenceNormalForm`, preservation) gets two new cases.
+- **Nondeterminism.**  Re-tightening steps commute with others but add choice.  Any
+  confluence/diamond argument (DF on branch `derivation-epp`) must cover them.
+
+**The obligations are the same** as in the approach taken here:
+- typing: `letIn_erase_typed` / `handle_erase_typed`;
+- network at other processes: `narrow` (`let_retighten_narrow`, `proj_spineRetight_other`)
+  and the planned handler-annotation `narrow`;
+- network at the slack process: `compute` β plus collapse (`proj_spineRetight_self`), or
+  nothing for a handler.
+
+Only the packaging differs.
+
+**Changes needed before experimenting with it:**
+1. `ChoreoRed`: add `retightLet` and `retightHdl` (label `.norm`), with the side conditions
+   above.  Update `thm_preservation` / `lem_preservationSmall` (via the two erase-typed
+   lemmas, which would move below `Choreo/Properties.lean`, together with `eraseP`,
+   `strengthen`, `narrowCtx`, `Avoid`).
+2. `projection_normal_step`: the two new `.norm` cases.  Each is the single-annotation
+   version of `proj_spineRetight_other` / `_self` (plus the handler rule).  Move those
+   lemmas below `Prophecy/Projection.lean`, or restate them per redex.
+3. `lem_existenceNormalForm`: a new termination measure (above).  Normal forms become
+   spine-tight, so `SpineTight` hypotheses (`lem_chorNextStep`) follow from `normalForm`.
+4. Replace `GOfficial`/`GRel` by `GRel` over plain typed normal forms.  Drop
+   `spineRetightAll` from the completeness/soundness statements.  `global_simulation`'s
+   successor becomes `M'` itself (then normalized).
+5. Check `redex_label` / `decomp_shared` / `normalForm_of_same`: `normalForm_of_same`
+   (annotation-insensitive normal forms) becomes unnecessary, since normal forms no longer
+   need transporting across re-tightening.
