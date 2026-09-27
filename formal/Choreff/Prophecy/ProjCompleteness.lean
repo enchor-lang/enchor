@@ -506,87 +506,56 @@ theorem proj_def_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       exact RedStarAt.rfl' _
 
 
-/-- The dummy continuation an out-of-scope handler projection passes to its own
-body after unrolling: `λ z. f ⊥`, with `f` the (shifted) handler projection. -/
-def outScopeKont (tx : Ty) (fixProc : Network.Val) : Network.Val :=
-  .lam tx (.app (.val (Network.shiftVal 0 1 fixProc)) (.val .bot))
-
-/-- The observer side of a handler.  An out-of-scope handler projects to a
-`fix` whose body applies the merged clauses to a dummy continuation; applied to
-any value `w` it unrolls (`pFix`), applies (`pApp`), and `prune` then picks either
-clause of the merge — the return clause at `w`, or the effect clause at `x := w`,
-`k := λ z. fix ⊥`. -/
+/-- The observer side of a handler (branch `handler-muoffer`).  An out-of-scope
+handler projects to a recursive offer `μk. (⟦eff⟧ ⊔ ⟦ret⟧)`; `muUnfold` and `prune`
+reach either clause — the return clause at `x := ⊥`, or the effect clause at `x := ⊥`,
+`k := λ_:⊥. μk. …`, which is exactly the observer's projection of the choreography's
+continuation.  If neither clause mentions the observer, `μk. ⊥ ↦ ⊥` (`muBot`). -/
 theorem outScope_handler_chain (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) {Γ : Choreo.TyCtx} {r : PName}
-    {h : Choreo.CHandler} {fixProc : Network.Val} {Θn : Network.PCtx}
-    (hh : ProjHandlerOutOfScope F D hWFF hWFD r Γ h fixProc) (w : Network.Val) :
+    {h : Choreo.CHandler} {muP : Proc} {Θn : Network.PCtx}
+    (hh : ProjHandlerOutOfScope F D hWFF hWFD r Γ h muP) :
     ∃ bodyEff bodyRet : Proc,
       ProjChoreo F D hWFF hWFD r (h.contVarTy :: h.effVarTy :: Γ) h.effBody bodyEff ∧
       ProjChoreo F D hWFF hWFD r (h.retVarTy :: Γ) h.retBody bodyRet ∧
-      RedStarAt (projCEffSigs F) D_n Θn (.app (.val fixProc) (.val w))
-        (Network.substProc 0 w bodyRet) ∧
-      RedStarAt (projCEffSigs F) D_n Θn (.app (.val fixProc) (.val w))
-        (Network.substProc 0 (outScopeKont (projTy h.effVarTy r) fixProc)
-          (Network.substProc 1 w bodyEff)) := by
+      RedStarAt (projCEffSigs F) D_n Θn muP (Network.substProc 0 .bot bodyRet) ∧
+      RedStarAt (projCEffSigs F) D_n Θn muP
+        (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 muP))
+          (Network.substProc 1 .bot bodyEff)) := by
   cases hh with
   | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEff hRet hMerge =>
     refine ⟨bodyEff, bodyRet, hEff, hRet, ?_⟩
     have hWFDn := proj_WFDef_preservation hWFD hDn
-    simp only [Choreo.CHandler.effVarTy]
-    generalize hfv : Network.Val.fix (projTy tk r) (projTy tr r)
-      ((Proc.val (Network.Val.lam (projTy tk r) merged)).app
-        (Proc.val (Network.Val.lam (projTy tx r)
-          ((Proc.val (Network.Val.var 2)).app (Proc.val Network.Val.bot))))) = fv
-    -- the three substitutions the two computing steps perform, as one map
-    let S : Proc → Proc := fun X => Network.substProc 0 (outScopeKont (projTy tx r) fv)
-      (Network.substProc 1 w (Network.substProc 2 fv X))
-    have hUnroll : RedStarAt (projCEffSigs F) D_n Θn (.app (.val fv) (.val w)) (S merged) := by
-      have h1 : Network.ProcRed (projCEffSigs F) D_n (.app (.val fv) (.val w)) .silent
-          (.app (.val (.lam (projTy tk r) (Network.substProc 1 w (Network.substProc 2 fv merged))))
-            (.val (outScopeKont (projTy tx r) fv))) := by
-        have hp := Network.ProcRed.pFix (F := projCEffSigs F) (D := D_n) (projTy tk r)
-          (projTy tr r) ((Proc.val (Network.Val.lam (projTy tk r) merged)).app
-            (Proc.val (Network.Val.lam (projTy tx r)
-              ((Proc.val (Network.Val.var 2)).app (Proc.val Network.Val.bot))))) w
-        rw [hfv] at hp
-        convert hp using 1
-        have hd := Network.lem_subst_shift_drop (j := 1) (m := 1) (le_refl _) w fv
-        simp only [Network.substProc, Network.substVal, outScopeKont] at hd ⊢
-        simp [hd]
-      have h2 : Network.ProcRed (projCEffSigs F) D_n
-          (.app (.val (.lam (projTy tk r) (Network.substProc 1 w (Network.substProc 2 fv merged))))
-            (.val (outScopeKont (projTy tx r) fv))) .silent (S merged) := .pApp _ _ _
-      exact RedStarAt.trans hWFFn hWFDn (RedStarAt.ofRed fun _ _ _ _ => .compute _ _ h1)
-        (RedStarAt.ofRed fun _ _ _ _ => .compute _ _ h2)
-    -- `S` undoes the shifts that the merge put on the two clauses
-    have hSeff : ∀ X, S (Network.shiftProc 2 1 X)
-        = Network.substProc 0 (outScopeKont (projTy tx r) fv) (Network.substProc 1 w X) := by
-      intro X; simp only [S, Network.lem_subst_shift_cancel]
-    have hSret : ∀ X, S (Network.shiftProc 0 1 (Network.shiftProc 1 1 X))
-        = Network.substProc 0 w X := by
+    -- the unrolling substitutes `x := ⊥` and `k := λ_:⊥. μ…`
+    let S : Proc → Proc := fun X => Network.substProc 0
+      (.lam .bot (Network.shiftProc 0 1 (.mu (projTy tk r) merged))) (Network.substProc 1 .bot X)
+    have hSeff : ∀ X, S X = Network.substProc 0
+        (.lam .bot (Network.shiftProc 0 1 (.mu (projTy tk r) merged)))
+        (Network.substProc 1 .bot X) := fun _ => rfl
+    have hSret : ∀ X, S (Network.shiftProc 0 1 X) = Network.substProc 0 .bot X := by
       intro X
       simp only [S]
-      rw [show (2 : Nat) = 1 + 1 from rfl, Network.lem_subst_shift_comm_zero 1 fv _ 1,
-        Network.lem_subst_shift_cancel, Network.lem_subst_shift_comm_zero 0 w X 1,
+      rw [show (1 : Nat) = 0 + 1 from rfl, Network.lem_subst_shift_comm 0 0 (le_refl _),
         Network.lem_subst_shift_cancel]
     have hSoffer : ∀ q bs, S (.offer q bs) = .offer q (bs.map fun b => (b.1, S b.2)) := by
       intro q bs
       simp only [S, Network.substProc, Network.substBrs_eq_map, List.map_map]
       rfl
-    generalize hA : Network.shiftProc 2 1 bodyEff = A at hMerge
-    generalize hB : Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet) = B at hMerge
+    generalize hB : Network.shiftProc 0 1 bodyRet = B at hMerge
     cases hMerge with
     | merge_bot =>
-        have hE : bodyEff = .val .bot := Network.shiftProc_eq_bot_iff.mp hA
-        have hR : bodyRet = .val .bot :=
-          Network.shiftProc_eq_bot_iff.mp (Network.shiftProc_eq_bot_iff.mp hB)
-        subst hE hR
-        have hS0 : S (.val .bot) = .val .bot := by simp [S, Network.substProc, Network.substVal]
-        rw [hS0] at hUnroll
-        refine ⟨?_, ?_⟩ <;> simpa [Network.substProc, Network.substVal] using hUnroll
+        have hR : bodyRet = .val .bot := Network.shiftProc_eq_bot_iff.mp hB
+        subst hR
+        have hBot : RedStarAt (projCEffSigs F) D_n Θn (.mu (projTy tk r) (.val .bot)) (.val .bot) :=
+          RedStarAt.ofRed fun _ _ _ _ => .compute _ _ (.muBot _)
+        refine ⟨?_, ?_⟩ <;> simpa [Network.substProc, Network.substVal] using hBot
     | merge_offer bs1 bs2 q h1 h2 _ =>
+        have hUnroll : RedStarAt (projCEffSigs F) D_n Θn (.mu (projTy tk r) (.offer q (bs1 ++ bs2)))
+            (S (.offer q (bs1 ++ bs2))) :=
+          RedStarAt.ofRed fun _ _ _ _ => .muUnfold _ _ _
         have hPrune : ∀ bs, bs ≠ [] → bs.Sublist (bs1 ++ bs2) →
-            RedStarAt (projCEffSigs F) D_n Θn (.app (.val fv) (.val w)) (S (.offer q bs)) := by
+            RedStarAt (projCEffSigs F) D_n Θn (.mu (projTy tk r) (.offer q (bs1 ++ bs2)))
+              (S (.offer q bs)) := by
           intro bs hne hsub
           refine RedStarAt.trans hWFFn hWFDn hUnroll (RedStarAt.ofRed fun _ _ _ _ => ?_)
           rw [hSoffer, hSoffer]
@@ -594,8 +563,7 @@ theorem outScope_handler_chain (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         refine ⟨?_, ?_⟩
         · have := hPrune bs2 h2 (List.sublist_append_right _ _)
           rwa [← hB, hSret] at this
-        · have := hPrune bs1 h1 (List.sublist_append_left _ _)
-          rwa [← hA, hSeff] at this
+        · exact hPrune bs1 h1 (List.sublist_append_left _ _)
 
 
 /-- (return)  `handle V with H ↦ H.ret[x := V]`.  In scope the projected handler
@@ -632,12 +600,12 @@ theorem proj_return_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
           cases hh with
           | mk _ eff tx tk tr eb rb eff' bodyEff bodyRet _ _ hRet =>
               exact ⟨_, .pReturn _ w, hTarget hw hRet⟩
-  | handle_handler _ _ _ PM fixProc hps _ hM hh =>
+  | handle_handler _ _ _ muP hps hpm _ hh =>
+      -- the returned value has no part at the observer: it projects to `⊥`
       refine ⟨fun hin => absurd (List.mem_toFinset.mp hin) hps, fun _ => ?_⟩
-      cases hM with
-      | val _ _ w hw =>
-          obtain ⟨-, bodyRet, -, hRet, hChain, -⟩ := outScope_handler_chain (Θn := Θn) hDn hWFFn hh w
-          exact RedStarAt.trans hWFFn hWFDn hChain (hTarget hw hRet)
+      have hw := lem_proj_bot_val_typed hTV hWFF hWFD hΓ (fun hx => hpm (by simpa [pnChoreo] using hx))
+      obtain ⟨-, bodyRet, -, hRet, hChain, -⟩ := outScope_handler_chain (Θn := Θn) hDn hWFFn hh
+      exact RedStarAt.trans hWFFn hWFDn hChain (hTarget hw hRet)
   | handle_bot _ _ _ _ hpn => exact absurd hr hpn
 
 
@@ -891,19 +859,17 @@ theorem proj_handle_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     proj_type_preservation F D hWFF hWFD hΓ D_n hDn hk r _ (.val _ _ _ hkv)
   cases hQ with
   | handle_bot _ _ _ _ hpn => exact absurd hr hpn
-  | handle_handler _ _ _ PR fixProc hps hpn hPR hh =>
+  | handle_handler _ _ _ muP hps hpm hpn hh =>
       refine ⟨fun hin => absurd (List.mem_toFinset.mp hin) hps, fun _ => ?_⟩
-      -- the handled body projects away
+      -- the handled body has no part at the observer
       have hrB : r ∉ pnChoreo Γ (ctx.fill (.raise h.eff v)) :=
         fun hx => hps (List.mem_toFinset.mp (hPnBody hx))
-      have hPR0 : PR = .val .bot := (lem_proj_bot hPR).mpr hrB
-      subst hPR0
       have hrV : r ∉ pnVal Γ v := fun hx => hrB ((Choreo.evalCtx_fill_pn Γ ctx _).2.2
         (by rw [hbv, List.nil_append]; simp [pnChoreo, hx]))
       have hw := lem_proj_bot_val_typed hv hWFF hWFD hΓ hrV
       obtain ⟨bodyEff, -, hE, -, -, hChain⟩ :=
-        outScope_handler_chain (Θn := Θ \ {r}) hDn hWFFn hh .bot
-      -- the dummy continuation is `⟦cont⟧_r`
+        outScope_handler_chain (Θn := Θ \ {r}) hDn hWFFn hh
+      -- the unrolling's continuation is `⟦cont⟧_r`
       have hrH : r ∈ Choreo.pnCHandler Γ h := by
         simp only [Finset.mem_union] at hpn; tauto
       have hΓ' : ∀ x ∈ retTy :: Γ, Choreo.TyEffNodup x := by
@@ -925,19 +891,16 @@ theorem proj_handle_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       have hB : ProjChoreo F D hWFF hWFD r (retTy :: Γ)
           (.handle ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
             (Choreo.shiftCHandler 0 1 h))
-          (.app (.val (Network.shiftVal 0 1 fixProc)) (.val .bot)) :=
-        .handle_handler _ _ _ _ _ (by rw [Choreo.shiftCHandler_eff]; exact hps)
-          (by simp only [Finset.mem_union, hsh]; exact Or.inr hrH) hXc hhs
-      have hkv : ProjVal F D hWFF hWFD r Γ cont
-          (outScopeKont (projTy h.effVarTy r) fixProc) := by
-        have hb1 : projTy h.effVarTy r = .bot :=
-          projTy_bot_of_not_mem (fun hx => hps (List.mem_toFinset.mp (hPnArg hx)))
+          (Network.shiftProc 0 1 Q) :=
+        .handle_handler _ _ _ _ (by rw [Choreo.shiftCHandler_eff]; exact hps)
+          ((lem_proj_bot hXc).mp rfl)
+          (by simp only [Finset.mem_union, hsh]; exact Or.inr hrH) hhs
+      have hkv : ProjVal F D hWFF hWFD r Γ cont (.lam .bot (Network.shiftProc 0 1 Q)) := by
         have hb2 : projTy retTy r = .bot :=
           projTy_bot_of_not_mem (fun hx => hps (List.mem_toFinset.mp (hPnRet hx)))
         have := ProjVal.lam_in _ retTy _ _ (Or.inr (by
           simp only [pnChoreo, Finset.mem_union, hsh]; exact Or.inr hrH)) hB
-        rw [hb2] at this
-        rw [hb1]; exact this
+        rwa [hb2] at this
       obtain ⟨Q1, hZ, hK⟩ := tail hw hkv hE
       -- type the effect clause at `x := ⊥` and the continuation
       have hEty := proj_type_preservation F D hWFF hWFD hΓ3 D_n hDn hEff r bodyEff hE
@@ -1136,18 +1099,16 @@ theorem proj_retEarly_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
           · simp only [Network.Handler.retBody, hRetEq, Network.lem_subst_shift_cancel]
             exact .refl _
           · exact absurd (Finset.mem_sdiff.mpr ⟨by simpa using hps, hrm⟩) hno
-  | handle_handler _ _ _ PM fixProc hps hpn hM hh =>
-      -- out of scope: the `fix` unrolls and prunes to the return clause
-      have hrm : r ∉ pnChoreo Γ m := fun hc => hps (by
-        simpa using List.mem_toFinset.mp (hmPn.1 hc))
+  | handle_handler _ _ _ muP hps hpm hpn hh =>
+      -- out of scope: the recursive offer unrolls and prunes to the return clause
+      have hrm : r ∉ pnChoreo Γ m := hpm
       have hrTy : r ∉ pnTy h.retVarTy := fun hc => hps (by
         simpa using List.mem_toFinset.mp (hmPn.2.1 hc))
-      obtain ⟨rfl⟩ := (lem_proj_bot hM).mpr hrm
       refine ⟨fun hact => absurd (by simpa using (Finset.mem_sdiff.mp hact).1) hps, fun _ => ?_⟩
       rcases proj_letIn_shape hQ' with ⟨P1, P2, rfl, h1, h2, hp⟩ | ⟨hp, h2⟩
       · exact absurd hp (by simp [hrTy, hrm])
       · obtain ⟨bodyEff, bodyRet, hEb, hRb, hChain, -⟩ :=
-          outScope_handler_chain (D_n := D_n) (Θn := Θ \ {r}) hDn hWFFn hh .bot
+          outScope_handler_chain (D_n := D_n) (Θn := Θ \ {r}) hDn hWFFn hh
         have hRetEq : bodyRet = Network.shiftProc 0 1 Q' := ProjChoreo.inj_eq hRb h2
         have hch := hChain (projCtx Γ r) (projTy T r) (projEffRow ē r)
           (by simpa [DegenerateCtx.tyCtx] using hQty)
