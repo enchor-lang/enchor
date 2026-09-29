@@ -582,7 +582,7 @@ theorem proj_return_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         RedStarAt (projCEffSigs F) D_n Θn X Q') ∧
     (r ∉ h.eff.params.toFinset → RedStarAt (projCEffSigs F) D_n Θn Q Q') := by
   have hWFDn := proj_WFDef_preservation hWFD hDn
-  obtain ⟨t0, ē₀, qs, rs, sig, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hTm⟩ :=
+  obtain ⟨t0, ē₀, qs, rs, sig, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hTm, -⟩ :=
     Choreo.lem_inv_handle hWFF hWFD hΓ hT
   have hTV := Choreo.lem_val_EffectFree F D _ _ _ _ _ hTm
   -- the target, from the return clause's projection at `x := ⟦V⟧`
@@ -697,7 +697,7 @@ theorem proj_handle_cont_in {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx}
   subst hNet'
   -- the continuation's handled term `(shift ctx)[x]`: typed, and projected
   obtain ⟨_, _, _, _, -, -, -, -, hBody⟩ := Choreo.lem_inv_lam hk
-  obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hXcT⟩ :=
+  obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hXcT, -⟩ :=
     Choreo.lem_inv_handle hWFF hWFD hΓ' hBody
   have hVar : ∃ Qv, ProjChoreo F D hWFF hWFD r (retTy :: Γ) (.val (.var 0)) Qv := by
     by_cases hp : r ∈ pnTy retTy
@@ -799,9 +799,9 @@ theorem proj_handle_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   have hWFDn := proj_WFDef_preservation hWFD hDn
   have hQty := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT r Q hQ
   obtain ⟨t0, ē₀, qs, rs, sig0, hSubT, hSubE, hNdx, hNdr, hNdk, hSig0, hName0, hSigPs, hLen,
-    hNodup, hT1, hTk, hIn, hTkPn, hEff, hRet, hm⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
+    hNodup, hT1, hTk, hIn, hTkPn, hEff, hRet, hm, -, hTT⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
   obtain ⟨rfl, hk, hv⟩ := Choreo.lem_handle_continuation_typed (Θ := Θ) hWFF hWFD hΓ hSig0
-    hName0 hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hSig hName hStep
+    hName0 hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT hSig hName hStep
   subst hSigPs
   obtain ⟨Θ', τ', ē', hCtx, -, -⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hm
   have hbv : ctx.boundVariables = [] :=
@@ -875,7 +875,7 @@ theorem proj_handle_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       have hΓ' : ∀ x ∈ retTy :: Γ, Choreo.TyEffNodup x := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNdRet, hΓ x hx]
       obtain ⟨_, _, _, _, -, -, -, -, hBody⟩ := Choreo.lem_inv_lam hk
-      obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hXcT⟩ :=
+      obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hXcT, -⟩ :=
         Choreo.lem_inv_handle hWFF hWFD hΓ' hBody
       have hXc : ProjChoreo F D hWFF hWFD r (retTy :: Γ)
           ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var 0))) (.val .bot) := by
@@ -1043,7 +1043,7 @@ theorem proj_retEarly_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   have hWFDn := proj_WFDef_preservation hWFD hDn
   have hQty := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT r Q hQ
   obtain ⟨t0, ē0, qs, rs, sig, hSubT, hSubE, hNdTx, hNdTr, hNdTk, hSigMem, hSigName, hSigPs,
-    hLen, hNodup, hTx, hTk, hIn, hTkPn, hEffB, hRetB, hBody⟩ :=
+    hLen, hNodup, hTx, hTk, hIn, hTkPn, hEffB, hRetB, hBody, -⟩ :=
     Choreo.lem_inv_handle hWFF hWFD hΓ hT
   have hmPn := Choreo.lem_pn_in_pctx hWFF hWFD hBody
   have hΘsub : h.eff.params.toFinset ⊆ Θ := Finset.Subset.trans hIn hTkPn

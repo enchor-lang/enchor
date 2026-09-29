@@ -577,7 +577,7 @@ private lemma lem_inner_handle_pctx_sub {h : CHandler}
     (hTy : TypedC F D Θ Γ (.handle body H) τ ē)
     (hSub : h.eff.params.toFinset ⊆ pnChoreo Γ body) :
     h.eff.params.toFinset ⊆ H.eff.params.toFinset := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hBody⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hBody, _⟩ :=
     Choreo.lem_inv_handle hWFF hWFD hΓ hTy
   exact Finset.Subset.trans hSub (Choreo.lem_pn_in_pctx hWFF hWFD hBody).1
 
@@ -643,7 +643,7 @@ private lemma lem_raise_ctx_decomp
       --   obtain ⟨_, _, hm1, _⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hTy
       --   exact ⟨Θ, _, _, hm1⟩
       | appR v' =>
-        obtain ⟨_, _, _, hm2⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hTy
+        obtain ⟨_, _, _, _, _, hm2⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hTy
         exact ⟨Θ, _, _, hm2⟩
       | ite p' mt me =>
         obtain ⟨_, hm, _, _⟩ := Choreo.lem_inv_ite hTy
@@ -652,7 +652,7 @@ private lemma lem_raise_ctx_decomp
         obtain ⟨_, _, hm, _⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hTy
         exact ⟨Θ, _, _, hm⟩
       | handle H =>
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm⟩ :=
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩ :=
           Choreo.lem_inv_handle hWFF hWFD hΓ hTy
         exact ⟨H.eff.params.toFinset, _, _, hm⟩
     rcases ih Θ' Γ τ' ē' hΓ hTyRest hSteppableRest hBhRest with
@@ -936,7 +936,7 @@ theorem lem_chorNextStepEff
                     redexAt.ite q m1 m2 m_else (Finset.mem_sdiff.mpr ⟨hpBranch, hpm1⟩),
                     by simp [EvalCtx.fill]⟩
   | app v m =>
-    obtain ⟨t, ps, hv, hm⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hM
+    obtain ⟨t, ps, _, hv, _, hm⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hM
     -- simp only [semiANF] at hSANF
     -- obtain ⟨v, rfl⟩ := hSANF.1
     simp [pnChoreo] at hp
@@ -1029,7 +1029,7 @@ theorem lem_chorNextStepEff
         · subst ha
           subst hDecomp
           simp [pnChoreo] at hp hpm1
-          have hPnSub := Choreo.lem_pnVal_arg_sub_pnChoreo_fun F D hWFF hWFD _ _ _ _ _ _ _ _ hv hm
+          have hPnSub := Choreo.lem_pnVal_arg_sub_pnChoreo_fun F D hWFF hWFD _ _ _ _ _ _ _ _ _ hv hm
           simp [pnChoreo] at hPnSub
           absurd hpm1
           exact hPnSub hp
@@ -1055,7 +1055,7 @@ theorem lem_chorNextStepEff
           by simp [EvalCtx.fill, EvalCtx.boundVariables, hDecomp]⟩))
   | handle m h =>
     by_cases hPnM : p ∈ pnChoreo Γ m
-    · obtain ⟨t, ē', qs, rs, sig, hTySub, hEffSub, _, _, _, hSigF, hSigName, _, _, _, _, _, _, _, _, _, hMInner⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hM
+    · obtain ⟨t, ē', qs, rs, sig, hTySub, hEffSub, _, _, _, hSigF, hSigName, _, _, _, _, _, _, _, _, _, hMInner, _⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hM
       have hInd := lem_chorNextStepEff F D hWFF hWFD hΓ _ m _ _ p hMInner hPnM (by simp only [Choreo.SpineTight] at hTight; exact hTight.1)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
@@ -1185,7 +1185,7 @@ theorem handle_binder_names (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDef
     pnTy h.effVarTy ⊆ h.eff.params.toFinset ∧ pnTy h.retVarTy ⊆ h.eff.params.toFinset ∧
       pnChoreo Γ m ⊆ h.eff.params.toFinset := by
   obtain ⟨t, ē₀, qs, rs, sig, -, -, -, -, -, hSigMem, -, hSigPs,
-    hLen, -, hTx, -, -, -, -, -, hBody⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
+    hLen, -, hTx, -, -, -, -, -, hBody, -⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
   obtain ⟨-, hArgSub, -, -⟩ := hWFF.2 sig hSigMem
   have hmPn := Choreo.lem_pn_in_pctx hWFF hWFD hBody
   refine ⟨?_, hmPn.2.1, hmPn.1⟩
@@ -1496,7 +1496,7 @@ theorem lem_proj_redex_to_redex
           | handle sig ctx _ v hSteppable hSig hName hNotBound =>
             obtain ⟨rfl, rfl⟩ := hHandle
             obtain ⟨t, _, qs, _, sig, hSub1, _, _, _,  _, hSigMem, hSigName, hSigParams, hEffLen,
-                _, _, _, _, _, _, hRet, hBody⟩ :=
+                _, _, _, _, _, _, hRet, hBody, _⟩ :=
               Choreo.lem_inv_handle hWFF hWFD hΓ hTypedΔ
             obtain ⟨Θ', ⟨t', ē', hCtx, hRaise, hWFCtxbv⟩⟩ :=
               Choreo.lem_effectsToContexts hWFF hWFD hΓ hBody

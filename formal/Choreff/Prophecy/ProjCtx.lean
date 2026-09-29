@@ -84,7 +84,7 @@ theorem proj_handle_frame_typedEC
       cases hh with
       | mk _ eff tx tk tr effBody retBody eff' bodyEff bodyRet hEff' hEffBody' hRetBody' =>
           obtain ⟨t, ē₀, _, rs, _, -, -, -, -, -, -, -, -, -, -, -, hCont, hSubCont, hContΘ,
-            -, -, hBody⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
+            -, -, hBody, -⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
           refine ⟨ē₀, Choreo.lem_pctx_extend F D _ Θ Γ N _ _ hBody (hSubCont.trans hContΘ), ?_⟩
           obtain ⟨τ0, ē0, qs, sig, hTySub, hEffSub, hSig, hName, hPs, hLen, hNodup, hEffTy,
             hContTy, hSubΘ, hEffBody, hRetBody, hP⟩ :=
@@ -145,7 +145,7 @@ theorem proj_frame_pair_typed
   cases f with
   | appR V =>
       simp only [Choreo.Frame.fill] at hT hProj hProj'
-      obtain ⟨t, ps, hV, hNt⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hT
+      obtain ⟨t, ps, ē₁, hV, hē₁, hNt⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hT
       cases hProj with
       | app_bot _ _ _ _ _ hp _ _ => exact absurd (Or.inr hpN) hp
       | app_in _ _ _ v PM _ hv hPM =>
@@ -154,9 +154,13 @@ theorem proj_frame_pair_typed
             (proj_type_preservation F D hWFF hWFD hΓ D_n hDn hV p _ (.val _ _ _ hv))
           have hEC : Network.TypedEC (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
               [.appR v] (projTy t p) (projTy T p) (projEffRow ē p) (projEffRow ē p) := by
-            by_cases hpA : p ∈ Choreo.pnTy (.arrow t ps ē T)
+            by_cases hpA : p ∈ Choreo.pnTy (.arrow t ps ē₁ T)
             · rw [projTy_arrow_of_mem' hpA] at hvT
-              exact .appR [] v _ _ _ _ _ hvT (.empty _ _ hPnOut.1 hPnOut.2)
+              -- pn-tight: widen the latent row ē₁ ⊆ ē on the network side.
+              obtain ⟨hSub, -⟩ := lem_proj_latent_widen hWFF hWFD hΓ hV hē₁ hNt p
+              exact .appR [] v _ _ _ _ _
+                (.sub _ _ _ _ _ _ _ hvT hSub ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩)
+                (.empty _ _ hPnOut.1 hPnOut.2)
             · have ht : projTy t p = .bot := projTy_bot_of_not_mem
                 (fun h => hpA (by simp [Choreo.pnTy, h]))
               have hT' : projTy T p = .bot := projTy_bot_of_not_mem
@@ -276,7 +280,7 @@ theorem proj_frame_pair_typed
       simp only [Choreo.Frame.fill] at hT hProj hProj'
       -- the handled body is typed at `H.eff.params`, so `p ∈ pn(N)` puts `p` there
       have hpH : p ∈ H.eff.params := by
-        obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hBody⟩ :=
+        obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hBody, -⟩ :=
           Choreo.lem_inv_handle hWFF hWFD hΓ hT
         exact List.mem_toFinset.mp ((Choreo.lem_pn_in_pctx hWFF hWFD hBody).1 hpN)
       cases hProj with

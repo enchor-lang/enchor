@@ -16,65 +16,8 @@ import Choreff.Projection.Properties
 namespace Choreff
 
 open Choreo (pnTy pnChoreo pnCHandler pnVal TypedC PCtx substPName substPNamesTy
-  substPNamesVal substPNamesChoreo substPNamesCHandler substPNamesEffect)
-
--- ─── `pn` commutes with renaming ─────────────────────────────────────────────
-
-mutual
-
-theorem pnVal_substPNames (qs ps : List PName) :
-    ∀ (Γ : Choreo.TyCtx) (v : Choreo.Val),
-      pnVal (Γ.map (substPNamesTy qs ps)) (substPNamesVal qs ps v)
-        = (pnVal Γ v).image (substPName qs ps)
-  | Γ, .var i => by
-      simp only [substPNamesVal, pnVal, List.getElem?_map]
-      cases Γ[i]? <;> simp [Choreo.lem_pnTy_substPNames]
-  | Γ, .lam t b => by
-      simp only [substPNamesVal, pnVal, Finset.image_union, Choreo.lem_pnTy_substPNames]
-      rw [← List.map_cons, pnChoreo_substPNames qs ps (t :: Γ) b]
-  | Γ, .com p q => by simp [substPNamesVal, pnVal, Finset.image_insert]
-  | Γ, .const c p => by simp [substPNamesVal, pnVal]
-
-theorem pnChoreo_substPNames (qs ps : List PName) :
-    ∀ (Γ : Choreo.TyCtx) (M : Choreo.Choreo),
-      pnChoreo (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps M)
-        = (pnChoreo Γ M).image (substPName qs ps)
-  | Γ, .val v => by simp only [substPNamesChoreo, pnChoreo, pnVal_substPNames]
-  | Γ, .app v m => by
-      simp only [substPNamesChoreo, pnChoreo, Finset.image_union, pnVal_substPNames,
-        pnChoreo_substPNames qs ps Γ m]
-  | Γ, .letIn t m1 m2 => by
-      simp only [substPNamesChoreo, pnChoreo, Finset.image_union, Choreo.lem_pnTy_substPNames,
-        pnChoreo_substPNames qs ps Γ m1]
-      rw [← List.map_cons, pnChoreo_substPNames qs ps (t :: Γ) m2]
-  | Γ, .ite p m m1 m2 => by
-      simp only [substPNamesChoreo, pnChoreo, Finset.image_union, Finset.image_singleton,
-        pnChoreo_substPNames qs ps Γ m, pnChoreo_substPNames qs ps Γ m1,
-        pnChoreo_substPNames qs ps Γ m2]
-  | Γ, .select p q l m => by
-      simp only [substPNamesChoreo, pnChoreo, Finset.image_union, Finset.image_insert,
-        Finset.image_singleton, pnChoreo_substPNames qs ps Γ m]
-  | Γ, .handle m h => by
-      simp only [substPNamesChoreo, pnChoreo, Finset.image_union,
-        pnChoreo_substPNames qs ps Γ m, pnCHandler_substPNames qs ps Γ h]
-  | Γ, .raise e v => by
-      simp only [substPNamesChoreo, pnChoreo, Finset.image_union, Choreo.lem_pnEff_substPName,
-        pnVal_substPNames]
-  | Γ, .call f ps' => by
-      simp only [substPNamesChoreo, pnChoreo]
-      ext x; simp [List.mem_map]
-
-theorem pnCHandler_substPNames (qs ps : List PName) :
-    ∀ (Γ : Choreo.TyCtx) (h : Choreo.CHandler),
-      pnCHandler (Γ.map (substPNamesTy qs ps)) (substPNamesCHandler qs ps h)
-        = (pnCHandler Γ h).image (substPName qs ps)
-  | Γ, .mk eff tx tk be tr br => by
-      simp only [substPNamesCHandler, pnCHandler, Finset.image_union, Choreo.lem_pnEff_substPName,
-        Choreo.lem_pnTy_substPNames]
-      rw [← List.map_cons, ← List.map_cons, pnChoreo_substPNames qs ps (tk :: tx :: Γ) be,
-        ← List.map_cons, pnChoreo_substPNames qs ps (tr :: Γ) br]
-
-end
+  substPNamesVal substPNamesChoreo substPNamesCHandler substPNamesEffect
+  pnVal_substPNames pnChoreo_substPNames pnCHandler_substPNames)
 
 -- ─── Merges survive renaming ─────────────────────────────────────────────────
 
@@ -242,7 +185,7 @@ theorem proj_substPNames
           exact .select_obs _ _ _ _ _ _
             (Ne.symm (rename_ne hNDqs hNDps hLen hq hr hp1q (Ne.symm hpq)))
             (Ne.symm (rename_ne hNDqs hNDps hLen hq hr hp2q (Ne.symm hpr))) (ih hΘ hΓ hΓpn _ h0)
-  | abs Θ Γ t t' ps' ē body hBody hNd hPn ih =>
+  | abs Θ Γ t t' ps' ē body hBody hNd hPn _ ih =>
       intro hΘ hΓ hΓpn P hP
       have htq : pnTy t ⊆ qs.toFinset := fun x hx =>
         hΘ (hPn (by simp only [pnTy, Finset.mem_union]; tauto))
@@ -273,7 +216,7 @@ theorem proj_substPNames
                 Network.substPNamesVal]
               exact .val _ _ _ (.lam_bot _ _ _ _ (fun h => hp (hguard.mp h))
                 (by simpa using ih hΘ' hΓ' hΓpn' _ hb))
-  | app Θ Γ v m t t' ps' ē hv hm ihv ihm =>
+  | app Θ Γ v m t t' ps' ē₁ ē hv _ hm ihv ihm =>
       intro hΘ hΓ hΓpn P hP
       have hvq : pnVal Γ v ⊆ qs.toFinset := by
         have := (Choreo.lem_pn_in_pctx hWFF hWFD hv).1; simp only [pnChoreo] at this
@@ -403,10 +346,11 @@ theorem proj_substPNames
           rw [pnVal_substPNames, rename_guard hNDqs hNDps hLen hq hr hvq]
           exact hp
   | handle Θ Γ m h t ē qs0 rs sig hSig hName hSigPs hLen0 hNodup hT1 hTk hIn hTkPn hEff hRet hm
-      ihEff ihRet ihm =>
+      hTT ihEff ihRet ihm =>
       intro hΘ hΓ hΓpn P hP
       have hTH : TypedC F D Θ Γ (.handle m h) t ē :=
-        .handle Θ Γ m h t ē qs0 rs sig hSig hName hSigPs hLen0 hNodup hT1 hTk hIn hTkPn hEff hRet hm
+        .handle Θ Γ m h t ē qs0 rs sig hSig hName hSigPs hLen0 hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT
+      clear hTT
       obtain ⟨-, -, -, -, -, -, -, hNdx, hNdr, hNdk, -⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hTH
       have hpnAll : pnChoreo Γ (.handle m h) ⊆ qs.toFinset :=
         (Choreo.lem_pn_in_pctx hWFF hWFD hTH).1.trans hΘ

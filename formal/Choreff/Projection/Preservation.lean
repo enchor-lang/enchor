@@ -17,7 +17,8 @@ import Choreff.Choreo.EvalCtxShift
 
 namespace Choreff
 
-open Choreo (pnTy pnChoreo pnCHandler pnVal TypedC PCtx Frame AnsCtx EvalCtx)
+open Choreo (pnTy pnChoreo pnCHandler pnVal TypedC PCtx Frame AnsCtx EvalCtx
+  pnChoreo_substPNames)
 
 variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
   {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {p : PName}
@@ -427,9 +428,9 @@ theorem proj_handle_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty
         (Choreo.substChoreo 1 v h.effBody))
       ⊆ pnChoreo Γ (.handle (ctx.fill (.raise h.eff v)) h) := by
   obtain ⟨t0, ē₀, qs, rs, sig0, -, -, -, -, hNdk, hSig0, hName0, hSigPs, hLen, hNodup, hT1,
-    hTk, hIn, hTkPn, hEff, hRet, hm⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
+    hTk, hIn, hTkPn, hEff, hRet, hm, -, hTT⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hT
   obtain ⟨rfl, hk, hv⟩ := Choreo.lem_handle_continuation_typed (Θ := Θ) hWFF hWFD hΓ hSig0
-    hName0 hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hSig hName hStep
+    hName0 hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT hSig hName hStep
   subst hSigPs
   obtain ⟨Θ', τ', ē', hCtx, -, -⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hm
   have hbv : ctx.boundVariables = [] :=
@@ -668,7 +669,7 @@ theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
   | handle sig ctx h v hStep hSig hName hNB =>
       exact proj_handle_red_preserves hΓ hT hStep hSig hName hT' hM
   | return_ h v =>
-      obtain ⟨t0, ē₀, qs, rs, sig, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hTm⟩ :=
+      obtain ⟨t0, ē₀, qs, rs, sig, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hTm, -⟩ :=
         Choreo.lem_inv_handle hWFF hWFD hΓ hT
       have hTV := Choreo.lem_val_EffectFree F D _ _ _ _ _ hTm
       have hpnsub := Choreo.lem_varSub_pn_choreo F D hWFF hWFD _ [] Γ h.retBody v h.retVarTy hTV
@@ -702,7 +703,7 @@ theorem proj_red_preserves {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
           exact hpn (Finset.mem_union_right _ this)
 
   | retEarly h m hCond =>
-      obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hTm0⟩ :=
+      obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hTm0, -⟩ :=
         Choreo.lem_inv_handle hWFF hWFD hΓ hT
       have hpnRet : pnChoreo (h.retVarTy :: Γ) h.retBody ⊆ pnCHandler Γ h := by
         cases h; intro x hx; simp only [pnCHandler, Choreo.CHandler.retBody,

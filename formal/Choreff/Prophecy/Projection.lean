@@ -156,7 +156,7 @@ theorem commute_side_letA
       obtain ⟨q, hqIn, hqOut⟩ := hNotHandle
       -- the handled body, typed at Θ = H.eff.params.toFinset
       obtain ⟨-, ē₀, -, -, -, -, hEffSub, -, -, -, -, -, -, -, hNdH, -, -,
-        hSubCont, hContΘ, -, -, hBody⟩ :=
+        hSubCont, hContΘ, -, -, hBody, -⟩ :=
         Choreo.lem_inv_handle hWFF hWFD hΓ hTyped
       obtain ⟨-, -, hm1, -⟩ := Choreo.lem_inv_letIn hWFF hWFD hΓ hBody
       have hPn1 := Choreo.lem_pn_in_pctx hWFF hWFD hm1

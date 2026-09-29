@@ -764,7 +764,7 @@ lemma lem_proj_bot_typed
       exact hp.1 hx
     simp [projEffect, hnone]
   | app V M =>
-    obtain ⟨T', ps, hV, hM⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hTyped
+    obtain ⟨T', ps, _, hV, _, hM⟩ := Choreo.lem_inv_app hWFF hWFD hΓ hTyped
     simp [pnChoreo] at hp
     have hV1Proj := lem_proj_bot_val_typed hV hWFF hWFD hΓ hp.1
     have hM2Proj := lem_proj_bot_typed hM hWFF hWFD hΓ hp.2
@@ -788,7 +788,7 @@ lemma lem_proj_bot_typed
   | handle M h =>
     obtain ⟨t, ē₀, qs, rs, sig,
           hSub, hESub, hWFtx, hWFtr, hWFtk, hSig, hName, hSigPs, hLen, hNodup, hT1, hTk, hIn, hTkPn,
-          hEffBody, hRetBody, hM⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hTyped
+          hEffBody, hRetBody, hM, _⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hTyped
     cases h with
     | mk eff tx tk effBody tr retBody =>
       simp [Choreo.CHandler.eff, Choreo.CHandler.contVarTy, Choreo.CHandler.effVarTy, Choreo.CHandler.retVarTy,
@@ -1415,9 +1415,9 @@ theorem lem_ctx_pnTy_inner {C : Context}
       hpM1 hpM2 hM1' hM2' hp
   | appR M0 ctx =>
     simp only [Context.fill, Context.binders] at *
-    obtain ⟨_, _, hM0_1, _⟩ :=
+    obtain ⟨_, _, _, hM0_1, _⟩ :=
       Choreo.lem_inv_app hWFF hWFD hΓ hM1
-    obtain ⟨_, _, hM0_2, _⟩ :=
+    obtain ⟨_, _, _, hM0_2, _⟩ :=
       Choreo.lem_inv_app hWFF hWFD hΓ hM2
     have h := Choreo.lem_pnTy_inner_unique hWFF hWFD hΓ hM0_1 hM0_2
     simpa [Choreo.pnTy_inner] using h
@@ -3186,7 +3186,7 @@ lemma lem_projTy_TySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
       by_cases h : r = p
       · subst h; simp only [projTy, beq_self_eq_true, ↓reduceIte]; exact .base α
       · simp only [projTy, show (r == p) = false from beq_false_of_ne h]; exact .bot
-  | _, _, .arrow t1 t1' t2 t2' ps ps' e1 e2 h1 h2 hpn hpnθ heff, hND, hND' => by
+  | _, _, .arrow t1 t1' t2 t2' ps ps' e1 e2 h1 h2 hpn hpnθ heff _, hND, hND' => by
       obtain ⟨hNDe1, hNDt1, hNDt1'⟩ := hND
       obtain ⟨hNDe2, hNDt2, hNDt2'⟩ := hND'
       have ih1 := lem_projTy_TySub Θ r h1 hNDt2 hNDt1  -- Network.TySub (projTy t2 r) (projTy t1 r)
@@ -3220,7 +3220,7 @@ lemma lem_projTy_TySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
 -- (base/bot types contribute ∅), so the only way `p` could survive into
 -- `Network.pnTy (projTy t p)` is via a nested effect row's params — precisely
 -- what `EffRowNodup`/`TyEffNodup` guard against.
-private lemma lem_pnTy_projTy_sub {p : PName} : ∀ {t : Choreo.Ty}, Choreo.TyEffNodup t →
+lemma lem_pnTy_projTy_sub {p : PName} : ∀ {t : Choreo.Ty}, Choreo.TyEffNodup t →
     Network.pnTy (projTy t p) ⊆ Choreo.pnTy t \ {p}
   | .baseat _ _, _ => by unfold projTy; split <;> simp [Network.pnTy]
   | .arrow t1 ps ē t2, hND => by
@@ -3513,6 +3513,37 @@ theorem lem_MergeProc_typed
       (fun h => hNe1 (by cases bs1 with | nil => rfl | cons a as => exact absurd h (by simp)))
       hBrs
 
+
+-- pn-tight: `TypedC.app` only asks the function's latent row `ē₁` to be contained in the
+-- ambient row `ē`.  On the network side the projected function type is widened from
+-- `ē₁` to `ē` by subtyping, which is unrestricted there (network types carry no
+-- participants).
+lemma lem_proj_latent_widen
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    {v : Choreo.Val} {m : Choreo.Choreo} {t T : Choreo.Ty} {ps : List PName} {ē₁ ē : List Effect}
+    (hV : Choreo.TypedC F D Θ Γ (.val v) (.arrow t ps ē₁ T) ē) (hē₁ : ē₁ ⊆ ē)
+    (hM : Choreo.TypedC F D Θ Γ m t ē) (r : PName) :
+    Network.TySub (Θ \ {r}) (.arrow (projTy t r) (projEffRow ē₁ r) (projTy T r))
+      (.arrow (projTy t r) (projEffRow ē r) (projTy T r)) ∧
+    Network.pnEffRow (projEffRow ē r) ⊆ Θ \ {r} := by
+  have hWFV := Choreo.lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hV hΓ
+  have hWFM := Choreo.lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hM hΓ
+  obtain ⟨_, hNDt, hNDT⟩ := hWFV.1
+  have hArrPn := (Choreo.lem_pn_in_pctx hWFF hWFD hV).2.1
+  simp only [Choreo.pnTy, Finset.union_subset_iff] at hArrPn
+  have hTPn : Network.pnTy (projTy t r) ⊆ Θ \ {r} :=
+    (lem_pnTy_projTy_sub hNDt).trans (Finset.sdiff_subset_sdiff hArrPn.1.1.2 (Finset.Subset.refl _))
+  have hT'Pn : Network.pnTy (projTy T r) ⊆ Θ \ {r} :=
+    (lem_pnTy_projTy_sub hNDT).trans (Finset.sdiff_subset_sdiff hArrPn.1.2 (Finset.Subset.refl _))
+  have hRowSub := lem_projEffRow_sub Θ r (ē1 := ē₁) (ē2 := ē)
+    ⟨(Choreo.lem_pn_in_pctx hWFF hWFD hM).2.2, hē₁, hWFM.2⟩ hWFM.2
+  exact ⟨Network.TySub.arrow _ _ _ _ _ _ (Network.TySub.refl _ _ hTPn)
+    (Network.TySub.refl _ _ hT'Pn) hRowSub, hRowSub.2⟩
+
+-- pn-tight: the extra constructor arguments (TAbs/TApp) push this single large
+-- induction slightly over the default heartbeat budget.
+set_option maxHeartbeats 400000 in
 /-- **EPP preserves typing.** If a choreography `M` is well-typed with
 `T | ē`, then for every participant `p` its projection `PM` (via
 `ProjChoreo`) is a well-typed Network process at the projected type and
@@ -3623,7 +3654,7 @@ theorem proj_type_preservation
         have hpn : r ∉ Choreo.pnTy (.baseat (constTy c) q) := by simp [Choreo.pnTy, heq]
         have hTy : projTy (.baseat (constTy c) q) r = .bot := projTy_bot_of_not_mem hpn
         rw [hTy, hEff]; exact Network.TypedN.bot _ _
-  | abs Θ Γ t t' ps ē body hBody hNodup hpn ihm =>
+  | abs Θ Γ t t' ps ē body hBody hNodup hpn _ ihm =>
     intro r PM hProj
     have hEff : projEffRow [] r = [] := by simp [projEffRow]
     -- lem_pn_in_pctx: pnChoreo (t :: Γ) body ⊆ pnTy (.arrow t ps ē t')
@@ -3695,16 +3726,19 @@ theorem proj_type_preservation
         · -- r ∉ pnTy (.arrow t ps ē t'): projTy = .bot, PM = .val .bot
           rw [projTy_bot_of_not_mem hrpn]
           exact Network.TypedN.bot _ _
-  | app Θ Γ v m t t' ps ē hm1 hm2 ihm1 ihm2 =>
+  | app Θ Γ v m t t' ps ē₁ ē hm1 hē₁ hm2 ihm1 ihm2 =>
     intro r PM hProj
     cases hProj with
     | app_in _ _ _ vP mP hp h1 h2 =>
       -- PM = .app P1 P2
       have hP1 := ihm1 hΓ r _ (ProjChoreo.val _ _ _ h1)
       have hP2 := ihm2 hΓ r _ h2
-      by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
+      by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē₁ t')
       · rw [projTy_arrow_of_mem hrpn] at hP1
-        exact Network.TypedN.app _ _ _ _ _ _ _ hP1 hP2
+        -- pn-tight: the latent row ē₁ ⊆ ē is widened on the *network* side.
+        obtain ⟨hSub, hRowPn⟩ := lem_proj_latent_widen hWFF hWFD hΓ hm1 hē₁ hm2 r
+        exact Network.TypedN.app _ _ _ _ _ _ _
+          (Network.TypedN.sub _ _ _ _ _ _ _ hP1 hSub ⟨List.Subset.refl _, hRowPn⟩) hP2
       · rw [projTy_bot_of_not_mem hrpn] at hP1
         simp [pnTy] at hrpn
         rw [projTy_bot_of_not_mem hrpn.2.1] at hP2
@@ -3733,7 +3767,7 @@ theorem proj_type_preservation
         -- GAP: needs `EffRowNodup ē` (see the note on `EffRowNodup`).
         exact (lem_pnEffRow_projEffRow_sub hWFm2.2).trans
           (Finset.sdiff_subset_sdiff hEffSub (Finset.Subset.refl _))
-      by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
+      by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē₁ t')
       · rw [projTy_arrow_of_mem hrpn] at hP1
         exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _)
           (Network.lem_TySub_bot_codomain _ _ _ (lem_TySub_bot_of_typed_bot hP1) rfl)
@@ -3893,7 +3927,7 @@ theorem proj_type_preservation
       exact Network.TypedN.bot _ _
   | handle Θ Γ m h t ē qs rs sig
       hSig hName hParams hLen hNodup hEffVarTy hContVarTy hSubset hpn
-      hEffBody hRetBody hM ihEffBody ihRetBody ihM =>
+      hEffBody hRetBody hM hTT ihEffBody ihRetBody ihM =>
     -- ihEffBody : ∀ r ∈ pnTy h.contVarTy, ∃ PE, ProjChoreo ... r (h.contVarTy :: h.effVarTy :: Γ) h.effBody PE
     --              ∧ TypedN ... (projCtx (h.contVarTy :: h.effVarTy :: Γ) r) PE (projTy t r) (projEffRow ē r)
     -- ihRetBody : ∀ r ∈ pnTy h.contVarTy, ∃ PR, ProjChoreo ... r (h.retVarTy :: Γ) h.retBody PR
@@ -3912,7 +3946,8 @@ theorem proj_type_preservation
     --   PENDING: this sub-case needs careful analysis.
     intro r PM hProj
     obtain ⟨_, _, _, _, _, _, _, hWFtx, hWFtr, hWFtk, _⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ (Choreo.TypedC.handle _ _ _ _ _ _ _ _ _ hSig hName hParams hLen hNodup hEffVarTy hContVarTy hSubset hpn
-          hEffBody hRetBody hM)
+          hEffBody hRetBody hM hTT)
+    clear hTT
     have hWFret := Choreo.lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hRetBody (by simp; exact ⟨hWFtr, hΓ⟩)
     cases hProj with
     | handle_in _ _ _ PM_m h hps hM hHandler =>
