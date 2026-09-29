@@ -2,7 +2,6 @@ import Choreff.Projection.Defs
 import Choreff.Network.Semantics
 import Choreff.Network.Typing
 import Choreff.Network.Properties
-import Choreff.Network.Erase
 
 namespace Choreff.Prophecy
 
@@ -397,17 +396,6 @@ inductive ProphecyProcRed (FSig : List Network.EffSig) (D : List Network.ProcDef
       (hP : Network.TypedN FSig D Θ (O.tyCtx ++ Γ) P τ₁ ē₁)
       (hStep : ProphecyRed FSig D Θ (O.tyCtx ++ Γ) ē₁ P P') :
       ProphecyProcRed FSig D Θ Γ τ ē (O.fill P) (O.fill P')
-  -- Branch `handler-tight`: change type annotations anywhere, keeping the typing at
-  -- the ambient `τ | ē`.  Needed for re-tightening a handler's continuation annotation
-  -- at a process sharing an effect with the erased one: real steps copy that
-  -- annotation (under the (p-handle) continuation λ, into an unrolled `fix`), so a
-  -- root rule would not commute with them.  Erasure-equal terms step in lockstep
-  -- (`Network.ProcStep.erase_lockstep`).
-  | retype (P P' : Proc)
-      (hP : Network.TypedN FSig D Θ Γ P τ ē)
-      (hP' : Network.TypedN FSig D Θ Γ P' τ ē)
-      (hE : Network.eraseProc P = Network.eraseProc P') :
-      ProphecyProcRed FSig D Θ Γ τ ē P P'
 
 inductive ProphecyProcRedStar (FSig : List Network.EffSig) (D : List Network.ProcDef)
     (Θ : Network.PCtx) (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect) : Proc → Proc → Prop where

@@ -208,7 +208,6 @@ theorem preservation_prophecy
   | step R R' O τ₁ ē₁ hCtx hP hStep =>
       exact Prophecy.TypedDegenerateCtx.fill_typed hWFF hWFD hCtx R'
         (prophecyRed_preservation hWFF hWFD hP hStep)
-  | retype _ _ _ hP' _ => exact hP'
 
 -- …and along a whole reduction sequence.
 theorem preservation_prophecy_star

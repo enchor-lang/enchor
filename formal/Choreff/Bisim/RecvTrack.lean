@@ -137,17 +137,6 @@ theorem ParRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       intro ctx hP
       obtain ⟨ctx₁, hA₁⟩ := ProphecyRed.recv_track hWFF hWFD hRed ctx hP
       exact ih ctx₁ hA₁
-  | ann Γ' τ' ē' A A₁ A' _ _ hE _ ih =>
-      intro ctx hP
-      subst hP
-      have hE' := hE.symm
-      rw [Network.eraseProc_ctx_fill] at hE'
-      obtain ⟨ctx₁, R, rfl, -, hR⟩ := Network.eraseProc_eq_ctx_fill ctx hE'
-      obtain ⟨F, G, rfl, hF, hG⟩ := Network.eraseProc_eq_app hR
-      obtain ⟨u, rfl, hu⟩ := Network.eraseProc_eq_val hF
-      obtain ⟨w, rfl, hw⟩ := Network.eraseProc_eq_val hG
-      rw [Network.eraseVal_eq_recv hu, Network.eraseVal_eq_bot hw] at *
-      exact ih ctx₁ rfl
   | app Γ' P1 P1' P2 P2' t τ' ē' h1 h2 ih1 ih2 =>
       intro ctx hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
