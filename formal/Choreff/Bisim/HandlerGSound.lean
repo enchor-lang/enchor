@@ -1,5 +1,4 @@
-import Choreff.Bisim.GlobalBisim
-import Choreff.Bisim.GlobalRet
+import Choreff.Bisim.Core
 
 /-!
 # The soundness half with handlers, plain `GRel` (branch `handler-muoffer`)
@@ -14,9 +13,8 @@ handler-free `GlobalSound.lean` — no network-ahead relation (compare the super
 `HandlerSound.lean`, from which `g_redex_label_h`, `tight_successor_at`, the `com`/`sel` cases
 and `sel_vs_admin` are adapted).
 
-A `.parts` step's successor is its *tight* successor (`TightSucc`: an early return lands on a
-`let` whose annotation has the absent processes erased), exactly as on the completeness side
-(`global_simulation_tight`).
+With pn-tight typing a step's successor is the step's own result: an early return's `let` is
+already tight (`stepRetTight_of_typed`), so no tight successor and no re-tightening.
 -/
 
 namespace Choreff
@@ -142,20 +140,20 @@ theorem g_redex_label_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         obtain ⟨c1, c2, c3, c4, -⟩ := redex_label (by simpa [List.append_nil] using hRedex) hNotNorm hQδ hRedR
         exact ⟨c1, c2, c3, c4, fun h => absurd h hsil⟩
 
-/-- **The tight successor of a `.parts` step, with the network step at a chosen
-participant.**  `tight_successor`'s τ case, for catch-up: the process whose run is being
-consumed is the one that steps. -/
-theorem tight_successor_at (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+/-- **The successor of a `.parts` step, with the network step at a chosen participant**,
+for catch-up: the process whose run is being consumed is the one that steps. -/
+theorem successor_at (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {ctx : EvalCtx} {m m' : Choreo}
     {qs : Finset PName} {p : PName}
     (hM : GOfficial F D Θ T ē (ctx.fill m))
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m (.parts qs) m') (hp : p ∈ qs)
     (hStp : Steppable p [] ctx) :
-    ∃ Mt, TightSucc (ctx.fill m) (ctx.fill m') Mt ∧ TypedC F D Θ [] Mt T ē ∧
+    TypedC F D Θ [] (ctx.fill m') T ē ∧
       (∀ r Q, ProjChoreo F D hWFF hWFD r [] (ctx.fill m) Q →
-        ∃ Q', ProjChoreo F D hWFF hWFD r [] Mt Q') ∧
-      ∀ N₁ N₂, Projection F D hWFF hWFD Θ (ctx.fill m) N₁ → Projection F D hWFF hWFD Θ Mt N₂ →
+        ∃ Q', ProjChoreo F D hWFF hWFD r [] (ctx.fill m') Q') ∧
+      ∀ N₁ N₂, Projection F D hWFF hWFD Θ (ctx.fill m) N₁ →
+        Projection F D hWFF hWFD Θ (ctx.fill m') N₂ →
         ∃ P Y, N₁.lookup p = some P ∧ Network.ProcStep (projCEffSigs F) D_n P .silent Y ∧
           Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
             (fun r => (projTy T r, projEffRow ē r)) (N₁.insert p Y) N₂ := by
@@ -164,34 +162,10 @@ theorem tight_successor_at (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     .tau p qs ctx m m' hRed hp hStp
   have hT' := Choreo.thm_preservation hWFF hWFD (by simp) _ _ _ hM.1 hStep
   have hStpA := hStp.toA (SpineTight.fill p ctx [] m (hM.2 p)).1
-  by_cases hRT : RetTightHole (ctx.boundVariables ++ []) m (.parts qs) m'
-  · exact ⟨ctx.fill m', Or.inl rfl, hT',
-      fun r Q hQ => proj_step_preserves (by simp) hDn.2.1 hM.1 hStep hQ,
-      fun N₁ N₂ h1 h2 => projection_completeness_parts_at hDn hWFFn hM.1 hRed hRT hp hStpA
-        h1 h2 hps⟩
-  · simp only [RetTightHole, not_forall] at hRT
-    obtain ⟨hd, m0, rfl, rfl, hCond, hlbl, -⟩ := hRT
-    injection hlbl with hq
-    subst hq
-    have hΓ : ∀ t ∈ ([] : Choreo.TyCtx), Choreo.TyEffNodup t := by simp
-    have hHT := Choreo.retEarly_tight_holeTyped hWFF hWFD (G := ctx.boundVariables ++ []) hCond
-    have hTt := Choreo.fill_holeTyped hWFF hWFD hΓ ctx hM.1 hHT
-    refine ⟨_, Or.inr ⟨ctx, hd, m0, rfl, rfl, rfl⟩, hTt, ?_,
-      fun N₁ N₂ h1 h2 => projection_completeness_retEarly hDn hWFFn hM.1 hCond hp hStpA h1 h2 hps⟩
-    intro r Q hQ
-    obtain ⟨Qh, hQh⟩ := proj_evalCtx_hole ctx hΓ hM.1 hQ
-    obtain ⟨Θ', T', ē', -, hTm, hbvNd⟩ := Choreo.lem_effectsToContexts hWFF hWFD hΓ hM.1
-    have hΓ' : ∀ t ∈ ctx.boundVariables ++ [], Choreo.TyEffNodup t := by
-      intro t ht
-      rcases List.mem_append.mp ht with h | h
-      exacts [hbvNd t h, by simp at h]
-    have hRedE := Choreo.ChoreoRed.retEarly (F := F) (D := D) hd m0 hCond
-    obtain ⟨Ql, hQl⟩ := (proj_red_preserves hΓ' hDn.2.1 hTm hRedE hQh).1
-    have hTl := Choreo.lem_preservationSmall F D hWFF hWFD hΓ' _ _ _ hTm hRedE
-    obtain ⟨Qt, hQt⟩ := proj_letIn_eraseAll_exists hΓ' hTl
-      (Choreo.absentOf (ctx.boundVariables ++ []) hd m0)
-      (fun q hq => by simpa [Choreo.absentOf] using (List.mem_filter.mp hq).2) hQl
-    exact (proj_evalCtx_congr ctx hΓ hM.1 hQ hQt (pn_retEarly_tight_sub _)).1
+  exact ⟨hT', fun r Q hQ => proj_step_preserves (by simp) hDn.2.1 hM.1 hStep hQ,
+    fun N₁ N₂ h1 h2 => projection_completeness_parts_at hDn hWFFn hM.1 hRed
+      (stepRetTight_of_typed (M' := ctx.fill m') hWFF hWFD hM.1 ctx m m' _ rfl rfl) hp hStpA
+      h1 h2 hps⟩
 
 /-- **A selection cannot meet an administrative offer.**  If `p` is at `select p q l •` and
 `q` is at an outside observer's handler that `p` takes part in, while `q` has no part in the
@@ -242,7 +216,7 @@ theorem g_soundness_com_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hV : Projection F D hWFF hWFD Θ M N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ (.com p q) Ñ) :
     ∃ M', Choreo.ChoreoStep F D [] M (.com p q) M' ∧
-      GRel F D hWFF hWFD D_n Θ T [] (Choreo.spineRetightAll Θ.toList M') Ñ := by
+      GRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
   have hWFDn := proj_WFDef_preservation hWFD hDn
   cases hStep with
   | com p q ctx1 ctx2 P1 P1' P2 P2' _ c h1 h2 hRed1 hRed2 =>
@@ -341,7 +315,7 @@ theorem g_soundness_sel_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hV : Projection F D hWFF hWFD Θ M N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ (.sel p q l) Ñ) :
     ∃ M', Choreo.ChoreoStep F D [] M (.sel p q l) M' ∧
-      GRel F D hWFF hWFD D_n Θ T [] (Choreo.spineRetightAll Θ.toList M') Ñ := by
+      GRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
   have hWFDn := proj_WFDef_preservation hWFD hDn
   cases hStep with
   | select p q ctx1 ctx2 P1 P1' P2 P2' _ l h1 h2 hRed1 hRed2 =>
@@ -430,16 +404,14 @@ theorem g_selectCoherent_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
 
 
 /-- **Soundness for `τ`**: a silent step of the official term's projection is matched by a
-`.tau` step of the official term, related at its tight successor. -/
+`.tau` step of the official term, related at its successor. -/
 theorem g_soundness_tau_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network}
     (hM : GOfficial F D Θ T [] M) (hNF : normalForm F D [] M)
     (hV : Projection F D hWFF hWFD Θ M N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ .silent Ñ) :
-    ∃ M' Mt, Choreo.ChoreoStep F D [] M .tau M' ∧ TightSucc M M' Mt ∧
-      TypedC F D Θ [] Mt T [] ∧
-      GRel F D hWFF hWFD D_n Θ T [] (Choreo.spineRetightAll Θ.toList Mt) Ñ := by
+    ∃ M', Choreo.ChoreoStep F D [] M .tau M' ∧ GRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
   have hWFDn := proj_WFDef_preservation hWFD hDn
   cases hStep with
   | tau r netCtx P P' _ hLk hRed =>
@@ -450,8 +422,8 @@ theorem g_soundness_tau_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         g_redex_label_h hDn hWFFn hM.1 (hM.2 r) hNF hQ hPS
       obtain ⟨ps, ΔM', hRedM, hps⟩ := c5 rfl
       subst hMeq
-      obtain ⟨Mt, hS, hTt, hProj, hComp⟩ := tight_successor_at hDn hWFFn hM hRedM hps hStp
-      obtain ⟨N₂, hV₂⟩ := Projection.exists (M := Mt) Θ (fun s hs => by
+      obtain ⟨-, hProj, hComp⟩ := successor_at hDn hWFFn hM hRedM hps hStp
+      obtain ⟨N₂, hV₂⟩ := Projection.exists (M := ctxM.fill ΔM') Θ (fun s hs => by
         obtain ⟨Ps, hPs⟩ := hV.exists_lookup hs
         exact hProj s Ps (hV.lookup_some hPs).2)
       obtain ⟨P0, Y, hL0, hY, hStar⟩ := hComp N₁ N₂ hV hV₂
@@ -459,11 +431,11 @@ theorem g_soundness_tau_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       cases hL0
       have hdet := (DF.ProcStep.det hWFFn hWFDn hPS hY (DF.ProjChoreo.nd hQ).offerNodup).2 rfl
       subst hdet
-      refine ⟨ctxM.fill ΔM', Mt, .tau r ps ctxM ΔM ΔM' hRedM hps hStp, hS, hTt, ?_⟩
-      exact GRel.retightAll hDn hWFFn hTt (GRel.pre hStar (GRel.ofProjection hV₂))
+      exact ⟨ctxM.fill ΔM', .tau r ps ctxM ΔM ΔM' hRedM hps hStp,
+        GRel.pre hStar (GRel.ofProjection hV₂)⟩
 
 /-- **Soundness with handlers, official projection**: any step of the official term's
-projection is matched by a choreography step, related at its tight successor. -/
+projection is matched by a choreography step, related at its successor. -/
 theorem g_soundness_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network}
@@ -471,24 +443,21 @@ theorem g_soundness_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hM : GOfficial F D Θ T [] M) (hNF : normalForm F D [] M)
     (hV : Projection F D hWFF hWFD Θ M N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ μ Ñ) :
-    ∃ (μc : Choreo.EvalLabel) (M' Mt : Choreo), μc.toNLabel = μ ∧
-      Choreo.ChoreoStep F D [] M μc M' ∧ TightSucc M M' Mt ∧ TypedC F D Θ [] Mt T [] ∧
-      GRel F D hWFF hWFD D_n Θ T [] (Choreo.spineRetightAll Θ.toList Mt) Ñ := by
+    ∃ (μc : Choreo.EvalLabel) (M' : Choreo), μc.toNLabel = μ ∧
+      Choreo.ChoreoStep F D [] M μc M' ∧ GRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
   cases μ with
   | silent =>
-      obtain ⟨M', Mt, h1, h2, h3, h4⟩ := g_soundness_tau_h hDn hWFFn hM hNF hV hStep
-      exact ⟨.tau, M', Mt, rfl, h1, h2, h3, h4⟩
+      obtain ⟨M', h1, h2⟩ := g_soundness_tau_h hDn hWFFn hM hNF hV hStep
+      exact ⟨.tau, M', rfl, h1, h2⟩
   | com p q =>
       obtain ⟨M', h1, h2⟩ := g_soundness_com_h hDn hWFFn hM hNF hV hStep
-      exact ⟨.com p q, M', M', rfl, h1, Or.inl rfl,
-        Choreo.thm_preservation hWFF hWFD (by simp) _ _ _ hM.1 h1, h2⟩
+      exact ⟨.com p q, M', rfl, h1, h2⟩
   | sel p q l =>
       obtain ⟨M', h1, h2⟩ := g_soundness_sel_h hDn hWFFn hM hNF hV hStep
-      exact ⟨.sel p q l, M', M', rfl, h1, Or.inl rfl,
-        Choreo.thm_preservation hWFF hWFD (by simp) _ _ _ hM.1 h1, h2⟩
+      exact ⟨.sel p q l, M', rfl, h1, h2⟩
 
 /-- **Soundness with handlers**: a step of a related network is matched by a choreography
-step (related at its tight successor), or, silent, absorbed.  The side conditions are
+step (related at its successor), or, silent, absorbed.  The side conditions are
 `net_soundness`'s: the step's result is typed, and offers in evaluation position have
 distinct labels. -/
 theorem g_soundness_rel_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
@@ -502,17 +471,16 @@ theorem g_soundness_rel_h (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffRow [] r))
     (hNodup : ∀ r P, N.lookup r = some P → Prophecy.OfferNodup P) :
     (μ = .silent ∧ GRel F D hWFF hWFD D_n Θ T [] M N') ∨
-    ∃ (μc : Choreo.EvalLabel) (M' Mt : Choreo), μc.toNLabel = μ ∧
-      Choreo.ChoreoStep F D [] M μc M' ∧ TightSucc M M' Mt ∧ TypedC F D Θ [] Mt T [] ∧
-      GRel F D hWFF hWFD D_n Θ T [] (Choreo.spineRetightAll Θ.toList Mt) N' := by
+    ∃ (μc : Choreo.EvalLabel) (M' : Choreo), μc.toNLabel = μ ∧
+      Choreo.ChoreoStep F D [] M μc M' ∧ GRel F D hWFF hWFD D_n Θ T [] M' N' := by
   have hWFDn := proj_WFDef_preservation hWFD hDn
   obtain ⟨N₁, hV⟩ := hR.projection
   have hCoh := g_selectCoherent_h hDn hWFFn hM hNF hV
   rcases Prophecy.net_soundness hWFFn hWFDn (hR.toStar hV) hStep hTy hNodup hCoh with
     ⟨rfl, hStar⟩ | ⟨Ñ, hNS, hStar⟩
   · exact Or.inl ⟨rfl, GRel.pre hStar (GRel.ofProjection hV)⟩
-  · obtain ⟨μc, M', Mt, hlbl, hstep, hS, hTt, hrel⟩ := g_soundness_h hDn hWFFn hM hNF hV hNS
-    exact Or.inr ⟨μc, M', Mt, hlbl, hstep, hS, hTt, GRel.pre hStar hrel⟩
+  · obtain ⟨μc, M', hlbl, hstep, hrel⟩ := g_soundness_h hDn hWFFn hM hNF hV hNS
+    exact Or.inr ⟨μc, M', hlbl, hstep, GRel.pre hStar hrel⟩
 
 end GSoundH
 

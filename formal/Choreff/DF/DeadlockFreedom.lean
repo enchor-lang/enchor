@@ -2,29 +2,19 @@ import Choreff.DF.Diamond
 import Choreff.DF.RandomDescent
 import Choreff.Prophecy.ProjCompleteness
 import Choreff.Steps
-import Choreff.Bisim.Bisimulation
 import Choreff.DF.Measure
 
 /-!
-# Deadlock freedom
+# Deadlock freedom: network-side facts
 
-**`deadlock_freedom`**: if `⟦M₀⟧ →* N` for a closed, well-typed, effect-free
-choreography `M₀`, and `N` cannot step, then every process of `N` is a value.
+Helpers for `deadlock_freedom_h` (`Bisim/HandlerGDF.lean`): single network steps (`NStep`),
+all-values networks (`AllVal`, terminal), distinct offer labels as a network invariant
+(`NetNd`), silently reaching values (`silent_to_value`), and the typing of a projection
+network (`Projection.typed`).
 
-No projection *soundness* is used.  The argument:
-
-1. the network step relation has the diamond property (`net_diamond`) on networks
-   whose offers have distinct labels, an invariant of projected networks
-   (`Nodup.lean`);
-2. so, by random descent, every execution from `⟦M₀⟧` is at most as long as the
-   one reaching `N` and can still reach `N`;
-3. projection completeness builds an execution that follows the choreography:
-   normalise (`projection_normal`), take a non-`.norm` step (`thm_progress` on a
-   normal form), match it (`projection_completeness`, `net_completeness`).  Each
-   round adds at least one network step, so it cannot go on for ever; it can only
-   stop once the choreography is a value, and then the network silently reaches
-   an all-values state (bifurcation);
-4. an all-values network is terminal, so by (2) it *is* `N`.
+(The earlier handler-free `deadlock_freedom`, by per-process views and random descent,
+branch `derivation-epp`, is superseded by `deadlock_freedom_h` and was removed with the
+views machinery; see `PN_TIGHT_PORT.md`.)
 -/
 
 namespace Choreff.DF
@@ -216,90 +206,6 @@ theorem Projection.typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         P ((fun r => (projTy T r, projEffRow ē r)) p).1 ((fun r => (projTy T r, projEffRow ē r)) p).2 := by
   intro p P hP
   exact proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT p P (h.lookup_some hP).2
-
-/-- **Deadlock freedom** (handler-free choreographies and procedure bodies).
-If `⟦M₀⟧ →* N` and `N` cannot step, every process of `N` is a value.
-
-The choreography-following execution runs on *per-process views* (`ViewRel`), so
-that every step it takes is one the network can follow (`view_simulation_official`)
-even though the choreography's annotations may carry slack.  It needs no normal
-forms: a `.norm` step leaves the network where it is and decreases
-`(lambdaCount, commutePotential)`, a real step advances the network. -/
-theorem deadlock_freedom (hDn : IsProjProcDefs F D hWFF hWFD D_n)
-    (hWFFn : Network.WFEffSigs (projCEffSigs F)) (hDnh : Choreo.NoHandleDefs D)
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {M₀ : Choreo.Choreo} {N₀ N : Network}
-    (hT : Choreo.TypedC F D Θ [] M₀ T []) (hnh : Choreo.NoHandle M₀)
-    (hN₀ : Projection F D hWFF hWFD Θ M₀ N₀)
-    (hReach : Relation.ReflTransGen (NStep (projCEffSigs F) D_n) N₀ N)
-    (hStuck : ∀ N', ¬ NStep (projCEffSigs F) D_n N N') : AllVal N := by
-  have hWFDn := proj_WFDef_preservation hWFD hDn
-  -- projected procedure bodies have distinct offer labels
-  have hDnd : ∀ d ∈ D_n, NdP d.body := by
-    intro d hd
-    obtain ⟨cd, -, hcd⟩ := (hDn.1 d).mp hd
-    cases hcd with
-    | mk _ _ _ _ hBody => exact ProjChoreo.nd hBody
-  have hI₀ : NetNd N₀ := fun p P hP => ProjChoreo.nd (hN₀.lookup_some hP).2
-  obtain ⟨n, hn⟩ := NSteps.of_rtg hReach
-  have hRD := random_descent (R := NStep (projCEffSigs F) D_n) (I := NetNd)
-    (fun a b ha hab => ha.step hDnd hab)
-    (fun a b c ha ⟨l₁, h₁⟩ ⟨l₂, h₂⟩ => by
-      rcases net_diamond hWFFn hWFDn (fun p P hP => (ha p P hP).offerNodup) h₁ h₂ with
-        h | ⟨C, l₃, l₄, h₃, h₄⟩
-      · exact Or.inl h
-      · exact Or.inr ⟨C, ⟨l₃, h₃⟩, ⟨l₄, h₄⟩⟩)
-    n N₀ N hn hStuck hI₀
-  -- the choreography-following execution: official state + per-process views
-  let Good : Network → Choreo.Choreo → Prop := fun N' M =>
-    Official F D Θ T [] M ∧ ViewRel F D hWFF hWFD D_n Θ T [] M N'
-  suffices main : ∀ d a b, ∀ m N' M, n - m = d → lambdaCount M = a →
-      commutePotential M = b → NSteps (NStep (projCEffSigs F) D_n) m N₀ N' →
-      Good N' M → AllVal N from
-    main _ _ _ 0 N₀ _ rfl rfl rfl (.zero _)
-      ⟨Official.of_retightAll hWFF hWFD hT hnh, ViewRel.of_projection hDn hWFFn hT hnh hN₀⟩
-  intro d
-  induction d using Nat.strong_induction_on with
-  | _ d IHd =>
-  intro a
-  induction a using Nat.strong_induction_on with
-  | _ a IHa =>
-  intro b
-  induction b using Nat.strong_induction_on with
-  | _ b IHb =>
-  intro m N' M hd ha hb hm ⟨hOff, hR⟩
-  rcases Choreo.thm_progress F D hWFF hWFD M T Θ hOff.1 with ⟨v, rfl⟩ | ⟨M', lbl, hStep⟩
-  · -- a value: every view is a value, so the network silently reaches all values,
-    -- which is terminal, hence (random descent) is `N`
-    have hsil : ∀ p P, N'.lookup p = some P →
-        ∃ S, SilentStar (projCEffSigs F) D_n P S ∧ IsVal S := by
-      intro p P hP
-      obtain ⟨V, Q, hv, hQ, hc⟩ := hR.2 p P hP
-      have hVv : ∃ v', V = .val v' := by
-        have := hv.same
-        cases V <;> simp [Choreo.Same, Choreo.eraseAnn] at this ⊢
-      obtain ⟨v', rfl⟩ := hVv
-      cases hQ with
-      | val _ _ w _ => exact silent_to_value hWFFn hWFDn hc
-    obtain ⟨W, hW, hWval⟩ := to_values_net N' hsil
-    obtain ⟨j, hj⟩ := NSteps.of_rtg hW
-    obtain ⟨-, hWN⟩ := hRD (m + j) W (hm.append hj)
-    obtain ⟨-, rfl⟩ := hWN.terminal_eq (fun _ h => hWval.terminal h)
-    exact hWval
-  · obtain ⟨hOff', hsim⟩ := view_simulation_official hDn hWFFn hDnh hOff hR hStep
-    rcases hsim with ⟨N₂, N₃, hsil, hs₃, hR₃⟩ | ⟨-, ⟨ctx, m₀, m₀', rfl, rfl, hRed⟩, hR'⟩
-    · -- the network advanced
-      obtain ⟨j, hj⟩ := NSteps.of_rtg (silentStar_rtg hsil)
-      have hm₃ : NSteps (NStep (projCEffSigs F) D_n) (m + (j + 1)) N₀ N₃ :=
-        hm.append (hj.append (.succ ⟨_, hs₃⟩ (.zero _)))
-      obtain ⟨hle, -⟩ := hRD _ _ hm₃
-      exact IHd (n - (m + (j + 1))) (by omega) _ _ _ N₃ _ rfl rfl rfl hm₃ ⟨hOff', hR₃⟩
-    · -- a `.norm` step: the network stays, the measure drops
-      have hsame := Choreo.retightAll_same Θ.toList (ctx.fill m₀')
-      rcases norm_step_measure hRed with hlt | ⟨heq, hlt⟩
-      · exact IHa _ (by rw [← ha, lambdaCount_same hsame]; exact hlt) _ m N' _ hd rfl rfl hm
-          ⟨hOff', hR'⟩
-      · exact IHb _ (by rw [← hb, commutePotential_same hsame]; exact hlt) m N' _ hd
-          (by rw [lambdaCount_same hsame, heq, ha]) rfl hm ⟨hOff', hR'⟩
 
 end Main
 

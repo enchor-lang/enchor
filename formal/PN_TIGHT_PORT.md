@@ -77,6 +77,45 @@ Computed from the `handler-muoffer` build: the closure of `gbisimH_weak_complete
   - `Transport`: `CtxAgree`;
   - all of `OfferNe`, `RecvTrack`, `HandlerGSound`, `HandlerGTyped`, `HandlerGDF`, and `DF/*`.
 
+## Phase A: done
+
+`lake build` is green (741 jobs).  `gbisimH_weak_complete`, `gbisimH_weak_sound` and
+`deadlock_freedom_h` use standard axioms only.  The theorems are now about the choreography
+itself:
+
+- a step `M →μ M'` is matched and the relation holds at `M'`;
+- a network step is matched by `ChoreoTauStar` steps and one `ChoreoStep`;
+- there is no official copy, `spineRetightAll`, `TightSucc` or `OStepH`.
+
+`Bisim/` now has seven files (2.4k lines, down from 10.8k):
+
+| file | contents |
+|---|---|
+| `Core` (new) | `GRel`, `GOfficial` (+ `GOfficial.of_typed`), `global_simulation` (successor `M'`), `g_active`/`g_passive`, and the kept generic lemmas of `Simulation`/`Soundness`/`GlobalSound`/`GlobalBisim`: `decomp_shared`, `redex_label`, `proj_offer_partner`, `sel_positions_agree`, … |
+| `HandlerGSound` | `successor_at` replaces `tight_successor_at`: `projection_completeness_parts_at` with `stepRetTight_of_typed` |
+| `HandlerGBisim` | normalization by `norm_step_measure` alone; `ChoreoTauStar` |
+| `HandlerGDF` | `successor_nf` replaces `tight_successor_nf`: `projection_completeness_typed` minus its `.norm` case |
+| `HandlerGTyped`, `RecvTrack`, `OfferNe` | unchanged apart from one line |
+
+**Deleted:**
+- the re-tightening files: `Tighten`, `Collapse`, `HandlerErase`, `Global`, `GlobalRet`;
+- the views-era files: `Transport`, `NoHandle`, `Simulation`, `Soundness`, `Bisimulation`,
+  `GlobalSound`, `GlobalBisim`;
+- the superseded network-ahead files: `GlobalAhead`, `GlobalAheadSound`, `HandlerSound`,
+  `HandlerTight`.
+
+Also:
+- `DF/DeadlockFreedom` keeps only its network-side helpers.  The handler-free views-based
+  `DF.deadlock_freedom` is gone; `deadlock_freedom_h` supersedes it.
+- `DF/Measure` keeps `norm_step_measure`.
+- Out of the root import, as phase C planned: `BotSlack`, `EraseSlack`, `SlackSoundness`,
+  and `Deriv/{Obstruction, Combos, Narrow, EraseProj}`.
+
+Of the ~9.6k lines removed, the re-tightening share on the final theorems' path is about
+3.3k lines (`Tighten`, `Collapse`, `HandlerErase`, most of `Global`, `GlobalRet`, and the
+re-tightening measure lemmas).  The rest was already superseded (views, network-ahead) and
+only kept alive by imports.
+
 ## Plan
 
 ### Phase A: the bisimulation without re-tightening (`Bisim/`)

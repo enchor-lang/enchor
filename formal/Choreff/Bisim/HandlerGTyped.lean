@@ -139,7 +139,7 @@ theorem gbisimH_recv_typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   have hStepM : Choreo.ChoreoStep F D [] (ctxP.fill (.app (.com p q) (.val (.const c p))))
       (.com p q) (ctxP.fill (.val (.const c q))) := .com p q ctxP _ _ hRedM hStpP hStpQ
   have hT' := Choreo.thm_preservation hWFF hWFD (by simp) _ _ _ hB.official.1 hStepM
-  have hT'' := Choreo.spineRetightAll_typed hWFF hWFD Θ.toList hT'
+  have hT'' := hT'
   have hQ''ty := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT'' q Q'' hQ''
   have hY'ty := hc.source_typed hWFFn hWFDn (by simpa [projCtx] using hQ''ty)
   -- replay it on the network process: no silent step first, and the same result

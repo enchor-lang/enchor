@@ -33,13 +33,17 @@ import Choreff.Prophecy.Projection
 
 import Choreff.Steps
 
-import Choreff.BotSlack
-import Choreff.SlackSoundness
-import Choreff.EraseSlack
+-- pn-tight (PN_TIGHT_PORT.md, phase C pending): the slack counterexamples' witnesses are
+-- untypable under pn-tight typing, so these three do not build yet.
+-- import Choreff.BotSlack
+-- import Choreff.SlackSoundness
+-- import Choreff.EraseSlack
 import Choreff.Prophecy.Par
 import Choreff.Prophecy.Completeness
 import Choreff.Prophecy.Soundness
 import Choreff.Prophecy.ProjCompleteness
+import Choreff.Prophecy.ProjSubstEq
+import Choreff.PnTight
 
 -- Experiment (branch derivation-epp): EPP by induction on typing derivations
 import Choreff.Deriv.Syntax
@@ -47,37 +51,23 @@ import Choreff.Deriv.Typing
 import Choreff.Deriv.Semantics
 import Choreff.Deriv.Projection
 import Choreff.Deriv.Annots
-import Choreff.Deriv.Obstruction
+-- pn-tight (phase C): `Obstruction`'s witness widens a λ's row by subtyping, which is no
+-- longer allowed; `Combos`, `Narrow` and `EraseProj` build on it.
+-- import Choreff.Deriv.Obstruction
 import Choreff.Deriv.SlackResolved
 import Choreff.Deriv.ProjT
-import Choreff.Deriv.Combos
-import Choreff.Deriv.Narrow
-import Choreff.Deriv.EraseProj
+-- import Choreff.Deriv.Combos
+-- import Choreff.Deriv.Narrow
+-- import Choreff.Deriv.EraseProj
 
--- Deadlock freedom via network confluence (branch derivation-epp)
-import Choreff.Bisim.Tighten
-import Choreff.Bisim.Collapse
-import Choreff.Bisim.Transport
-import Choreff.Bisim.NoHandle
-import Choreff.Bisim.Simulation
-import Choreff.Bisim.HandlerErase
-import Choreff.Bisim.Global
+-- The weak bisimulation and deadlock freedom with handlers (branch handler-muoffer, pn-tight)
 import Choreff.Bisim.OfferNe
-import Choreff.Bisim.Soundness
-import Choreff.Bisim.Bisimulation
-import Choreff.Bisim.GlobalSound
-import Choreff.Bisim.GlobalBisim
-import Choreff.Bisim.GlobalRet
-import Choreff.Bisim.GlobalAhead
-import Choreff.Bisim.GlobalAheadSound
-import Choreff.Bisim.HandlerTight
+import Choreff.Bisim.Core
 import Choreff.Bisim.HandlerGSound
 import Choreff.Bisim.HandlerGBisim
 import Choreff.Bisim.RecvTrack
 import Choreff.Bisim.HandlerGTyped
 import Choreff.Bisim.HandlerGDF
--- `Bisim/HandlerSound.lean` (GRelA soundness with handlers) is superseded on branch
--- `handler-muoffer` and not built; see the note at its top.
 import Choreff.DF.Measure
 import Choreff.DF.Determinism
 import Choreff.DF.Nodup
