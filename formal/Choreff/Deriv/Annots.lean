@@ -200,9 +200,9 @@ theorem OkP_degFrame_fill (df : Prophecy.DegenerateFrame) (X : Proc) :
         | _ => True) ∧ OkP O X := by
   cases df <;> simp [Prophecy.DegenerateFrame.fill, OkP, OkV, OkB] <;> tauto
 
-/-- The step does not narrow a λ annotation.  `narrow` (branch `global-tight`) is the
-one prophecy rule that changes an annotation; everything in this file is about the
-relation without it. -/
+/-- The step does not narrow a λ annotation.  `narrow` (branch `global-tight`) was the
+one prophecy rule that changed an annotation; it is gone under pn-tight typing, so this
+now always holds for a `ProphecyRed` step. -/
 def NoNarrow (P P' : Proc) : Prop :=
   ∀ τ τ' B Q, P = .app (.val (.lam τ B)) Q → P' = .app (.val (.lam τ' B)) Q → τ' = τ
 
@@ -211,9 +211,6 @@ theorem OkP_prophecyRed (hbot : O .bot) {Θ : Network.PCtx} {Γ : Network.TyCtx}
     (hStep : Prophecy.ProphecyRed [] [] Θ Γ ē P P') (hNN : NoNarrow P P') (h : OkP O P) :
     OkP O P' := by
   cases hStep with
-  | narrow τ τ' B Q _ _ _ =>
-      have := hNN τ τ' B Q rfl rfl
-      subst this; exact h
   | compute _ _ hRed => exact OkP_procRed O hbot hRed h
   | prune q brs brs' hSub _ =>
       exact (OkB_iff O brs').mpr fun x hx => (OkB_iff O brs).mp h x (hSub.subset hx)

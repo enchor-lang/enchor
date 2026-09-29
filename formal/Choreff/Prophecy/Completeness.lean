@@ -908,54 +908,6 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           subst ht'
           exact .app Θ [] _ _ .bot τ ē hFun hArg'
       · cases hRed <;> exact absurd rfl hμ
-  | narrow τ₀ τ' B Q hs hp hSide =>
-      rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hRed, -, -⟩
-      · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
-      · -- the labelled step is in the argument; fire it under the unnarrowed λ,
-        -- then narrow again
-        obtain ⟨t'', hFun'', hArg''⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hY₁
-        obtain ⟨_ē3, _τ3, hSubL, -⟩ := Network.lem_inv_lam FSig D Θ [] _ _ _ _ hFun''
-        obtain ⟨_a, _b, _c, hEq3, hDomT, -, -⟩ := Network.lem_TySub_inv_arrow_left hSubL
-        obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq3
-        have hQ₁t : ∀ (ρ : List Effect) (s : Ty), Network.TySub Θ s τ' →
-            TypedN FSig D Θ [] Q s ρ → TypedN FSig D Θ [] Q₁ s ρ := by
-          intro ρ s hst hQs
-          rcases step_result_typed hWFF hWFD hQs hQ₁ hArg'' with hOk | ⟨q, c, rfl, rfl⟩
-          · exact hOk
-          · have hc := TySub.base_left (lem_inv_const hArg'') rfl
-            subst hc
-            have htb := TySub.base_left hDomT rfl
-            rw [htb] at hst
-            have hsb := TySub.base_right hst rfl
-            subst hsb
-            have hPnρ := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hQs).2
-            exact .sub Θ [] _ _ _ [] ρ (.const Θ [] c) (Network.TySub.base _)
-              ⟨List.nil_subset _, hPnρ⟩
-        obtain ⟨ē'', hSub'', hQty⟩ := hSide
-        have hQ₁ty : TypedN FSig D Θ [] Q₁ τ' ē'' :=
-          hQ₁t _ _ (Network.TySub.refl Θ τ' hp) hQty
-        -- the unnarrowed λ, typed at `τ₀ →^ē τ`
-        have hPnR := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ τ ē hP
-        obtain ⟨t, hL, -⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ Q τ ē hP
-        obtain ⟨e₀, b, hsub, hB⟩ := Network.lem_inv_lam FSig D _ _ _ _ _ _ hL
-        obtain ⟨_, _, _, heq, -, hb, he⟩ := Network.lem_TySub_inv_arrow_left hsub
-        cases heq
-        have hp₀ := (Network.lem_TySub_pn_both Θ hs).2
-        have hpb := (Network.lem_TySub_pn_both Θ hb).1
-        have hpe : Network.pnEffRow e₀ ⊆ Θ := (Network.lem_pnEffRow_mono he.1).trans he.2
-        have hL' : TypedN FSig D Θ [] (.val (.lam τ₀ B)) (.arrow τ₀ ē τ) ē :=
-          .sub _ _ _ _ _ [] ē
-            (.abs _ _ _ _ _ _ hB (by
-              simp only [Network.pnTy]
-              exact Finset.union_subset (Finset.union_subset hp₀ hpb) hpe))
-            (.arrow _ _ _ _ _ _ (Network.TySub.refl Θ τ₀ hp₀) hb he)
-            ⟨by simp, he.2⟩
-        refine ⟨.app (.val (.lam τ₀ B)) Q₁, ?_, ?_, Or.inr ?_⟩
-        · simpa [Network.Frame.fill] using
-            Network.ProcStep.under_frame (Network.Frame.appR (.lam τ₀ B)) hQ₁
-        · exact .app _ _ _ _ _ _ _ hL' (.sub _ _ _ _ _ _ _ hQ₁ty hs ⟨hSub'', hPnR.2⟩)
-        · exact .narrow τ₀ τ' B Q₁ hs hp ⟨ē'', hSub'', hQ₁ty⟩
-      · cases hRed <;> exact absurd rfl hμ
   | handleRet Q hd hSide =>
       rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hRed, -, -⟩
       · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))

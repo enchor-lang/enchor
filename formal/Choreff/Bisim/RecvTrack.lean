@@ -88,9 +88,6 @@ theorem ProphecyRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D
   | bottom P0 =>
       obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_recv_appR hP.symm (by simp)
       exact ⟨rest ++ [.appR (.lam .bot (.val .bot))], by rw [Network.EvalCtx.fill_snoc]; rfl⟩
-  | narrow τ₀ τ' B Q _ _ _ =>
-      obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_recv_appR hP.symm (by simp)
-      exact ⟨rest ++ [.appR (.lam τ' B)], by rw [Network.EvalCtx.fill_snoc]; rfl⟩
   | handleRet Q hd hSide =>
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · rw [Network.EvalCtx.fill_nil] at hP; simp [recvRedex] at hP

@@ -45,28 +45,6 @@ theorem prophecyRed_preservation
       -- provided at least one survives (`NTOffer` needs a non-empty list).
       obtain ⟨hp, -, hBrs⟩ := Network.lem_inv_offer FSig D Θ Γ q brs τ ē hR
       exact .offer Θ Γ q brs' τ ē hp hNe (fun l P hmem => hBrs l P (hSub.subset hmem))
-  | narrow τ₀ τ' B Q hs hp hQ =>
-      -- (λ x:τ₀. B) Q : τ | ē  ⟹  (λ x:τ'. B) Q : τ | ē: narrow `B`'s context
-      obtain ⟨ē', hē', hQ'⟩ := hQ
-      have hPnR := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ τ ē hR
-      obtain ⟨t, hL, -⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ Γ _ Q τ ē hR
-      obtain ⟨e₀, b, hsub, hB⟩ := Network.lem_inv_lam FSig D _ _ _ _ _ _ hL
-      obtain ⟨_, _, _, heq, -, hb, he⟩ := Network.lem_TySub_inv_arrow_left hsub
-      cases heq
-      have hB' : TypedN FSig D Θ (τ' :: Γ) B b e₀ :=
-        Network.narrowing hB
-          (List.Forall₂.cons (Or.inr ⟨hs, hp⟩) (List.forall₂_same.mpr (fun _ _ => Or.inl rfl)))
-      have hpb := (Network.lem_TySub_pn_both Θ hb).1
-      have hpe : Network.pnEffRow e₀ ⊆ Θ := (Network.lem_pnEffRow_mono he.1).trans he.2
-      have hL' : TypedN FSig D Θ Γ (.val (.lam τ' B)) (.arrow τ' ē τ) ē :=
-        .sub _ _ _ _ _ [] ē
-          (.abs _ _ _ _ _ _ hB' (by
-            simp only [Network.pnTy]
-            exact Finset.union_subset (Finset.union_subset hp hpb) hpe))
-          (.arrow _ _ _ _ _ _ (Network.TySub.refl Θ τ' hp) hb he)
-          ⟨by simp, he.2⟩
-      exact .app _ _ _ _ _ _ _ hL'
-        (.sub _ _ _ _ _ _ _ hQ' (Network.TySub.refl Θ τ' hp) ⟨hē', hPnR.2⟩)
   | muUnfold t q brs => exact Network.lem_mu_unfold_typed FSig D hWFF hWFD hR
   | bottom P0 =>
       -- ⊥ P₀ : τ | ē  ⟹  (λ x:⊥. ⊥) P₀ : τ | ē

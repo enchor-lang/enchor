@@ -753,61 +753,6 @@ theorem lem_varSub_TypedEC {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
   | sub ctx' τ1' τ2' τ1'' τ2'' ē1' ē2' ē1'' ē2'' hT1 hT2 hE1 hE2 hInner ih =>
       exact .sub _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih hΓ)
 
--- ─── Narrowing ──────────────────────────────────────────────────────────────
--- Typing survives replacing entries of the context by subtypes.  Needed by the
--- `narrow` prophecy rule (`Prophecy/Defs.lean`), which narrows a `let`-λ's domain.
-
-/-- `Γ'` is `Γ` with some entries replaced by subtypes. -/
-def NCtx (Θ : PCtx) (Γ' Γ : TyCtx) : Prop :=
-  List.Forall₂ (fun a b => a = b ∨ (TySub Θ a b ∧ Network.pnTy a ⊆ Θ)) Γ' Γ
-
-theorem NCtx.cons {Θ : PCtx} {Γ' Γ : TyCtx} (t : Ty) (h : NCtx Θ Γ' Γ) :
-    NCtx Θ (t :: Γ') (t :: Γ) := List.Forall₂.cons (Or.inl rfl) h
-
-theorem NCtx.lookup {Θ : PCtx} {Γ' Γ : TyCtx} (h : NCtx Θ Γ' Γ) :
-    ∀ {x : Nat} {t : Ty}, Γ[x]? = some t →
-      ∃ t', Γ'[x]? = some t' ∧ (t' = t ∨ (TySub Θ t' t ∧ Network.pnTy t' ⊆ Θ)) := by
-  induction h with
-  | nil => intro x t hx; simp at hx
-  | cons hab _ ih =>
-      intro x t hx
-      cases x with
-      | zero => simp at hx; subst hx; exact ⟨_, rfl, hab⟩
-      | succ n => exact ih (by simpa using hx)
-
-/-- **Narrowing**: a process typed in `Γ` is typed in any pointwise-narrower `Γ'`. -/
-theorem narrowing {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCtx} {P : Proc} {σ : Ty} {ē : List Effect}
-    (h : TypedN F D Θ Γ P σ ē) : ∀ {Γ' : TyCtx}, NCtx Θ Γ' Γ → TypedN F D Θ Γ' P σ ē := by
-  induction h with
-  | bot => intro _ _; exact .bot _ _
-  | var _ x τ hl hpn =>
-      intro Γ' hN
-      obtain ⟨t', hl', ht | ⟨hs, hp⟩⟩ := hN.lookup hl
-      · subst ht; exact .var _ _ _ _ hl' hpn
-      · exact .sub _ _ _ _ _ [] [] (.var _ _ _ _ hl' hp) hs ⟨by simp, by simp [Network.pnEffRow]⟩
-  | const => intro _ _; exact .const _ _ _
-  | send _ _ _ h1 h2 => intro _ _; exact .send _ _ _ _ h1 h2
-  | recv _ _ _ h1 h2 => intro _ _; exact .recv _ _ _ _ h1 h2
-  | abs _ τ _ _ _ _ hpn ih => intro _ hN; exact .abs _ _ _ _ _ _ (ih (hN.cons τ)) hpn
-  | app _ _ _ _ _ _ _ _ ih1 ih2 => intro _ hN; exact .app _ _ _ _ _ _ _ (ih1 hN) (ih2 hN)
-  | ite _ _ _ _ _ _ _ _ _ ih ih1 ih2 =>
-      intro _ hN; exact .ite _ _ _ _ _ _ _ (ih hN) (ih1 hN) (ih2 hN)
-  | choose _ _ _ _ _ _ hp _ ih => intro _ hN; exact .choose _ _ _ _ _ _ _ hp (ih hN)
-  | offer _ _ _ _ _ hp hne _ ih =>
-      intro _ hN; exact .offer _ _ _ _ _ _ hp hne (fun l P hm => ih l P hm hN)
-  | fix _ τ τ' ē _ _ hpn ih =>
-      intro _ hN; exact .fix _ _ _ _ _ _ (ih ((hN.cons _).cons τ)) hpn
-  | mu _ τk τ ē _ hk hpn hB _ ih =>
-      intro _ hN; exact .mu _ _ _ _ _ _ hk hpn hB (ih ((hN.cons _).cons τk))
-  | call _ _ _ _ _ _ _ h1 h2 h3 h4 => intro _ _; exact .call _ _ _ _ _ _ _ _ h1 h2 h3 h4
-  | handle _ _ _ hd _ _ _ h1 h2 h3 h4 h5 h6 h7 h8 _ _ _ ihE ihR ihP =>
-      intro _ hN
-      exact .handle _ _ _ _ _ _ _ _ h1 h2 h3 h4 h5 h6 h7 h8
-        (ihE ((hN.cons _).cons _)) (ihR (hN.cons _)) (ihP hN)
-  | raise _ _ _ _ h1 h2 h3 h4 h5 _ ih =>
-      intro _ hN; exact .raise _ _ _ _ _ h1 h2 h3 h4 h5 (ih hN)
-  | sub _ _ _ _ _ _ _ hs he ih => intro _ hN; exact .sub _ _ _ _ _ _ _ (ih hN) hs he
-
 end Choreff.Network
 
 namespace Choreff.Prophecy
@@ -1205,7 +1150,6 @@ theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : List Effect}
   | commute Fr B P _ => cases Fr <;> simp [Network.Frame.fill] at hS
   | bottom _ => simp at hS
   | handleRet _ _ _ => simp at hS
-  | narrow _ _ _ _ _ _ _ => simp at hS
   | muUnfold _ _ _ => simp at hS
   | botLam => simp only [Proc.val.injEq] at hS; exact ⟨.inl hS, rfl⟩
   | botVar i hΓ => simp only [Proc.val.injEq] at hS; exact ⟨.inr ⟨i, hS, hΓ⟩, rfl⟩

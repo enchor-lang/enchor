@@ -433,10 +433,6 @@ theorem ProphecyRed.offer_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : 
       obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_offer_appR hP.symm
       exact ⟨rest ++ [.appR (.lam .bot (.val .bot))], brs,
         by rw [Network.EvalCtx.fill_snoc]; rfl, List.Sublist.refl _⟩
-  | narrow τ₀ τ' B Q _ _ _ =>
-      obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_offer_appR hP.symm
-      exact ⟨rest ++ [.appR (.lam τ' B)], brs,
-        by rw [Network.EvalCtx.fill_snoc]; rfl, List.Sublist.refl _⟩
   | handleRet Q hd hSide =>
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · rw [Network.EvalCtx.fill_nil] at hP; simp at hP
@@ -655,10 +651,6 @@ theorem ProphecyRed.mu_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : Pro
   | bottom P0 =>
       obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_mu_appR hP.symm
       exact Or.inl ⟨rest ++ [.appR (.lam .bot (.val .bot))], t, brs,
-        by rw [Network.EvalCtx.fill_snoc]; rfl, rfl⟩
-  | narrow τ₀ τ' B Q _ _ _ =>
-      obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_mu_appR hP.symm
-      exact Or.inl ⟨rest ++ [.appR (.lam τ' B)], t, brs,
         by rw [Network.EvalCtx.fill_snoc]; rfl, rfl⟩
   | handleRet Q hd hSide =>
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
@@ -957,38 +949,6 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         | pHandle ctx hd' v sig hNB hSigMem hSigName =>
             -- the body raises the handled effect, which the side condition forbids
             exact absurd (raise_in_effRow hWFF hWFD ctx hd.eff v hNB hQty) hNotIn
-  | narrow τ₀ τ' B Q hs hp hSide =>
-      obtain ⟨ē', hSub', hQty⟩ := hSide
-      rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hR, -, hVQ⟩
-      · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
-      · -- the step is in the argument: the narrowed side takes it too, and narrows again
-        refine Or.inr (Or.inl ⟨.app (.val (.lam τ' B)) Q₁, ?_, Or.inr ?_⟩)
-        · simpa [Network.Frame.fill] using
-            Network.ProcStep.under_frame (Network.Frame.appR (.lam τ' B)) hQ₁
-        · obtain ⟨t, hFun, hArg⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ τ ē hP₁
-          refine .narrow τ₀ τ' B Q₁ hs hp ⟨ē', hSub', ?_⟩
-          rcases step_result_typed hWFF hWFD hQty hQ₁ hArg with hOk | ⟨q, c, rfl, hA⟩
-          · exact hOk
-          · -- a bare `recv` redex received a constant; the domains are then all
-            -- that constant's base type
-            obtain ⟨e₀, b, hsub, -⟩ := Network.lem_inv_lam FSig D _ _ _ _ _ _ hFun
-            obtain ⟨_, _, _, heq, hdom, -, -⟩ := Network.lem_TySub_inv_arrow_left hsub
-            cases heq
-            have hc := TySub.base_left (lem_inv_const (hA ▸ hArg)) rfl
-            subst hc
-            have h0 := TySub.base_left hdom rfl
-            subst h0
-            have h1 := TySub.base_right hs rfl
-            subst h1
-            have hPnρ := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hQty).2
-            rw [hA]
-            exact .sub Θ [] _ _ _ [] ē' (.const Θ [] c) (Network.TySub.base _)
-              ⟨List.nil_subset _, hPnρ⟩
-      · match Q, hVQ with
-        | .val w, _ =>
-            cases hR with
-            | pApp _ _ _ =>
-                exact Or.inr (Or.inl ⟨_, .step _ _ [] _ (.pApp τ' B w), Or.inl rfl⟩)
   | bottom Q =>
       rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hR, -, hVQ⟩
       · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
@@ -1469,33 +1429,6 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           | mk e tx tk be tr br =>
               simpa [Network.shiftHandler, Network.Handler.retVarTy, Network.Handler.retBody]
                 using this
-      | narrow τ₀ τ'' B Q hs hp hSide =>
-          obtain ⟨ē'', hSub'', hQty⟩ := hSide
-          obtain ⟨ctx₂, rfl, hQ⟩ := Network.EvalCtx.fill_raise_appR_shape hEq.symm
-          have hNB₂ : eff ∉ ctx₂.boundHandlers := fun hm =>
-            hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
-          obtain ⟨ctx', v', hB, hNB', hval, hcont⟩ :=
-            ih rfl (ctx := ctx₂ ++ [.appR (.lam τ'' B)])
-              (by rw [Network.EvalCtx.fill_snoc, ← hQ]; rfl)
-              (fun hm => by
-                rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
-                · exact hNB₂ h1
-                · simp [Network.EvalCtx.boundHandlers] at h2)
-          refine ⟨ctx', v', hB, hNB', hval, fun τret hFill => ?_⟩
-          have hT : Network.TypedN FSig D Θ (τret :: [])
-              ((Network.shiftEvalCtx 0 1 (ctx₂ ++ [Network.Frame.appR (.lam τ₀ B)])).fill
-                (.val (.var 0))) τ' ē' := by
-            refine raise_fill_typed hWFF hWFD ?_ hFill
-            rw [Network.EvalCtx.fill_snoc, ← hQ]
-            exact hX
-          have hTside : Network.TypedN FSig D Θ (τret :: [])
-              ((Network.shiftEvalCtx 0 1 ctx₂).fill (Proc.val (Network.Val.var 0))) τ'' ē'' :=
-            raise_fill_typed hWFF hWFD (by rw [hQ] at hQty; exact hQty) hFill
-          refine .step _ τ' ē' _ _ _ hT ?_ (hcont τret hFill)
-          rw [Network.shiftEvalCtx_snoc, Network.EvalCtx.fill_snoc,
-            Network.shiftEvalCtx_snoc, Network.EvalCtx.fill_snoc]
-          simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill]
-          exact .narrow _ _ _ _ hs hp ⟨ē'', hSub'', hTside⟩
       | bottom Q =>
           obtain ⟨ctx₂, rfl, hQ⟩ := Network.EvalCtx.fill_raise_appR_shape hEq.symm
           have hNB₂ : eff ∉ ctx₂.boundHandlers := fun hm =>

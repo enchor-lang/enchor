@@ -324,12 +324,6 @@ theorem prophecyRed_subst
       | mk e tx tk be tr br =>
           simpa [Network.substHandler, Network.Handler.retVarTy, Network.Handler.retBody]
             using this
-  | narrow τ₀ τ' B Q hs hp hQ =>
-      apply Or.inl
-      obtain ⟨ē', hSubset, hQ'⟩ := hQ
-      simp only [substProc, substVal]
-      exact .narrow _ _ _ _ hs hp ⟨ē', hSubset,
-        Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ Q v τ' τ₂ ē' ē₂ hQ' hv⟩
   | bottom R =>
       apply Or.inl
       simp only [substProc, substVal]
@@ -659,11 +653,6 @@ theorem prophecyRed_shift
       | mk e tx tk be tr br =>
           simpa [Network.shiftHandler, Network.Handler.retVarTy, Network.Handler.retBody]
             using this
-  | narrow τ₀ τ' B Q hs hp hQ =>
-      obtain ⟨ē', hSubset, hQ'⟩ := hQ
-      simp only [Network.shiftProc, Network.shiftVal]
-      exact .narrow _ _ _ _ hs hp ⟨ē', hSubset,
-        Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ Q τ' ē' hQ'⟩
   | bottom R =>
       simp only [Network.shiftProc, Network.shiftVal]
       exact .bottom _
@@ -896,35 +885,6 @@ theorem raise_prophecy_aux
               exact ProphecyProcRedStar.single
                 (.step _ _ .hole τ ē (.hole _ τ ē) (by simpa [DegenerateCtx.tyCtx] using hT)
                   (.bottom _))
-      | narrow τ₀ τ' B Q hs hp hQ =>
-          -- `(λ x:τ₀. B) Q` with the raise inside `Q`: only the λ's annotation changes
-          have hē₁ : ē₁ ⊆ ē := TypedDegenerateCtx.hole_effRow_sub hCtx
-          obtain ⟨ctx₀, rfl, hP0⟩ := Network.EvalCtx.fill_raise_appR_shape hEq
-          simp only [DegenerateCtx.tyCtx, List.nil_append] at hR hQ
-          obtain ⟨ē', hSubset, hQ'⟩ := hQ
-          refine ⟨ctx₀ ++ [.appR (.lam τ' B)], v, τ, ?_, ?_, .refl _, ?_⟩
-          · intro hMem
-            refine hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl ?_))
-            exact ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem).elim id
-              (by simp [Network.EvalCtx.boundHandlers])
-          · rw [Network.EvalCtx.fill_snoc, ← hP0]; rfl
-          · intro τret hFill
-            have hTside : Network.TypedN FSig D Θ (τret :: Γ)
-                ((Network.shiftEvalCtx 0 1 ctx₀).fill (Proc.val (Network.Val.var 0))) τ' ē' :=
-              raise_fill_typed hWFF hWFD (by rw [← hP0]; exact hQ') hFill
-            have hWhole : Network.TypedN FSig D Θ Γ
-                ((ctx₀ ++ [Network.Frame.appR (.lam τ₀ B)]).fill
-                  (Proc.raise eff (Proc.val v))) τ ē := by
-              rw [hEq]
-              exact Prophecy.TypedDegenerateCtx.fill_typed hWFF hWFD hCtx _
-                (by simpa [DegenerateCtx.tyCtx] using hR)
-            have hT := raise_fill_typed hWFF hWFD hWhole hFill
-            rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
-              Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc] at *
-            simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill] at hT ⊢
-            exact ProphecyProcRedStar.single
-              (.step _ _ .hole τ ē (.hole _ τ ē) (by simpa [DegenerateCtx.tyCtx] using hT)
-                (.narrow _ _ _ _ hs hp ⟨ē', fun x hx => hē₁ (hSubset hx), hTside⟩))
       | handleRet P0 hd hSide =>
           -- `handle P₀ hd` with the raise inside `P₀`: the handler frame becomes
           -- the `(λ x:τ_r. P_ret) •` frame, and the raise is untouched
@@ -1638,35 +1598,6 @@ theorem raise_prophecy_converse_aux
           exact absurd hEq (Network.EvalCtx.fill_raise_ne_val ctx _ _ _)
       | botVar _ _ =>
           exact absurd hEq (Network.EvalCtx.fill_raise_ne_val ctx _ _ _)
-      | narrow τ₀ τ' B Q hs hp hQ =>
-          -- the contractum is `(λ x:τ'. B) Q`, so the raise sits in `Q`; the source
-          -- differs only in the λ's annotation
-          obtain ⟨ē', hSubset, hQ'⟩ := hQ
-          obtain ⟨ctx₀, rfl, hP0⟩ := Network.EvalCtx.fill_raise_appR_shape hEq
-          have hē₁ : ē₁ ⊆ ē := TypedDegenerateCtx.hole_effRow_sub hCtx
-          refine Or.inr ⟨ctx₀ ++ [.appR (.lam τ₀ B)], v, τ, ?_, ?_, .refl _, ?_⟩
-          · intro hMem
-            refine hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl ?_))
-            exact ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hMem).elim id
-              (by simp [Network.EvalCtx.boundHandlers])
-          · rw [Network.EvalCtx.fill_snoc, ← hP0]; rfl
-          · intro τret hFill
-            have hTside : Network.TypedN FSig D Θ (τret :: Γ)
-                ((Network.shiftEvalCtx 0 1 ctx₀).fill (Proc.val (Network.Val.var 0))) τ' ē' :=
-              raise_fill_typed hWFF hWFD (by rw [← hP0]; exact hQ') hFill
-            have hWhole : Network.TypedN FSig D Θ Γ
-                ((ctx₀ ++ [Network.Frame.appR (.lam τ₀ B)]).fill
-                  (Proc.raise eff (Proc.val v))) τ ē := by
-              rw [Network.EvalCtx.fill_snoc, ← hP0]
-              exact Prophecy.TypedDegenerateCtx.fill_typed hWFF hWFD hCtx _
-                (by simpa [DegenerateCtx.tyCtx] using hR)
-            have hT := raise_fill_typed hWFF hWFD hWhole hFill
-            rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
-              Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc] at *
-            simp only [Network.shiftFrame, Network.shiftVal, Network.Frame.fill] at hT ⊢
-            exact ProphecyProcRedStar.single
-              (.step _ _ .hole τ ē (.hole _ τ ē) (by simpa [DegenerateCtx.tyCtx] using hT)
-                (.narrow _ _ _ _ hs hp ⟨ē', fun x hx => hē₁ (hSubset hx), hTside⟩))
       | handleRet P0 hd hSide =>
           -- the contractum is `(λ x:τ_r. P_ret) P₀`, so the raise sits in `P₀`;
           -- the source is the `handle` frame around the same raise
@@ -1873,7 +1804,6 @@ theorem raise_prophecy_converse_aux
                       (.step _ _ [] .silent hProcRed))
                 | prune _ _ _ _ _ => simp at hT
                 | handleRet _ _ _ => simp at hT
-                | narrow _ _ _ _ _ _ _ => simp at hT
                 | muUnfold _ _ _ => cases hT
                 | bottom _ => simp at hT
                 | botLam =>
@@ -2017,7 +1947,6 @@ theorem raise_prophecy_converse_aux
                         (.step _ _ [] .silent hProcRed)
                 | prune _ _ _ _ _ => simp at hT
                 | handleRet _ _ _ => simp at hT
-                | narrow _ _ _ _ _ _ _ => simp at hT
                 | muUnfold _ _ _ => cases hT
                 | bottom _ => simp at hT
                 | botLam => exact absurd rfl (hV' _)
