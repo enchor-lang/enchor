@@ -116,6 +116,41 @@ Of the ~9.6k lines removed, the re-tightening share on the final theorems' path 
 re-tightening measure lemmas).  The rest was already superseded (views, network-ahead) and
 only kept alive by imports.
 
+## Phase B: done
+
+The build is green (740 jobs).  The final theorems still use standard axioms only.  The
+prophecy relation is down to `compute`, `prune`, `commute`, `handleRet`, `bottom`,
+`botVar` and `muUnfold`.  Net −2.7k lines.
+
+| step | commit | what went |
+|---|---|---|
+| B1 `narrow` | `8aa60fa` | the constructor, its `ProphecyRedNC` twin, the `NCtx`/narrowing section of `Ctx` (−339) |
+| B2 `retype` | `9ece261` | reverse of `3d803b1` (the retype/ann rules, erasure lockstep, value inversions up to erasure) and `Network/Erase.lean`; `step_result_typed_of` kept for `HandlerGTyped` (−1.3k) |
+| B3 `botLam` | `1f39a18` | `proj_choreo_subst_red`/`proj_val_subst_red` and the whole collapse toolkit (`ProjSubst.lean` is now ~100 lines: `RedStarAt`, `.rfl'`/`.trans`/`.ofRed`/`.lam`, `prophecy_sub_star`); the constructor and its `ProphecyRedNC` twin (−1.35k) |
+
+B3 details:
+- `ProjCompleteness` uses `proj_choreo_subst_redAt` (`ProjSubstEq.lean`).  This is
+  `proj_subst_eq` stated as a `RedStarAt` by reflexivity, at the five former
+  `proj_choreo_subst_red` sites.
+- `projection_normal_step` needed no change: it never used the `⇝*` lemma.
+- `ProphecyRed.from_val` now says "only `botVar` fires on a value", and so do
+  `ParRed.val_target_bot`/`val_source_lam`.  Their `λ⊥.⊥` branches are gone.
+  `ProphecyRed.from_val_lam` was unused and is deleted.
+
+**`muBot` stays.**  It is a real network rule, not a prophecy rule.  Its only use,
+`outScope_handler_chain`'s `merge_bot` case, is unreachable for typed choreographies:
+- `p ∉ pn(M)` and pn-tightness give `p ∉ pnTy tr`;
+- `TkTight` handles `tk`;
+- `tx` is the signature's argument type.
+
+Removing `muBot` would still mean:
+- threading typing into `outScope_handler_chain`;
+- a reachable-network invariant ("no `μk.⊥`") on the soundness side (`Core`'s
+  observer case), because networks are only `⇝*`-related to projections.
+
+That is new work in the network language for no gain in the final theorems, so it is left
+as is.
+
 ## Plan
 
 ### Phase A: the bisimulation without re-tightening (`Bisim/`)
