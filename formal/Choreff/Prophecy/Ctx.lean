@@ -1155,12 +1155,12 @@ theorem TypedDegenerateCtx.inv_fix
         ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩ hCore⟩
   | _ => simp at hO
 
--- `botLam` and `botVar` are the only prophecy rules with a value on the left:
--- `compute` needs a `ProcRed` (and no silent rule reduces a value), `prune` an
--- `offer`, `commute` a frame fill, and `bottom` an application.  Both land on `⊥`.
+-- `botVar` is the only prophecy rule with a value on the left: `compute` needs a
+-- `ProcRed` (and no silent rule reduces a value), `prune` an `offer`, `commute` a
+-- frame fill, and `bottom` an application.  It lands on `⊥`.
 theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : List Effect}
     {w : Network.Val} {X : Proc} (h : ProphecyRed FSig D Θ Γ ē (.val w) X) :
-    (w = .lam .bot (.val .bot) ∨ ∃ i, w = .var i ∧ Γ[i]? = some .bot) ∧ X = .val .bot := by
+    (∃ i, w = .var i ∧ Γ[i]? = some .bot) ∧ X = .val .bot := by
   generalize hS : (Proc.val w) = S at h
   cases h with
   | compute R R' hRed => subst hS; cases hRed
@@ -1169,20 +1169,11 @@ theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : List Effect}
   | bottom _ => simp at hS
   | handleRet _ _ _ => simp at hS
   | muUnfold _ _ _ => simp at hS
-  | botLam => simp only [Proc.val.injEq] at hS; exact ⟨.inl hS, rfl⟩
-  | botVar i hΓ => simp only [Proc.val.injEq] at hS; exact ⟨.inr ⟨i, hS, hΓ⟩, rfl⟩
-
-/-- A value that is neither a `⊥`-folding λ nor a variable has no root prophecy step. -/
-theorem ProphecyRed.from_val_lam {Γ : Network.TyCtx} {ē : List Effect}
-    {t : Ty} {B : Proc} {X : Proc} (h : ProphecyRed FSig D Θ Γ ē (.val (.lam t B)) X) :
-    t = .bot ∧ B = .val .bot ∧ X = .val .bot := by
-  obtain ⟨hw | ⟨i, hi, -⟩, rfl⟩ := ProphecyRed.from_val h
-  · cases hw; exact ⟨rfl, rfl, rfl⟩
-  · cases hi
+  | botVar i hΓ => simp only [Proc.val.injEq] at hS; exact ⟨⟨i, hS, hΓ⟩, rfl⟩
 
 -- If a context's fill is a value then the context is `lam`/`fix`, or the redex
--- is the `botLam` value itself; either way filling with the contractum is again
--- a value.
+-- is a `⊥`-typed variable (`botVar`); either way filling with the contractum is
+-- again a value.
 theorem DegenerateCtx.fill_val_of_fill_val {Γ : Network.TyCtx} {ē : List Effect}
     {C : DegenerateCtx} {R R' : Proc} {w : Network.Val}
     (hStep : ProphecyRed FSig D Θ Γ ē R R') (hw : C.fill R = .val w) :

@@ -1,5 +1,6 @@
 import Choreff.Prophecy.Projection
 import Choreff.Prophecy.Completeness
+import Choreff.Prophecy.ProjSubstEq
 
 /-!
 # Projection completeness (`thm:projection-completeness`)
@@ -389,15 +390,15 @@ theorem proj_letVal_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   | letIn_in _ _ _ _ P1 P2 hp h1 h2 =>
       cases h1 with
       | val _ _ w hw =>
-          have hsub := (proj_choreo_subst_red (Θ := Θn) F D hWFF hWFD hWFFn hWFDn Θ Γ ty v r hTV w hw
-            [] m P2 (by simpa using h2) Q' (by simpa using hQ')).1
+          have hsub := (proj_choreo_subst_redAt (FSig := projCEffSigs F) (Dn := D_n) (Θ := Θn) Θ Γ ty v r hTV w hw
+            [] m P2 (by simpa using h2) Q' (by simpa using hQ'))
           refine ⟨fun _ => ⟨_, .pApp _ P2 w, by simpa using hsub⟩, fun hn => absurd ?_ hn⟩
           simpa [pnChoreo] using hp
   | letIn_obs _ _ _ _ _ hp h2 =>
       simp only [pnChoreo, not_or] at hp
       have hw := lem_proj_bot_val_typed hTV hWFF hWFD hΓ hp.2
-      have hsub := (proj_choreo_subst_red (Θ := Θn) F D hWFF hWFD hWFFn hWFDn Θ Γ ty v r hTV
-        .bot hw [] m (Network.shiftProc 0 1 Q) (by simpa using h2) Q' (by simpa using hQ')).1
+      have hsub := (proj_choreo_subst_redAt (FSig := projCEffSigs F) (Dn := D_n) (Θ := Θn) Θ Γ ty v r hTV
+        .bot hw [] m (Network.shiftProc 0 1 Q) (by simpa using h2) Q' (by simpa using hQ'))
       simp only [List.length_nil, Network.lem_subst_shift_cancel] at hsub
       refine ⟨fun hin => absurd hin ?_, fun _ => hsub⟩
       simp only [Finset.mem_union, not_or]; exact hp
@@ -586,8 +587,8 @@ theorem proj_return_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       ProjChoreo F D hWFF hWFD r (h.retVarTy :: Γ) h.retBody R →
       RedStarAt (projCEffSigs F) D_n Θn (Network.substProc 0 w R) Q' := by
     intro w R hw hR
-    simpa using (proj_choreo_subst_red (Θ := Θn) F D hWFF hWFD hWFFn hWFDn _ Γ h.retVarTy v r
-      hTV w hw [] h.retBody R (by simpa using hR) Q' (by simpa using hQ')).1
+    simpa using (proj_choreo_subst_redAt (FSig := projCEffSigs F) (Dn := D_n) (Θ := Θn) _ Γ h.retVarTy v r
+      hTV w hw [] h.retBody R (by simpa using hR) Q' (by simpa using hQ'))
   cases hQ with
   | handle_in _ _ _ PM nh hps hM hh =>
       refine ⟨fun _ => ?_, fun hn => absurd (List.mem_toFinset.mpr hps) hn⟩
@@ -763,7 +764,7 @@ theorem proj_handle_cont_in {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx}
 * In scope (`r ∈ p̄`): the projected handler catches the projected raise for real
   (`pHandle`).  The network's continuation `K` then `⇝*`-reaches the projection of
   `cont` (`proj_handle_cont_in`, where `botVar` is needed), and the two substitutions
-  are matched by `proj_choreo_subst_red`.
+  are equal (`proj_subst_eq`).
 * Out of scope: the handled body only mentions `p̄`, so its projection is `⊥`; the
   `fix` projection unrolls and is pruned to the effect clause at `x := ⊥` with the
   dummy continuation, which is exactly `⟦cont⟧_r`.
@@ -845,12 +846,12 @@ theorem proj_handle_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       [h.contVarTy] h.effBody E (by simpa using hE)
     simp only [List.singleton_append, List.length_singleton] at hQ1
     refine ⟨Q1, ?_, ?_⟩
-    · simpa using (proj_choreo_subst_red (Θ := Θ \ {r}) F D hWFF hWFD hWFFn hWFDn Θ Γ
+    · simpa using (proj_choreo_subst_redAt (FSig := projCEffSigs F) (Dn := D_n) (Θ := Θ \ {r}) Θ Γ
         h.effVarTy v r hv w hw [h.contVarTy] h.effBody E (by simpa using hE) Q1
-        (by simpa using hQ1)).1
-    · simpa using (proj_choreo_subst_red (Θ := Θ \ {r}) F D hWFF hWFD hWFFn hWFDn Θ Γ
+        (by simpa using hQ1))
+    · simpa using (proj_choreo_subst_redAt (FSig := projCEffSigs F) (Dn := D_n) (Θ := Θ \ {r}) Θ Γ
         h.contVarTy cont r hk kval hkv [] (Choreo.substChoreo 1 v h.effBody) Q1
-        (by simpa using hQ1) Q' (by simpa using hQ')).1
+        (by simpa using hQ1) Q' (by simpa using hQ'))
   have hkT := fun kval (hkv : ProjVal F D hWFF hWFD r Γ cont kval) =>
     proj_type_preservation F D hWFF hWFD hΓ D_n hDn hk r _ (.val _ _ _ hkv)
   cases hQ with

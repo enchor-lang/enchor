@@ -223,7 +223,6 @@ theorem OkP_prophecyRed (hbot : O .bot) {Θ : Network.PCtx} {Γ : Network.TyCtx}
       obtain ⟨hb, hh⟩ := h
       cases hd with
       | mk _ _ _ _ _ _ => exact ⟨⟨hh.2.2.2.1, hh.2.2.2.2⟩, hb⟩
-  | botLam => trivial
   | botVar => trivial
   | muUnfold t q brs =>
       exact OkP_subst O 0 _ _ ⟨hbot, OkP_shift O 0 1 (.mu t (.offer q brs)) h⟩

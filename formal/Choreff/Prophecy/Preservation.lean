@@ -87,22 +87,6 @@ theorem prophecyRed_preservation
       · exact .sub Θ Γ P0 _ _ ē' ē hP' (Network.TySub.refl Θ _ hPnP.1)
           ⟨hē'sub, hPnR.2⟩
   | botVar i hΓ => exact lem_var_bot_retype hΓ hR
-  | botLam =>
-      -- λ x:⊥. ⊥ : τ | ē  ⟹  ⊥ : τ | ē.  Inversion pins τ to an arrow whose
-      -- domain is below ⊥ and whose codomain is above ⊥, which is exactly what
-      -- `bot_unfold` followed by one `arrow` step needs.
-      obtain ⟨ēb, τb, hArrSub, hBody⟩ :=
-        Network.lem_inv_lam FSig D Θ Γ .bot (.val .bot) τ ē hR
-      have hBotTb : Network.TySub Θ .bot τb :=
-        Network.lem_inv_bot FSig D Θ (.bot :: Γ) τb ēb hBody
-      obtain ⟨t2, e2, t2', rfl, hDomSub, hCoSub, hEffSub⟩ :=
-        Network.lem_TySub_inv_arrow_left hArrSub
-      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ _ ē hR
-      refine .sub Θ Γ _ .bot (.arrow t2 e2 t2') [] ē (.bot Θ Γ) ?_
-        ⟨List.nil_subset _, hPn.2⟩
-      refine Network.TySub.trans _ _ _ Network.TySub.bot_unfold ?_
-      exact Network.TySub.arrow t2 .bot .bot t2' [] e2 hDomSub
-        (Network.TySub.trans _ _ _ hBotTb hCoSub) ⟨List.nil_subset _, hEffSub.2⟩
   | commute Fr B P hSide =>
       -- Split the frame off as a singleton `TypedEC`, then rebuild around ℬ.
       have hFill : (Network.EvalCtx.fill [Fr] (B.fill P)) = Fr.fill (B.fill P) := rfl

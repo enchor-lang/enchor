@@ -83,7 +83,6 @@ theorem ProphecyRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [recvRedex, Network.EvalCtx.fill_nil] at hP
       · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
-  | botLam => exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_recv_not_isVal
   | botVar _ _ => exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_recv_not_isVal
   | bottom P0 =>
       obtain ⟨rest, -, rfl⟩ := EvalCtx.fill_recv_appR hP.symm (by simp)

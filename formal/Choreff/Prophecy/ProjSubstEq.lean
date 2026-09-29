@@ -10,8 +10,8 @@ decision of the projection, and every merge, is the same before and after.  The 
 
     ⟦M[x := V]⟧_p = ⟦M⟧_p[x := ⟦V⟧_p]
 
-as an equation, replacing the `⇝*` of `proj_choreo_subst_red` (`ProjSubst.lean`), whose
-gap was a `⊥`-skeleton collapsing (the reason for `botLam`).
+as an equation.  It replaces the old `⇝*` version (`proj_choreo_subst_red`), whose gap
+was a `⊥`-skeleton collapsing; that gap is why the removed `botLam` rule existed.
 
 Only `V`'s typing is needed (not `M`'s); `hT : pnTy T ⊆ pnVal Γ V` is the tightness
 of `V`, which `lem_pn_eq_val` supplies.
@@ -275,5 +275,18 @@ theorem proj_subst_eq
   ProjChoreo.inj_eq hQ (proj_choreo_subst_eq Θc Γ T V p hTV
     (Choreo.lem_pn_eq_val hWFF hWFD hTV).symm.subset v hPV Δ M PM hPM)
 
-end Choreff
+/-- `proj_subst_eq` in the `RedStarAt` shape of the old `proj_choreo_subst_red`: the
+substituted projection *is* the projection of the substitution, so no step is needed. -/
+theorem proj_choreo_subst_redAt {FSig : List Network.EffSig} {Dn : List Network.ProcDef}
+    {Θ : Network.PCtx}
+    (Θc : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
+    (hTV : Choreo.TypedC F D Θc Γ (.val V) T [])
+    (v : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v)
+    (Δ : List Choreo.Ty) (M : Choreo.Choreo) (PM : Network.Proc)
+    (hPM : ProjChoreo F D hWFF hWFD p (Δ ++ T :: Γ) M PM)
+    (Q : Network.Proc)
+    (hQ : ProjChoreo F D hWFF hWFD p (Δ ++ Γ) (Choreo.substChoreo Δ.length V M) Q) :
+    RedStarAt FSig Dn Θ (Network.substProc Δ.length v PM) Q := by
+  rw [proj_subst_eq hTV hPV Δ hPM hQ]; exact RedStarAt.rfl' _
 
+end Choreff
