@@ -2,19 +2,16 @@ import Choreff.Projection.Properties
 
 -- Projection under term substitution.
 --
--- The obvious equation `⟦M⟧_p[x := ⟦V⟧_p] = ⟦M[x := V]⟧_p` is FALSE; see
--- `Choreff/BotSlack.lean` for a closed, well-typed counterexample.  Projection
--- collapses a non-participating subterm all the way to `⊥`, while substituting
--- into an already-projected term only replaces the leaves, so the two sides can
--- differ by a `⊥`-skeleton (`λ⊥. ⊥` against `⊥`).  The slack is `pn(T) ⊄ pn(V)`,
--- which effect-row subsumption on an arrow type makes unavoidable.
+-- `M[x := V]` still *has* a projection, and that projection keeps the `offer` shape
+-- of `⟦M⟧_p`, with no network typing at all.  This is what the `ite`-observer merges
+-- need, and it is also the `letVal` case of projectability preservation.
 --
--- What is true splits in two:
---   (a) `M[x := V]` still *has* a projection, and that projection keeps the
---       `offer` shape of `⟦M⟧_p` — this file, with no network typing at all;
---   (b) `⟦M⟧_p[x := ⟦V⟧_p]` reduces to it by prophecy steps — `Prophecy/`.
--- (a) is what the `ite`-observer merges need, and it is also the `letVal` case
--- of projectability preservation.
+-- Under pn-tight typing the projection is moreover exactly `⟦M⟧_p[x := ⟦V⟧_p]`
+-- (`proj_subst_eq`, `Prophecy/ProjSubstEq.lean`).  Before pn-tight that equation was
+-- false: with `pn(T) ⊄ pn(V)`, which effect-row subsumption on an arrow type made
+-- unavoidable, the two sides could differ by a `⊥`-skeleton (`λ⊥. ⊥` against `⊥`).
+-- The deleted `BotSlack.lean` was a closed, well-typed counterexample, and the
+-- `botLam` prophecy rule bridged the gap.
 
 namespace Choreff
 

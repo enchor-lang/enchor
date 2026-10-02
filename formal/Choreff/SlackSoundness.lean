@@ -1,27 +1,15 @@
 import Choreff.Projection.Properties
 
 /-!
-# A counterexample to projection soundness (type slack in a `let`)
+# A counterexample to projection soundness: an early handler return
 
-**Status on branch `derivation-bisim`: resolved** by annotation-free blocking
-(`com_first` below).  The second counterexample (early `return`) still stands.
+**pn-tight.**  This file used to open with a first counterexample: type slack in a
+`let`, `let x : (Bool@r →_{[p]} Bool@r) = M₁ in com_{p,s} (true@p)` with `p ∉ pn(M₁)`.
+That witness is untypable under pn-tight typing
+(`PnTightExamples.SlackSoundness.untypable`), so it has been removed.  It had already
+been resolved on branch `derivation-bisim` by annotation-free blocking.
 
-    M  =  let x : (Bool@r →_{[p]} Bool@r) = M₁ in com_{p,s} (true@p)
-    M₁ =  if_r (com_{q,r} (true@q)) then (λy:Bool@r. y) else (λy:Bool@r. y)
-
-`p` occurs in the annotation `Bool@r →_{[p]} Bool@r` only through its participant
-list (the same slack as `BotSlack.lean`; an effect row `[E(p)]` would do too), and
-nowhere in `M₁`.  So:
-
-* the choreography blocks `p` on the `let`: `step_p(let x:T = M₁ in •)` needs
-  `p ∉ pn(T) ∪ pn(M₁)`, and `p ∈ pn(T)`.  Every step of `M` is `com_{q,r}`
-  (`only_step`); in particular `com_{p,s}` cannot fire first;
-* the projection treats `p` as a participant of the `let` (`letIn_in`, since
-  `p ∈ pn(T)`), but `⟦M₁⟧_p = ⊥`, so `p` β-reduces immediately (a `τ`), and is then
-  at `send_s true`; `s` is at `recv_p ⊥` (`letIn_obs`).
-
-So the network can perform `com_{p,s}` before `com_{q,r}`, which the choreography
-cannot: `⟦M⟧` and `M` are not weakly bisimilar, whatever the relation.
+The counterexample below (`Early`) involves no slack and still stands.
 -/
 
 namespace Choreff.SlackSoundness
@@ -33,94 +21,8 @@ abbrev q : PName := "q"
 abbrev r : PName := "r"
 abbrev s : PName := "s"
 
-abbrev Br : Choreo.Ty := .baseat "Bool" r
-abbrev Tt : Choreo.Ty := .arrow Br [p] [] Br          -- `p` only as slack
-abbrev lamR : Choreo.Val := .lam Br (.val (.var 0))
-abbrev cond : Choreo.Choreo := .app (.com q r) (.val (.const (.bool true) q))
-abbrev M₁ : Choreo.Choreo := .ite r cond (.val lamR) (.val lamR)
-abbrev Mb : Choreo.Choreo := .app (.com p s) (.val (.const (.bool true) p))
-abbrev M : Choreo.Choreo := .letIn Tt M₁ Mb
-
-abbrev F : List Choreo.CEffSig := []
 abbrev D : List Choreo.CProcDef := []
 abbrev Θ : Choreo.PCtx := {p, q, r, s}
-
-theorem hWFF : Choreo.WFEffSigs F := by simp [Choreo.WFEffSigs]
-theorem hWFD : Choreo.WFProcDefs F D := by simp [Choreo.WFProcDefs]
-
--- ─── `M` is well typed ───────────────────────────────────────────────────────
-
-theorem typed_lamR : TypedC F D Θ [] (.val lamR) Tt [] :=
-  .abs Θ [] Br Br [p] [] _
-    (.var _ _ 0 Br rfl (by simp [Choreo.pnTy]))
-    (by simp [Choreo.TyEffNodup]) (by simp [Choreo.pnTy, Choreo.pnEffRow])
-
-theorem typed_cond : TypedC F D Θ [] cond (.baseat "Bool" r) [] :=
-  .app Θ [] _ _ (.baseat "Bool" q) (.baseat "Bool" r) [] []
-    (.com Θ [] q r "Bool" (by decide) (by decide))
-    (.const Θ [] (.bool true) q (by decide))
-
-theorem typed_M : TypedC F D Θ [] M (.baseat "Bool" s) [] :=
-  .letIn Θ [] Tt _ M₁ Mb [] (by simp [Choreo.pnTy, Choreo.pnEffRow])
-    (.ite Θ [] cond _ _ r Tt [] (by decide) typed_cond typed_lamR typed_lamR)
-    (.app Θ [Tt] _ _ (.baseat "Bool" p) (.baseat "Bool" s) [] []
-      (.com Θ [Tt] p s "Bool" (by decide) (by decide))
-      (.const Θ [Tt] (.bool true) p (by decide)))
-
--- ─── the projections at `p` and `s` ──────────────────────────────────────────
-
-abbrev sendP : Network.Proc := .app (.val (.send s)) (.val (.const (.bool true)))
-abbrev recvS : Network.Proc := .app (.val (.recv p)) (.val .bot)
-
-theorem proj_M_p :
-    ProjChoreo F D hWFF hWFD p [] M (.app (.val (.lam (projTy Tt p) sendP)) (.val .bot)) := by
-  have hlam : ProjChoreo F D hWFF hWFD p [] (.val lamR) (.val .bot) :=
-    .val _ _ _ (.lam_bot [] Br _ (.val .bot)
-      (by simp [Choreo.pnTy, Choreo.pnChoreo, Choreo.pnVal]; decide)
-      (.val _ _ _ (.var_bot _ 0 rfl (by simp [Choreo.pnTy]; decide))))
-  refine .letIn_in [] Tt M₁ Mb (.val .bot) sendP
-    (Or.inl (by simp [Choreo.pnTy, Choreo.pnEffRow])) ?_ ?_
-  · exact .ite_obs_out [] cond _ _ (.val .bot) (.val .bot) (.val .bot)
-      (by simp [Choreo.pnChoreo, Choreo.pnVal]; decide) r (by decide) hlam hlam .merge_bot
-  · exact .app_in [Tt] (.com p s) _ (.send s) _
-      (Or.inl (by simp [Choreo.pnVal])) (.com_send [Tt] s (by decide))
-      (.val _ _ _ (.const_in [Tt] (.bool true)))
-
-theorem proj_M_s : ProjChoreo F D hWFF hWFD s [] M recvS := by
-  refine .letIn_obs [] Tt M₁ Mb recvS
-    (by simp [Choreo.pnTy, Choreo.pnChoreo, Choreo.pnVal, Choreo.pnEffRow]; decide) ?_
-  simp only [Network.shiftProc, Network.shiftVal]
-  exact .app_in [Tt] (.com p s) _ (.recv p) _
-    (Or.inl (by simp [Choreo.pnVal])) (.com_recv [Tt] p (by decide))
-    (.val _ _ _ (.const_bot [Tt] p (.bool true) (by decide)))
-
--- ─── …which step: a τ at `p`, then `com_{p,s}` ──────────────────────────────
-
-theorem p_tau :
-    Network.ProcRed [] [] (.app (.val (.lam (projTy Tt p) sendP)) (.val .bot)) .silent sendP := by
-  simpa [Network.substProc, Network.substVal] using
-    Network.ProcRed.pApp (F := []) (D := []) (projTy Tt p) sendP .bot
-
-theorem p_send : Network.ProcRed [] [] sendP (.sendL s (.bool true)) (.val .bot) :=
-  .send s _
-
-theorem s_recv :
-    Network.ProcRed [] [] recvS (.recvL p (.bool true)) (.val (.const (.bool true))) :=
-  .recv p _
-
--- ─── resolved (branch `derivation-bisim`): the choreography can do `com_{p,s}` ───
---
--- With annotation-free blocking (`AnsCtx.blk`), `let x:T = M₁ in •` no longer blocks
--- `p ∈ pn(T) \ pn(M₁)`, so `com_{p,s}` fires first, as in the network.  (What used to
--- be `only_step` — "every step of `M` is `com_{q,r}`" — is now false.)
-
-theorem com_first : ChoreoStep F D [] M (.com p s) (.letIn Tt M₁ (.val (.const (.bool true) s))) := by
-  have hp : p ∉ Choreo.AnsCtx.blk [] (.letA Tt M₁) := by
-    simp [Choreo.AnsCtx.blk, Choreo.pnChoreo, Choreo.pnVal, Choreo.pnTy]; decide
-  have hs : s ∉ Choreo.AnsCtx.blk [] (.letA Tt M₁) := by
-    simp [Choreo.AnsCtx.blk, Choreo.pnChoreo, Choreo.pnVal, Choreo.pnTy]; decide
-  exact .com p s (.ans (.letA Tt M₁) .nil) _ _ (.com p s _)
-    (.ans _ _ _ _ hp (.hole _ _)) (.ans _ _ _ _ hs (.hole _ _))
 
 theorem fill_eq_val {ctx : EvalCtx} {m : Choreo.Choreo} {v : Choreo.Val}
     (h : ctx.fill m = .val v) : ctx = .nil ∧ m = .val v := by
@@ -130,7 +32,7 @@ theorem fill_eq_val {ctx : EvalCtx} {m : Choreo.Choreo} {v : Choreo.Val}
   | ans a rest => cases a <;> simp [EvalCtx.fill, Choreo.AnsCtx.fill] at h
 
 
--- ═══ A second counterexample, without slack: an early `return` ══════════════
+-- ═══ The counterexample, without slack: an early `return` ══════════════════
 --
 --     M  =  handle (com_{p,q} (true@p)) with H
 --     H  =  { E(p,q,r) ↦ λ(x,k). select_{r,s} eff ()@s,
@@ -182,7 +84,7 @@ attribute [local simp] Choreo.CHandler.eff Choreo.CHandler.effVarTy Choreo.CHand
 theorem typed_M : TypedC F D Θ [] M Us [] := by
   refine .handle Θ [] body H Us [] ["a", "b", "c"] [p, q, r] sigE (by simp) rfl rfl rfl
     (by simp) rfl rfl (by simp [Choreo.pnTy, Choreo.pnEffRow]; decide)
-    (by simp [Choreo.pnTy, Choreo.pnEffRow]; decide) ?_ ?_ ?_
+    (by simp [Choreo.pnTy, Choreo.pnEffRow]; decide) ?_ ?_ ?_ ?_
   · exact .sel _ _ r s "eff" _ Us [] (by simp [Choreo.pnTy, Choreo.pnEffRow])
       (by simp [Choreo.pnTy, Choreo.pnEffRow])
       (.const _ _ .unit s (by simp [Choreo.pnTy, Choreo.pnEffRow]))
@@ -190,10 +92,13 @@ theorem typed_M : TypedC F D Θ [] M Us [] := by
       (by simp [Choreo.pnTy, Choreo.pnEffRow])
       (.const _ _ .unit s (by simp [Choreo.pnTy, Choreo.pnEffRow]))
   · refine .sub _ [] body tr tr [] [effE] ?_ (.baseat "Bool" q (by simp)) ?_
-    · exact .app _ [] _ _ (.baseat "Bool" p) tr [] []
-        (.com _ [] p q "Bool" (by simp) (by simp)) (.const _ [] (.bool true) p (by simp))
+    · exact .app _ [] _ _ (.baseat "Bool" p) tr [] [] []
+        (.com _ [] p q "Bool" (by simp) (by simp)) (List.Subset.refl _)
+        (.const _ [] (.bool true) p (by simp))
     · exact ⟨by simp [Choreo.pnEffRow, Choreo.pnEff], by simp,
         by simp [Choreo.EffRowNodup]⟩
+  · -- `TkTight`: `tk` mentions only the parameters `p, q, r` and `s`, the selects' target
+    simp [Choreo.pnTy, Choreo.pnEffRow, Choreo.pnChoreo, Choreo.pnVal]; decide
 
 -- ─── `r`: returns at once, then selects `ret` towards `s` ───────────────────
 
