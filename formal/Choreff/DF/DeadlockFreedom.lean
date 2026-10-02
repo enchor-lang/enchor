@@ -1,5 +1,5 @@
-import Choreff.DF.Diamond
-import Choreff.DF.RandomDescent
+import Choreff.DF.Nodup
+import Choreff.DF.Determinism
 import Choreff.Prophecy.ProjCompleteness
 import Choreff.Steps
 import Choreff.DF.Measure

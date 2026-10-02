@@ -26,7 +26,7 @@ Choreff/
   Choreo/                     -- choreography language
     Syntax.lean               -- types, terms (Choreo/Val/CHandler), global envs (CEffSig, CProcDef)
     Subst.lean                -- de Bruijn substitution (term vars and process names)
-    Typing.lean               -- TypedC, TySub, EffRow.sub, WFEffSigs, WFProcDefs
+    Typing.lean               -- TypedC (pn-tight: algorithmic TApp, TkTight in THandle), TySub, EffRow.sub, WF*
     Semantics.lean            -- Frame, AnsCtx, EvalCtx, ChoreoRed, ChoreoStep
     Properties.lean           -- TySub.refl/trans, TypedEC, weakening, inversion lemmas
     EvalCtxShift.lean         -- shifting through evaluation contexts
@@ -36,37 +36,38 @@ Choreff/
     Typing.lean               -- TypedN, TySub (with bot-unfolding rules), WF conditions
     Semantics.lean            -- ProcRed, ProcStep, NetStep, NetStepSilent_Star
     Properties.lean           -- weakening, inversion lemmas, procRed_preservation/procStep_preservation
-    Erase.lean                -- annotation erasure; erasure-equal terms step in lockstep (branch handler-tight)
   Projection/
     Defs.lean                 -- EPP relations: ProjChoreo, ProjVal, projTy, MergeProc, projEffect
     Properties.lean           -- inj_eq, lem_proj_bot, lem_proj_modularity, proj_type_preservation, proj_WFDef_preservation
     Substitution.lean         -- M[x := V] still projects (proj_choreo_subst_total), SameOffer, merge lifting
     Rename.lean               -- projection under process-name renaming (proj_substPNames)
     Preservation.lean         -- projectability preserved by every ChoreoStep
-  BotSlack.lean               -- counterexample to `lem_proj_subst`, and what repairs it
-  SlackSoundness.lean         -- counterexamples to projection soundness (let slack, early return)
+  SlackSoundness.lean         -- counterexample to projection soundness (early handler return)
+  PnTightExamples.lean        -- pn-tight: the motivating example; the old slack witnesses are untypable
+  PnTight.lean                -- projection_completeness_typed: completeness with no tightness premises
   Prophecy/                   -- auxiliary reduction used by the completeness argument
     Defs.lean                 -- DegenerateCtx, TypedDegenerateCtx, ProphecyRed/ProcRed/Star/Step
     Ctx.lean                  -- context algebra (comp/depth/tyCtx/subst/shift) + Network-level helpers
     Preservation.lean         -- prophecyRed_preservation, preservation_prophecy
     Substitution.lean         -- prophecy_sub, sub_prophecy, prophecy_closed, raise_* lemmas
-    ProjSubst.lean            -- RedStarAt toolkit + the ⇝* half of projection-vs-substitution
+    ProjSubst.lean            -- RedStarAt (prophecy ⇝* quantified over typing indices), prophecy_sub_star
     ProjCtx.lean              -- projected Choreo context layers, typed at pinned indices
     Projection.lean           -- projection_normal_step / projection_normal
     Par.lean                  -- parallel prophecy reduction + Crary's standardization
     Completeness.lean         -- thm:prophecy-completeness (net_completeness), Gap 1 retyping
     Soundness.lean            -- thm:prophecy-soundness (net_soundness), strip lemma
     ProjCompleteness.lean     -- thm:projection-completeness (projection_completeness)
+    ProjSubstEq.lean          -- proj_subst_eq: ⟦M[x := V]⟧_p = ⟦M⟧_p[x := ⟦V⟧_p] (pn-tight)
   Steps.lean                  -- top-level results connecting Choreo, Network, and Projection
-  Deriv/                      -- EXPERIMENT (branch derivation-epp): unannotated let, EPP on
-                              --   typing derivations; see DERIVATION_EPP.md for the verdict,
-                              --   DERIVATION_COMBOS.md for the full design space (branch
-                              --   derivation-combos: ProjT.lean, Combos.lean)
-  Bisim/                      -- branch derivation-bisim: per-process views bisimulation
-                              --   (DERIVATION_BISIM.md); Global.lean (branch global-tight): one
-                              --   spine-tight term + narrow rule (GLOBAL_TIGHT.md)
-  DF/                         -- deadlock freedom via network confluence (branch derivation-epp);
-                              --   see DF_EXPERIMENTS.md
+  Deriv/                      -- HISTORICAL experiment (branch derivation-epp): unannotated let,
+                              --   EPP on typing derivations, about the pre-pn-tight type system;
+                              --   see DERIVATION_EPP.md, DERIVATION_COMBOS.md
+  Bisim/                      -- weak bisimulation + deadlock freedom with handlers:
+                              --   Core (GRel, global_simulation, generic soundness lemmas),
+                              --   HandlerGSound/HandlerGBisim/HandlerGTyped/HandlerGDF,
+                              --   RecvTrack, OfferNe
+  DF/                         -- network-side helpers: determinism, distinct offer labels,
+                              --   norm_step_measure; see DF_EXPERIMENTS.md
 ```
 
 Import order inside `Prophecy/`: `Defs → Ctx → Preservation → Substitution → ProjCtx → Projection`
@@ -75,7 +76,7 @@ prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after i
 
 ## Proof Status
 
-`lake build` succeeds (718 jobs). Everything is proved: the development is `sorry`-free.
+`lake build` succeeds (740 jobs). Everything is proved: the development is `sorry`-free.
 
 | Theorem | File | What it says |
 |---|---|---|
@@ -96,10 +97,9 @@ prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after i
 | `proj_step_preserves` (+ `proj_red_preserves`, `proj_handle_red_preserves`) | `Projection/Preservation.lean` | **projectability is preserved by every `ChoreoStep`** |
 | `proj_substPNames` | `Projection/Rename.lean` | projection commutes with process-name renaming |
 | `lem_handle_continuation_typed` | `Choreo/Properties.lean` | typing of the `handle` rule's continuation and raised value |
-| `RedStarAt` + congruence toolkit | `Prophecy/ProjSubst.lean` | prophecy congruence for every layer, indices quantified so it composes |
-| `merge_redStar`, `BranchSim` | `Prophecy/ProjSubst.lean` | an `ite`-observer merge reduces branch-by-branch |
-| `proj_val_subst_red` / `proj_choreo_subst_red` | `Prophecy/ProjSubst.lean` | `⟦M⟧_p[x := ⟦V⟧_p] ⇝* ⟦M[x := V]⟧_p` (the repaired `lem_proj_subst`) |
-| `Network.lem_strengthening_general`, `RedStarAt.shift` | `Prophecy/ProjSubst.lean` | converse of `lem_weakening_general`; `⇝*` commutes with shifts |
+| `RedStarAt` | `Prophecy/ProjSubst.lean` | prophecy `⇝*` with the typing indices quantified, so it composes |
+| `lem_pn_eq_val`, `lem_typed_spineTight` / `lem_typed_tightC` | `Choreo/Properties.lean` | **pn-tight**: a value mentions exactly its type's processes; typing implies tightness |
+| `proj_subst_eq` | `Prophecy/ProjSubstEq.lean` | `⟦M[x := V]⟧_p = ⟦M⟧_p[x := ⟦V⟧_p]`, exactly (was `⇝*` plus the `botLam` rule) |
 | `ProjChoreo.shift` (+ `ProjVal`/handler/`_nil` variants) | `Projection/Properties.lean` | projection commutes with shifting past a block of binders |
 | `lem_proj_frame_shift` / `lem_proj_frame_shift_bot` | `Projection/Properties.lean` | a Choreo frame and its shift project to a network frame and *its* shift |
 | `projection_normal_step` | `Prophecy/Projection.lean` | a `.norm` Choreo step is matched by prophecy steps on the projections |
@@ -122,6 +122,9 @@ prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after i
 | `proj_ctx_lift_star` / `proj_ctx_lift_step` | `Prophecy/Projection.lean` / `ProjCompleteness.lean` | lift a hole-level `⇝*` / real step through a Choreo evaluation context, at pinned indices, for any label |
 | `proj_parts_redex`, `proj_handle_redex`, `proj_com_redex`, `proj_sel_redex` | `Prophecy/ProjCompleteness.lean` | redex level: acting processes take a real root step then `⇝*`; others `⇝*` |
 | `projection_completeness_red` / `projection_completeness` | `Prophecy/ProjCompleteness.lean` | **`thm:projection-completeness`**: a non-`.norm` step gives `⟦M₁⟧ →μ 𝒩' ⇝* ⟦M₂⟧`; a `.norm` step gives `⟦M₁⟧ ⇝* ⟦M₂⟧` |
+| `projection_completeness_typed` | `PnTight.lean` | the same, with its tightness premises discharged by typing |
+| `gbisimH_weak_complete` / `gbisimH_weak_sound` | `Bisim/HandlerGDF.lean` | **weak bisimulation** between a typed `M` and any `𝒩 ⇝* ⟦M⟧`, with handlers |
+| `deadlock_freedom_h` | `Bisim/HandlerGDF.lean` | **deadlock freedom** of projected networks, with handlers |
 | `lem_existenceCommuteNF` / `lem_existenceNormalForm` | `Steps.lean` | every choreography reduces to a normal form |
 | `lem_chorNextStepEff` / `lem_chorNextStep` | `Steps.lean` | case-complete "what can `M` do next at `p`" analysis |
 | `lem_proj_redex_to_redex` | `Steps.lean` | a redex's projection can itself take a step |
@@ -134,20 +137,31 @@ prophecy reduction) sits after `ProjSubst`; `Completeness → Soundness` after i
 ProjCompleteness.lean).  It needed a new prophecy rule, `botVar` (a `⊥`-typed variable
 `⇝ ⊥`), for the network (p-handle) continuation.
 
-**Deadlock freedom is proved** (branch `derivation-epp`, `DF/DeadlockFreedom.lean`,
-`DF.deadlock_freedom`) *without* projection soundness: network processes are
-deterministic, so network steps have the diamond property (`DF.net_diamond`), and
-random descent plus projection completeness finish the job.  See `DF_EXPERIMENTS.md`.
+**Weak bisimulation and deadlock freedom with handlers are proved** for plain `GRel`
+(`𝒩 ⇝* ⟦M⟧`), with no side conditions (`Bisim/HandlerGDF.lean`: `gbisimH_weak_complete`,
+`gbisimH_weak_sound`, `deadlock_freedom_h`; standard axioms only).  The relation is about
+the typed choreography itself: a step `M →μ M'` is matched and the relation holds at `M'`.
+Deadlock freedom needs no confluence: soundness along the run, normalization, progress,
+and completeness at a normal form.  Process determinism (`DF.ProcStep.det`) is used to
+replay a typed receive.  See `GLOBAL_TIGHT.md` stages 9–10.
 
-**Branch `handler-muoffer`: weak bisimulation and deadlock freedom with handlers are
-proved** for plain `GRel` (`𝒩 ⇝* ⟦M⟧`), with no side conditions (`Bisim/HandlerGDF.lean`:
-`gbisimH_weak_complete`, `gbisimH_weak_sound`, `deadlock_freedom_h`).  The choreography side
-is the *official* term (spine re-tightened after each step); see `GLOBAL_TIGHT.md` stage 9.
+**pn-tight typing** (branch `pn-tight-muoffer`; `PN_TIGHT.md`, `PN_TIGHT_PORT.md`).  A value
+mentions exactly the processes of its type, `pn(V) = pn(T)`:
+- `TApp` is algorithmic: the function keeps its own latent row, contained in the ambient one;
+- arrow subtyping must keep `pnTy`;
+- `TAbs` and `THandle` (`TkTight`) allow no participant slack in annotations.
 
-**Projection soundness is false as currently defined**: `Choreff/SlackSoundness.lean`
-machine-checks two counterexamples (a `let` whose annotation mentions `p` only as slack;
-a handler whose return clause runs early at processes with no part left in the body).
-A design change to the Choreo semantics and/or EPP is needed first.
+So typed terms are tight, and projection commutes with substitution exactly.  There is no
+re-tightening of the choreography, and the prophecy rules `narrow`, `retype` and `botLam` are
+gone.  The prophecy relation is `compute`, `prune`, `commute`, `handleRet`, `bottom`, `botVar`,
+`muUnfold`.  The cost is expressivity: a higher-order function can no longer be used at a
+type with a wider latent row (`PN_TIGHT.md`).
+
+**Projection soundness (as a plain bisimulation with `⟦M⟧`) is false as currently
+defined**: `Choreff/SlackSoundness.lean` machine-checks a handler whose return clause runs
+early at processes with no part left in the body.  (The let-slack counterexample is
+untypable under pn-tight typing: `PnTightExamples.lean`.)  The weak bisimulation above
+sidesteps this through the prophecy relation (`handleRet`).
 
 **Not yet started**: projection soundness.  Its use of
 `net_soundness` must discharge three premises (see `Choreff/CLAUDE.md`, Soundness.lean):

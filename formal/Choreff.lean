@@ -68,6 +68,4 @@ import Choreff.Bisim.HandlerGDF
 import Choreff.DF.Measure
 import Choreff.DF.Determinism
 import Choreff.DF.Nodup
-import Choreff.DF.Diamond
-import Choreff.DF.RandomDescent
 import Choreff.DF.DeadlockFreedom

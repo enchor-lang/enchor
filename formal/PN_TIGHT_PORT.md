@@ -151,6 +151,20 @@ Removing `muBot` would still mean:
 That is new work in the network language for no gain in the final theorems, so it is left
 as is.
 
+## Phases C and D: done
+
+**C** (`0d071e2`, plus the DF clean-up in the docs commit):
+- `PnTightExamples.lean` copied from branch `pn-tight`.
+- `SlackSoundness.lean` keeps only the early-return counterexample.  Its witness needed
+  the new `TypedC.app` arity and a `TkTight` proof.
+- Deleted: `BotSlack`, `EraseSlack`, `Deriv/{Obstruction, Combos, Narrow, EraseProj}`.
+  The other `Deriv` files are marked historical.
+- Deleted `DF/Diamond` and `DF/RandomDescent`.  They only served the handler-free
+  `DF.deadlock_freedom` removed in phase A; `deadlock_freedom_h` needs no confluence.
+
+**D:** `CLAUDE.md` and `Choreff/CLAUDE.md` describe the pn-tight development.
+`GLOBAL_TIGHT.md` has a stage 10, and `PN_TIGHT.md` is merged in from `pn-tight`.
+
 ## Plan
 
 ### Phase A: the bisimulation without re-tightening (`Bisim/`)

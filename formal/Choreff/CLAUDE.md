@@ -58,10 +58,18 @@ Core AST in namespace `Choreff.Choreo`.
 **Key judgments** (namespace `Choreff.Choreo`):
 
 - `TypedC F D Θ Γ M T ē` — main typing judgment (`Θ ; Γ ⊢_{F,D} M : T | ē`)
-- `TySub Θ t1 t2` — subtyping (contravariant in domain, covariant in codomain, effect row subset)
+- `TySub Θ t1 t2` — subtyping (contravariant in domain, covariant in codomain, effect row
+  subset; **pn-tight**: `TySub.arrow` must keep `pnTy`, so a row cannot be widened with new
+  processes)
 - `EffRow.sub Θ ē1 ē2` — `ē1 ⊆ ē2` with `pn(ē2) ⊆ Θ`
 
 **Well-formedness**: `WFEffSigs F`, `WFProcDefs F D` — require distinct names and well-typed bodies.
+
+**pn-tight typing** (`../PN_TIGHT.md`, `../PN_TIGHT_PORT.md`).  Three rules differ from the
+paper's, so that a value mentions exactly its type's processes (`lem_pn_eq_val`):
+- `app` is algorithmic: `v : t →^{ps, ē₁} t' | ē`, `ē₁ ⊆ ē`, `m : t | ē`;
+- `abs`: `ps ∪ pn(ē) ⊆ pn(t) ∪ pn(body)`;
+- `handle` has a last premise, `TkTight`: `pn(tk) ⊆ params ∪ pn(effBody) ∪ pn(retBody)`.
 
 **Process-name helpers**: `pnTy`, `pnVal Γ`, `pnChoreo Γ`, `pnCHandler Γ`, `pnEffRow`, `pnTy_inner` (strips arrows to reach inner `baseat`).
 
@@ -245,21 +253,17 @@ also carrying the result type `τ`. This is not cosmetic — see "Why typed" bel
   at least one — sublist, not subset, so that distinct labels stay distinct; soundness
   needs it),
   `commute` (swap a `Frame` past a `DegenerateFrame`, shifting the frame past its
-  binders), `bottom` (unfold `⊥` in `⊥ P`), `botLam` (fold `λ x:⊥. ⊥` back to `⊥`),
+  binders), `bottom` (unfold `⊥` in `⊥ P`),
   `botVar` (a variable bound at `⊥` in Γ becomes `⊥`), `handleRet` (an inert handler is its
-  return clause), `narrow` (branch `global-tight`: `(λx:τ.B) Q ⇝ (λx:τ'.B) Q` for `τ' ≤ τ`,
-  `Q : τ'`; follows a re-tightened `let` annotation, see `../GLOBAL_TIGHT.md`).
-  `botLam` and `botVar` are the only rules with a value on the left — see
-  `ProphecyRed.from_val` in `Ctx.lean`; `Choreff/BotSlack.lean` for why `botLam` has
-  to exist.  `botVar` exists for projection completeness: the network's (p-handle)
+  return clause), `muUnfold` (unroll a recursive offer `μk. &_q{…}`).
+  pn-tight typing removed `botLam` (`λ x:⊥. ⊥ ⇝ ⊥`; projection now commutes with
+  substitution exactly), `narrow` and `retype` (no re-tightening); see `../PN_TIGHT_PORT.md`.
+  `botVar` is the only rule with a value on the left — see
+  `ProphecyRed.from_val` in `Ctx.lean`.  It exists for projection completeness: the network's (p-handle)
   continuation is `λ x:⊥. handle ℰ[x] with h`, while projecting the choreography's
   continuation at a handler participant absent from the resumed type gives
   `λ x:⊥. handle ℰ'[⊥] with h` (the variable projects to `⊥`, and `ℰ` collapses).
-- `ProphecyProcRed` / `ProphecyProcRedStar` / `ProphecyStep`.  `ProphecyProcRed.retype`
-  (branch `handler-tight`): `P ⇝ P'` when `Network.eraseProc P = eraseProc P'` (arrow
-  annotations collapsed, base/`⊥` kept) and both are typed at the ambient `τ | ē`.  It is the
-  one rule not built from `ProphecyRed`.  Needed because real steps copy handler/`fix`
-  annotations; see `../GLOBAL_TIGHT.md` stage 8 for why only arrows may change.
+- `ProphecyProcRed` / `ProphecyProcRedStar` / `ProphecyStep`.
 
 ### Why typed (do not "simplify" this away)
 
@@ -349,14 +353,6 @@ The shift is not optional: the evaluation context binds nothing, but the continu
 does. Generalising to an arbitrary filler under an arbitrary weakening is the same proof
 with `shiftEvalCtx 0 Δ.length`.
 
-### Network/Erase.lean (branch `handler-tight`)
-
-`eraseTy` (arrows collapse), `eraseVal`/`eraseProc`/`eraseHandler`/`eraseBrs`,
-`eraseFrame`/`eraseCtx`; commutation with shift/subst/fill; shape inversions
-(`eraseProc_eq_*`, `eraseVal_eq_*`); `eraseProc_eq_ctx_fill` (a context is determined up to
-erasure); **`ProcRed.erase_lockstep` / `ProcStep.erase_lockstep`** (erasure-equal terms take
-the same real steps).
-
 ### Par.lean
 
 `ParRed` — typed *parallel* prophecy reduction, plus Crary's standardization development
@@ -366,9 +362,9 @@ induction terminate (see the file header for the counterexample it avoids).  **N
 
 Congruence rules mirror `TypedN`'s.  There is no parallel version of each notion of
 reduction, just one `step` constructor (a top-level `ProphecyRed`, then a parallel step),
-so `commute`, `prune`, `bottom`, `botLam` and `botVar` are reused unchanged.  `ParRedInt`
-is the internal relation (no contraction at the active position); unlike Crary's it keeps a
-root constructor, since those five rules fire at the root yet are never real steps
+so `commute`, `prune`, `bottom`, `handleRet`, `botVar` and `muUnfold` are reused unchanged.
+`ParRedInt` is the internal relation (no contraction at the active position); unlike Crary's
+it keeps a root constructor, since those rules fire at the root yet are never real steps
 (`ProphecyRedNC` collects them).
 
 | Crary | here |
@@ -480,8 +476,8 @@ which is what makes pinning workable.)
   own annotations via `Network.lem_inv_handle`.
 - `proj_ansCtx_pair_typed` (Lemma B): if `p ∈ 𝒜.pn`, `𝒜` projects to a
   `DegenerateFrame` typed with the hole at the outer indices.
-- `prophecyStar_unshiftBot` (Lemma C): the pinned-index `RedStarAt.unshiftBot`, for
-  dropped `let` layers.
+- `prophecyStar_unshiftBot` (Lemma C): reading a chain back from under a `⊥` binder, at
+  pinned indices, for dropped `let` layers.
 - `evalCtxToContext`, `proj_evalCtx_modularity` (Lemma D): `lem_proj_modularity`
   through a Choreo `EvalCtx`.
 
@@ -520,7 +516,9 @@ pinned indices), and `Choreo.StepOK` (the steppability the label needs, in
   `proj_def_redex` (`proj_substPNames` + closedness), `proj_return_redex`,
   `proj_handle_redex`, dispatched by `proj_parts_redex`; `proj_com_redex`,
   `proj_sel_redex`.  Stated with `RedStarAt` except `handle`, which is pinned:
-  substituting the continuation into a chain needs the binder's type.
+  substituting the continuation into a chain needs the binder's type.  Every
+  substitution of a value into a projection is an equation (`proj_choreo_subst_redAt`,
+  i.e. `proj_subst_eq`), so no prophecy step is spent on it.
 - `outScope_handler_chain`: an out-of-scope handler projection `μk. (⟦eff⟧ ⊔ ⟦ret⟧)`
   `muUnfold`s and `prune`s to either clause (branch `handler-muoffer`; the unrolled `k` is
   `⟦cont⟧_r`), or `muBot`s to `⊥`.  No unique decomposition needed:
@@ -535,6 +533,22 @@ pinned indices), and `Choreo.StepOK` (the steppability the label needs, in
   (p-handle) continuation typed at `contVarTy`), `ProjHandlerInScope.inv`,
   `Choreo.Steppable.shift`, `prophecy_of_rootRed_under`, `RedStarAt.lam_of`,
   `Projection.lookup_some`/`lookup_none_iff`/`exists_lookup`/`exists`.
+
+### ProjSubst.lean / ProjSubstEq.lean
+
+`RedStarAt FSig D Θ X Y` — `X ⇝* Y` at whatever indices `X` is typed at (composable through
+congruence layers); `.rfl'`, `.trans`, `.ofRed`, `.lam`; `prophecy_sub_star`.
+
+**`proj_subst_eq`** (pn-tight): `⟦M[x := V]⟧_p = ⟦M⟧_p[x := ⟦V⟧_p]`.  Only `V`'s typing is
+needed: by `lem_pn_eq_val` substituting `V` changes no subterm's `pn`
+(`lem_varSub_pn_choreo(_sup)`), so every `_in`/`_bot` decision and every merge is the same on
+both sides.  Mutual `proj_val_subst_eq`/`proj_choreo_subst_eq`, `MergeProc.subst_eq`.
+
+## PnTight.lean
+
+`stepRetTight_of_typed`, **`projection_completeness_typed`**: projection completeness with
+its two tightness premises discharged by typing (`lem_typed_tightC`,
+`lem_retEarly_absent_not_in_retTy`).
 
 ## Steps.lean
 
@@ -563,42 +577,33 @@ future simulation argument):
 **Uniqueness of normal-form decomposition**:
 - `lem_normalForm_unique_decomp` — in a `normalForm` choreography, the context/redex decomposition exposing a redex shared by two participants is unique
 
-**Not yet present**: the actual `projection_completeness`/`projection_soundness` theorems,
-and anything consuming `Prophecy.lean`'s `ProphecyRed`/`ProphecyProcRed`/`ProphecyStep`
-relations (defined but currently unused) — this is the natural next work.
+## Bisim/ (weak bisimulation and deadlock freedom with handlers)
 
-## Bisim/Global.lean (branch `global-tight`)
+Write-up: `../GLOBAL_TIGHT.md` stages 9–10.  The choreography side is the typed term
+itself (`GOfficial Θ T ē M := TypedC F D Θ [] M T ē`), the relation is plain
+`GRel` (`𝒩 ⇝* ⟦M⟧` pointwise), and successors are the choreography's own `M'`.
 
-One spine-tight official term instead of per-process views; write-up `../GLOBAL_TIGHT.md`.
-`ProjChoreo.agree` (projection reads the context only via names), `SpineTight`,
-`spineRetight(All)`, `TypedC.narrowCtx`, `projection_completeness_spine`,
-`proj_spineRetight_other` (narrow steps at `r ≠ q`, pinned indices), `proj_spineRetight_self`
-(collapses at `q`), `GOfficial`/`GRel`, **`global_simulation`** (completeness half, handlers
-included), `GRel.init`.
-`GlobalSound.lean`/`GlobalBisim.lean`: the soundness half and the packaged bisimulation
-(`gbisim_complete/_sound/_normalize/_init`), handler-free.
-`GlobalRet.lean`: `retEarly` has no `T_ret` side condition; the successor is the *tight*
-`let x : eraseAll_A T_ret` (`proj_retEarly_redex_tight`, `projection_completeness_retEarly`),
-and **`global_simulation_tight`** is completeness with no `StepRetTight` premise.
-`GlobalAhead.lean` / `GlobalAheadSound.lean` (stage 7, fix 2b): `GRelA` lets the network run
-ahead of the projection by silent steps (`P ⇝* X`, `⟦M⟧_r →τ* X`); `push_ahead(_n)`,
-`net_ahead_complete`, **`global_simulation_ahead`** (handlers included); `ga_catch_up`,
-**`ga_sound`** (handler-free; τ absorbed, visible steps after the choreography catches up).
+- `Core`: `GOfficial`/`GRel` (`.init`, `.ofProjection`, `.toStar`, `.projection`, `.norm`,
+  `.normRed`), **`global_simulation`** (completeness half), `g_active`/`g_passive`,
+  `gfinish`; generic soundness lemmas `decomp_shared`, `redex_label` (with `AdminAt`),
+  `proj_offer_partner`, `sel_positions_agree`, `proj_succ_exists`.
+- `HandlerGSound`: `admin_silent_absurd`, `g_redex_label_h`, `successor_at`,
+  `g_soundness_{com,sel,tau}_h`, `g_selectCoherent_h`, **`g_soundness_rel_h`**.
+- `HandlerGBisim`: `GBisimH`, `ChoreoTauStar`, `gbisimH_complete/_normalize/_sound/_init`.
+- `RecvTrack` (`recv_track`: a pending receive persists along `⇝*`), `OfferNe`.
+- `HandlerGTyped`: **`gbisimH_step_typed`** (the typed-result premise of `net_soundness`).
+- `HandlerGDF`: `GRelH`, `successor_nf`, **`gbisimH_weak_complete` /
+  `gbisimH_weak_sound`**, `grelH_step`, **`deadlock_freedom_h`**.
 
-Branch `handler-muoffer` (`../GLOBAL_TIGHT.md` stage 9), plain `GRel` with handlers:
-`HandlerGSound.lean` (`admin_silent_absurd`, `g_redex_label_h`, `tight_successor_at`,
-**`g_soundness_rel_h`**), `HandlerGBisim.lean` (`GBisimH`, `OStepH`, `gbisimH_complete/
-_normalize/_sound/_init`), `RecvTrack.lean` (`recv_track`: a pending receive persists along
-`⇝*`), `HandlerGTyped.lean` (**`gbisimH_step_typed`**: the typed-result premise),
-`HandlerGDF.lean` (`GRelH`, **`gbisimH_weak_complete` / `gbisimH_weak_sound`**,
-`tight_successor_nf`, **`deadlock_freedom_h`**).  `HandlerSound.lean` is not built there.
-`HandlerErase.lean` / `HandlerTight.lean` / `HandlerSound.lean` (branch `handler-tight`,
-`../GLOBAL_TIGHT.md` stage 8): handler `tk` re-tightening on the spine (`eraseH`,
-`handle_erase_typed`, `proj_handle_eraseH` via `retype`), and **soundness with handlers**:
-`redex_label` with `AdminAt`, `admin_run`, `tight_successor_at`, `ga_catch_up_h`,
-`ga_normalize_h`, **`ga_sound_h`**, `gabisim_complete_h`, `gabisim_init_h`.
+The pre-pn-tight machinery (re-tightening `spineRetightAll`, `TightSucc`, `OStepH`, the
+`narrow`/`retype` rules, per-process views, network-ahead `GRelA`) is deleted; it remains on
+branches `handler-muoffer`, `global-tight`, `handler-tight`, `derivation-bisim`.
 
-## Deriv/ (experiment, branch `derivation-epp`)
+## Deriv/ (historical experiment, branch `derivation-epp`)
+
+About the pre-pn-tight type system.  `Obstruction`, `Combos`, `Narrow` and `EraseProj`
+are deleted here (`Obstruction`'s witness widens a λ's row by subtyping, which pn-tight
+typing forbids); they remain on branches `derivation-epp`/`derivation-combos`/`global-tight`.
 
 Self-contained fragment (no handlers) testing "drop the `let` annotation, define EPP
 by recursion on typing derivations".  Verdict and theorem list: `../DERIVATION_EPP.md`.
@@ -608,39 +613,27 @@ by recursion on typing derivations".  Verdict and theorem list: `../DERIVATION_E
 - `Projection`: `Der.proj` (a function; `merge` is the only partiality), `Der.proj_bot`.
 - `Annots`: `OkP O` (all type annotations satisfy `O`) is preserved by every real
   step and prophecy step when `O ⊥` (`OkP_evolve`) — annotations are never invented.
-- `Obstruction`: `forced`, `obs_needs_x`, **`no_move`** (a single derivation cannot
-  follow a shrinking `let`), `per_process` (per-process derivations can = ghosting).
 - `SlackResolved`: `SlackSoundness`'s first counterexample under the new semantics.
 - `ProjT` (branch `derivation-combos`): `Der.projT`, `let` in iff `p ∈ pn(t₁) ∪ part(M₁)`;
   `Der.projT_eq_proj` on `let`-free terms.
-- `Combos`: that reading fails with one derivation under both semantics — `no_follow`
-  (S-M, completeness), `stm_unsound` (S-TM, soundness), `halves` (non-vacuity);
-  `ghost_single` (with ghosting one derivation suffices).  See `../DERIVATION_COMBOS.md`.
-- `Narrow`: a candidate prophecy rule `(λx:τ.P) Q ⇝ (λx:τ'.P) Q` (τ' ≤ τ, `Q : τ'`):
-  network `narrowing` lemma, `NarrowRed.preservation`, `lam_retype_step` (root
-  strip / Lemma R), `narrow_dissolves`; `expansion_breaks_strip` (⊥-expansion fails).
-- `EraseProj`: copies `derivation-bisim`'s `eraseP`; `projTy_eraseP` — re-tightening at `q`
-  changes `⟦T⟧_r` only via effects mentioning both `q` and `r`; `shared_changes` (sharp).
 
 Proof idiom used throughout: invert a `Der` of a fixed term with
 `generalize hm : <term> = m at d; induction d with | <ctor> => cases hm; … | sub … ih => …
 | _ => cases hm` (also `generalize` a concrete `Γ`).  After rewriting a sub-projection
 to `some _`, `dsimp only [bind, Option.bind] at h` exposes the `if`.
 
-## DF/ (deadlock freedom, branch `derivation-epp`)
+## DF/ (network-side helpers)
 
-`deadlock_freedom` for the full language, from projection completeness and network
-confluence — no soundness.  Write-up: `../DF_EXPERIMENTS.md` (Attempt 1).
+Originally (branch `derivation-epp`) a handler-free `deadlock_freedom`; that theorem is
+superseded by `Bisim/HandlerGDF.deadlock_freedom_h` and deleted.  What remains is the
+network-side machinery `deadlock_freedom_h` uses.  The confluence argument (`Diamond`,
+`RandomDescent`: `net_diamond`, `random_descent`) is no longer needed and is deleted; it
+remains on branch `derivation-epp`.  Write-up: `../DF_EXPERIMENTS.md` (Attempt 1).
 
 - `Determinism`: `SameAct`, `root_det`, `ProcStep.det` (needs `OfferNodup`, `WFEffSigs`,
   `WFProcDefs`).
 - `Nodup`: `NdP`/`NdV`/`NdH`/`NdB` (deep distinct offer labels), preservation
   (`NdP_procStep`), `ProjChoreo.nd`, `MergeProc.nd`, `NdP.offerNodup`.
-- `Diamond`: `Local`, `Shape`, `applyMoves`, `NetStep.toMoves`/`Shape.toNetStep`,
-  `applyMoves_comm`, `shared_eq`, **`net_diamond`**.
-- `RandomDescent`: `NSteps`, **`random_descent`** (abstract rewriting).
 - `DeadlockFreedom`: `NStep`, `AllVal`, `NetNd`, `to_values_net`, `silent_to_value`,
-  `NetProphecyStar.refl/trans`, `normRed_typed/proj`, **`deadlock_freedom`**.
-
-Gotcha: in `Diamond`, `hL _ (by simp)` for a list-of-moves hypothesis leaves the tuple
-unresolved — pass the tuple explicitly and ascribe the `Local …` type.
+  `NetProphecyStar.refl/trans`, `normRed_typed/proj`, `Projection.all/typed`.
+- `Measure`: `norm_step_measure`.

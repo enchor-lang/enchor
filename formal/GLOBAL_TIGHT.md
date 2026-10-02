@@ -508,6 +508,41 @@ of projections and every network step preserves it.  *SelectCoherent*: `g_select
 Not formalized: trace equivalence as a separate statement (it is a corollary of the weak
 bisimulation).
 
+## Stage 10: pn-tight typing removes re-tightening (branch `pn-tight-muoffer`)
+
+Stages 1–9 re-tighten the official term because typing lets annotations carry *slack*: a
+`let`/λ/handler annotation may mention processes the term does not involve.  Branch
+`pn-tight-muoffer` removes the slack from the type system instead (`PN_TIGHT.md`,
+`PN_TIGHT_PORT.md`):
+- `TApp` becomes algorithmic;
+- arrow subtyping keeps `pnTy`;
+- `TAbs` and `THandle` (`TkTight`) forbid participant slack.
+
+Then `pn(V) = pn(T)` for values, every typed term is spine-tight (`lem_typed_spineTight`),
+and an early return's `let` is already tight.  Consequences:
+
+* **No official term.**  `GOfficial` is just typing.  A step `M →μ M'` is matched and the
+  relation holds at `M'` itself.  `spineRetightAll`, `TightSucc`, `OStepH`, `Tighten`,
+  `Collapse`, `HandlerErase`, `Global(Ret)` are deleted.  Normalization is plain `.norm`
+  reduction.
+* **No `narrow`, no `retype`.**  Nothing re-tightens, so the network never follows an
+  annotation change.  The two rules are removed with their metatheory, including
+  `Network/Erase.lean` and the erasure lockstep (stage 8).
+* **No `botLam`.**  Projection commutes with substitution exactly (`proj_subst_eq`), so
+  the `λ⊥.⊥ ⇝ ⊥` collapse is never needed.
+* **Kept:** `botVar` (a raise may mention more processes than the resumed type), and
+  `handleRet`, `muUnfold`, `bottom`, `commute`, `prune`, `compute`.  Also kept: the network
+  rule `muBot`.  Its use is unreachable for typed choreographies, but proving that needs a
+  reachable-network invariant.
+
+`gbisimH_weak_complete`, `gbisimH_weak_sound` and `deadlock_freedom_h` are re-proved in this
+simpler form, standard axioms only.  `Bisim/` went from 10.8k to 2.4k lines, and the
+prophecy files lost about 2.7k more.  The cost is expressivity: a function cannot be used
+at a type with a wider latent row (`PN_TIGHT.md`).
+
+The alternative below (re-tightening as a choreography step) is moot under pn-tight
+typing.
+
 ## Alternative design (not taken here): re-tightening as a choreography step
 
 Here re-tightening is applied to the whole spine *before* projection, and the relation
