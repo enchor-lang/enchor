@@ -419,6 +419,10 @@ theorem typedDegCtx_subst
       subst hΓ
       refine .appR _ (substProc Γ₁.length v P') _ _ _ _ _ _ ?_ (ih rfl)
       exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v _ τ₂ e ē₂ hP' hv
+  | appRBot Γ' P' C _ _ e hP' _ ih =>
+      subst hΓ
+      refine .appRBot _ (substProc Γ₁.length v P') _ _ _ _ ?_ (ih rfl)
+      exact Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P' v _ τ₂ e ē₂ hP' hv
   | ifThen Γ' P' P2 C _ t' _ e' hP' hP2 _ ih =>
       subst hΓ
       exact .ifThen _ _ _ _ _ _ _ _
@@ -530,6 +534,10 @@ theorem typedDegCtx_weaken
   | appR Γ' P' C _ _ _ _ e hP' _ ih =>
       subst hΓ
       exact .appR _ _ _ _ _ _ _ _
+        (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e hP') (ih rfl)
+  | appRBot Γ' P' C _ _ e hP' _ ih =>
+      subst hΓ
+      exact .appRBot _ _ _ _ _ _
         (Network.lem_weakening_general FSig D Θ Γ Δ Γ₁ P' _ e hP') (ih rfl)
   | ifThen Γ' P' P2 C _ t' _ e' hP' hP2 _ ih =>
       subst hΓ
@@ -1206,7 +1214,7 @@ theorem raise_prophecy_aux
                   (by simp [Network.EvalCtx.boundHandlers]))))
             · rw [Network.EvalCtx.fill_snoc]; rfl
             · intro τret hFill
-              have hXty := raise_fill_typed hWFF hWFD hP'ty hFill
+              have hXty := hP'ty.map (fun _ h => raise_fill_typed hWFF hWFD h hFill)
               have hCW := typedDegCtx_weaken (Γ₁ := []) (Δ := [τret]) hC
               simp only [List.nil_append, List.length_nil, List.singleton_append] at hCW
               rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
@@ -1215,7 +1223,7 @@ theorem raise_prophecy_aux
               rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill]
               refine ProphecyProcRedStar.single
                 (.step _ _ (.appR _ (C.shift 0 1)) τ₁ ē₁
-                  (.appR (τret :: Γ) _ _ τ₁ τm τ ē₁ ē hXty hCW) ?_ ?_)
+                  (.ofAppR hXty hCW) ?_ ?_)
               · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
                   DegenerateCtx.depth_eq_tyCtx_length, Nat.zero_add]
                 simpa using
@@ -1238,16 +1246,17 @@ theorem raise_prophecy_aux
                 (by simp [Network.EvalCtx.boundHandlers]))
             · rw [Network.EvalCtx.fill_snoc, ← hShape]; rfl
             · intro τret hFill
-              have hWty := Network.lem_weakening_general FSig D Θ Γ [τret] []
-                (.val w) (.arrow τm ē τ) ē (by simpa using hP'ty)
-              simp only [List.nil_append, List.length_nil, List.singleton_append,
-                Network.shiftProc] at hWty
+              have hWty := hP'ty.map (Γ' := τret :: Γ) (Q := .val (Network.shiftVal 0 1 w))
+                (fun σ h => by
+                  have := Network.lem_weakening_general FSig D Θ Γ [τret] [] (.val w) σ ē
+                    (by simpa using h)
+                  simpa [Network.shiftProc] using this)
               rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
                 Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
               simp only [Network.shiftFrame, Network.Frame.fill]
               exact ProphecyProcRedStar.under hWFF hWFD
                 (O := .appR (Proc.val (Network.shiftVal 0 1 w)) .hole)
-                (.appR (τret :: Γ) _ .hole τm τm τ ē ē hWty (.hole _ τm ē))
+                (.ofAppR hWty (.hole _ τm ē))
                 (by simpa [DegenerateCtx.tyCtx] using hCont τret hFill)
   -- Side branch: `ctx` must end in an `ite` frame (whose hole is the *condition*),
   -- so the raise is in `P'` and the step is in the then-branch.
@@ -1942,7 +1951,7 @@ theorem raise_prophecy_converse_aux
                   (by simp [Network.EvalCtx.boundHandlers]))))
             · rw [Network.EvalCtx.fill_snoc]; rfl
             · intro τret hFill
-              have hXty := raise_fill_typed hWFF hWFD hP'ty hFill
+              have hXty := hP'ty.map (fun _ h => raise_fill_typed hWFF hWFD h hFill)
               have hCW := typedDegCtx_weaken (Γ₁ := []) (Δ := [τret]) hC
               simp only [List.nil_append, List.length_nil, List.singleton_append] at hCW
               rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
@@ -1951,7 +1960,7 @@ theorem raise_prophecy_converse_aux
               rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill]
               refine ProphecyProcRedStar.single
                 (.step _ _ (.appR _ (C.shift 0 1)) τ₁ ē₁
-                  (.appR (τret :: Γ) _ _ τ₁ τm τ ē₁ ē hXty hCW) ?_ ?_)
+                  (.ofAppR hXty hCW) ?_ ?_)
               · simp only [DegenerateCtx.tyCtx, DegenerateCtx.tyCtx_shift,
                   DegenerateCtx.depth_eq_tyCtx_length, Nat.zero_add]
                 simpa using
@@ -1975,16 +1984,17 @@ theorem raise_prophecy_converse_aux
                   (by simp [Network.EvalCtx.boundHandlers]))
               · rw [Network.EvalCtx.fill_snoc, ← hShape]; rfl
               · intro τret hFill
-                have hWty := Network.lem_weakening_general FSig D Θ Γ [τret] []
-                  (.val w) (.arrow τm ē τ) ē (by simpa using hP'ty)
-                simp only [List.nil_append, List.length_nil, List.singleton_append,
-                  Network.shiftProc] at hWty
+                have hWty := hP'ty.map (Γ' := τret :: Γ) (Q := .val (Network.shiftVal 0 1 w))
+                  (fun σ h => by
+                    have := Network.lem_weakening_general FSig D Θ Γ [τret] [] (.val w) σ ē
+                      (by simpa using h)
+                    simpa [Network.shiftProc] using this)
                 rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
                   Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
                 simp only [Network.shiftFrame, Network.Frame.fill]
                 exact ProphecyProcRedStar.under hWFF hWFD
                   (O := .appR (Proc.val (Network.shiftVal 0 1 w)) .hole)
-                  (.appR (τret :: Γ) _ .hole τm τm τ ē ē hWty (.hole _ τm ē))
+                  (.ofAppR hWty (.hole _ τm ē))
                   (by simpa [DegenerateCtx.tyCtx] using hCont τret hFill)
   | .ifThen P' C P2 => by
       intro ctx v R R' Γ τ τ₁ ē ē₁ hNB hCtx hR hStep hEq
@@ -2386,6 +2396,23 @@ theorem sub_prophecy_aux
         (ProphecyProcRedStar.under hWFF hWFD
           (O := .appR (substProc Γ₁.length v' P1) .hole)
           (.appR (Γ₁ ++ Γ) _ .hole ta ta ta' ēa ēa hP1v' (.hole _ ta ēa))
+          (ih2 rfl).1)
+  | appBot Γ' P1 P2 ēa h1 h2 ih1 ih2 =>
+      refine ⟨?_, fun _ _ hEqO => by cases hEqO⟩
+      subst hΓ
+      simp only [substProc]
+      have hP2v := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P2 v .bot τ₂ ēa [] h2 hv
+      have hP1v' := Network.lem_varSub_proc_generalized FSig D Θ Γ₁ Γ P1 v' .bot τ₂ ēa [] h1 hv'
+      have hPnE := (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ _ _ _ _ h1).2
+      refine ProphecyProcRedStar.append
+        (ProphecyProcRedStar.under hWFF hWFD
+          (O := .frame (.appL (substProc Γ₁.length v P2)) .hole)
+          (.frame (Γ₁ ++ Γ) _ .hole _ _ _ _ _ _ (.hole _ _ ēa)
+            (.appLBot [] _ .bot ēa ēa hP2v (.empty .bot ēa (by simp [Network.pnTy]) hPnE)))
+          (ih1 rfl).1)
+        (ProphecyProcRedStar.under hWFF hWFD
+          (O := .appR (substProc Γ₁.length v' P1) .hole)
+          (.appRBot (Γ₁ ++ Γ) _ .hole .bot ēa ēa hP1v' (.hole _ .bot ēa))
           (ih2 rfl).1)
   | ite Γ' P0 P1 P2 ta ēa h0 h1 h2 ih0 ih1 ih2 =>
       refine ⟨?_, fun _ _ hEqO => by cases hEqO⟩

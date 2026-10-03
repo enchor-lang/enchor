@@ -33,7 +33,7 @@ Choreff/
   Network/                    -- per-process network language
     Syntax.lean               -- types (with Ty.bot), terms (Proc/Val/Handler), Network = Finmap
     Subst.lean                -- de Bruijn substitution
-    Typing.lean               -- TypedN, TySub (with bot-unfolding rules), WF conditions
+    Typing.lean               -- TypedN (with NTAppBot: ⊥ ⊥ : ⊥), TySub, WF conditions
     Semantics.lean            -- ProcRed, ProcStep, NetStep, NetStepSilent_Star
     Properties.lean           -- weakening, inversion lemmas, procRed_preservation/procStep_preservation
   Projection/

@@ -3186,7 +3186,7 @@ lemma lem_projTy_TySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
       by_cases h : r = p
       · subst h; simp only [projTy, beq_self_eq_true, ↓reduceIte]; exact .base α
       · simp only [projTy, show (r == p) = false from beq_false_of_ne h]; exact .bot
-  | _, _, .arrow t1 t1' t2 t2' ps ps' e1 e2 h1 h2 hpn hpnθ heff _, hND, hND' => by
+  | _, _, .arrow t1 t1' t2 t2' ps ps' e1 e2 h1 h2 hpn hpnθ heff hpnRev, hND, hND' => by
       obtain ⟨hNDe1, hNDt1, hNDt1'⟩ := hND
       obtain ⟨hNDe2, hNDt2, hNDt2'⟩ := hND'
       have ih1 := lem_projTy_TySub Θ r h1 hNDt2 hNDt1  -- Network.TySub (projTy t2 r) (projTy t1 r)
@@ -3197,22 +3197,9 @@ lemma lem_projTy_TySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
         have hr2 := hpn hr1
         rw [projTy_arrow_of_mem hr1, projTy_arrow_of_mem hr2]
         exact .arrow _ _ _ _ _ _ ih1 ih2 heff'
-      · -- r not in domain arrow's pnTy → projTy gives .bot for it
-        rw [projTy_bot_of_not_mem hr1]
-        by_cases hr2 : r ∈ Choreo.pnTy (.arrow t2 ps' e2 t2')
-        · -- r is in codomain arrow's pnTy → need .bot ≤ .arrow (projTy t2 r) ...
-          rw [projTy_arrow_of_mem hr2]
-          -- r ∉ pnTy t1 and r ∉ pnTy t1' (since r ∉ pnTy (.arrow t1 ...))
-          have ht1 : projTy t1 r = .bot := projTy_bot_of_not_mem
-            (fun h => hr1 (by simp only [Choreo.pnTy, Finset.mem_union]; exact Or.inl (Or.inl (Or.inr h))))
-          have ht1' : projTy t1' r = .bot := projTy_bot_of_not_mem
-            (fun h => hr1 (by simp only [Choreo.pnTy, Finset.mem_union]; exact Or.inl (Or.inr h)))
-          rw [ht1] at ih1   -- ih1 : Network.TySub (projTy t2 r) .bot
-          rw [ht1'] at ih2  -- ih2 : Network.TySub .bot (projTy t2' r)
-          -- .bot ≤ .arrow .bot ē .bot ≤ .arrow (projTy t2 r) (projEffRow e2 r) (projTy t2' r)
-          exact Network.TySub.trans _ _ _ (Network.TySub.bot_unfold)
-            (.arrow _ _ _ _ _ _ ih1 ih2 (by simp [Network.EffRow.sub]; simp [Network.EffRow.sub] at heff'; exact heff'.2))
-        · rw [projTy_bot_of_not_mem hr2]; exact .bot
+      · -- pn-tight: subtyping never adds participants, so r is in neither arrow
+        have hr2 : r ∉ Choreo.pnTy (.arrow t2 ps' e2 t2') := fun h => hr1 (hpnRev h)
+        rw [projTy_bot_of_not_mem hr1, projTy_bot_of_not_mem hr2]; exact .bot
 
 -- ─── Helper: pnTy of a projected type excludes the projection target ────────
 --
@@ -3466,14 +3453,6 @@ private lemma lem_TySub_bot_of_typed_bot
   | sub _ _ _ _ _ _ _ h_tysub _ ih => exact Network.TySub.trans _ _ _ (ih hP) h_tysub
   | _ => simp_all
 
--- ⊥ ≤ τ → ⊥ ≤ (⊥ →^ē τ)  for any effect row ē in scope
--- via: ⊥ ≤ ⊥ →^[] ⊥  (bot_unfold)  +  ⊥ →^[] ⊥ ≤ ⊥ →^ē τ  (arrow, using h)
-private lemma lem_TySub_bot_arrow (τ : Network.Ty) (ē : List Effect)
-    (hpn : Network.pnEffRow ē ⊆ Θ) (h : Network.TySub Θ .bot τ) :
-    Network.TySub Θ .bot (.arrow .bot ē τ) :=
-  Network.TySub.trans _ _ _ (.bot_unfold)
-    (.arrow .bot .bot .bot τ _ _ .bot h ⟨List.nil_subset _, hpn⟩)
-
 def Network.Ty.depth : Network.Ty → Nat
   | .base _ => 0
   | .bot => 0
@@ -3654,7 +3633,7 @@ theorem proj_type_preservation
         have hpn : r ∉ Choreo.pnTy (.baseat (constTy c) q) := by simp [Choreo.pnTy, heq]
         have hTy : projTy (.baseat (constTy c) q) r = .bot := projTy_bot_of_not_mem hpn
         rw [hTy, hEff]; exact Network.TypedN.bot _ _
-  | abs Θ Γ t t' ps ē body hBody hNodup hpn _ ihm =>
+  | abs Θ Γ t t' ps ē body hBody hNodup hpn hTight ihm =>
     intro r PM hProj
     have hEff : projEffRow [] r = [] := by simp [projEffRow]
     -- lem_pn_in_pctx: pnChoreo (t :: Γ) body ⊆ pnTy (.arrow t ps ē t')
@@ -3700,32 +3679,14 @@ theorem proj_type_preservation
         -- PM = .val .bot
         rw [hEff]
         rw [not_or] at hp
-        by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t')
-        · -- r ∈ pnTy (.arrow t ps ē t'); r ∉ pnTy t (hp.1) and r ∉ pnChoreo body (hp.2).
-          -- Route through `lem_proj_bot_typed` (r ∉ pnChoreo body ⇒ body projects to ⊥ for r)
-          -- and the already-complete `lem_TySub_bot_of_typed_bot`, rather than needing any
-          -- new subtyping rule: this resolves what was flagged as a possible semantic gap.
-          rw [projTy_arrow_of_mem hrpn, projTy_bot_of_not_mem hp.1]
-          have hBotProj := lem_proj_bot_typed hBody hWFF hWFD (by simp; exact ⟨hNodup, hΓ⟩) hp.2
-          have hTN := ihm (by simp; exact ⟨hNodup, hΓ⟩) r _ hBotProj
-          have hPn : Choreo.pnTy (.arrow t ps ē t') \ {r} ⊆ Θ \ {r} :=
-            Finset.sdiff_subset_sdiff hpn (Finset.Subset.refl _)
-          have hBotSub := Network.TySub_mono hPn (lem_TySub_bot_of_typed_bot hTN)
-          have hWFBody := Choreo.lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hBody (by simp; exact ⟨hNodup, hΓ⟩)
-          have hEffPn : Network.pnEffRow (projEffRow ē r) ⊆ Θ \ {r} := by
-            have hEffSub : Choreo.pnEffRow ē ⊆ Θ := by
-              refine Finset.Subset.trans ?_ hpn
-              simp only [Choreo.pnTy]
-              exact Finset.subset_union_right
-            -- GAP: needs `EffRowNodup ē` (see the note on `EffRowNodup`).
-            exact (lem_pnEffRow_projEffRow_sub hWFBody.2).trans
-              (Finset.sdiff_subset_sdiff hEffSub (Finset.Subset.refl _))
-          exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _)
-            (lem_TySub_bot_arrow (projTy t' r) (projEffRow ē r) hEffPn hBotSub)
-            ⟨List.nil_subset _, by simp [Network.pnEffRow]⟩
-        · -- r ∉ pnTy (.arrow t ps ē t'): projTy = .bot, PM = .val .bot
-          rw [projTy_bot_of_not_mem hrpn]
-          exact Network.TypedN.bot _ _
+        -- pn-tight: the λ mentions exactly its type's participants, so r is not in its type
+        have hrpn : r ∉ Choreo.pnTy (.arrow t ps ē t') := by
+          rw [← Choreo.lem_pn_eq_val hWFF hWFD
+            (TypedC.abs Θ Γ t t' ps ē body hBody hNodup hpn hTight)]
+          simp only [Choreo.pnVal, Finset.mem_union, not_or]
+          exact hp
+        rw [projTy_bot_of_not_mem hrpn]
+        exact Network.TypedN.bot _ _
   | app Θ Γ v m t t' ps ē₁ ē hm1 hē₁ hm2 ihm1 ihm2 =>
     intro r PM hProj
     cases hProj with
@@ -3739,7 +3700,8 @@ theorem proj_type_preservation
         obtain ⟨hSub, hRowPn⟩ := lem_proj_latent_widen hWFF hWFD hΓ hm1 hē₁ hm2 r
         exact Network.TypedN.app _ _ _ _ _ _ _
           (Network.TypedN.sub _ _ _ _ _ _ _ hP1 hSub ⟨List.Subset.refl _, hRowPn⟩) hP2
-      · rw [projTy_bot_of_not_mem hrpn] at hP1
+      · -- r has no part in the function's type: argument and result project to ⊥ too
+        rw [projTy_bot_of_not_mem hrpn] at hP1
         simp [pnTy] at hrpn
         rw [projTy_bot_of_not_mem hrpn.2.1] at hP2
         rw [projTy_bot_of_not_mem hrpn.2.2.1]
@@ -3749,11 +3711,8 @@ theorem proj_type_preservation
           -- GAP: needs `EffRowNodup ē` (see the note on `EffRowNodup`).
           exact (lem_pnEffRow_projEffRow_sub hWFm2.2).trans
             (Finset.sdiff_subset_sdiff hEffSub (Finset.Subset.refl _))
-        exact Network.TypedN.app _ _ _ _ _ _ _
-          (Network.TypedN.sub _ _ _ _ _ _ _ hP1
-            (lem_TySub_bot_arrow .bot (projEffRow ē r) hEffPn Network.TySub.bot)
-            ⟨List.Subset.refl _, hEffPn⟩)
-          hP2
+        exact Network.TypedN.appBot _ _ _ _ _
+          (Network.TypedN.sub _ _ _ _ _ _ _ hP1 .bot ⟨List.Subset.refl _, hEffPn⟩) hP2
     | app_bot _ _ _ vP mP hp h1 h2 =>
       -- PM = .val .bot; r ∉ pnChoreo Γ m1, r ∉ pnChoreo Γ m2
       have hP1 := ihm1 hΓ r _ (ProjChoreo.val _ _ _ h1)
@@ -3767,15 +3726,13 @@ theorem proj_type_preservation
         -- GAP: needs `EffRowNodup ē` (see the note on `EffRowNodup`).
         exact (lem_pnEffRow_projEffRow_sub hWFm2.2).trans
           (Finset.sdiff_subset_sdiff hEffSub (Finset.Subset.refl _))
-      by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē₁ t')
-      · rw [projTy_arrow_of_mem hrpn] at hP1
-        exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _)
-          (Network.lem_TySub_bot_codomain _ _ _ (lem_TySub_bot_of_typed_bot hP1) rfl)
-          ⟨List.nil_subset _, hEffPn⟩
-      · simp [pnTy] at hrpn
-        rw [projTy_bot_of_not_mem hrpn.2.2.1]
-        exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _) (Network.TySub.bot)
-          ⟨List.nil_subset _, hEffPn⟩
+      -- pn-tight: the function mentions exactly its type's participants
+      have hrpn : r ∉ Choreo.pnTy (.arrow t ps ē₁ t') := by
+        rw [← Choreo.lem_pn_eq_val hWFF hWFD hm1]; exact hp.1
+      simp [pnTy] at hrpn
+      rw [projTy_bot_of_not_mem hrpn.2.2.1]
+      exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _) (Network.TySub.bot)
+        ⟨List.nil_subset _, hEffPn⟩
   | ite Θ Γ m m1 m2 q t ē hqΘ hCond hBranch1 hBranch2 ihCond ih1 ih2 =>
     intro r PM hProj
     cases hProj with

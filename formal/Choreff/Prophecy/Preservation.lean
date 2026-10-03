@@ -48,19 +48,17 @@ theorem prophecyRed_preservation
   | muUnfold t q brs => exact Network.lem_mu_unfold_typed FSig D hWFF hWFD hR
   | bottom P0 =>
       -- ⊥ P₀ : τ | ē  ⟹  (λ x:⊥. ⊥) P₀ : τ | ē
-      obtain ⟨t, hBot, hP0⟩ :=
-        Network.lem_inv_app FSig D hWFF hWFD Θ Γ (.val .bot) P0 τ ē hR
-      have hBotSub := Network.lem_inv_bot FSig D Θ Γ (.arrow t ē τ) ē hBot
-      have hDom : Network.TySub Θ t .bot := Network.lem_TySub_bot_domain t τ ē hBotSub rfl
-      have hCod : Network.TySub Θ .bot τ := Network.lem_TySub_bot_codomain t τ ē hBotSub rfl
-      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ τ ē hR
+      rcases Network.lem_inv_app FSig D hWFF hWFD Θ Γ (.val .bot) P0 τ ē hR with
+        ⟨t, hBot, -⟩ | ⟨rfl, -, hP0⟩
+      · cases Network.lem_TySub_bot_left (Network.lem_inv_bot FSig D Θ Γ _ ē hBot) rfl
+      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ _ ē hR
       -- λ x:⊥. ⊥  :  ⊥ →^[] ⊥ | []
       have hLam : TypedN FSig D Θ Γ (.val (.lam .bot (.val .bot))) (.arrow .bot [] .bot) [] :=
         .abs Θ Γ .bot .bot [] _ (.bot Θ _) (by simp [Network.pnTy, Network.pnEffRow])
-      -- …widened to  t →^ē τ | ē
-      refine .app Θ Γ _ P0 t τ ē ?_ hP0
+      -- …widened to  ⊥ →^ē ⊥ | ē
+      refine .app Θ Γ _ P0 .bot .bot ē ?_ hP0
       exact .sub Θ Γ _ _ _ [] ē hLam
-        (.arrow t .bot .bot τ [] ē hDom hCod ⟨List.nil_subset _, hPn.2⟩)
+        (.arrow .bot .bot .bot .bot [] ē .bot .bot ⟨List.nil_subset _, hPn.2⟩)
         ⟨List.nil_subset _, hPn.2⟩
   | handleRet P0 hd hSide =>
       -- an inert handler is its return clause: `handle P h : τ | ē` gives
@@ -117,7 +115,7 @@ theorem prophecyRed_preservation
           simp only [DegenerateFrame.fill] at hInner ⊢
           simp only [DegenerateFrame.binderCount]
           obtain ⟨ta, hLam, hQ⟩ :=
-            Network.lem_inv_app FSig D hWFF hWFD Θ Γ (.val (.lam t P)) Q τ' ē' hInner
+            Network.lem_inv_app_val FSig D hWFF hWFD Θ Γ (.lam t P) Q τ' ē' hInner
           obtain ⟨ēb, τb, hArrSub, hP⟩ :=
             Network.lem_inv_lam FSig D Θ Γ t P (.arrow ta ē' τ') ē' hLam
           obtain ⟨t2, e2, t2', hEqArr, hDomSub, hCoSub, hEffSub⟩ :=

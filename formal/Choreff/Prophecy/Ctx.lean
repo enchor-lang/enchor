@@ -273,6 +273,16 @@ theorem lem_TypedEC_effRow {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ 
       rcases ih e he with h1 | h2
       · exact Or.inl h1
       · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
+  | appLBot rest P2 _ _ _ _ _ ih =>
+      intro e he
+      rcases ih e he with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
+  | appRBot rest w _ _ _ _ _ ih =>
+      intro e he
+      rcases ih e he with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
   | ite rest Pt Pe _ _ _ _ _ _ _ ih =>
       intro e he
       rcases ih e he with h1 | h2
@@ -316,6 +326,15 @@ theorem lem_weakening_TypedEC_general {F : List EffSig} {D : List ProcDef} {Θ :
       subst hΓ
       refine .appR _ _ τ2' τ3 τr ē ēr ?_ (ih Γ₁ rfl)
       have := lem_weakening_general F D Θ Γ Δ Γ₁ (.val w) (.arrow τ2' ē τ3) [] hV
+      simpa [shiftProc] using this
+  | appLBot rest P2 τr ē ēr hP2 hRest ih =>
+      subst hΓ
+      exact .appLBot _ _ τr ē ēr
+        (lem_weakening_general F D Θ Γ Δ Γ₁ P2 .bot ē hP2) (ih Γ₁ rfl)
+  | appRBot rest w τr ē ēr hV hRest ih =>
+      subst hΓ
+      refine .appRBot _ _ τr ē ēr ?_ (ih Γ₁ rfl)
+      have := lem_weakening_general F D Θ Γ Δ Γ₁ (.val w) .bot [] hV
       simpa [shiftProc] using this
   | ite rest Pt Pe τ2' τr ē ēr hPt hPe hRest ih =>
       subst hΓ
@@ -380,6 +399,10 @@ theorem lem_TypedEC_pn {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : Ty
       have hArr := hP.1
       simp only [pnTy, Finset.union_subset_iff] at hArr
       exact ⟨hArr.1.1, hArr.2, ih.2.2.1, ih.2.2.2⟩
+  | appLBot rest P2 τr ē ēr hP2 hRest ih =>
+      exact ⟨by simp [pnTy], (lem_pn_in_pctx F D hWFF hWFD Θ Γ P2 .bot ē hP2).2,
+        ih.2.2.1, ih.2.2.2⟩
+  | appRBot rest w τr ē ēr hV hRest ih => exact ih
   | ite rest Pt Pe τ2 τr ē ēr hPt hPe hRest ih =>
       have hP := lem_pn_in_pctx F D hWFF hWFD Θ Γ Pt τ2 ē hPt
       exact ⟨by simp [pnTy], hP.2, ih.2.2.1, ih.2.2.2⟩
@@ -416,6 +439,12 @@ theorem lem_TypedEC_appL_swap {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
       obtain ⟨rfl, rfl⟩ := hC
       refine .appL [] Q2 τ2 τ3 τr ē ēr (hSwap _ _ hP2) ?_
       have := lem_weakening_TypedEC F D Θ Γ Δ [] τ3 τr ē ēr hRest
+      simpa using this
+  | appLBot rest P2' τr ē ēr hP2 hRest _ =>
+      simp only [List.cons.injEq, Frame.appL.injEq] at hC
+      obtain ⟨rfl, rfl⟩ := hC
+      refine .appLBot [] Q2 τr ē ēr (hSwap _ _ hP2) ?_
+      have := lem_weakening_TypedEC F D Θ Γ Δ [] .bot τr ē ēr hRest
       simpa using this
   | sub ctx' σ₁ σ₂ σ₁' σ₂' ρ₁ ρ₂ ρ₁' ρ₂' hT1 hT2 hE1 hE2 _ ih =>
       exact .sub _ σ₁ σ₂ σ₁' σ₂' ρ₁ ρ₂ ρ₁' ρ₂' hT1 hT2 hE1 hE2 (ih hSwap hC)
@@ -675,32 +704,6 @@ theorem raise_not_redex {F : List EffSig} {D : List ProcDef}
       exact hNB ((EvalCtx.mem_boundHandlers_snoc _ _ _).mpr
         (Or.inr (by simp [EvalCtx.boundHandlers])))
 
--- Domain analogue of `lem_TySub_bot_codomain`: if `⊥ ≤ t → t'` then `t ≤ ⊥`.
--- Same shape trick — keep the domain fact inside the existential so the `trans`
--- case gets a usable induction hypothesis.
-private theorem lem_TySub_bot_domain_shape {Θ : PCtx} {Z Y : Ty} (h : TySub Θ Z Y)
-    (hZ : Z = .bot) :
-    Y = .bot ∨ ∃ t e t', Y = .arrow t e t' ∧ TySub Θ t .bot := by
-  induction h with
-  | base α => cases hZ
-  | bot => exact Or.inl rfl
-  | bot_unfold => exact Or.inr ⟨.bot, [], .bot, rfl, TySub.bot⟩
-  | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo => cases hZ
-  | trans u1 u2 u3 h12 h23 ih12 ih23 =>
-      rcases ih12 hZ with hu2 | ⟨t2, e2, t2', hu2, hDom2⟩
-      · exact ih23 hu2
-      · subst hu2
-        obtain ⟨t3, e3, t3', hEq3, hDom3, -, -⟩ := lem_TySub_inv_arrow_left h23
-        exact Or.inr ⟨t3, e3, t3', hEq3, TySub.trans _ _ _ hDom3 hDom2⟩
-
-theorem lem_TySub_bot_domain {Θ : PCtx} {Z : Ty} (t t' : Ty) (e : List Effect)
-    (h : TySub Θ Z (.arrow t e t')) (hZ : Z = .bot) : TySub Θ t .bot := by
-  rcases lem_TySub_bot_domain_shape h hZ with hEq | ⟨t2, e2, t2', hEq, hDom⟩
-  · cases hEq
-  · simp only [Ty.arrow.injEq] at hEq
-    obtain ⟨rfl, -, -⟩ := hEq
-    exact hDom
-
 -- Substitution for `TypedEC` — the `lem_varSub_proc_generalized` of evaluation
 -- contexts.  (Lives here rather than in Network/Properties.lean only to keep
 -- rebuilds cheap; it belongs next to `lem_weakening_TypedEC`.)
@@ -724,6 +727,15 @@ theorem lem_varSub_TypedEC {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
       subst hΓ
       refine .appR _ _ τ2' τ3 τr ē ēr ?_ (ih rfl)
       have := lem_varSub_proc_generalized F D Θ Γ₁ Γ (.val w) v (.arrow τ2' ē τ3) τ₂ [] ē₂ hV hv
+      simpa [substProc] using this
+  | appLBot rest P2 τr ē ēr hP2 hRest ih =>
+      subst hΓ
+      exact .appLBot _ _ τr ē ēr
+        (lem_varSub_proc_generalized F D Θ Γ₁ Γ P2 v .bot τ₂ ē ē₂ hP2 hv) (ih rfl)
+  | appRBot rest w τr ē ēr hV hRest ih =>
+      subst hΓ
+      refine .appRBot _ _ τr ē ēr ?_ (ih rfl)
+      have := lem_varSub_proc_generalized F D Θ Γ₁ Γ (.val w) v .bot τ₂ [] ē₂ hV hv
       simpa [substProc] using this
   | ite rest Pt Pe τ2' τr ē ēr hPt hPe hRest ih =>
       subst hΓ
@@ -896,6 +908,9 @@ theorem TypedDegenerateCtx.comp
   | appR Γ P' C _ _ _ _ _ hP' _ ih =>
       intro h2
       exact .appR Γ P' _ _ _ _ _ _ hP' (ih (by simpa [DegenerateCtx.tyCtx] using h2))
+  | appRBot Γ P' C _ _ _ hP' _ ih =>
+      intro h2
+      exact .appRBot Γ P' _ _ _ _ hP' (ih (by simpa [DegenerateCtx.tyCtx] using h2))
   | ifThen Γ P' P2 C _ _ _ _ hP' hP2 _ ih =>
       intro h2
       exact .ifThen Γ P' P2 _ _ _ _ _ hP' hP2 (ih (by simpa [DegenerateCtx.tyCtx] using h2))
@@ -1020,31 +1035,61 @@ theorem TypedDegenerateCtx.inv_frame
           (Network.TySub.refl Θ τm hPn.1) hT2 ⟨List.Subset.refl _, hPn.2.1⟩ hE2 hFr
   | _ => simp at hO
 
+/-- The function of a `P' •` context: at an arrow type into the result (`NTApp`), or,
+with the hole and the result at `⊥`, at `⊥` itself (`NTAppBot`). -/
+def AppRTy (F : List Network.EffSig) (D : List Network.ProcDef) (Θ : Network.PCtx)
+    (Γ : Network.TyCtx) (P' : Proc) (τm τ : Ty) (ē : List Effect) : Prop :=
+  Network.TypedN F D Θ Γ P' (.arrow τm ē τ) ē ∨
+    (τm = .bot ∧ τ = .bot ∧ Network.TypedN F D Θ Γ P' .bot ē)
+
+/-- Transport an `AppRTy` along any type-preserving map of the function's typings. -/
+theorem AppRTy.map {Γ Γ' : Network.TyCtx} {P' Q : Proc} {τm τ : Ty} {ē : List Effect}
+    (h : AppRTy FSig D Θ Γ P' τm τ ē)
+    (f : ∀ σ, Network.TypedN FSig D Θ Γ P' σ ē → Network.TypedN FSig D Θ Γ' Q σ ē) :
+    AppRTy FSig D Θ Γ' Q τm τ ē := by
+  rcases h with h | ⟨h1, h2, h⟩
+  · exact Or.inl (f _ h)
+  · exact Or.inr ⟨h1, h2, f _ h⟩
+
+theorem TypedDegenerateCtx.ofAppR {Γ : Network.TyCtx} {P' : Proc} {C : DegenerateCtx}
+    {τ₁ τm τ : Ty} {ē₁ ē : List Effect}
+    (hP' : AppRTy FSig D Θ Γ P' τm τ ē) (hC : TypedDegenerateCtx FSig D Θ Γ C τ₁ ē₁ τm ē) :
+    TypedDegenerateCtx FSig D Θ Γ (.appR P' C) τ₁ ē₁ τ ē := by
+  rcases hP' with h | ⟨rfl, rfl, h⟩
+  · exact .appR Γ P' C τ₁ _ τ ē₁ ē h hC
+  · exact .appRBot Γ P' C τ₁ ē₁ ē h hC
+
 theorem TypedDegenerateCtx.inv_appR
     (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
     {Γ : Network.TyCtx} {P' : Proc} {C : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
     (h : TypedDegenerateCtx FSig D Θ Γ (.appR P' C) τ₁ ē₁ τ₂ ē₂) :
-    ∃ (τm : Ty),
-      Network.TypedN FSig D Θ Γ P' (.arrow τm ē₂ τ₂) ē₂ ∧
+    ∃ (τm : Ty), AppRTy FSig D Θ Γ P' τm τ₂ ē₂ ∧
       TypedDegenerateCtx FSig D Θ Γ C τ₁ ē₁ τm ē₂ := by
   generalize hO : (DegenerateCtx.appR P' C) = O at h
   induction h generalizing P' C with
   | appR Γ' Q C' τa τm τb ēa ē hQ hC _ =>
       simp only [DegenerateCtx.appR.injEq] at hO
       obtain ⟨rfl, rfl⟩ := hO
-      exact ⟨τm, hQ, hC⟩
+      exact ⟨τm, Or.inl hQ, hC⟩
+  | appRBot Γ' Q C' τa ēa ē hQ hC _ =>
+      simp only [DegenerateCtx.appR.injEq] at hO
+      obtain ⟨rfl, rfl⟩ := hO
+      exact ⟨.bot, Or.inr ⟨rfl, rfl, hQ⟩, hC⟩
   | sub Γ' C' τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
-      obtain ⟨τm, hQ, hC⟩ := ih hO
-      have hPnQ := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ' P' _ _ hQ
-      have hPnArr := hPnQ.1
-      simp only [Network.pnTy, Finset.union_subset_iff] at hPnArr
-      refine ⟨τm, ?_, ?_⟩
-      · -- widen the function's type/row alongside the whole application
-        exact .sub Θ Γ' P' _ (.arrow τm ēb' τb') ēb ēb' hQ
-          (.arrow τm τm τb τb' ēb ēb'
-            (Network.TySub.refl Θ τm hPnArr.1.1) hT2 hE2) hE2
-      · exact .sub Γ' C τa τm τa' τm ēa ēb ēa' ēb' hT1
-          (Network.TySub.refl Θ τm hPnArr.1.1) hE1 hE2 hC
+      obtain ⟨τm, hQ | ⟨rfl, rfl, hQ⟩, hC⟩ := ih hO
+      · have hPnQ := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ' P' _ _ hQ
+        have hPnArr := hPnQ.1
+        simp only [Network.pnTy, Finset.union_subset_iff] at hPnArr
+        refine ⟨τm, Or.inl ?_, ?_⟩
+        · -- widen the function's type/row alongside the whole application
+          exact .sub Θ Γ' P' _ (.arrow τm ēb' τb') ēb ēb' hQ
+            (.arrow τm τm τb τb' ēb ēb'
+              (Network.TySub.refl Θ τm hPnArr.1.1) hT2 hE2) hE2
+        · exact .sub Γ' C τa τm τa' τm ēa ēb ēa' ēb' hT1
+            (Network.TySub.refl Θ τm hPnArr.1.1) hE1 hE2 hC
+      · obtain rfl := Network.lem_TySub_bot_left hT2 rfl
+        exact ⟨.bot, Or.inr ⟨rfl, rfl, .sub Θ Γ' P' _ _ ēb ēb' hQ .bot hE2⟩,
+          .sub Γ' C τa .bot τa' .bot ēa ēb ēa' ēb' hT1 .bot hE1 hE2 hC⟩
   | _ => simp at hO
 
 theorem TypedDegenerateCtx.inv_ifThen
@@ -1338,6 +1383,9 @@ theorem TypedDegenerateCtx.fill_typed
   | appR Γ P' C _ τm _ _ e hP' _ ih =>
       intro X hX
       exact .app Θ Γ P' _ τm _ e hP' (ih X (by simpa [DegenerateCtx.tyCtx] using hX))
+  | appRBot Γ P' C _ _ e hP' _ ih =>
+      intro X hX
+      exact .appBot Θ Γ P' _ e hP' (ih X (by simpa [DegenerateCtx.tyCtx] using hX))
   | ifThen Γ P' P2 C _ _ _ _ hP' hP2 _ ih =>
       intro X hX
       exact .ite Θ Γ P' _ P2 _ _ hP' (ih X (by simpa [DegenerateCtx.tyCtx] using hX)) hP2

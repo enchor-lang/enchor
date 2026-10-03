@@ -67,6 +67,11 @@ inductive ParRed (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : N
       ParRed FSig D Θ Γ τ ē P2 P2' →
       ParRed FSig D Θ Γ τ' ē (.app P1 P2) (.app P1' P2')
 
+  | appBot (Γ : Network.TyCtx) (P1 P1' P2 P2' : Proc) (ē : List Effect) :
+      ParRed FSig D Θ Γ .bot ē P1 P1' →
+      ParRed FSig D Θ Γ .bot ē P2 P2' →
+      ParRed FSig D Θ Γ .bot ē (.app P1 P2) (.app P1' P2')
+
   | ite (Γ : Network.TyCtx) (P P' P1 P1' P2 P2' : Proc) (τ : Ty) (ē : List Effect) :
       ParRed FSig D Θ Γ (.base "Bool") ē P P' →
       ParRed FSig D Θ Γ τ ē P1 P1' →
@@ -183,6 +188,8 @@ private theorem ParRed.refl_aux {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect
   | abs Γ τ τ' ē body _ hPn ih => exact ⟨.abs Γ τ τ' ē body body ih.1 hPn, fun _ _ h => by cases h⟩
   | app Γ P1 P2 τ τ' ē _ _ ih1 ih2 =>
       exact ⟨.app Γ P1 P1 P2 P2 τ τ' ē ih1.1 ih2.1, fun _ _ h => by cases h⟩
+  | appBot Γ P1 P2 ē _ _ ih1 ih2 =>
+      exact ⟨.appBot Γ P1 P1 P2 P2 ē ih1.1 ih2.1, fun _ _ h => by cases h⟩
   | ite Γ P P1 P2 τ ē _ _ _ ih ih1 ih2 =>
       exact ⟨.ite Γ P P P1 P1 P2 P2 τ ē ih.1 ih1.1 ih2.1, fun _ _ h => by cases h⟩
   | choose Γ p l P τ ē hp _ ih => exact ⟨.choose Γ p l P P τ ē hp ih.1, fun _ _ h => by cases h⟩
@@ -240,6 +247,7 @@ theorem ParRed.typed_left (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | recv Γ p τ hp hPn => exact .recv _ _ p τ hp hPn
   | abs Γ t τ' ē body body' _ hPn ih => exact .abs _ _ t τ' ē _ ih hPn
   | app Γ P1 P1' P2 P2' t τ' ē _ _ ih1 ih2 => exact .app _ _ _ _ t τ' ē ih1 ih2
+  | appBot Γ P1 P1' P2 P2' ē _ _ ih1 ih2 => exact .appBot _ _ _ _ ē ih1 ih2
   | ite Γ P P' P1 P1' P2 P2' t ē _ _ _ ih ih1 ih2 => exact .ite _ _ _ _ _ t ē ih ih1 ih2
   | choose Γ p l P P' t ē hp _ ih => exact .choose _ _ p l _ t ē hp ih
   | fix Γ t τ' ē body body' _ hPn ih => exact .fix _ _ t τ' ē _ ih hPn
@@ -289,6 +297,7 @@ theorem ParRed.typed_right (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | recv Γ p τ hp hPn => exact .recv _ _ p τ hp hPn
   | abs Γ t τ' ē body body' _ hPn ih => exact .abs _ _ t τ' ē _ ih hPn
   | app Γ P1 P1' P2 P2' t τ' ē _ _ ih1 ih2 => exact .app _ _ _ _ t τ' ē ih1 ih2
+  | appBot Γ P1 P1' P2 P2' ē _ _ ih1 ih2 => exact .appBot _ _ _ _ ē ih1 ih2
   | ite Γ P P' P1 P1' P2 P2' t ē _ _ _ ih ih1 ih2 => exact .ite _ _ _ _ _ t ē ih ih1 ih2
   | choose Γ p l P P' t ē hp _ ih => exact .choose _ _ p l _ t ē hp ih
   | fix Γ t τ' ē body body' _ hPn ih => exact .fix _ _ t τ' ē _ ih hPn
@@ -535,6 +544,24 @@ theorem ParRed.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       have s2' : ProphecyProcRedStar FSig D Θ Γ τ' ē (.app P1' P2) (.app P1' P2') := by
         simpa [DegenerateCtx.fill] using s2
       exact s1'.append s2'
+  | appBot Γ P1 P1' P2 P2' ē h1 h2 ih1 ih2 =>
+      have hT1 := h1.typed_left hWFF hWFD
+      have hT1' := h1.typed_right hWFF hWFD
+      have hT2 := h2.typed_left hWFF hWFD
+      have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ .bot ē
+        (Network.TypedN.appBot Θ Γ P1 P2 ē hT1 hT2)
+      have s1 := ProphecyProcRedStar.under hWFF hWFD (.frame (.appL P2) .hole)
+        (.frame Γ (Network.Frame.appL P2) .hole _ _ _ _ _ _ (.hole _ _ _)
+          (Network.TypedEC.appLBot [] P2 .bot ē ē hT2 (.empty _ _ hPn.1 hPn.2)))
+        (by simpa [DegenerateCtx.tyCtx] using ih1)
+      have s2 := ProphecyProcRedStar.under hWFF hWFD (.appR P1' .hole)
+        (.appRBot Γ P1' .hole .bot ē ē hT1' (.hole _ _ _))
+        (by simpa [DegenerateCtx.tyCtx] using ih2)
+      have s1' : ProphecyProcRedStar FSig D Θ Γ .bot ē (.app P1 P2) (.app P1' P2) := by
+        simpa [DegenerateCtx.fill, Network.Frame.fill] using s1
+      have s2' : ProphecyProcRedStar FSig D Θ Γ .bot ē (.app P1' P2) (.app P1' P2') := by
+        simpa [DegenerateCtx.fill] using s2
+      exact s1'.append s2'
   | ite Γ Pc Pc' P1 P1' P2 P2' t ē hc h1 h2 ihc ih1 ih2 =>
       have hTc := hc.typed_left hWFF hWFD
       have hTc' := hc.typed_right hWFF hWFD
@@ -681,6 +708,9 @@ theorem ParRed.shift (hWFD : WFProcDefs FSig D)
   | app Γ' P1 P1' P2 P2' t τ' ē _ _ ih1 ih2 =>
       simp only [Network.shiftProc]
       exact .app _ _ _ _ _ t τ' ē (ih1 hΓ) (ih2 hΓ)
+  | appBot Γ' P1 P1' P2 P2' ē _ _ ih1 ih2 =>
+      simp only [Network.shiftProc]
+      exact .appBot _ _ _ _ _ ē (ih1 hΓ) (ih2 hΓ)
   | ite Γ' Pc Pc' P1 P1' P2 P2' t ē _ _ _ ih ih1 ih2 =>
       simp only [Network.shiftProc]
       exact .ite _ _ _ _ _ _ _ t ē (ih hΓ) (ih1 hΓ) (ih2 hΓ)
@@ -839,6 +869,9 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
   | app Γ' P1 P1' P2 P2' t τ' ē _ _ ih1 ih2 =>
       simp only [Network.substProc]
       exact .app _ _ _ _ _ t τ' ē (ih1 hΓ) (ih2 hΓ)
+  | appBot Γ' P1 P1' P2 P2' ē _ _ ih1 ih2 =>
+      simp only [Network.substProc]
+      exact .appBot _ _ _ _ _ ē (ih1 hΓ) (ih2 hΓ)
   | ite Γ' P P' P1 P1' P2 P2' t ē _ _ _ ih ih1 ih2 =>
       simp only [Network.substProc]
       exact .ite _ _ _ _ _ _ _ t ē (ih hΓ) (ih1 hΓ) (ih2 hΓ)
@@ -1040,6 +1073,18 @@ inductive ParRedInt (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ 
       ParRedInt FSig D Θ Γ τ ē P2 P2' →
       ParRedInt FSig D Θ Γ τ' ē (.app P1 P2) (.app P1' P2')
 
+  -- the same two positions, at `⊥` (`NTAppBot`)
+  | appLBot (Γ : Network.TyCtx) (P1 P1' P2 P2' : Proc) (ē : List Effect) :
+      ¬ IsVal P1 →
+      ParRedInt FSig D Θ Γ .bot ē P1 P1' →
+      ParRed FSig D Θ Γ .bot ē P2 P2' →
+      ParRedInt FSig D Θ Γ .bot ē (.app P1 P2) (.app P1' P2')
+
+  | appRBot (Γ : Network.TyCtx) (P1 P1' P2 P2' : Proc) (ē : List Effect) :
+      ParRedInt FSig D Θ Γ .bot ē P1 P1' →
+      ParRedInt FSig D Θ Γ .bot ē P2 P2' →
+      ParRedInt FSig D Θ Γ .bot ē (.app P1 P2) (.app P1' P2')
+
   | ite (Γ : Network.TyCtx) (P P' P1 P1' P2 P2' : Proc) (τ : Ty) (ē : List Effect) :
       ParRedInt FSig D Θ Γ (.base "Bool") ē P P' →
       ParRed FSig D Θ Γ τ ē P1 P1' →
@@ -1129,6 +1174,8 @@ theorem ParRedInt.toPar {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' 
   | val τ ē v v' h => exact h
   | appL P1 P1' P2 P2' τ τ' ē _ _ h2 ih1 => exact .app _ _ _ _ _ τ τ' ē ih1 h2
   | appR P1 P1' P2 P2' τ τ' ē _ _ ih1 ih2 => exact .app _ _ _ _ _ τ τ' ē ih1 ih2
+  | appLBot P1 P1' P2 P2' ē _ _ h2 ih1 => exact .appBot _ _ _ _ _ ē ih1 h2
+  | appRBot P1 P1' P2 P2' ē _ _ ih1 ih2 => exact .appBot _ _ _ _ _ ē ih1 ih2
   | ite P P' P1 P1' P2 P2' τ ē _ h1 h2 ih => exact .ite _ _ _ _ _ _ _ τ ē ih h1 h2
   | choose p l P P' τ ē hp h => exact .choose _ p l _ _ τ ē hp h
   | offer p brs brs' τ ē hp hNe hLbl hBrs => exact .offer _ p brs brs' τ ē hp hNe hLbl hBrs
@@ -1158,6 +1205,8 @@ theorem ParRedInt.refl {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P : Pr
       exact .val _ _ _ _ _ (.fix Γ τ τ' ē body body (ParRed.refl hb) hPn)
   | app Γ P1 P2 τ τ' ē h1 h2 ih1 ih2 =>
       exact .appR Γ P1 P1 P2 P2 τ τ' ē ih1 ih2
+  | appBot Γ P1 P2 ē h1 h2 ih1 ih2 =>
+      exact .appRBot Γ P1 P1 P2 P2 ē ih1 ih2
   | ite Γ P P1 P2 τ ē hc h1 h2 ihc ih1 ih2 =>
       exact .ite Γ P P P1 P1 P2 P2 τ ē ihc (ParRed.refl h1) (ParRed.refl h2)
   | choose Γ p l P τ ē hp hP ih => exact .choose Γ p l P P τ ē hp (ParRed.refl hP)
@@ -1282,6 +1331,8 @@ theorem ParRedInt.isVal_iff {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P
   | val τ ē v v' h => simp [IsVal]
   | appL P1 P1' P2 P2' τ τ' ē _ _ _ _ => simp [IsVal]
   | appR P1 P1' P2 P2' τ τ' ē _ _ _ _ => simp [IsVal]
+  | appLBot P1 P1' P2 P2' ē _ _ _ _ => simp [IsVal]
+  | appRBot P1 P1' P2 P2' ē _ _ _ _ => simp [IsVal]
   | ite P P' P1 P1' P2 P2' τ ē _ _ _ _ => simp [IsVal]
   | choose p l P P' τ ē _ _ => simp [IsVal]
   | offer p brs brs' τ ē _ _ _ _ => simp [IsVal]
@@ -1393,6 +1444,40 @@ theorem StrongPar.app {Γ : Network.TyCtx} {τ τ' : Ty} {ē : List Effect}
         · exact .appR Γ (.val u) P1' T P2' τ τ' ē hInt1 hInt2
   · exact h1.appL h2.1 hNV
 
+theorem StrongPar.appLBot {Γ : Network.TyCtx} {ē : List Effect}
+    {P1 P1' P2 P2' : Proc}
+    (h1 : StrongPar FSig D Θ Γ .bot ē P1 P1')
+    (h2 : ParRed FSig D Θ Γ .bot ē P2 P2')
+    (hNV : ¬ IsVal P1') :
+    StrongPar FSig D Θ Γ .bot ē (.app P1 P2) (.app P1' P2') := by
+  obtain ⟨hPar, S, hStar, hInt⟩ := h1
+  refine ⟨.appBot Γ _ _ _ _ ē hPar h2, .app S P2, ?_, ?_⟩
+  · simpa [Network.Frame.fill] using
+      SilentStar.under_frame (FSig := FSig) (D := D) (Network.Frame.appL P2) hStar
+  · exact .appLBot Γ S P1' P2 P2' ē (fun hv => hNV (hInt.isVal_iff.mp hv)) hInt h2
+
+/-- Lemma 3, at `⊥`. -/
+theorem StrongPar.appBot {Γ : Network.TyCtx} {ē : List Effect}
+    {P1 P1' P2 P2' : Proc}
+    (h1 : StrongPar FSig D Θ Γ .bot ē P1 P1')
+    (h2 : StrongPar FSig D Θ Γ .bot ē P2 P2') :
+    StrongPar FSig D Θ Γ .bot ē (.app P1 P2) (.app P1' P2') := by
+  by_cases hNV : IsVal P1'
+  · obtain ⟨hPar1, S, hStar1, hInt1⟩ := h1
+    obtain ⟨hPar2, T, hStar2, hInt2⟩ := h2
+    have hSval : IsVal S := hInt1.isVal_iff.mpr hNV
+    match S, hSval with
+    | .val u, _ =>
+        have sA : SilentStar FSig D (.app P1 P2) (.app (.val u) P2) := by
+          simpa [Network.Frame.fill] using
+            SilentStar.under_frame (FSig := FSig) (D := D) (Network.Frame.appL P2) hStar1
+        have sB : SilentStar FSig D (.app (.val u) P2) (.app (.val u) T) := by
+          simpa [Network.Frame.fill] using
+            SilentStar.under_frame (FSig := FSig) (D := D) (Network.Frame.appR u) hStar2
+        exact ⟨.appBot Γ _ _ _ _ ē hPar1 hPar2, .app (.val u) T, sA.trans sB,
+          .appRBot Γ (.val u) P1' T P2' ē hInt1 hInt2⟩
+  · exact h1.appLBot h2.1 hNV
+
 theorem StrongPar.ite {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
     {Pc Pc' P1 P1' P2 P2' : Proc}
     (hc : StrongPar FSig D Θ Γ (.base "Bool") ē Pc Pc')
@@ -1496,13 +1581,11 @@ theorem ncStep_postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               cases hRed with
               | pApp ty body v => simp [Network.substProc, Network.substVal]
             -- typing forces `w = ⊥`, so the source is a (p-bot) redex
-            obtain ⟨t, hFun, hArg⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ τ ē hP
-            have hDom : Network.TySub Θ t .bot :=
-              Network.lem_TySub_bot_domain t τ ē (Network.lem_inv_bot FSig D Θ [] _ _ hFun) rfl
+            obtain ⟨-, -, hArg⟩ := (Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ τ ē hP).resolve_left
+              (fun ⟨_, hFun, _⟩ =>
+                nomatch Network.lem_TySub_bot_left (Network.lem_inv_bot FSig D Θ [] _ _ hFun) rfl)
             have hwBot : Network.TypedN FSig D Θ [] (.val w) .bot [] :=
-              Network.lem_val_EffectFree FSig D Θ [] w .bot ē
-                (.sub Θ [] _ t .bot ē ē hArg hDom ⟨List.Subset.refl _,
-                  (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ τ ē hP).2⟩)
+              Network.lem_val_EffectFree FSig D Θ [] w .bot ē hArg
             have hw : w = .bot := by
               rcases Network.lem_val_bot hwBot with ⟨i, rfl⟩ | rfl
               · exact absurd hwBot (fun hv => var_not_typed hv (by simp))
@@ -1648,6 +1731,7 @@ theorem ParRed.toStrong (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | muBot Γ' τk t ē' hk hPn hB =>
       exact ⟨.muBot _ τk t ē' hk hPn hB, _, .refl, .muBot _ τk t ē' hk hPn hB⟩
   | app Γ' P1 P1' P2 P2' t τ' ē' _ _ ih1 ih2 => exact (ih1 hΓ).app (ih2 hΓ)
+  | appBot Γ' P1 P1' P2 P2' ē' _ _ ih1 ih2 => exact (ih1 hΓ).appBot (ih2 hΓ)
   | ite Γ' Pc Pc' P1 P1' P2 P2' t ē' _ h1 h2 ihc _ _ => exact (ihc hΓ).ite h1 h2
   | raise Γ' sig eff Q Q' hSig hName hLen hNodup hPs _ ih =>
       exact StrongPar.raise hSig hName hLen hNodup hPs (ih hΓ)
@@ -2043,6 +2127,70 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           simp only [Network.shiftFrame, Network.Frame.fill]
           exact .app _ _ _ _ _ τ' τ'' ē' (hcont τret hFill)
             (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hInt2.toPar)
+  | appLBot P1 P1' P2 P2' ē' hNV hInt hPar2 ih =>
+      intro ctx v hEq hNB
+      have hNV' : ¬ IsVal P1' := fun hv => hNV (hInt.isVal_iff.mpr hv)
+      obtain ⟨ctx₁, rfl, hP1'⟩ := Network.EvalCtx.fill_raise_frame_shape
+        (Fr := Network.Frame.appL P2') (X := P1')
+        (fun w hw => hNV' (by rw [hw]; simp [IsVal])) (by simpa [Network.Frame.fill] using hEq.symm)
+      have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+        hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+      obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ih hP1' hNB₁
+      refine ⟨ctx₀ ++ [.appL P2], v₀, by rw [Network.EvalCtx.fill_snoc, ← hA]; rfl, ?_, hval, ?_⟩
+      · intro hm
+        rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+        · exact hNB₀ h1
+        · simp [Network.EvalCtx.boundHandlers] at h2
+      · intro τret hFill
+        rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+          Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+        simp only [Network.shiftFrame, Network.Frame.fill]
+        exact .appBot _ _ _ _ _ ē' (hcont τret hFill)
+          (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hPar2)
+  | appRBot P1 P1' P2 P2' ē' hInt1 hInt2 ih1 ih2 =>
+      intro ctx v hEq hNB
+      by_cases hV : IsVal P1'
+      · -- the function is a value, so the raise sits in the argument
+        match P1', hV with
+        | .val u', _ =>
+            obtain ⟨ctx₁, rfl, hP2'⟩ := Network.EvalCtx.fill_raise_appR_shape hEq.symm
+            have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+              hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+            obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ih2 hP2' hNB₁
+            have hP1val : IsVal P1 := hInt1.isVal_iff.mpr (by simp [IsVal])
+            match P1, hP1val with
+            | .val u, _ =>
+                refine ⟨ctx₀ ++ [.appR u], v₀,
+                  by rw [Network.EvalCtx.fill_snoc, ← hA]; rfl, ?_, hval, ?_⟩
+                · intro hm
+                  rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+                  · exact hNB₀ h1
+                  · simp [Network.EvalCtx.boundHandlers] at h2
+                · intro τret hFill
+                  rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+                    Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+                  simp only [Network.shiftFrame, Network.Frame.fill]
+                  exact .appBot _ _ _ _ _ ē'
+                    (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hInt1.toPar)
+                    (hcont τret hFill)
+      · -- the function is not a value: the raise is there
+        obtain ⟨ctx₁, rfl, hP1'⟩ := Network.EvalCtx.fill_raise_frame_shape
+          (Fr := Network.Frame.appL P2') (X := P1')
+          (fun w hw => hV (by rw [hw]; simp [IsVal])) (by simpa [Network.Frame.fill] using hEq.symm)
+        have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+          hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+        obtain ⟨ctx₀, v₀, hA, hNB₀, hval, hcont⟩ := ih1 hP1' hNB₁
+        refine ⟨ctx₀ ++ [.appL P2], v₀, by rw [Network.EvalCtx.fill_snoc, ← hA]; rfl, ?_, hval, ?_⟩
+        · intro hm
+          rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+          · exact hNB₀ h1
+          · simp [Network.EvalCtx.boundHandlers] at h2
+        · intro τret hFill
+          rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+            Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+          simp only [Network.shiftFrame, Network.Frame.fill]
+          exact .appBot _ _ _ _ _ ē' (hcont τret hFill)
+            (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hInt2.toPar)
   | ite Pc Pc' P1 P1' P2 P2' τ' ē' hIntC hPar1 hPar2 ihc =>
       intro ctx v hEq hNB
       obtain ⟨ctx₁, rfl, hPc'⟩ := EvalCtx.fill_raise_ite_shape hEq.symm
@@ -2411,27 +2559,60 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               have hOuter := ParRed.subst (Γ₁ := []) hWFD hv hvv hInner
               exact .sub _ _ _ τb τ'' ēb ē' hOuter hCod hEffSub
           | pBot =>
-              -- both sides are `⊥` on the right; typing forces the argument to be
-              -- `⊥` on the left too, and so is the function
-              have hDomBot : Network.TySub Θ τ' .bot := by
-                rcases ParRed.val_target_bot hInt1.toPar with rfl | ⟨i, -, hi⟩
-                · exact Network.lem_TySub_bot_domain τ' τ'' ē'
-                    (Network.lem_inv_bot FSig D Θ [] _ _ hTy1) rfl
-                · simp at hi
-              have hwBot : Network.TypedN FSig D Θ [] (.val w) .bot [] :=
-                Network.lem_val_EffectFree FSig D Θ [] w .bot ē'
-                  (.sub Θ [] _ τ' .bot ē' ē' hTy2 hDomBot
-                    ⟨List.Subset.refl _, (Network.lem_pn_in_pctx FSig D hWFF hWFD Θ [] _ _ _ hTy2).2⟩)
+              -- `⊥` has no arrow type, so this is the `NTAppBot` case instead
+              rcases ParRed.val_target_bot hInt1.toPar with rfl | ⟨i, -, hi⟩
+              · cases Network.lem_TySub_bot_left (Network.lem_inv_bot FSig D Θ [] _ _ hTy1) rfl
+              · simp at hi
+  | appLBot P1 P1' P2 P2' ē' hNV hInt hPar2 ih =>
+      rcases ProcStep.app_decomp hStep with ⟨A₁, rfl, hA₁⟩ | ⟨B₁, rfl, hB₁, hVal⟩ |
+        ⟨hRed, hVal, -⟩
+      · obtain ⟨Y1, hY1, hParY⟩ := ih hA₁
+        refine ⟨.app Y1 P2, ?_, .appBot [] Y1 A₁ P2 P2' ē' hParY hPar2⟩
+        simpa [Network.Frame.fill] using
+          Network.ProcStep.under_frame (Network.Frame.appL P2) hY1
+      · exact absurd (hInt.isVal_iff.mpr hVal) hNV
+      · exact absurd (hInt.isVal_iff.mpr hVal) hNV
+  | appRBot P1 P1' P2 P2' ē' hInt1 hInt2 ih1 ih2 =>
+      rcases ProcStep.app_decomp hStep with ⟨A₁, rfl, hA₁⟩ | ⟨B₁, rfl, hB₁, hVal⟩ |
+        ⟨hRed, hVal1, hVal2⟩
+      · obtain ⟨Y1, hY1, hParY⟩ := ih1 hA₁
+        refine ⟨.app Y1 P2, ?_, .appBot [] Y1 A₁ P2 P2' ē' hParY hInt2.toPar⟩
+        simpa [Network.Frame.fill] using
+          Network.ProcStep.under_frame (Network.Frame.appL P2) hY1
+      · obtain ⟨Y2, hY2, hParY⟩ := ih2 hB₁
+        have hP1val : IsVal P1 := hInt1.isVal_iff.mpr hVal
+        match P1, hP1val with
+        | .val u, _ =>
+            refine ⟨.app (.val u) Y2, ?_, .appBot [] _ _ Y2 B₁ ē' hInt1.toPar hParY⟩
+            simpa [Network.Frame.fill] using
+              Network.ProcStep.under_frame (Network.Frame.appR u) hY2
+      · -- the root contraction: only (p-bot), since a λ or μ has no type `⊥`
+        have hP1val : IsVal P1 := hInt1.isVal_iff.mpr hVal1
+        have hP2val : IsVal P2 := hInt2.isVal_iff.mpr hVal2
+        have hTy1 := hInt1.toPar.typed_left hWFF hWFD
+        have hTy2 := hInt2.toPar.typed_left hWFF hWFD
+        match P1, hP1val, P2, hP2val with
+        | .val u, _, .val w, _ =>
+          cases hRed with
+          | pApp ty body' v =>
+              obtain ⟨body, τb, ēb, rfl, -, hSubArr⟩ := ParRed.val_target_lam hInt1.toPar
+              obtain ⟨_, _, _, hEq, -⟩ := Network.lem_TySub_inv_arrow_left hSubArr
+              cases hEq
+          | pFix tf ty body' v =>
+              obtain ⟨body, τb, ēb, rfl, rfl, -, -, hSubArr⟩ := ParRed.val_target_fix hInt1.toPar
+              obtain ⟨_, _, _, hEq, -⟩ := Network.lem_TySub_inv_arrow_left hSubArr
+              cases hEq
+          | pBot =>
+              -- the argument is a closed value of type `⊥`, so it is `⊥` itself
               have hw : w = .bot := by
-                rcases Network.lem_val_bot hwBot with ⟨i, rfl⟩ | rfl
-                · exact absurd hwBot (fun hv => var_not_typed hv (by simp))
+                rcases Network.lem_val_bot hTy2 with ⟨i, rfl⟩ | rfl
+                · exact absurd hTy2 (fun hv => var_not_typed hv (by simp))
                 · rfl
               subst hw
-              -- either way the source reduces to `⊥` in one real step
               rcases ParRed.val_target_bot hInt1.toPar with rfl | ⟨i, -, hi⟩
-              · have hRty : Network.TypedN FSig D Θ [] (.val .bot) τ'' ē' :=
-                  Network.procRed_preservation FSig D hWFF hWFD Θ [] _ _ τ'' ē'
-                    (.app Θ [] _ _ τ' τ'' ē' hTy1 hTy2) .pBot
+              · have hRty : Network.TypedN FSig D Θ [] (.val .bot) .bot ē' :=
+                  Network.procRed_preservation FSig D hWFF hWFD Θ [] _ _ .bot ē'
+                    (.appBot Θ [] _ _ ē' hTy1 hTy2) .pBot
                 exact ⟨.val .bot, .step _ _ [] .silent .pBot, ParRed.refl hRty⟩
               · simp at hi
   | ite Pc Pc' P1 P1' P2 P2' τ' ē' hIntC hPar1 hPar2 ihc =>

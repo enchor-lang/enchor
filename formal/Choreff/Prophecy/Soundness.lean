@@ -528,7 +528,8 @@ theorem ParRed.offer_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P 
       obtain ⟨ctx₁, brs₁, hA₁, hSub₁⟩ := ProphecyRed.offer_track hRed ctx q brs hP
       obtain ⟨ctx₂, brs₂, hA', hSub₂⟩ := ih ctx₁ q brs₁ hA₁
       exact ⟨ctx₂, brs₂, hA', hSub₂.trans hSub₁⟩
-  | app Γ' P1 P1' P2 P2' t τ' ē' h1 h2 ih1 ih2 =>
+  | app Γ' P1 P1' P2 P2' _ _ ē' h1 h2 ih1 ih2
+  | appBot Γ' P1 P1' P2 P2' ē' h1 h2 ih1 ih2 =>
       intro ctx q brs hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hP
@@ -690,7 +691,8 @@ theorem ParRed.mu_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' 
         · exact Or.inr ⟨ctx₂, brs₂, hA', hl₁ ▸ hl₂⟩
       · obtain ⟨ctx₂, brs₂, hA', hl₂⟩ := hRest.offer_track ctx₁ q brs₁ hA₁
         exact Or.inr ⟨ctx₂, brs₂, hA', hl₂.trans hl₁⟩
-  | app Γ' P1 P1' P2 P2' t' τ' ē' h1 h2 ih1 ih2 =>
+  | app Γ' P1 P1' P2 P2' _ _ ē' h1 h2 ih1 ih2
+  | appBot Γ' P1 P1' P2 P2' ē' h1 h2 ih1 ih2 =>
       intro ctx t q brs hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hP
@@ -835,7 +837,7 @@ theorem arg_step_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (hQ₁ : Network.ProcStep FSig D Q μ Q₁) :
     ∀ (ρ' : List Effect) (s : Ty), Network.TySub Θ s t →
       TypedN FSig D Θ [] Q s ρ' → TypedN FSig D Θ [] Q₁ s ρ' := by
-  obtain ⟨t'', hFun'', hArg''⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hApp
+  obtain ⟨t'', hFun'', hArg''⟩ := Network.lem_inv_app_val FSig D hWFF hWFD Θ [] _ _ _ _ hApp
   obtain ⟨_ē3, _τ3, hSubL, -⟩ := Network.lem_inv_lam FSig D Θ [] _ _ _ _ hFun''
   obtain ⟨_a, _b, _c, hEq, hDomT, -, -⟩ := Network.lem_TySub_inv_arrow_left hSubL
   obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
@@ -1064,6 +1066,20 @@ theorem ParRed.val_source_fix {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
       simp at hu
   | _ => simp at hS
 
+/-- `recv` has no type `⊥`, so no parallel step starts from it there. -/
+theorem ParRed.recv_not_bot {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {q : PName}
+    {X : Proc} (h : ParRed FSig D Θ Γ τ ē (.val (.recv q)) X) : τ ≠ .bot := by
+  generalize hS : (Proc.val (Network.Val.recv q)) = S at h
+  induction h with
+  | recv => simp
+  | sub Γ' A A' τ₁ τ₂ ē₁ ē₂ _ hT _ ih =>
+      exact fun h2 => ih hS (Network.lem_TySub_bot_right hT h2)
+  | step Γ' τ' ē' A A₁ A' hA hRed _ ih =>
+      subst hS
+      obtain ⟨⟨i, hu, -⟩, -⟩ := ProphecyRed.from_val hRed
+      simp at hu
+  | _ => simp at hS
+
 /-- A bare `recv` redex is left alone by a parallel step: no root rule applies to
 it, and its argument is `⊥`. -/
 theorem ParRed.recv_redex_target {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {q : PName}
@@ -1075,6 +1091,10 @@ theorem ParRed.recv_redex_target {Γ : Network.TyCtx} {τ : Ty} {ē : List Effec
       simp only [Proc.app.injEq] at hS
       obtain ⟨rfl, rfl⟩ := hS
       rw [h1.val_source_rigid (by simp) (by simp) (by simp), h2.val_source_bot]
+  | appBot Γ' P1 P1' P2 P2' ē' h1 _ _ _ =>
+      simp only [Proc.app.injEq] at hS
+      obtain ⟨rfl, rfl⟩ := hS
+      exact absurd rfl h1.recv_not_bot
   | sub _ _ _ _ _ _ _ _ _ _ ih => exact ih hS
   | step Γ' τ' ē' A A₁ A' hA hRed _ ih =>
       exfalso
@@ -1182,6 +1202,48 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
           simp only [Network.shiftFrame, Network.Frame.fill]
           exact .app _ _ _ _ _ τ' τ'' ē' (hcont τret hFill)
+            (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD h2)
+  | appBot Γ' P1 P1' P2 P2' ē' h1 h2 ih1 ih2 =>
+      subst hΓ
+      intro ctx v hEq hNB
+      by_cases hV : IsVal P1
+      · match P1, hV with
+        | .val u, _ =>
+            obtain ⟨ctx₁, rfl, hP2⟩ := Network.EvalCtx.fill_raise_appR_shape hEq.symm
+            have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+              hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+            obtain ⟨ctx', v', hB, hNB', hval, hcont⟩ := ih2 rfl hP2 hNB₁
+            obtain ⟨u', rfl⟩ := ParRed.val_to_val h1
+            refine ⟨ctx' ++ [.appR u'], v', by rw [Network.EvalCtx.fill_snoc, ← hB]; rfl,
+              ?_, hval, ?_⟩
+            · intro hm
+              rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+              · exact hNB' h1
+              · simp [Network.EvalCtx.boundHandlers] at h2
+            · intro τret hFill
+              rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+                Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+              simp only [Network.shiftFrame, Network.Frame.fill]
+              exact .appBot _ _ _ _ _ ē'
+                (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD h1)
+                (hcont τret hFill)
+      · obtain ⟨ctx₁, rfl, hP1⟩ := Network.EvalCtx.fill_raise_frame_shape
+          (Fr := Network.Frame.appL P2) (X := P1)
+          (fun w hw => hV (by rw [hw]; simp [IsVal])) (by simpa [Network.Frame.fill] using hEq.symm)
+        have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
+          hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
+        obtain ⟨ctx', v', hB, hNB', hval, hcont⟩ := ih1 rfl hP1 hNB₁
+        refine ⟨ctx' ++ [.appL P2'], v', by rw [Network.EvalCtx.fill_snoc, ← hB]; rfl,
+          ?_, hval, ?_⟩
+        · intro hm
+          rcases (Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mp hm with h1 | h2
+          · exact hNB' h1
+          · simp [Network.EvalCtx.boundHandlers] at h2
+        · intro τret hFill
+          rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
+            Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
+          simp only [Network.shiftFrame, Network.Frame.fill]
+          exact .appBot _ _ _ _ _ ē' (hcont τret hFill)
             (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD h2)
   | ite Γ' Pc Pc' P1 P1' P2 P2' τ' ē' hc h1 h2 ihc =>
       subst hΓ
@@ -1502,6 +1564,28 @@ theorem star_app (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     simpa [DegenerateCtx.fill] using s2
   exact s1'.append s2'
 
+theorem star_appBot (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+    {Γ : Network.TyCtx} {A A' B B' : Proc} {ē : List Effect}
+    (hA : ProphecyProcRedStar FSig D Θ Γ .bot ē A A')
+    (hB : ProphecyProcRedStar FSig D Θ Γ .bot ē B B')
+    (hTA : TypedN FSig D Θ Γ A .bot ē) (hTB : TypedN FSig D Θ Γ B .bot ē) :
+    ProphecyProcRedStar FSig D Θ Γ .bot ē (.app A B) (.app A' B') := by
+  have hTA' := preservation_prophecy_star hWFF hWFD hA hTA
+  have hPn := Network.lem_pn_in_pctx FSig D hWFF hWFD Θ Γ _ .bot ē
+    (Network.TypedN.appBot Θ Γ A B ē hTA hTB)
+  have s1 := ProphecyProcRedStar.under hWFF hWFD (.frame (.appL B) .hole)
+    (.frame Γ (Network.Frame.appL B) .hole _ _ _ _ _ _ (.hole _ _ _)
+      (Network.TypedEC.appLBot [] B .bot ē ē hTB (.empty _ _ hPn.1 hPn.2)))
+    (by simpa [DegenerateCtx.tyCtx] using hA)
+  have s2 := ProphecyProcRedStar.under hWFF hWFD (.appR A' .hole)
+    (.appRBot Γ A' .hole .bot ē ē hTA' (.hole _ _ _))
+    (by simpa [DegenerateCtx.tyCtx] using hB)
+  have s1' : ProphecyProcRedStar FSig D Θ Γ .bot ē (.app A B) (.app A' B) := by
+    simpa [DegenerateCtx.fill, Network.Frame.fill] using s1
+  have s2' : ProphecyProcRedStar FSig D Θ Γ .bot ē (.app A' B) (.app A' B') := by
+    simpa [DegenerateCtx.fill] using s2
+  exact s1'.append s2'
+
 theorem star_ite (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Γ : Network.TyCtx} {C C' A A' B B' : Proc} {t : Ty} {ē : List Effect}
     (hC : ProphecyProcRedStar FSig D Θ Γ (.base "Bool") ē C C')
@@ -1757,17 +1841,20 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       rcases ProcStep.app_decomp hStep with ⟨A₁, rfl, hA₁⟩ | ⟨B₁, rfl, hB₁, hV⟩ |
         ⟨hR, hV1, hV2⟩
       · -- the step is in the function
-        obtain ⟨t'', hFunR, -⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hP₁
+        obtain ⟨σ, hFunR, hσ⟩ := lem_inv_app_fun hWFF hWFD hP₁
         rcases step_result_typed hWFF hWFD hT1 hA₁ hFunR with hOk | ⟨q, c, rfl, rfl⟩
         · exact (ih1 rfl hA₁ hOk (fun q l hμ => (hNd q l hμ).frame_inv (.appL P2))).lift
             (.appL P2) (.appL P2')
             (fun X hX => star_app hWFF hWFD hX (h2.toStar hWFF hWFD) hOk hT2)
-        · exact absurd (TySub.base_left (lem_inv_const hFunR) rfl) (by simp)
+        · rcases hσ with rfl | ⟨_, _, _, rfl⟩ <;>
+            exact absurd (TySub.base_left (lem_inv_const hFunR) rfl) (by simp)
       · -- the step is in the argument, the function being a value
         match P1, hV with
         | .val u, _ =>
           obtain ⟨u', rfl⟩ := ParRed.val_to_val h1
-          obtain ⟨t'', hFunR, hArgR⟩ := Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hP₁
+          obtain ⟨t'', hFunR, hArgR⟩ :=
+            (Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hP₁).resolve_right
+              (fun ⟨_, h, _⟩ => closed_val_bot_not_arrow h hT1)
           rcases step_result_typed hWFF hWFD hT2 hB₁ hArgR with hOk | ⟨q, c, rfl, rfl⟩
           · exact (ih2 rfl hB₁ hOk (fun q l hμ => (hNd q l hμ).frame_inv (.appR u))).lift
               (.appR u) (.appR u')
@@ -1827,6 +1914,44 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           | recv p c =>
               rw [h1.val_source_rigid (by simp) (by simp) (by simp), h2.val_source_bot]
               exact Or.inr (Or.inl ⟨_, .step _ _ [] _ (.recv p c), .refl _⟩)
+  | appBot Γ' P1 P1' P2 P2' ē' h1 h2 ih1 ih2 =>
+      subst hΓ
+      intro μ P₁ hStep hP₁ hNd
+      have hT1 := h1.typed_left hWFF hWFD
+      have hT2 := h2.typed_left hWFF hWFD
+      rcases ProcStep.app_decomp hStep with ⟨A₁, rfl, hA₁⟩ | ⟨B₁, rfl, hB₁, hV⟩ |
+        ⟨hR, hV1, hV2⟩
+      · -- the step is in the function
+        obtain ⟨σ, hFunR, hσ⟩ := lem_inv_app_fun hWFF hWFD hP₁
+        rcases step_result_typed hWFF hWFD hT1 hA₁ hFunR with hOk | ⟨q, c, rfl, rfl⟩
+        · exact (ih1 rfl hA₁ hOk (fun q l hμ => (hNd q l hμ).frame_inv (.appL P2))).lift
+            (.appL P2) (.appL P2')
+            (fun X hX => star_appBot hWFF hWFD hX (h2.toStar hWFF hWFD) hOk hT2)
+        · rcases hσ with rfl | ⟨_, _, _, rfl⟩ <;>
+            exact absurd (TySub.base_left (lem_inv_const hFunR) rfl) (by simp)
+      · -- the step is in the argument, the function being `⊥`
+        match P1, hV with
+        | .val u, _ =>
+          obtain ⟨u', rfl⟩ := ParRed.val_to_val h1
+          obtain ⟨-, -, hArgR⟩ :=
+            (Network.lem_inv_app FSig D hWFF hWFD Θ [] _ _ _ _ hP₁).resolve_left
+              (fun ⟨_, h, _⟩ => closed_val_bot_not_arrow hT1 h)
+          rcases step_result_typed hWFF hWFD hT2 hB₁ hArgR with hOk | ⟨q, c, rfl, rfl⟩
+          · exact (ih2 rfl hB₁ hOk (fun q l hμ => (hNd q l hμ).frame_inv (.appR u))).lift
+              (.appR u) (.appR u')
+              (fun X hX => star_appBot hWFF hWFD (h1.toStar hWFF hWFD) hX hT1 hOk)
+          · -- a constant has no type `⊥`
+            have := Network.lem_val_bot hArgR
+            simp at this
+      · -- a root contraction: the function is `⊥`, so only (p-bot)
+        match P1, hV1, P2, hV2 with
+        | .val u, _, .val w, _ =>
+          obtain rfl := closed_val_bot hT1
+          obtain rfl := closed_val_bot hT2
+          cases hR with
+          | pBot =>
+              rw [h1.val_source_bot, h2.val_source_bot]
+              exact Or.inr (Or.inl ⟨_, .step _ _ [] _ .pBot, .refl _⟩)
   | ite Γ' Pc Pc' P1 P1' P2 P2' t ē' hc h1 h2 ihc =>
       subst hΓ
       intro μ P₁ hStep hP₁ hNd
