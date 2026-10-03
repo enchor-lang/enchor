@@ -45,7 +45,7 @@ mutual
     | .lam t body  => pnTy t ∪ pnChoreo (t :: Γ) body
     | .com p q     => {p, q}
     | .const _ p   => {p}
-    | .raise eff   => pnEff eff
+    -- | .raise eff   => pnEff eff
 
   def pnCHandler (Γ : TyCtx) : CHandler → Finset PName
     | .mk eff tx tk body_eff tr body_ret =>
@@ -59,6 +59,7 @@ mutual
     | .ite p m1 m2 m3  => {p} ∪ pnChoreo Γ m1 ∪ pnChoreo Γ m2 ∪ pnChoreo Γ m3
     | .select p q _ m  => {p, q} ∪ pnChoreo Γ m
     | .handle m h      => pnChoreo Γ m ∪ pnCHandler Γ h
+    | .raise eff v     => pnEff eff ∪ pnVal Γ v
     | .call _ ps       => ps.toFinset
 end
 
@@ -81,19 +82,20 @@ inductive TySub (Θ: PCtx): Ty → Ty → Prop where
       pnTy (.arrow t1 ps e1 t1') ⊆ pnTy (.arrow t2 ps' e2 t2') →
       pnTy (.arrow t2 ps' e2 t2') ⊆ Θ →
       EffRow.sub Θ e1 e2 →
+      -- pn-tight: subtyping never adds participants (so a value's pn equals its type's)
+      pnTy (.arrow t2 ps' e2 t2') ⊆ pnTy (.arrow t1 ps e1 t1') →
       TySub Θ (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
 
 mutual
 
 def TyEffNodup.trans (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t1 → TyEffNodup t2
   | _, _, .baseat _ _ hP, _ => by simp [TyEffNodup]
-  | _, _, .arrow _ _ _ _ _ _ _ _ hSub1 hSub2 _ _ hEffSub, ⟨hEff, hDom', hCodom'⟩ => by
-      -- have hEff' := hEffSub.2.2
+  | _, _, .arrow _ _ _ _ _ _ _ _ hSub1 hSub2 _ _ hEffSub _, ⟨hEff, hDom', hCodom'⟩ => by
       exact ⟨hEffSub.2.2, TyEffNodup.conv Θ hSub1 hDom', TyEffNodup.trans Θ hSub2 hCodom'⟩
 
 def TyEffNodup.conv (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t2 → TyEffNodup t1
   | _, _, .baseat _ _ hP, _ => by simp [TyEffNodup]
-  | _, _, .arrow _ _ _ _ _ _ e1 e2 hSub1 hSub2 _ _ hEffSub, ⟨hEff, hDom', hCodom'⟩ => by
+  | _, _, .arrow _ _ _ _ _ _ e1 e2 hSub1 hSub2 _ _ hEffSub _, ⟨hEff, hDom', hCodom'⟩ => by
       have hEff' : EffRowNodup e1 := by
         simp [EffRow.sub] at hEffSub
         simp [EffRowNodup] at *
@@ -139,11 +141,17 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D (pnTy (.arrow t ps ē t')) (t :: Γ) body t' ē →
       TyEffNodup t →
       pnTy (.arrow t ps ē t') ⊆ Θ →
+      -- pn-tight: no participant slack in the annotation (neither in p̄ nor in the latent row)
+      ps.toFinset ∪ pnEffRow ē ⊆ pnTy t ∪ pnChoreo (t :: Γ) body →
       TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') []
 
   -- [TApp]
-  | app (Θ : PCtx) (Γ : TyCtx) (v : Val) (m : Choreo) (t t' : Ty) (ps : List PName) (ē : List Effect) :
-      TypedC F D Θ Γ (.val v) (.arrow t ps ē t') ē →
+  --   pn-tight: the function's latent row ē₁ is only required to be contained in the
+  --   ambient row ē (algorithmic), instead of being widened to ē by subtyping, which
+  --   would add participants to the function's type.
+  | app (Θ : PCtx) (Γ : TyCtx) (v : Val) (m : Choreo) (t t' : Ty) (ps : List PName) (ē₁ ē : List Effect) :
+      TypedC F D Θ Γ (.val v) (.arrow t ps ē₁ t') ē →
+      ē₁ ⊆ ē →
       TypedC F D Θ Γ m t ē →
       TypedC F D Θ Γ (.app v m) t' ē
 
@@ -192,21 +200,34 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
       TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē →
       TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē) →
+      -- pn-tight: no slack in the continuation annotation.  Every process `tk` mentions
+      -- is a parameter or occurs in a clause (the effect clause measured with `k` at `tx`,
+      -- as in `HSlack`).
+      pnTy h.contVarTy ⊆ h.eff.params.toFinset ∪
+        pnChoreo (h.effVarTy :: h.effVarTy :: Γ) h.effBody ∪ pnChoreo (h.retVarTy :: Γ) h.retBody →
       TypedC F D Θ Γ (.handle m h) t ē
 
   -- [TRaise]
-  | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName)
-          (t1 t2 : Ty) (sig : CEffSig) (eff : Effect) :
+  -- | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName)
+  --         (t1 t2 : Ty) (sig : CEffSig) (eff : Effect) :
+  --     sig ∈ F →
+  --     ps.toFinset ⊆ Θ →
+  --     sig.name = eff.name →
+  --     sig.params = qs →
+  --     eff.params = ps →
+  --     ps.length = qs.length →
+  --     ps.Nodup →
+  --     t1 = substPNamesTy qs ps sig.argType →
+  --     t2 = substPNamesTy qs ps sig.retType →
+  --     TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 [] [eff] t2) []
+  | raise (Θ : PCtx) (Γ : TyCtx) (sig : CEffSig) (eff : Effect) (v : Val) :
       sig ∈ F →
-      ps.toFinset ⊆ Θ →
       sig.name = eff.name →
-      sig.params = qs →
-      eff.params = ps →
-      ps.length = qs.length →
-      ps.Nodup →
-      t1 = substPNamesTy qs ps sig.argType →
-      t2 = substPNamesTy qs ps sig.retType →
-      TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 [] [eff] t2) []
+      sig.params.length = eff.params.length →
+      eff.params.Nodup →
+      eff.params.toFinset ⊆ Θ →
+      TypedC F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) [] →
+      TypedC F D Θ Γ (.raise eff v) (substPNamesTy sig.params eff.params sig.retType) [eff]
 
   -- [TSub]  t ≤ t',  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : List Effect) :

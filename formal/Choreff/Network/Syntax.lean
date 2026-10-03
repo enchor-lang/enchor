@@ -39,7 +39,7 @@ mutual
     | recv  : PName  → Val             -- recv_p
     | const : Const  → Val             -- c
     | bot   : Val                      -- ⊥
-    | raise : Effect → Val             -- raise_{F(p̄)}
+    -- | raise : Effect → Val             -- raise_{F(p̄)}
 
   inductive Proc : Type where
     | val    : Val → Proc
@@ -48,7 +48,13 @@ mutual
     | select : PName → BrLabel → Proc → Proc            -- ⊕_p l P
     | offer  : PName → List (BrLabel × Proc) → Proc     -- &_p {l:P,...}
     | handle : Proc → Handler → Proc                    -- handle P with h
+    | raise  : Effect → Proc → Proc                     -- raise e P
     | call   : ProcName → List PName → Proc             -- f(p̄)
+    -- μk:τk. P — a recursive *offer* (branch `handler-muoffer`): an outside observer's
+    -- handler loop.  Binds idx 0 = k (continuation, τk) and idx 1 = x (the effect's
+    -- argument, always ⊥ at an outside observer).  It moves only together with an offer
+    -- in `P`, unfolding `k := λ_:⊥. μk:τk. P` and `x := ⊥`.
+    | mu     : Ty → Proc → Proc
 
   -- h = { F(p̄) ↦ λ(τ_x, τ_k). P_eff,  return ↦ λ τ_r. P_ret }
   -- In P_eff: index 0 = k (continuation), index 1 = x (effect arg)

@@ -53,7 +53,7 @@ mutual
     | .recv p      => .recv p
     | .const k     => .const k
     | .bot         => .bot
-    | .raise e     => .raise e
+    -- | .raise e     => .raise e
 
   def shiftProc (c d : Nat) : Proc → Proc
     | .val v             => .val (shiftVal c d v)
@@ -62,7 +62,9 @@ mutual
     | .select p l body   => .select p l (shiftProc c d body)
     | .offer p brs       => .offer p (shiftBrs c d brs)
     | .handle body h     => .handle (shiftProc c d body) (shiftHandler c d h)
+    | .raise e P         => .raise e (shiftProc c d P)
     | .call f ps         => .call f ps
+    | .mu t P            => .mu t (shiftProc (c + 2) d P)
 
   -- P_eff is under 2 extra binders; P_ret is under 1 extra binder.
   def shiftHandler (c d : Nat) : Handler → Handler
@@ -88,7 +90,7 @@ def shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
   | _, .send _ => rfl
   | _, .recv _ => rfl
   | _, .const _ => rfl
-  | _, .raise _   => rfl
+  -- | _, .raise _   => rfl
 
 def shiftProc_zero : ∀ (c : Nat) (m : Proc), shiftProc c 0 m = m
   | c, .val v          => by
@@ -101,7 +103,9 @@ def shiftProc_zero : ∀ (c : Nat) (m : Proc), shiftProc c 0 m = m
   | c, .offer _ m => by simp [shiftProc, shiftBrs_zero c m]
   | c, .handle body h  => by
       simp [shiftProc, shiftProc_zero c body, shiftHandler_zero c h]
+  | c, .raise _ P      => by simp [shiftProc, shiftProc_zero c P]
   | _, .call _ _       => rfl
+  | c, .mu t P         => by simp [shiftProc, shiftProc_zero (c + 2) P]
 
 def shiftHandler_zero : ∀ (c : Nat) (h : Handler), shiftHandler c 0 h = h
   | c, .mk _ _ _ be _ br => by
@@ -136,7 +140,7 @@ theorem shiftVal_add : ∀ (c d1 d2 : Nat) (v : Val),
   | _, _, _, .send _  => rfl
   | _, _, _, .recv _  => rfl
   | _, _, _, .const _ => rfl
-  | _, _, _, .raise _ => rfl
+  -- | _, _, _, .raise _ => rfl
 
 theorem shiftProc_add : ∀ (c d1 d2 : Nat) (m : Proc),
     shiftProc c d1 (shiftProc c d2 m) = shiftProc c (d1 + d2) m
@@ -151,7 +155,9 @@ theorem shiftProc_add : ∀ (c d1 d2 : Nat) (m : Proc),
   | c, d1, d2, .offer _ m => by simp [shiftProc, shiftBrs_add c d1 d2 m]
   | c, d1, d2, .handle body h => by
       simp [shiftProc, shiftProc_add c d1 d2 body, shiftHandler_add c d1 d2 h]
+  | c, d1, d2, .raise _ P => by simp [shiftProc, shiftProc_add c d1 d2 P]
   | _, _, _, .call _ _ => rfl
+  | c, d1, d2, .mu t P => by simp [shiftProc, shiftProc_add (c + 2) d1 d2 P]
 
 theorem shiftHandler_add : ∀ (c d1 d2 : Nat) (h : Handler),
     shiftHandler c d1 (shiftHandler c d2 h) = shiftHandler c (d1 + d2) h
@@ -184,7 +190,7 @@ mutual
     | .recv p      => .recv p
     | .const k     => .const k
     | .bot         => .bot
-    | .raise e     => .raise e
+    -- | .raise e     => .raise e
 
   def substProc (i : Nat) (v : Val) : Proc → Proc
     | .val u             => .val (substVal i v u)
@@ -193,7 +199,9 @@ mutual
     | .select p l body   => .select p l (substProc i v body)
     | .offer p brs       => .offer p (substBrs i v brs)
     | .handle body h     => .handle (substProc i v body) (substHandler i v h)
+    | .raise e P         => .raise e (substProc i v P)
     | .call f ps         => .call f ps
+    | .mu t P            => .mu t (substProc (i + 2) v P)
 
   def substHandler (i : Nat) (v : Val) : Handler → Handler
     | .mk eff tx tk body_eff tr body_ret =>
@@ -215,7 +223,7 @@ mutual
     | .recv p      => .recv (substPName qs ps p)
     | .const k     => .const k
     | .bot         => .bot
-    | .raise e     => .raise (substPNamesEffect qs ps e)
+    -- | .raise e     => .raise (substPNamesEffect qs ps e)
 
   def substPNamesProc (qs ps : List PName) : Proc → Proc
     | .val v             => .val (substPNamesVal qs ps v)
@@ -225,7 +233,9 @@ mutual
     | .select p l body   => .select (substPName qs ps p) l (substPNamesProc qs ps body)
     | .offer p brs       => .offer (substPName qs ps p) (substPNamesBrs qs ps brs)
     | .handle body h     => .handle (substPNamesProc qs ps body) (substPNamesHandler qs ps h)
+    | .raise e P         => .raise (substPNamesEffect qs ps e) (substPNamesProc qs ps P)
     | .call f ps'        => .call f (ps'.map (substPName qs ps))
+    | .mu t P            => .mu (substPNamesTy qs ps t) (substPNamesProc qs ps P)
 
   def substPNamesHandler (qs ps : List PName) : Handler → Handler
     | .mk eff tx tk body_eff tr body_ret =>

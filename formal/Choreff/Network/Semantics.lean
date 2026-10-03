@@ -2,7 +2,7 @@ import Choreff.Network.Subst
 
 -- Network language operational semantics.
 --
--- Frames        ℱ ::= • P | v • | if • then P else P | handle_p̄ • with h
+-- Frames        ℱ ::= • P | v • | if • then P else P | handle_p̄ • with h | raise e •
 -- Eval contexts ℰ ::= • | ℱ[ℰ]
 -- Labels        l ::= send_p c | recv_p c | ⊕_p l | &_p l | τ
 --
@@ -18,12 +18,14 @@ inductive Frame : Type where
   | appR   : Val  → Frame                      -- v (•)
   | ite    : Proc → Proc → Frame               -- if (•) then P else P
   | handle : Handler → Frame                   -- handle_p̄ (•) with h
+  | raise  : Effect → Frame                    -- raise e (•)
 
 def Frame.fill : Frame → Proc → Proc
   | .appL p2,     hole => .app hole p2
   | .appR v,      hole => .app (.val v) hole
   | .ite pt pe,   hole => .ite hole pt pe
   | .handle h,    hole => .handle hole h
+  | .raise e,     hole => .raise e hole
 
 abbrev EvalCtx := List Frame
 
@@ -44,6 +46,7 @@ def shiftFrame (c d : Nat) : Frame → Frame
   | .appR v       => .appR (shiftVal  c d v)
   | .ite pt pe    => .ite  (shiftProc c d pt) (shiftProc c d pe)
   | .handle h     => .handle (shiftHandler c d h)
+  | .raise e      => .raise e
 
 def shiftEvalCtx (c d : Nat) (ctx : EvalCtx) : EvalCtx :=
   ctx.map (shiftFrame c d)
@@ -83,6 +86,20 @@ inductive ProcRed (F : List EffSig) (D : List ProcDef) : Proc → PLabel → Pro
   | offer (p : PName) (l : BrLabel) (branches : List (BrLabel × Proc)) (body : Proc) :
       (l, body) ∈ branches →
       ProcRed F D (.offer p branches) (.offerL p l) body
+
+  -- (mu-offer)   μk:τ. &_p{l : B, …}  ↦^{&_p l}  B[1 := ⊥][0 := λ_:⊥. μk:τ. &_p{…}]
+  --   The recursive offer unfolds only together with the offer (branch `handler-muoffer`).
+  | muOffer (t : Ty) (p : PName) (l : BrLabel) (branches : List (BrLabel × Proc)) (body : Proc) :
+      (l, body) ∈ branches →
+      ProcRed F D (.mu t (.offer p branches)) (.offerL p l)
+        (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t (.offer p branches)))) (substProc 1 .bot body))
+
+  -- (mu-bot)   μk:τ. ⊥  ↦  ⊥
+  --   An outside observer that takes part in neither clause (it occurs in the handler only
+  --   through a type annotation) has nothing to wait for.  On a spine-tight choreography its
+  --   projection is already `⊥`, so this step is absorbed, never ahead.
+  | muBot (t : Ty) :
+      ProcRed F D (.mu t (.val .bot)) .silent (.val .bot)
 
   -- (β)   (λ τ. P) v  ↦  P[0 := v]
   | pApp (ty : Ty) (body : Proc) (v : Val) :
@@ -136,7 +153,7 @@ inductive ProcRed (F : List EffSig) (D : List ProcDef) : Proc → PLabel → Pro
       sig ∈ F →
       sig.name = h.eff.name →
       ProcRed F D
-        (.handle (ctx.fill (.app (.val (.raise h.eff)) (.val v))) h)
+        (.handle (ctx.fill (.raise h.eff (.val v))) h)
         .silent
         (substProc 0
           (Val.lam (substPNamesTy sig.params h.eff.params sig.retType)

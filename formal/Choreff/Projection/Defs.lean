@@ -262,18 +262,6 @@ inductive ProjVal (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (h : p ≠ q) :
       ProjVal F D hWFF hWFD p Γ (.const c q) .bot
 
-  | raise_in (Γ : List Choreo.Ty) (eff e : Effect)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-    --   (hTyped : TypedC F D Θ Γ (.val (.raise eff)) ty [])
-      (h : projEffect eff p = some e) :
-      ProjVal F D hWFF hWFD p Γ (.raise eff) (.raise e)
-
-  | raise_bot (Γ : List Choreo.Ty) (eff : Effect)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
-    --   (hTyped : TypedC F D Θ Γ (.val (.raise eff)) ty [])
-      (h : projEffect eff p = none) :
-      ProjVal F D hWFF hWFD p Γ (.raise eff) .bot
-
 -- ─── Choreography projection ──────────────────────────────────────────────────
 
 inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
@@ -384,16 +372,15 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (hh  : ProjHandlerInScope F D hWFF hWFD p Γ h nh) :
       ProjChoreo F D hWFF hWFD p Γ (.handle M h) (.handle PM nh)
 
+  -- An outside observer (branch `handler-muoffer`): it has no part in the handled body,
+  -- so the body is not projected; the handler becomes a recursive offer `μk. …`.
   | handle_handler (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
       (M : Choreo.Choreo) (h : Choreo.CHandler)
-      (PM : Network.Proc)
-      (fixProc : Network.Val)
-    --   (hTyped : TypedC F D Θ Γ (.handle M h) ty el)
-      (hps : p ∉ h.eff.params) (hpn : p ∈ pnChoreo Γ M ∪ pnCHandler Γ h)
-      (hM  : ProjChoreo F D hWFF hWFD p Γ M PM)
-      (hh  : ProjHandlerOutOfScope F D hWFF hWFD p Γ h fixProc) :
-      ProjChoreo F D hWFF hWFD p Γ (.handle M h) (.app (.val fixProc) PM)
+      (P : Network.Proc)
+      (hps : p ∉ h.eff.params) (hpm : p ∉ pnChoreo Γ M)
+      (hpn : p ∈ pnChoreo Γ M ∪ pnCHandler Γ h)
+      (hh  : ProjHandlerOutOfScope F D hWFF hWFD p Γ h P) :
+      ProjChoreo F D hWFF hWFD p Γ (.handle M h) P
 
   | handle_bot (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
@@ -401,6 +388,22 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     --   (hTyped : TypedC F D Θ Γ (.handle M h) ty el)
       (hps : p ∉ h.eff.params) (hpn : p ∉ pnChoreo Γ M ∪ pnCHandler Γ h) :
       ProjChoreo F D hWFF hWFD p Γ (.handle M h) (.val .bot)
+
+  -- `raise` is a term former now, so its projection lives here rather than in
+  -- ProjVal.  p participates exactly when it occupies one of eff's slots.
+  | raise_in (Γ : List Choreo.Ty) (eff e : Effect)
+      (V : Choreo.Val) (v : Network.Val)
+      (h : projEffect eff p = some e)
+      (hv : ProjVal F D hWFF hWFD p Γ V v) :
+      ProjChoreo F D hWFF hWFD p Γ (.raise eff V) (.raise e (.val v))
+
+  -- `hp` mirrors the non-participation premise of `app_bot`/`handle_bot`: for a
+  -- well-typed `raise eff V` it is implied by `h` (pn(V) ⊆ pn(argType) ⊆ eff.params),
+  -- but ProjChoreo carries no typing hypotheses, so it is stated explicitly.
+  | raise_bot (Γ : List Choreo.Ty) (eff : Effect) (V : Choreo.Val)
+      (h : projEffect eff p = none)
+      (hp : p ∉ pnVal Γ V) :
+      ProjChoreo F D hWFF hWFD p Γ (.raise eff V) (.val .bot)
 
   | call_in (Γ : List Choreo.Ty)
     --   (Θ : PCtx) (ty : Choreo.Ty) (el : List Effect)
@@ -437,22 +440,20 @@ inductive ProjHandlerInScope (F : List Choreo.CEffSig) (D : List Choreo.CProcDef
 
 inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (p : PName) :
-    List Choreo.Ty → Choreo.CHandler → Network.Val → Prop where
+    List Choreo.Ty → Choreo.CHandler → Network.Proc → Prop where
+  -- `μk. (⟦effBody⟧ ⊔ ⟦retBody⟧)`: the μ binds `k` (idx 0) and the effect argument `x`
+  -- (idx 1), exactly the effect clause's binders; the return clause's binder `y` takes
+  -- `x`'s slot (both project to `⊥` at an outside observer).
   | mk (Γ : List Choreo.Ty)
        (eff : Effect) (effVarTy contVarTy retVarTy : Choreo.Ty)
        (effBody retBody : Choreo.Choreo)
        (bodyEff bodyRet merged : Network.Proc)
        (hEffBody : ProjChoreo F D hWFF hWFD p (contVarTy :: effVarTy :: Γ) effBody bodyEff)
        (hRetBody : ProjChoreo F D hWFF hWFD p (retVarTy :: Γ) retBody bodyRet)
-       (hMerge   : MergeProc (Network.shiftProc 2 1 bodyEff)
-                              (Network.shiftProc 0 1 (Network.shiftProc 1 1 bodyRet))
-                              merged) :
+       (hMerge   : MergeProc bodyEff (Network.shiftProc 0 1 bodyRet) merged) :
        ProjHandlerOutOfScope F D hWFF hWFD p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
-         (.fix (projTy contVarTy p) (projTy retVarTy p)
-                 (.app (.val (.lam (projTy contVarTy p) merged))
-                       (.val (.lam (projTy effVarTy p) (.app (.val (.var 2)) (.val .bot))))))
-
+         (.mu (projTy contVarTy p) merged)
 end
 
 -- ─── Global effect-signature projection ──────────────────────────────────────

@@ -43,7 +43,7 @@ def pnVal (Γ : TyCtx) : Val → Finset PName
   | .send p      => {p}
   | .recv p      => {p}
   | .bot         => ∅
-  | .raise eff   => pnEff eff
+  -- | .raise eff   => pnEff eff
   | .fix t1 t2 body  => pnTy t1 ∪ pnTy t2 ∪ pnProc (t2 :: t1 :: Γ) body
 
 def pnProc (Γ : TyCtx) : Proc → Finset PName
@@ -55,7 +55,9 @@ def pnProc (Γ : TyCtx) : Proc → Finset PName
       {p} ∪ pnBranches Γ branches
   | .handle P hdl    =>
       pnProc Γ P ∪ pnHandler Γ hdl
+  | .raise e P       => pnEff e ∪ pnProc Γ P
   | .call _ ps       => ps.toFinset
+  | .mu t P          => pnTy t ∪ pnProc (t :: .bot :: Γ) P
 
 -- Union of `pnProc` over the bodies of an `offer`'s branches.
 -- Kept as a separate function (rather than an inlined `foldl`) so that the
@@ -119,6 +121,29 @@ def TySub.refl (Θ : PCtx) (t : Ty) (h : pnTy t ⊆ Θ) : TySub Θ t t :=
 -- ─── Typing judgment ──────────────────────────────────────────────────────────
 --
 -- TypedN F D Θ Γ P τ ē  :=  Θ ; Γ ⊢_F,D  P : τ | ē
+
+/-- The body of a `μ` (branch `handler-muoffer`): an offer, or `⊥`. -/
+def MuBody : Proc → Prop
+  | .val .bot   => True
+  | .offer _ _  => True
+  | _           => False
+
+theorem MuBody.shift {P : Proc} (c d : Nat) (h : MuBody P) : MuBody (shiftProc c d P) := by
+  match P, h with
+  | .val .bot, _ => simp [shiftProc, shiftVal, MuBody]
+  | .offer _ _, _ => simp [shiftProc, MuBody]
+
+theorem MuBody.subst {P : Proc} (i : Nat) (v : Val) (h : MuBody P) :
+    MuBody (substProc i v P) := by
+  match P, h with
+  | .val .bot, _ => simp [substProc, substVal, MuBody]
+  | .offer _ _, _ => simp [substProc, MuBody]
+
+theorem MuBody.substPNames {P : Proc} (qs ps : List PName) (h : MuBody P) :
+    MuBody (substPNamesProc qs ps P) := by
+  match P, h with
+  | .val .bot, _ => simp [substPNamesProc, substPNamesVal, MuBody]
+  | .offer _ _, _ => simp [substPNamesProc, MuBody]
 
 inductive TypedN (F : List EffSig) (D : List ProcDef)
     : PCtx → TyCtx → Proc → Ty → List Effect → Prop where
@@ -185,6 +210,17 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       (∀ l P, (l, P) ∈ branches → TypedN F D Θ Γ P τ ē) →
       TypedN F D Θ Γ (.offer p branches) τ ē
 
+  -- [NTMu]   μk:τk. P  :  τ | ē   where τk = ⊥ →^ē τ   (branch `handler-muoffer`)
+  --   P is typed under two binders: idx 0 = k : τk, idx 1 = x : ⊥
+  --   P is an offer or ⊥ (`MuBody`): `μ`'s own rules read its head, and nothing else
+  --   rewrites it (the prophecy congruence under `μ` only reaches into branches).
+  | mu (Θ : PCtx) (Γ : TyCtx) (τk τ : Ty) (ē : List Effect) (P : Proc) :
+      τk = .arrow .bot ē τ →
+      pnTy τk ⊆ Θ →
+      MuBody P →
+      TypedN F D Θ (τk :: .bot :: Γ) P τ ē →
+      TypedN F D Θ Γ (.mu τk P) τ ē
+
   -- [NTFix]   μ f. λ x:τ. body  :  τ →^ē τ'
   --   body is typed under two binders: idx 0 = x : τ, idx 1 = f : τ →^ē τ'
   | fix (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : List Effect) (body : Proc) :
@@ -220,17 +256,25 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TypedN F D Θ Γ (.handle P h) τ ē
 
   -- [NTRaise]   (F(q̄):τ₁→τ₂) ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
-  | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName) (τ₁ τ₂ : Ty) (sig : EffSig) (eff : Effect) :
+  -- | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName) (τ₁ τ₂ : Ty) (sig : EffSig) (eff : Effect) :
+  --     sig ∈ F →
+  --     ps.toFinset ⊆ Θ →
+  --     sig.name = eff.name →
+  --     sig.params = qs →
+  --     eff.params = ps →
+  --     ps.length = qs.length →
+  --     ps.Nodup →
+  --     τ₁ = substPNamesTy qs ps sig.argType →
+  --     τ₂ = substPNamesTy qs ps sig.retType →
+  --     TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) []
+  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (P : Proc) :
       sig ∈ F →
-      ps.toFinset ⊆ Θ →
       sig.name = eff.name →
-      sig.params = qs →
-      eff.params = ps →
-      ps.length = qs.length →
-      ps.Nodup →
-      τ₁ = substPNamesTy qs ps sig.argType →
-      τ₂ = substPNamesTy qs ps sig.retType →
-      TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) []
+      sig.params.length = eff.params.length →
+      eff.params.Nodup →
+      eff.params.toFinset ⊆ Θ →
+      TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) [] →
+      TypedN F D Θ Γ (.raise eff P) (substPNamesTy sig.params eff.params sig.retType) [eff]
 
   -- [Sub]   T₁ ≤ T₂,  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
