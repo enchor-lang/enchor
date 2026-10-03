@@ -139,7 +139,9 @@ theorems of the Choreo language.
 
 Namespace `Choreff.Network`.
 
-**Types** (`Ty`): `arrow τ ē τ'`, `base α`, `bot` (diverging/⊥ process; treated equirecursively as `⊥ ≅ ⊥ → ⊥`).
+**Types** (`Ty`): `arrow τ ē τ'`, `base α`, `bot` (the projection of anything a process has no part in).  `⊥` is related by subtyping only
+to itself; applying a `⊥` is typed by `NTAppBot` (`P₁ : ⊥`, `P₂ : ⊥` ⟹ `P₁ P₂ : ⊥`), so no arrow
+type has `⊥` as a value.
 
 **Terms** (mutually inductive `Val` / `Proc` / `Handler`):
 - `Val`: `var`, `lam`, `fix τ body` (fixpoint; idx 0 = arg, idx 1 = self in body), `send p`, `recv p`, `const c`, `bot`
@@ -155,7 +157,12 @@ Same pattern as `Choreo/Subst.lean`: `substProc`, `substVal`, `shiftProc`, `shif
 ### Typing.lean
 
 - `TypedN F D Θ Γ P τ ē` — per-process typing judgment
-- `TySub` — includes `bot_unfold : ⊥ ≤ (⊥ → ⊥)` and `trans` (explicit transitivity rule) in addition to standard arrow/base rules
+- `TypedN.appBot` (`NTAppBot`) — `P₁ : ⊥ | ē`, `P₂ : ⊥ | ē` ⟹ `P₁ P₂ : ⊥ | ē`.  It replaces the old
+  `TySub.bot_unfold : ⊥ ≤ (⊥ → ⊥)`; under pn-tight typing a projected application whose
+  function is `⊥` always has argument and result `⊥` too (branch `app-bot`).
+  `TypedEC`, `TypedDegenerateCtx`, `ParRed` and `ParRedInt` carry matching `…Bot` constructors.
+- `TySub` — base/bot/arrow rules and `trans` (explicit transitivity rule); `⊥` only relates to `⊥`
+  (`lem_TySub_bot_left`/`_right`)
 - `TySub.refl` — proved by structural induction in this file
 
 ### Semantics.lean
@@ -182,7 +189,9 @@ network-level (`NetStep`) question, not a single-process fact — see
 
 **Shared infrastructure** (same role as the Choreo analogues): `lem_weakening_general`/
 `lem_weakening_val`/`lem_weakening_TypedEC`, `lem_inv_*` inversion lemmas
-(app/ite/bot/lam/fix/call/raise/handle/offer), `lem_varSub_proc`, `lem_procsub_in_proc`
+(app/ite/bot/lam/fix/call/raise/handle/offer; `lem_inv_app` returns the `NTApp` case *or* the
+`NTAppBot` case, and `lem_inv_app_val` is the arrow-only form for a function value that is not a
+variable or `⊥`), `lem_varSub_proc`, `lem_procsub_in_proc`
 (process-name substitution preserves typing), `EffRow_sub_mono`/`TySub_mono`/
 `lem_pctx_extend` (Θ-monotonicity).
 
@@ -302,7 +311,7 @@ but live here to keep rebuilds cheap):
   Auxiliaries: `lem_subst_shift_comm_zero{,_val}`, `lem_subst_shift_drop`, `substVal_var`.
 - `lem_varSub_TypedEC`, `lem_weakening_TypedEC_general` (the existing
   `lem_weakening_TypedEC` only covers the outermost prefix)
-- `lem_inv_choose`, `lem_TySub_bot_domain`, `lem_TypedEC_effRow` (an evaluation context
+- `lem_inv_choose`, `lem_TypedEC_effRow` (an evaluation context
   only adds effects at its `handle` frames)
 
 In `Choreff.Prophecy`:

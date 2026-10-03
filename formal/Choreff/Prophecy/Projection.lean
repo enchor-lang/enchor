@@ -568,7 +568,7 @@ theorem projection_normal_step
                     -- split the commute target so the silent steps can run under
                     -- the λ
                     obtain ⟨t₀, hLam, hP1ty⟩ :=
-                      Network.lem_inv_app _ _ hWFFn hWFDn _ _ _ _ _ _ hMid
+                      Network.lem_inv_app_val _ _ hWFFn hWFDn _ _ _ _ _ _ hMid
                     obtain ⟨ēb, τb, hSubArrow, hX⟩ :=
                       Network.lem_inv_lam _ _ _ _ _ _ _ _ hLam
                     obtain ⟨t2, e2, t2', hArrEq, hDom, hCod, hEff⟩ :=

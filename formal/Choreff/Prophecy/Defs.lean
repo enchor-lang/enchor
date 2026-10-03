@@ -190,6 +190,13 @@ inductive TypedDegenerateCtx (F : List Network.EffSig) (D : List Network.ProcDef
       TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τm ē →
       TypedDegenerateCtx F D Θ Γ (.appR P' C) τ₁ ē₁ τ₂ ē
 
+  -- P' •   with P' : ⊥  (typed by `NTAppBot`)
+  | appRBot (Γ : Network.TyCtx) (P' : Proc) (C : DegenerateCtx)
+            (τ₁ : Ty) (ē₁ ē : List Effect) :
+      Network.TypedN F D Θ Γ P' .bot ē →
+      TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ .bot ē →
+      TypedDegenerateCtx F D Θ Γ (.appR P' C) τ₁ ē₁ .bot ē
+
   -- if P' then • else P2
   | ifThen (Γ : Network.TyCtx) (P' P2 : Proc) (C : DegenerateCtx)
            (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :

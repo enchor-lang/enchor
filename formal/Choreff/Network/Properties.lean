@@ -579,6 +579,9 @@ theorem lem_typed_shiftfree_proc
   | app Γ P1 P2 τ τ' ē _ _ ih1 ih2 =>
       intro c n hc
       simp [shiftProc, ih1 c n hc, ih2 c n hc]
+  | appBot Γ P1 P2 ē _ _ ih1 ih2 =>
+      intro c n hc
+      simp [shiftProc, ih1 c n hc, ih2 c n hc]
   | ite Γ P0 P1 P2 τ ē _ _ _ ih0 ih1 ih2 =>
       intro c n hc
       simp [shiftProc, ih0 c n hc, ih1 c n hc, ih2 c n hc]
@@ -757,6 +760,18 @@ inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
       TypedEC F D Θ Γ rest τ3 τresult ē ēresult →
       TypedEC F D Θ Γ (.appR v :: rest) τ2 τresult ē ēresult
 
+  -- [EAppLBot]   P₂ : ⊥ | ē     rest : ⊥ ∣ ē → τresult | ēresult
+  | appLBot (rest : EvalCtx) (P2 : Proc) (τresult : Ty) (ē ēresult : List Effect) :
+      TypedN F D Θ Γ P2 .bot ē →
+      TypedEC F D Θ Γ rest .bot τresult ē ēresult →
+      TypedEC F D Θ Γ (.appL P2 :: rest) .bot τresult ē ēresult
+
+  -- [EAppRBot]   v : ⊥     rest : ⊥ ∣ ē → τresult | ēresult
+  | appRBot (rest : EvalCtx) (v : Val) (τresult : Ty) (ē ēresult : List Effect) :
+      TypedN F D Θ Γ (.val v) .bot [] →
+      TypedEC F D Θ Γ rest .bot τresult ē ēresult →
+      TypedEC F D Θ Γ (.appR v :: rest) .bot τresult ē ēresult
+
   -- [EIf]   Pt : τ2 | ē     Pe : τ2 | ē     rest : τ2 ∣ ē → τresult | ēresult
   --         ─────────────────────────────────────────────────────────────────
   --         (ite Pt Pe :: rest) : Bool ∣ ē → τresult | ēresult
@@ -832,6 +847,7 @@ theorem lem_val_EffectFree
   | fix Γ τ τ' ē body hBody hPn =>
       simpa [h'] using TypedN.fix (F := F) (D := D) Θ Γ τ τ' ē body hBody hPn
   | app => cases h'
+  | appBot => cases h'
   | ite => cases h'
   | choose => cases h'
   | offer => cases h'
@@ -1021,7 +1037,6 @@ theorem lem_TySub_substPNames (qs ps : List PName) {Θ : PCtx} {τ1 τ2 : Ty} (h
   induction h with
   | base α => simpa [substPNamesTy] using TySub.base α
   | bot => simpa [substPNamesTy] using TySub.bot
-  | bot_unfold => simpa [substPNamesTy] using TySub.bot_unfold
   | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo =>
       simpa only [substPNamesTy] using
         TySub.arrow _ _ _ _ _ _ ihCont ihCo (lem_EffRow_sub_substPNames qs ps hEffSub)
@@ -1032,7 +1047,6 @@ theorem lem_TySub_pn_both (Θ : PCtx) {τ1 τ2 : Ty} (h : TySub Θ τ1 τ2) :
   induction h with
   | base α => exact ⟨by simp [pnTy], by simp [pnTy]⟩
   | bot => exact ⟨by simp [pnTy], by simp [pnTy]⟩
-  | bot_unfold => exact ⟨by simp [pnTy], by simp [pnTy, pnEffRow]⟩
   | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo =>
       have he1 : pnEffRow e1 ⊆ Θ := (lem_pnEffRow_mono hEffSub.1).trans hEffSub.2
       refine ⟨?_, ?_⟩
@@ -1050,7 +1064,6 @@ theorem lem_TySub_inv_arrow_left {Θ : PCtx} {t1 t1' : Ty} {e1 : List Effect} {X
   induction h generalizing t1 e1 t1' with
   | base α => cases hEq
   | bot => cases hEq
-  | bot_unfold => cases hEq
   | arrow t2 t1'' t1''' t2' e1' e2 hCont hCo hEffSub =>
       simp only [Ty.arrow.injEq] at hEq
       obtain ⟨rfl, rfl, rfl⟩ := hEq
@@ -1078,6 +1091,7 @@ theorem lem_pn_in_pctx
       simp only [pnTy] at ihP1
       exact ⟨Finset.Subset.trans Finset.subset_union_right
         (Finset.Subset.trans Finset.subset_union_left ihP1.1), ihP1.2⟩
+  | appBot Γ P1 P2 ē hP1 hP2 ihP1 ihP2 => exact ihP1
   | ite Γ P P1 P2 τ ē hP hP1 hP2 ihP ihP1 ihP2 => exact ihP1
   | choose Γ p l P τ ē hp hP ihP => exact ihP
   | offer Γ p branches τ ē hp hNe hBrs ihBrs =>
@@ -1109,28 +1123,98 @@ theorem lem_pn_in_pctx
 -- Each lemma inverts a specific Proc/Val constructor, threading through any
 -- number of TypedN.sub layers by inducting on the derivation.
 
+-- `⊥` is related only to itself, on either side.
+theorem lem_TySub_bot_left {Θ : PCtx} {Z Y : Ty} (h : TySub Θ Z Y) (hZ : Z = .bot) :
+    Y = .bot := by
+  induction h with
+  | base α => cases hZ
+  | bot => rfl
+  | arrow => cases hZ
+  | trans u1 u2 u3 h12 h23 ih12 ih23 => exact ih23 (ih12 hZ)
+
+theorem lem_TySub_bot_right {Θ : PCtx} {Z Y : Ty} (h : TySub Θ Z Y) (hY : Y = .bot) :
+    Z = .bot := by
+  induction h with
+  | base α    => cases hY
+  | bot       => rfl
+  | arrow     => cases hY
+  | trans u1 u2 u3 h12 h23 ih12 ih23 => exact ih12 (ih23 hY)
+
+/-- Inversion for an application: either the function has an arrow type
+(`NTApp`), or the function, argument and result are all `⊥` (`NTAppBot`). -/
 theorem lem_inv_app
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (τ : Ty) (ē : List Effect)
     (hM : TypedN F D Θ Γ (.app P1 P2) τ ē) :
-    ∃ t, TypedN F D Θ Γ P1 (.arrow t ē τ) ē ∧ TypedN F D Θ Γ P2 t ē := by
+    (∃ t, TypedN F D Θ Γ P1 (.arrow t ē τ) ē ∧ TypedN F D Θ Γ P2 t ē) ∨
+    (τ = .bot ∧ TypedN F D Θ Γ P1 .bot ē ∧ TypedN F D Θ Γ P2 .bot ē) := by
   generalize h : (Proc.app P1 P2) = M at hM
   induction hM generalizing P1 P2 with
   | app Γ Q1 Q2 t τ' ē hQ1 hQ2 =>
       simp only [Proc.app.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact ⟨t, hQ1, hQ2⟩
+      exact Or.inl ⟨t, hQ1, hQ2⟩
+  | appBot Γ Q1 Q2 ē hQ1 hQ2 =>
+      simp only [Proc.app.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact Or.inr ⟨rfl, hQ1, hQ2⟩
   | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
-      obtain ⟨t, hP1, hP2⟩ := ihInner P1 P2 h
-      have hPnT : pnTy t ⊆ Θ := by
-        have hPn := (lem_pn_in_pctx F D hWFF hWFD Θ Γ P1 _ _ hP1).1
-        simp only [pnTy] at hPn
-        exact (Finset.subset_union_left.trans Finset.subset_union_left).trans hPn
-      exact ⟨t, TypedN.sub _ _ _ _ _ _ _ hP1
-        (TySub.arrow t t τ1 τ2 ē1 ē2 (TySub.refl Θ t hPnT) hTySub hEffSub) hEffSub,
-        TypedN.sub _ _ _ _ _ _ _ hP2 (TySub.refl Θ t hPnT) hEffSub⟩
+      rcases ihInner P1 P2 h with ⟨t, hP1, hP2⟩ | ⟨rfl, hP1, hP2⟩
+      · have hPnT : pnTy t ⊆ Θ := by
+          have hPn := (lem_pn_in_pctx F D hWFF hWFD Θ Γ P1 _ _ hP1).1
+          simp only [pnTy] at hPn
+          exact (Finset.subset_union_left.trans Finset.subset_union_left).trans hPn
+        exact Or.inl ⟨t, TypedN.sub _ _ _ _ _ _ _ hP1
+          (TySub.arrow t t τ1 τ2 ē1 ē2 (TySub.refl Θ t hPnT) hTySub hEffSub) hEffSub,
+          TypedN.sub _ _ _ _ _ _ _ hP2 (TySub.refl Θ t hPnT) hEffSub⟩
+      · obtain rfl := lem_TySub_bot_left hTySub rfl
+        exact Or.inr ⟨rfl, TypedN.sub _ _ _ _ _ _ _ hP1 TySub.bot hEffSub,
+          TypedN.sub _ _ _ _ _ _ _ hP2 TySub.bot hEffSub⟩
   | _ => simp at h
+
+-- Canonical forms at ⊥: a well-typed *value* of type ⊥ is either a variable or
+-- `⊥` itself. Every other value form (`const`/`send`/`recv`/`lam`/`fix`)
+-- is introduced at a `base` or `arrow` type, and `TypedN.sub` cannot lower any
+-- of those to `⊥` because only `⊥` subtypes into `⊥` (`lem_TySub_bot_right`).
+-- A variable survives because `Γ` may bind it at type `⊥`.
+theorem lem_val_bot_shape {F : List EffSig} {D : List ProcDef}
+    {Θ : PCtx} {Γ : TyCtx} {v : Val} {τ : Ty} {ē : List Effect}
+    (hV : TypedN F D Θ Γ (.val v) τ ē) (hτ : τ = .bot) :
+    (∃ i, v = .var i) ∨ v = .bot := by
+  generalize hP : (Proc.val v) = P at hV
+  induction hV generalizing v with
+  | bot Γ => exact Or.inr (by simpa using hP)
+  | var Γ x τ' hLook hPn => exact Or.inl ⟨x, by simpa using hP⟩
+  | const => exact absurd hτ (by simp)
+  | send  => exact absurd hτ (by simp)
+  | recv  => exact absurd hτ (by simp)
+  | abs   => exact absurd hτ (by simp)
+  | fix   => exact absurd hτ (by simp)
+  | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ih =>
+      exact ih (lem_TySub_bot_right hTySub hτ) hP
+  | _ => exact absurd hP (by simp)
+
+-- Convenience form with the type fixed to ⊥.
+theorem lem_val_bot {F : List EffSig} {D : List ProcDef}
+    {Θ : PCtx} {Γ : TyCtx} {v : Val} {ē : List Effect}
+    (hV : TypedN F D Θ Γ (.val v) .bot ē) :
+    (∃ i, v = .var i) ∨ v = .bot :=
+  lem_val_bot_shape hV rfl
+
+/-- `lem_inv_app` for a function value that is neither a variable nor `⊥`
+(`const`/`send`/`recv`/`lam`/`fix`): such a value has no type `⊥`, so the
+application is typed by `NTApp`. -/
+theorem lem_inv_app_val
+    (F : List EffSig) (D : List ProcDef)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    (Θ : PCtx) (Γ : TyCtx) (v : Val) (P2 : Proc) (τ : Ty) (ē : List Effect)
+    (hM : TypedN F D Θ Γ (.app (.val v) P2) τ ē)
+    (hv : ¬ ((∃ i, v = .var i) ∨ v = .bot) := by simp) :
+    ∃ t, TypedN F D Θ Γ (.val v) (.arrow t ē τ) ē ∧ TypedN F D Θ Γ P2 t ē := by
+  rcases lem_inv_app F D hWFF hWFD Θ Γ _ _ τ ē hM with h | ⟨-, h1, -⟩
+  · exact h
+  · exact absurd (lem_val_bot h1) hv
 
 theorem lem_inv_ite
     (F : List EffSig) (D : List ProcDef)
@@ -1361,6 +1445,10 @@ theorem lem_weakening_general
       simp only [shiftProc]
       exact TypedN.app Θ (Γ' ++ Δ ++ Γ) (shiftProc Γ'.length Δ.length P1)
         (shiftProc Γ'.length Δ.length P2) τ1 τ2 ē' (ihP1 Γ' hΓ) (ihP2 Γ' hΓ)
+  | appBot Γ'' P1 P2 ē' hP1 hP2 ihP1 ihP2 =>
+      simp only [shiftProc]
+      exact TypedN.appBot Θ (Γ' ++ Δ ++ Γ) (shiftProc Γ'.length Δ.length P1)
+        (shiftProc Γ'.length Δ.length P2) ē' (ihP1 Γ' hΓ) (ihP2 Γ' hΓ)
   | ite Γ'' P0 P1 P2 τ' ē' hP0 hP1 hP2 ihP0 ihP1 ihP2 =>
       simp only [shiftProc]
       exact TypedN.ite Θ (Γ' ++ Δ ++ Γ) (shiftProc Γ'.length Δ.length P0)
@@ -1442,6 +1530,14 @@ theorem lem_weakening_TypedEC
       simp only [List.map_cons, shiftFrame]
       exact TypedEC.appR _ (shiftVal 0 Δ.length v) τ2' τ3 τresult ē ēresult
         (by simpa using lem_weakening_val F D Θ Γ Δ v (.arrow τ2' ē τ3) [] hV) ihRest
+  | appLBot rest P2 τresult ē ēresult hP2 hRest ihRest =>
+      simp only [List.map_cons, shiftFrame]
+      exact TypedEC.appLBot _ (shiftProc 0 Δ.length P2) τresult ē ēresult
+        (lem_weakening_general F D Θ Γ Δ [] P2 .bot ē (by simpa using hP2)) ihRest
+  | appRBot rest v τresult ē ēresult hV hRest ihRest =>
+      simp only [List.map_cons, shiftFrame]
+      exact TypedEC.appRBot _ (shiftVal 0 Δ.length v) τresult ē ēresult
+        (by simpa using lem_weakening_val F D Θ Γ Δ v .bot [] hV) ihRest
   | ite rest Pt Pe τ2' τresult ē ēresult hPt hPe hRest ihRest =>
       simp only [List.map_cons, shiftFrame]
       exact TypedEC.ite _ (shiftProc 0 Δ.length Pt) (shiftProc 0 Δ.length Pe) τ2' τresult ē ēresult
@@ -1533,6 +1629,10 @@ theorem lem_varSub_proc_generalized
       simp only [substProc]
       exact TypedN.app Θ (Γ1 ++ Γ) (substProc Γ1.length V P1) (substProc Γ1.length V P2)
         τ1' τ2' ē' (ihP1 Γ1 Γ hV hΓ') (ihP2 Γ1 Γ hV hΓ')
+  | appBot Γ' P1 P2 ē' hP1 hP2 ihP1 ihP2 =>
+      simp only [substProc]
+      exact TypedN.appBot Θ (Γ1 ++ Γ) (substProc Γ1.length V P1) (substProc Γ1.length V P2)
+        ē' (ihP1 Γ1 Γ hV hΓ') (ihP2 Γ1 Γ hV hΓ')
   | ite Γ' P0 P1 P2 τ' ē' hP0 hP1 hP2 ihP0 ihP1 ihP2 =>
       simp only [substProc]
       exact TypedN.ite Θ (Γ1 ++ Γ) (substProc Γ1.length V P0) (substProc Γ1.length V P1)
@@ -1629,15 +1729,20 @@ theorem lem_effectsToContexts
             ⟨List.Subset.refl _, hPnτ.2⟩ hRest
       | appL P2 =>
           simp only [Frame.fill] at hFillM
-          obtain ⟨t, hM', hP2⟩ := lem_inv_app F D hWFF hWFD Θ Γ M P2 τ_mid ē_mid hFillM
-          exact ⟨.arrow t ē_mid τ_mid, ē_mid,
-            TypedEC.appL rest P2 t τ_mid τ ē_mid ē hP2 hRest, hM'⟩
+          rcases lem_inv_app F D hWFF hWFD Θ Γ M P2 τ_mid ē_mid hFillM with
+            ⟨t, hM', hP2⟩ | ⟨rfl, hM', hP2⟩
+          · exact ⟨.arrow t ē_mid τ_mid, ē_mid,
+              TypedEC.appL rest P2 t τ_mid τ ē_mid ē hP2 hRest, hM'⟩
+          · exact ⟨.bot, ē_mid, TypedEC.appLBot rest P2 τ ē_mid ē hP2 hRest, hM'⟩
       | appR v =>
           simp only [Frame.fill] at hFillM
-          obtain ⟨t, hV, hM'⟩ := lem_inv_app F D hWFF hWFD Θ Γ (.val v) M τ_mid ē_mid hFillM
-          exact ⟨t, ē_mid,
-            TypedEC.appR rest v t τ_mid τ ē_mid ē (lem_val_EffectFree F D Θ Γ v _ _ hV) hRest,
-            hM'⟩
+          rcases lem_inv_app F D hWFF hWFD Θ Γ (.val v) M τ_mid ē_mid hFillM with
+            ⟨t, hV, hM'⟩ | ⟨rfl, hV, hM'⟩
+          · exact ⟨t, ē_mid,
+              TypedEC.appR rest v t τ_mid τ ē_mid ē (lem_val_EffectFree F D Θ Γ v _ _ hV) hRest,
+              hM'⟩
+          · exact ⟨.bot, ē_mid,
+              TypedEC.appRBot rest v τ ē_mid ē (lem_val_EffectFree F D Θ Γ v _ _ hV) hRest, hM'⟩
       | ite Pt Pe =>
           simp only [Frame.fill] at hFillM
           obtain ⟨hM', hPt, hPe⟩ := lem_inv_ite F D Θ Γ M Pt Pe τ_mid ē_mid hFillM
@@ -1679,6 +1784,16 @@ theorem lem_contextSub
       have hPnM := (lem_pn_in_pctx F D hWFF hWFD Θ Γ M _ _ hM).2
       exact ihRest (.app (.val v) M) (TypedN.app Θ Γ (.val v) M τ2' τ3 ē
         (TypedN.sub Θ Γ (.val v) _ _ [] ē hV (TySub.refl Θ _ hPnV) ⟨List.nil_subset _, hPnM⟩) hM)
+  | appLBot rest P2 τresult ē ēresult hP2 hRest ihRest =>
+      intro M hM
+      simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
+      exact ihRest (.app M P2) (TypedN.appBot Θ Γ M P2 ē hM hP2)
+  | appRBot rest v τresult ē ēresult hV hRest ihRest =>
+      intro M hM
+      simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
+      have hPnM := (lem_pn_in_pctx F D hWFF hWFD Θ Γ M _ _ hM).2
+      exact ihRest (.app (.val v) M) (TypedN.appBot Θ Γ (.val v) M ē
+        (TypedN.sub Θ Γ (.val v) _ _ [] ē hV TySub.bot ⟨List.nil_subset _, hPnM⟩) hM)
   | ite rest Pt Pe τ2' τresult ē ēresult hPt hPe hRest ihRest =>
       intro M hM
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
@@ -1697,51 +1812,6 @@ theorem lem_contextSub
       intro M hM
       exact TypedN.sub Θ Γ (ctx'.fill M) τ2' τ2'' ē2' ē2''
         (ihInner M (TypedN.sub Θ Γ M τ1'' τ1' ē1'' ē1' hM hTySub1 hEffSub1)) hTySub2 hEffSub2
-
--- Extracting the codomain of an arrow that `.bot` subtypes into.
--- Characterizes what `.bot` can subtype into: only `.bot` itself, or an arrow.
-private theorem lem_TySub_bot_shape {Θ : PCtx} {Z Y : Ty} (h : TySub Θ Z Y) (hZ : Z = .bot) :
-    Y = .bot ∨ ∃ t e t', Y = .arrow t e t' := by
-  induction h with
-  | base α => cases hZ
-  | bot => exact Or.inl rfl
-  | bot_unfold => exact Or.inr ⟨_, _, _, rfl⟩
-  | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo => cases hZ
-  | trans u1 u2 u3 h12 h23 ih12 ih23 =>
-      rcases ih12 hZ with rfl | ⟨t, e, t', rfl⟩
-      · exact ih23 rfl
-      · obtain ⟨t2, e2, t2', hEq3, -, -, -⟩ := lem_TySub_inv_arrow_left h23
-        exact Or.inr ⟨t2, e2, t2', hEq3⟩
-
--- Strengthened form of lem_TySub_bot_shape that also carries the codomain's
--- bot-subtyping fact inside the existential. Keeping the codomain as part of
--- the induction's own motive (rather than fixing it as an outer parameter, as
--- a naive statement of lem_TySub_bot_codomain would) means plain structural
--- induction on `h` — mirroring lem_TySub_bot_shape's own successful pattern —
--- produces directly-usable IHs for the `trans` case, with no need for
--- explicit well-founded recursion on derivation size.
-private theorem lem_TySub_bot_codomain_shape {Θ : PCtx} {Z Y : Ty} (h : TySub Θ Z Y)
-    (hZ : Z = .bot) :
-    Y = .bot ∨ ∃ t e t', Y = .arrow t e t' ∧ TySub Θ .bot t' := by
-  induction h with
-  | base α => cases hZ
-  | bot => exact Or.inl rfl
-  | bot_unfold => exact Or.inr ⟨.bot, [], .bot, rfl, TySub.bot⟩
-  | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo => cases hZ
-  | trans u1 u2 u3 h12 h23 ih12 ih23 =>
-      rcases ih12 hZ with hu2 | ⟨t2, e2, t2', hu2, hBot2⟩
-      · exact ih23 hu2
-      · subst hu2
-        obtain ⟨t3, e3, t3', hEq3, -, hCo3, -⟩ := lem_TySub_inv_arrow_left h23
-        exact Or.inr ⟨t3, e3, t3', hEq3, TySub.trans _ _ _ hBot2 hCo3⟩
-
-theorem lem_TySub_bot_codomain {Θ : PCtx} {Z : Ty} (t t' : Ty) (e : List Effect)
-    (h : TySub Θ Z (.arrow t e t')) (hZ : Z = .bot) : TySub Θ .bot t' := by
-  rcases lem_TySub_bot_codomain_shape h hZ with hEq | ⟨t2, e2, t2', hEq, hBot⟩
-  · cases hEq
-  · simp only [Ty.arrow.injEq] at hEq
-    obtain ⟨-, -, rfl⟩ := hEq
-    exact hBot
 
 private theorem lem_substPNamesBrs_mem (qs ps : List PName) (l : BrLabel) (P : Proc)
     (brs : List (BrLabel × Proc)) :
@@ -1774,7 +1844,6 @@ theorem TySub_mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {t1 t2 : Ty} (h : TySub �
   | bot => exact TySub.bot
   | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo =>
       exact TySub.arrow _ _ _ _ _ _ ihCont ihCo (EffRow_sub_mono hSub hEffSub)
-  | bot_unfold => exact TySub.bot_unfold
   | trans t1 t2 t3 h12 h23 ih12 ih23 => exact TySub.trans _ _ _ ih12 ih23
 
 theorem lem_pctx_extend
@@ -1792,6 +1861,8 @@ theorem lem_pctx_extend
       exact TypedN.abs _ _ _ _ _ _ (ihBody Θ' hSub) (hPn.trans hSub)
   | app Γ P1 P2 τ τ' ē hP1 hP2 ih1 ih2 =>
       exact TypedN.app _ _ _ _ _ _ _ (ih1 Θ' hSub) (ih2 Θ' hSub)
+  | appBot Γ P1 P2 ē hP1 hP2 ih1 ih2 =>
+      exact TypedN.appBot _ _ _ _ _ (ih1 Θ' hSub) (ih2 Θ' hSub)
   | ite Γ P0 P1 P2 τ ē hP0 hP1 hP2 ih0 ih1 ih2 =>
       exact TypedN.ite _ _ _ _ _ _ _ (ih0 Θ' hSub) (ih1 Θ' hSub) (ih2 Θ' hSub)
   | choose Γ p l P0 τ ē hp hP0 ih => exact TypedN.choose _ _ p l _ _ _ (hSub hp) (ih Θ' hSub)
@@ -1892,6 +1963,9 @@ theorem lem_procsub_in_proc
       simp only [substPNamesProc]
       simp only [substPNamesTy] at ih1
       exact TypedN.app (F := F) (D := D) _ _ _ _ _ _ _ ih1 ih2
+  | appBot Γ P1 P2 ē hP1 hP2 ih1 ih2 =>
+      simp only [substPNamesProc, substPNamesTy] at ih1 ih2 ⊢
+      exact TypedN.appBot (F := F) (D := D) _ _ _ _ _ ih1 ih2
   | ite Γ P0 P1 P2 τ ē hP0 hP1 hP2 ih0 ih1 ih2 =>
       simp only [substPNamesProc]
       exact TypedN.ite (F := F) (D := D) _ _ _ _ _ _ _
@@ -2130,7 +2204,7 @@ theorem procRed_preservation
     TypedN F D Θ Γ P' τ ē := by
   cases hRed with
   | pApp ty body v =>
-      obtain ⟨t, hLam, hV⟩ := lem_inv_app F D hWFF hWFD Θ Γ (.val (.lam ty body)) (.val v) τ ē hP
+      obtain ⟨t, hLam, hV⟩ := lem_inv_app_val F D hWFF hWFD Θ Γ (.lam ty body) (.val v) τ ē hP
       obtain ⟨ē0, τ0, hArrowSub, hBody⟩ := lem_inv_lam F D Θ Γ ty body (.arrow t ē τ) ē hLam
       obtain ⟨t2, e2, t2', hEqArrow, hDomSub, hCoSub, hEffSub⟩ :=
         lem_TySub_inv_arrow_left hArrowSub
@@ -2163,15 +2237,15 @@ theorem procRed_preservation
         | _ => intro hEq; cases hEq
       exact hGen hP rfl
   | pBot =>
-      obtain ⟨t, hFun, hArg⟩ := lem_inv_app F D hWFF hWFD Θ Γ (.val .bot) (.val .bot) τ ē hP
-      have hFunBot := lem_inv_bot F D Θ Γ (.arrow t ē τ) ē hFun
-      have hCodomain := lem_TySub_bot_codomain t τ ē hFunBot rfl
-      have hPnEff := (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ _ _ hP).2
-      exact TypedN.sub Θ Γ (.val .bot) .bot τ [] ē (TypedN.bot Θ Γ) hCodomain
-        ⟨List.nil_subset _, hPnEff⟩
+      rcases lem_inv_app F D hWFF hWFD Θ Γ (.val .bot) (.val .bot) τ ē hP with
+        ⟨t, hFun, -⟩ | ⟨rfl, -, -⟩
+      · cases lem_TySub_bot_left (lem_inv_bot F D Θ Γ _ ē hFun) rfl
+      · have hPnEff := (lem_pn_in_pctx F D hWFF hWFD Θ Γ _ _ _ hP).2
+        exact TypedN.sub Θ Γ (.val .bot) .bot .bot [] ē (TypedN.bot Θ Γ) TySub.bot
+          ⟨List.nil_subset _, hPnEff⟩
   | pFix tf ty body v =>
       obtain ⟨t, hFix, hV⟩ :=
-        lem_inv_app F D hWFF hWFD Θ Γ (.val (.fix tf ty body)) (.val v) τ ē hP
+        lem_inv_app_val F D hWFF hWFD Θ Γ (.fix tf ty body) (.val v) τ ē hP
       obtain ⟨ē0, τ0, rfl, hArrowSub, hBody⟩ :=
         lem_inv_fix F D Θ Γ tf ty body (.arrow t ē τ) ē hFix
       obtain ⟨t2, e2, t2', hEqArrow, hDomSub, hCoSub, hEffSub⟩ :=
@@ -2346,50 +2420,6 @@ theorem pnBranches_append (Γ : TyCtx) : ∀ bs1 bs2 : List (BrLabel × Proc),
   | (_, P) :: rest, bs2 => by
       simp only [List.cons_append, pnBranches, pnBranches_append Γ rest bs2,
         Finset.union_assoc]
-
--- ─── Canonical forms at type ⊥ ───────────────────────────────────────────────
-
--- Nothing but `.bot` subtypes *into* `.bot`. The dual (`lem_TySub_bot_shape`)
--- says `.bot` subtypes into `.bot` or an arrow — the extra freedom comes from
--- `bot_unfold`, which has no `bot_fold` counterpart, so `.bot` is minimal only
--- on the right.
-theorem lem_TySub_bot_right {Θ : PCtx} {Z Y : Ty} (h : TySub Θ Z Y) (hY : Y = .bot) :
-    Z = .bot := by
-  induction h with
-  | base α    => cases hY
-  | bot       => rfl
-  | arrow     => cases hY
-  | bot_unfold => cases hY
-  | trans u1 u2 u3 h12 h23 ih12 ih23 => exact ih12 (ih23 hY)
-
--- Canonical forms at ⊥: a well-typed *value* of type ⊥ is either a variable or
--- `⊥` itself. Every other value form (`const`/`send`/`recv`/`lam`/`fix`/`raise`)
--- is introduced at a `base` or `arrow` type, and `TypedN.sub` cannot lower any
--- of those to `⊥` because only `⊥` subtypes into `⊥` (`lem_TySub_bot_right`).
--- A variable survives because `Γ` may bind it at type `⊥`.
-theorem lem_val_bot_shape {F : List EffSig} {D : List ProcDef}
-    {Θ : PCtx} {Γ : TyCtx} {v : Val} {τ : Ty} {ē : List Effect}
-    (hV : TypedN F D Θ Γ (.val v) τ ē) (hτ : τ = .bot) :
-    (∃ i, v = .var i) ∨ v = .bot := by
-  generalize hP : (Proc.val v) = P at hV
-  induction hV generalizing v with
-  | bot Γ => exact Or.inr (by simpa using hP)
-  | var Γ x τ' hLook hPn => exact Or.inl ⟨x, by simpa using hP⟩
-  | const => exact absurd hτ (by simp)
-  | send  => exact absurd hτ (by simp)
-  | recv  => exact absurd hτ (by simp)
-  | abs   => exact absurd hτ (by simp)
-  | fix   => exact absurd hτ (by simp)
-  | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ih =>
-      exact ih (lem_TySub_bot_right hTySub hτ) hP
-  | _ => exact absurd hP (by simp)
-
--- Convenience form with the type fixed to ⊥.
-theorem lem_val_bot {F : List EffSig} {D : List ProcDef}
-    {Θ : PCtx} {Γ : TyCtx} {v : Val} {ē : List Effect}
-    (hV : TypedN F D Θ Γ (.val v) .bot ē) :
-    (∃ i, v = .var i) ∨ v = .bot :=
-  lem_val_bot_shape hV rfl
 
 /-- Inversion for `μk:t. P` (branch `handler-muoffer`), through `sub` wrappers. -/
 theorem lem_inv_mu (F : List EffSig) (D : List ProcDef)

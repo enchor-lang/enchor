@@ -87,10 +87,8 @@ def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffRo
 --   ────────────────────────────────
 --   T₁ →^ē₁ T₁'  ≤  T₂ →^ē₂ T₂'
 --
--- ⊥ is treated equirecursively as the fixed point of T = ⊥ → ⊥:
---
---   ⊥ ≤ ⊥ → ⊥        (unfold)
---   ⊥ → ⊥ ≤ ⊥        (fold; justified by pBot: ⊥ ⊥ ⟹ ⊥)
+-- ⊥ is related only to itself: applying ⊥ is typed by [NTAppBot], not by
+-- unfolding ⊥ to an arrow type, so no arrow type has ⊥ as a value.
 
 inductive TySub (Θ : PCtx) : Ty → Ty → Prop where
   | base  (α : BaseTy) : TySub Θ (.base α) (.base α)
@@ -100,7 +98,6 @@ inductive TySub (Θ : PCtx) : Ty → Ty → Prop where
       TySub Θ t1' t2' →
       EffRow.sub Θ e1 e2 →
       TySub Θ (.arrow t1 e1 t1') (.arrow t2 e2 t2')
-  | bot_unfold : TySub Θ .bot (.arrow .bot [] .bot)
   | trans (t1 t2 t3 : Ty) :
       TySub Θ t1 t2 →
       TySub Θ t2 t3 →
@@ -185,6 +182,15 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TypedN F D Θ Γ P1 (.arrow τ ē τ') ē →
       TypedN F D Θ Γ P2 τ ē →
       TypedN F D Θ Γ (.app P1 P2) τ' ē
+
+  -- [NTAppBot]   P₁ : ⊥ | ē,  P₂ : ⊥ | ē  ⟹  P₁ P₂ : ⊥ | ē
+  --   An application at a process with no part in the function's type: the
+  --   function, its argument and its result all project to ⊥ (pn-tight typing
+  --   guarantees there is no other case), and `pBot` reduces `⊥ ⊥` to `⊥`.
+  | appBot (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (ē : List Effect) :
+      TypedN F D Θ Γ P1 .bot ē →
+      TypedN F D Θ Γ P2 .bot ē →
+      TypedN F D Θ Γ (.app P1 P2) .bot ē
 
   -- [NTIf]
   | ite (Θ : PCtx) (Γ : TyCtx) (P P1 P2 : Proc) (τ : Ty) (ē : List Effect) :

@@ -168,12 +168,7 @@ theorem proj_frame_pair_typed
               rw [projTy_bot_of_not_mem hpA] at hvT
               rw [ht, hT']
               rw [hT'] at hPnOut
-              have hSub : Network.TySub (Θ \ {p}) .bot (.arrow .bot (projEffRow ē p) .bot) :=
-                Network.TySub.trans _ _ _ .bot_unfold
-                  (.arrow .bot .bot .bot .bot _ _ .bot .bot ⟨List.nil_subset _, hPnOut.2⟩)
-              exact .appR [] v _ _ _ _ _
-                (.sub _ _ _ _ _ _ _ hvT hSub ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩)
-                (.empty _ _ hPnOut.1 hPnOut.2)
+              exact .appRBot [] v _ _ _ hvT (.empty _ _ hPnOut.1 hPnOut.2)
           refine ⟨.appR v, t, ē, hNt, hEC, rfl, ?_⟩
           cases hProj' with
           | app_in _ _ _ v' PM' _ hv' hPM' =>

@@ -157,6 +157,27 @@ theorem ParRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             obtain ⟨ctx', h'⟩ := ih2 rest rfl
             exact ⟨ctx' ++ [.appR u'], by rw [Network.EvalCtx.fill_snoc, h']; rfl⟩
         | _ => simp [Network.Frame.fill] at hP
+  | appBot Γ' P1 P1' P2 P2' ē' h1 h2 ih1 ih2 =>
+      intro ctx hP
+      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
+      · rw [Network.EvalCtx.fill_nil] at hP
+        simp only [recvRedex] at hP
+        have := ParRed.recv_redex_target (by rw [← hP]; exact .appBot Γ' _ _ _ _ ē' h1 h2)
+        exact ⟨[], by simpa [recvRedex, Network.EvalCtx.fill_nil] using this⟩
+      · rw [Network.EvalCtx.fill_snoc] at hP
+        cases g with
+        | appL Q =>
+            simp only [Network.Frame.fill, Proc.app.injEq] at hP
+            obtain ⟨rfl, rfl⟩ := hP
+            obtain ⟨ctx', h'⟩ := ih1 rest rfl
+            exact ⟨ctx' ++ [.appL P2'], by rw [Network.EvalCtx.fill_snoc, h']; rfl⟩
+        | appR u =>
+            simp only [Network.Frame.fill, Proc.app.injEq] at hP
+            obtain ⟨rfl, rfl⟩ := hP
+            obtain ⟨u', rfl⟩ := ParRed.val_to_val h1
+            obtain ⟨ctx', h'⟩ := ih2 rest rfl
+            exact ⟨ctx' ++ [.appR u'], by rw [Network.EvalCtx.fill_snoc, h']; rfl⟩
+        | _ => simp [Network.Frame.fill] at hP
   | ite Γ' Pc Pc' P1 P1' P2 P2' t ē' hc h1 h2 ihc =>
       intro ctx hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
