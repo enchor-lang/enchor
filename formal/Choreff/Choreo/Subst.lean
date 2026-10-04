@@ -68,7 +68,7 @@ end
 
 mutual
 
-def shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
+theorem shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
   | c, .var i     => by simp [shiftVal]
   | c, .lam t b   => by
       show Val.lam t (shiftChoreo (c + 1) 0 b) = Val.lam t b
@@ -77,7 +77,7 @@ def shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
   | _, .const _ _ => rfl
   -- | _, .raise _   => rfl
 
-def shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
+theorem shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
   | c, .val v          => by
       show Choreo.val (shiftVal c 0 v) = Choreo.val v
       exact congrArg Choreo.val (shiftVal_zero c v)
@@ -92,7 +92,7 @@ def shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
   | c, .raise _ v       => by simp [shiftChoreo, shiftVal_zero c v]
   | _, .call _ _       => rfl
 
-def shiftCHandler_zero : ∀ (c : Nat) (h : CHandler), shiftCHandler c 0 h = h
+theorem shiftCHandler_zero : ∀ (c : Nat) (h : CHandler), shiftCHandler c 0 h = h
   | c, .mk _ _ _ be _ br => by
       simp [shiftCHandler, shiftChoreo_zero (c + 2) be, shiftChoreo_zero (c + 1) br]
 

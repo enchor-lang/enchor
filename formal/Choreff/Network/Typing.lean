@@ -1,6 +1,4 @@
-import Choreff.Network.Syntax
-import Choreff.Network.Semantics
-import Mathlib.Data.Finset.Basic
+import Choreff.Network.Subst
 
 -- Network language typing rules.
 --
@@ -34,50 +32,11 @@ def pnTy : Ty → Finset PName
   | .base _        => ∅
   | .bot           => ∅
 
-mutual
-
-def pnVal (Γ : TyCtx) : Val → Finset PName
-  | .var _       => ∅
-  | .lam t body  => pnTy t ∪ pnProc (t :: Γ) body
-  | .const _     => ∅
-  | .send p      => {p}
-  | .recv p      => {p}
-  | .bot         => ∅
-  -- | .raise eff   => pnEff eff
-  | .fix t1 t2 body  => pnTy t1 ∪ pnTy t2 ∪ pnProc (t2 :: t1 :: Γ) body
-
-def pnProc (Γ : TyCtx) : Proc → Finset PName
-  | .val v           => pnVal Γ v
-  | .app P1 P2       => pnProc Γ P1 ∪ pnProc Γ P2
-  | .ite P P1 P2     => pnProc Γ P ∪ pnProc Γ P1 ∪ pnProc Γ P2
-  | .select p _ P    => {p} ∪ pnProc Γ P
-  | .offer p branches =>
-      {p} ∪ pnBranches Γ branches
-  | .handle P hdl    =>
-      pnProc Γ P ∪ pnHandler Γ hdl
-  | .raise e P       => pnEff e ∪ pnProc Γ P
-  | .call _ ps       => ps.toFinset
-  | .mu t P          => pnTy t ∪ pnProc (t :: .bot :: Γ) P
-
--- Union of `pnProc` over the bodies of an `offer`'s branches.
--- Kept as a separate function (rather than an inlined `foldl`) so that the
--- recursive call `pnProc Γ P` is a structural subterm of the branch list.
-def pnBranches (Γ : TyCtx) : List (BrLabel × Proc) → Finset PName
-  | []             => ∅
-  | (_, P) :: rest => pnProc Γ P ∪ pnBranches Γ rest
-
-def pnHandler (Γ : TyCtx) : Handler → Finset PName
-  | .mk eff tx tk P_eff tr P_ret =>
-      pnEff eff ∪ pnTy tx ∪ pnTy tk ∪ pnProc (tk :: tx :: Γ) P_eff
-        ∪ pnTy tr ∪ pnProc (tr :: Γ) P_ret
-
-end
-
 -- ─── Effect subtyping ─────────────────────────────────────────────────────────
 --
 -- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect rows are sets)
 
-def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffRow e2 ⊆ Θ
+def EffRow.Sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffRow e2 ⊆ Θ
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 --
@@ -96,15 +55,14 @@ inductive TySub (Θ : PCtx) : Ty → Ty → Prop where
   | arrow (t2 t1 t1' t2' : Ty) (e1 e2 : List Effect) :
       TySub Θ t2 t1 →
       TySub Θ t1' t2' →
-      EffRow.sub Θ e1 e2 →
+      EffRow.Sub Θ e1 e2 →
       TySub Θ (.arrow t1 e1 t1') (.arrow t2 e2 t2')
   | trans (t1 t2 t3 : Ty) :
       TySub Θ t1 t2 →
       TySub Θ t2 t3 →
       TySub Θ t1 t3
 
-
-def TySub.refl (Θ : PCtx) (t : Ty) (h : pnTy t ⊆ Θ) : TySub Θ t t :=
+theorem TySub.refl (Θ : PCtx) (t : Ty) (h : pnTy t ⊆ Θ) : TySub Θ t t :=
   match t with
   | .base α => TySub.base α
   | .bot     => TySub.bot
@@ -113,7 +71,7 @@ def TySub.refl (Θ : PCtx) (t : Ty) (h : pnTy t ⊆ Θ) : TySub Θ t t :=
       exact TySub.arrow t1 t1 t2 t2 e e
         (TySub.refl Θ t1 (Finset.Subset.trans Finset.subset_union_left h))
         (TySub.refl Θ t2 (Finset.Subset.trans (.trans Finset.subset_union_left Finset.subset_union_right) h))
-        (by simp [EffRow.sub]; exact Finset.Subset.trans (.trans Finset.subset_union_right Finset.subset_union_right) h)
+        (by simp [EffRow.Sub]; exact Finset.Subset.trans (.trans Finset.subset_union_right Finset.subset_union_right) h)
 
 -- ─── Typing judgment ──────────────────────────────────────────────────────────
 --
@@ -286,7 +244,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
       TypedN F D Θ Γ P τ₁ ē₁ →
       TySub Θ τ₁ τ₂ →
-      EffRow.sub Θ ē₁ ē₂ →
+      EffRow.Sub Θ ē₁ ē₂ →
       TypedN F D Θ Γ P τ₂ ē₂
 
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────

@@ -1,4 +1,4 @@
-import Choreff.Projection.Properties
+import Choreff.Projection.Types
 
 -- Projection under process-name renaming.
 --
@@ -6,12 +6,10 @@ import Choreff.Projection.Properties
 -- gives projections of `body` itself (at each formal parameter).  The main result
 -- here, `proj_substPNames`, transports such a projection along the renaming.
 --
--- Note for a later reorganization: the renaming facts this builds on
--- (`lem_projTy_substPNames`, `lem_projEffect_substPNames`,
--- `substPName_eq_r_iff`, `substPName_eraseIdx_eq`) live in
--- `Projection/Properties.lean`, next to `proj_WFDef_preservation`; the
--- Choreo-level `lem_pnTy_substPNames` / `lem_procsub_in_choreo` live in
--- `Choreo/Properties.lean`.
+-- The renaming facts this builds on (`projTy_substPNames`, `projEffect_substPNames`,
+-- `substPName_eq_r_iff`, `substPName_eraseIdx_eq`) live in `Projection/Types.lean`;
+-- the Choreo-level `pnTy_substPNames` / `TypedC.substPNames` live in
+-- `Choreo/Typing/RenamePNames.lean`.
 
 namespace Choreff
 
@@ -157,13 +155,13 @@ theorem proj_substPNames
               simp only [substPNamesChoreo, substPNamesVal, Network.substPNamesProc,
                 Network.substPNamesVal]
               exact .val _ _ _ (.var_in _ _ hL'
-                (by rw [Choreo.lem_pnTy_substPNames]; exact (rename_guard hNDqs hNDps hLen hq hr ht).mpr hp))
+                (by rw [Choreo.pnTy_substPNames]; exact (rename_guard hNDqs hNDps hLen hq hr ht).mpr hp))
           | var_bot _ _ hL0 hp =>
               rw [hL] at hL0; cases hL0
               simp only [substPNamesChoreo, substPNamesVal, Network.substPNamesProc,
                 Network.substPNamesVal]
               exact .val _ _ _ (.var_bot _ _ hL'
-                (by rw [Choreo.lem_pnTy_substPNames]; exact fun h => hp ((rename_guard hNDqs hNDps hLen hq hr ht).mp h)))
+                (by rw [Choreo.pnTy_substPNames]; exact fun h => hp ((rename_guard hNDqs hNDps hLen hq hr ht).mp h)))
   | sel Θ Γ p1 p2 l m t ē hp1 hp2 hm ih =>
       intro hΘ hΓ hΓpn P hP
       have hp1q : p1 ∈ qs := List.mem_toFinset.mp (hΘ hp1)
@@ -195,12 +193,12 @@ theorem proj_substPNames
       have hΓpn' : ∀ x ∈ t :: Γ, pnTy x ⊆ qs.toFinset := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [htq, hΓpn x hx]
       have hbody : pnChoreo (t :: Γ) body ⊆ qs.toFinset :=
-        (Choreo.lem_pn_in_pctx hWFF hWFD hBody).1.trans hΘ'
+        (Choreo.TypedC.pn_subset_pctx hWFF hWFD hBody).1.trans hΘ'
       have hguard : r ∈ pnTy (substPNamesTy qs ps t) ∨
             r ∈ pnChoreo (substPNamesTy qs ps t :: Γ.map (substPNamesTy qs ps))
               (substPNamesChoreo qs ps body) ↔
           q ∈ pnTy t ∨ q ∈ pnChoreo (t :: Γ) body := by
-        rw [Choreo.lem_pnTy_substPNames, ← List.map_cons, pnChoreo_substPNames,
+        rw [Choreo.pnTy_substPNames, ← List.map_cons, pnChoreo_substPNames,
           rename_guard hNDqs hNDps hLen hq hr htq, rename_guard hNDqs hNDps hLen hq hr hbody]
       cases hP with
       | val _ _ _ hv =>
@@ -208,7 +206,7 @@ theorem proj_substPNames
           | lam_in _ _ _ bodyP hp hb =>
               simp only [substPNamesChoreo, substPNamesVal, Network.substPNamesProc,
                 Network.substPNamesVal]
-              rw [← lem_projTy_substPNames hNDqs hNDps hLen hq hr htq hNd]
+              rw [← projTy_substPNames hNDqs hNDps hLen hq hr htq hNd]
               exact .val _ _ _ (.lam_in _ _ _ _ (hguard.mpr hp)
                 (by simpa using ih hΘ' hΓ' hΓpn' _ hb))
           | lam_bot _ _ _ bodyP hp hb =>
@@ -219,9 +217,9 @@ theorem proj_substPNames
   | app Θ Γ v m t t' ps' ē₁ ē hv _ hm ihv ihm =>
       intro hΘ hΓ hΓpn P hP
       have hvq : pnVal Γ v ⊆ qs.toFinset := by
-        have := (Choreo.lem_pn_in_pctx hWFF hWFD hv).1; simp only [pnChoreo] at this
+        have := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hv).1; simp only [pnChoreo] at this
         exact this.trans hΘ
-      have hmq : pnChoreo Γ m ⊆ qs.toFinset := (Choreo.lem_pn_in_pctx hWFF hWFD hm).1.trans hΘ
+      have hmq : pnChoreo Γ m ⊆ qs.toFinset := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hm).1.trans hΘ
       have hguard : r ∈ pnVal (Γ.map (substPNamesTy qs ps)) (substPNamesVal qs ps v) ∨
             r ∈ pnChoreo (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m) ↔
           q ∈ pnVal Γ v ∨ q ∈ pnChoreo Γ m := by
@@ -244,34 +242,34 @@ theorem proj_substPNames
           exact .app_bot _ _ _ _ _ (fun h => hp (hguard.mp h)) (hval h1) (ihm hΘ hΓ hΓpn _ h2)
   | letIn Θ Γ t1 t2 m1 m2 ē hpn1 hm1 hm2 ih1 ih2 =>
       intro hΘ hΓ hΓpn P hP
-      have hNd := (Choreo.lem_well_typed_TyEffNodup_EffRowNodup hWFF hWFD hm1 hΓ).1
+      have hNd := (Choreo.well_typed_tyEffNodup_effRowNodup hWFF hWFD hm1 hΓ).1
       have htq : pnTy t1 ⊆ qs.toFinset := hpn1.trans hΘ
       have hΓ' : ∀ x ∈ t1 :: Γ, Choreo.TyEffNodup x := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNd, hΓ x hx]
       have hΓpn' : ∀ x ∈ t1 :: Γ, pnTy x ⊆ qs.toFinset := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [htq, hΓpn x hx]
-      have hm1q : pnChoreo Γ m1 ⊆ qs.toFinset := (Choreo.lem_pn_in_pctx hWFF hWFD hm1).1.trans hΘ
+      have hm1q : pnChoreo Γ m1 ⊆ qs.toFinset := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hm1).1.trans hΘ
       have hguard : r ∈ pnTy (substPNamesTy qs ps t1) ∨
             r ∈ pnChoreo (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m1) ↔
           q ∈ pnTy t1 ∨ q ∈ pnChoreo Γ m1 := by
-        rw [Choreo.lem_pnTy_substPNames, pnChoreo_substPNames,
+        rw [Choreo.pnTy_substPNames, pnChoreo_substPNames,
           rename_guard hNDqs hNDps hLen hq hr htq, rename_guard hNDqs hNDps hLen hq hr hm1q]
       cases hP with
       | letIn_in _ _ _ _ P1 P2 hp h1 h2 =>
           simp only [substPNamesChoreo, Network.substPNamesProc, Network.substPNamesVal]
-          rw [← lem_projTy_substPNames hNDqs hNDps hLen hq hr htq hNd]
+          rw [← projTy_substPNames hNDqs hNDps hLen hq hr htq hNd]
           exact .letIn_in _ _ _ _ _ _ (hguard.mpr hp) (ih1 hΘ hΓ hΓpn _ h1)
             (by simpa using ih2 hΘ hΓ' hΓpn' _ h2)
       | letIn_obs =>
           rename_i hp h2
           simp only [substPNamesChoreo]
           refine .letIn_obs _ _ _ _ _ (fun h => hp (hguard.mp h)) ?_
-          rw [Network.lem_shift_substPNames_comm]
+          rw [Network.shift_substPNames_comm]
           simpa using ih2 hΘ hΓ' hΓpn' _ h2
   | ite Θ Γ m m1 m2 p1 t ē hp1 hm hm1 hm2 ih ih1 ih2 =>
       intro hΘ hΓ hΓpn P hP
       have hp1q : p1 ∈ qs := List.mem_toFinset.mp (hΘ hp1)
-      have hmq : pnChoreo Γ m ⊆ qs.toFinset := (Choreo.lem_pn_in_pctx hWFF hWFD hm).1.trans hΘ
+      have hmq : pnChoreo Γ m ⊆ qs.toFinset := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hm).1.trans hΘ
       have hguard : r ∈ pnChoreo (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m) ↔
           q ∈ pnChoreo Γ m := by
         rw [pnChoreo_substPNames, rename_guard hNDqs hNDps hLen hq hr hmq]
@@ -283,7 +281,7 @@ theorem proj_substPNames
       | ite_obs_in _ _ _ _ PM PM1 PM2 merged hpM _ hpq h0 h1 h2 hMerge =>
           simp only [substPNamesChoreo, Network.substPNamesProc, Network.substPNamesVal,
             Network.substPNamesTy]
-          rw [← Network.lem_shift_substPNames_comm]
+          rw [← Network.shift_substPNames_comm]
           exact .ite_obs_in _ _ _ _ _ _ _ _ (hguard.mpr hpM) _
             (Ne.symm (rename_ne hNDqs hNDps hLen hq hr hp1q (Ne.symm hpq)))
             (ih hΘ hΓ hΓpn _ h0) (ih1 hΘ hΓ hΓpn _ h1) (ih2 hΘ hΓ hΓpn _ h2)
@@ -324,9 +322,9 @@ theorem proj_substPNames
   | raise Θ Γ sig eff v hSig hName hLen' hNd hPs hv ih =>
       intro hΘ hΓ hΓpn P hP
       have heffq : eff.params.toFinset ⊆ qs.toFinset := hPs.trans hΘ
-      have hproj := lem_projEffect_substPNames hNDqs hNDps hLen hq hr heffq hNd
+      have hproj := projEffect_substPNames hNDqs hNDps hLen hq hr heffq hNd
       have hvq : pnVal Γ v ⊆ qs.toFinset := by
-        have := (Choreo.lem_pn_in_pctx hWFF hWFD hv).1; simp only [pnChoreo] at this
+        have := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hv).1; simp only [pnChoreo] at this
         exact this.trans hΘ
       have hval : ∀ {w}, ProjVal F D hWFF hWFD q Γ v w →
           ProjVal F D hWFF hWFD r (Γ.map (substPNamesTy qs ps)) (substPNamesVal qs ps v)
@@ -351,9 +349,9 @@ theorem proj_substPNames
       have hTH : TypedC F D Θ Γ (.handle m h) t ē :=
         .handle Θ Γ m h t ē qs0 rs sig hSig hName hSigPs hLen0 hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT
       clear hTT
-      obtain ⟨-, -, -, -, -, -, -, hNdx, hNdr, hNdk, -⟩ := Choreo.lem_inv_handle hWFF hWFD hΓ hTH
+      obtain ⟨-, -, -, -, -, -, -, hNdx, hNdr, hNdk, -⟩ := Choreo.TypedC.inv_handle hWFF hWFD hΓ hTH
       have hpnAll : pnChoreo Γ (.handle m h) ⊆ qs.toFinset :=
-        (Choreo.lem_pn_in_pctx hWFF hWFD hTH).1.trans hΘ
+        (Choreo.TypedC.pn_subset_pctx hWFF hWFD hTH).1.trans hΘ
       have hΘ1 : pnTy h.contVarTy ⊆ qs.toFinset := hTkPn.trans hΘ
       have heffq : h.eff.params.toFinset ⊆ qs.toFinset := hIn.trans hΘ1
       have hΘm : h.eff.params.toFinset ⊆ qs.toFinset := heffq
@@ -382,7 +380,7 @@ theorem proj_substPNames
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNdr, hΓ x hx]
       have hΓRpn : ∀ x ∈ tr :: Γ, pnTy x ⊆ qs.toFinset := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [htr, hΓpn x hx]
-      have hproj := lem_projEffect_substPNames hNDqs hNDps hLen hq hr heffq hNodup
+      have hproj := projEffect_substPNames hNDqs hNDps hLen hq hr heffq hNodup
       have hpsIn : r ∈ (eff.params.map (substPName qs ps)) ↔ q ∈ eff.params := by
         have := rename_guard hNDqs hNDps hLen hq hr heffq
         simpa [List.mem_map, Finset.mem_image] using this
@@ -398,9 +396,9 @@ theorem proj_substPNames
           | mk _ _ _ _ _ _ _ eff' bodyEff bodyRet hE hBe hBr =>
               simp only [substPNamesChoreo, substPNamesCHandler, Network.substPNamesProc,
                 Network.substPNamesHandler]
-              rw [← lem_projTy_substPNames hNDqs hNDps hLen hq hr htx hNdx,
-                ← lem_projTy_substPNames hNDqs hNDps hLen hq hr htk hNdk,
-                ← lem_projTy_substPNames hNDqs hNDps hLen hq hr htr hNdr]
+              rw [← projTy_substPNames hNDqs hNDps hLen hq hr htx hNdx,
+                ← projTy_substPNames hNDqs hNDps hLen hq hr htk hNdk,
+                ← projTy_substPNames hNDqs hNDps hLen hq hr htr hNdr]
               refine .handle_in _ _ _ _ _ (hpsIn.mpr hps) (ihm hΘm hΓ hΓpn _ h0) ?_
               exact .mk _ _ _ _ _ _ _ _ _ _ (by rw [hproj, hE]; rfl)
                 (by simpa using ihEff hΘ1 hΓE hΓEpn _ hBe)
@@ -413,9 +411,9 @@ theorem proj_substPNames
           cases hh with
           | mk _ _ _ _ _ _ _ bodyEff bodyRet merged hBe hBr hMerge =>
               simp only [substPNamesChoreo, substPNamesCHandler, Network.substPNamesProc]
-              rw [← lem_projTy_substPNames hNDqs hNDps hLen hq hr htk hNdk]
+              rw [← projTy_substPNames hNDqs hNDps hLen hq hr htk hNdk]
               have hM' := MergeProc.substPNames (qs.eraseIdx i) (ps.eraseIdx i) hMerge
-              rw [← Network.lem_shift_substPNames_comm] at hM'
+              rw [← Network.shift_substPNames_comm] at hM'
               refine .handle_handler _ _ _ _ (fun h => hps (hpsIn.mp h))
                 (fun h => hpm (hpmGuard.mp h)) (hpnGuard.mpr hpn) ?_
               exact .mk _ _ _ _ _ _ _ _ _ _ (by simpa using ihEff hΘ1 hΓE hΓEpn _ hBe)

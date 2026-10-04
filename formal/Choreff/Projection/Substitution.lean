@@ -1,4 +1,6 @@
-import Choreff.Projection.Properties
+import Choreff.Choreo.Typing.Substitution
+import Choreff.Projection.FreeVars
+import Choreff.Projection.Shift
 
 -- Projection under term substitution.
 --
@@ -7,7 +9,7 @@ import Choreff.Projection.Properties
 -- need, and it is also the `letVal` case of projectability preservation.
 --
 -- Under pn-tight typing the projection is moreover exactly `⟦M⟧_p[x := ⟦V⟧_p]`
--- (`proj_subst_eq`, `Prophecy/ProjSubstEq.lean`).  Before pn-tight that equation was
+-- (`proj_subst_eq`, `Projection/SubstEq.lean`).  Before pn-tight that equation was
 -- false: with `pn(T) ⊄ pn(V)`, which effect-row subsumption on an arrow type made
 -- unavoidable, the two sides could differ by a `⊥`-skeleton (`λ⊥. ⊥` against `⊥`).
 -- The deleted `BotSlack.lean` was a closed, well-typed counterexample, and the
@@ -95,13 +97,13 @@ theorem MergeProc.subst_lift {A B C A' B' : Network.Proc}
 /-- `letIn_obs` needs the body's projection to be a shift, i.e. that the bound
 variable is not free in it.  When `p ∉ pn(T)` that is automatic: a free index in
 a projection forces `p` into the corresponding context type
-(`lem_fv_proj_choreo_fwd`). -/
-theorem lem_proj_shift_recover {Γ' : List Choreo.Ty} {T : Choreo.Ty} {M : Choreo.Choreo}
+(`fv_proj_choreo_mem_pnTy`). -/
+lemma proj_shift_recover {Γ' : List Choreo.Ty} {T : Choreo.Ty} {M : Choreo.Choreo}
     {Q : Network.Proc} (hQ : ProjChoreo F D hWFF hWFD p (T :: Γ') M Q) (hp : p ∉ pnTy T) :
     ∃ Q', Q = Network.shiftProc 0 1 Q' := by
-  refine ⟨Network.substProc 0 .bot Q, (lem_shift_subst_recover_proc 0 .bot Q ?_).symm⟩
+  refine ⟨Network.substProc 0 .bot Q, (shiftProc_substProc_cancel 0 .bot Q ?_).symm⟩
   intro hFree
-  obtain ⟨T', hLookup, hp'⟩ := lem_fv_proj_choreo_fwd hQ 0 hFree
+  obtain ⟨T', hLookup, hp'⟩ := fv_proj_choreo_mem_pnTy hQ 0 hFree
   simp only [List.getElem?_cons_zero, Option.some.injEq] at hLookup
   exact hp (hLookup ▸ hp')
 
@@ -126,9 +128,9 @@ theorem proj_subst_bot_clause {Θ : Choreo.PCtx} {Γ Δ : List Choreo.Ty} {T : C
     (hPM : ProjChoreo F D hWFF hWFD p (Δ ++ T :: Γ) M PM)
     (hQ  : ProjChoreo F D hWFF hWFD p (Δ ++ Γ) (Choreo.substChoreo Δ.length V M) Q) :
     PM = .val .bot → Q = .val .bot := fun h =>
-  (lem_proj_bot hQ).mpr (fun hmem =>
-    (lem_proj_bot hPM).mp h
-      (Choreo.lem_varSub_pn_choreo F D hWFF hWFD _ Δ Γ M V T hTV hmem))
+  (ProjChoreo.eq_bot_iff hQ).mpr (fun hmem =>
+    (ProjChoreo.eq_bot_iff hPM).mp h
+      (Choreo.varSub_pn_choreo F D hWFF hWFD _ Δ Γ M V T hTV hmem))
 
 theorem Choreo.substCHandler_eff (i : Nat) (V : Choreo.Val) (h : Choreo.CHandler) :
     (Choreo.substCHandler i V h).eff = h.eff := by
@@ -265,7 +267,7 @@ theorem proj_choreo_subst_total
       by_cases hc : p ∈ pnTy T' ∨ p ∈ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M1)
       · exact ⟨_, .letIn_in _ T' _ _ _ _ hc hQ1 hQ2, by intro q bs h; simp at h⟩
       · obtain ⟨Q2', rfl⟩ :=
-          lem_proj_shift_recover hQ2 (fun h => hc (Or.inl h))
+          proj_shift_recover hQ2 (fun h => hc (Or.inl h))
         exact ⟨_, .letIn_obs _ T' _ _ _ hc hQ2, by intro q bs h; simp at h⟩
   | .letIn_obs _ T' M1 M2 P2 hp h2 => by
       obtain ⟨Q2, hQ2, hS2⟩ :=
@@ -276,8 +278,8 @@ theorem proj_choreo_subst_total
           p ∈ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M1)) := by
         rw [not_or]
         refine ⟨fun h => hp (Or.inl h), fun h => hp (Or.inr ?_)⟩
-        exact Choreo.lem_varSub_pn_choreo F D hWFF hWFD Θ Δ Γ M1 V T hTV h
-      obtain ⟨Q2', rfl⟩ := lem_proj_shift_recover hQ2 (fun h => hc (Or.inl h))
+        exact Choreo.varSub_pn_choreo F D hWFF hWFD Θ Δ Γ M1 V T hTV h
+      obtain ⟨Q2', rfl⟩ := proj_shift_recover hQ2 (fun h => hc (Or.inl h))
       exact ⟨_, .letIn_obs _ T' _ _ _ hc hQ2, SameOffer.unshift 0 1 hS2⟩
   | .ite_owner _ M0 M1 M2 PM0 PM1 PM2 h0 h1 h2 => by
       obtain ⟨Q0, hQ0, -⟩ :=
@@ -310,7 +312,7 @@ theorem proj_choreo_subst_total
       obtain ⟨merged', hMerge', -, hSm⟩ := MergeProc.subst_lift hMerge
         (proj_subst_bot_clause hTV h1 hQ1) (proj_subst_bot_clause hTV h2 hQ2) hS1 hS2
       have hc : p ∉ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) := fun h =>
-        hpM (Choreo.lem_varSub_pn_choreo F D hWFF hWFD Θ Δ Γ M0 V T hTV h)
+        hpM (Choreo.varSub_pn_choreo F D hWFF hWFD Θ Δ Γ M0 V T hTV h)
       exact ⟨_, .ite_obs_out _ _ _ _ _ _ _ hc q hpq hQ1 hQ2 hMerge', hSm⟩
   | .select_sender _ q l M0 PM0 hpq h0 => by
       obtain ⟨Q0, hQ0, -⟩ :=
@@ -340,7 +342,7 @@ theorem proj_choreo_subst_total
         proj_handler_out_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV Δ h fixProc hh
       simp only [Choreo.substChoreo]
       have hpm' : p ∉ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) := fun hx =>
-        hpm (Choreo.lem_varSub_pn_choreo F D hWFF hWFD Θ Δ Γ M0 V T hTV hx)
+        hpm (Choreo.varSub_pn_choreo F D hWFF hWFD Θ Δ Γ M0 V T hTV hx)
       by_cases hc : p ∈ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) ∪
           pnCHandler (Δ ++ Γ) (Choreo.substCHandler Δ.length V h)
       · refine ⟨_, .handle_handler _ _ _ _
@@ -354,7 +356,7 @@ theorem proj_choreo_subst_total
           pnCHandler (Δ ++ Γ) (Choreo.substCHandler Δ.length V h) := by
         intro hx
         refine hpn ?_
-        have := Choreo.lem_varSub_pn_choreo F D hWFF hWFD Θ Δ Γ (.handle M0 h) V T hTV
+        have := Choreo.varSub_pn_choreo F D hWFF hWFD Θ Δ Γ (.handle M0 h) V T hTV
         simp only [Choreo.substChoreo, pnChoreo] at this
         exact this hx
       exact ⟨_, .handle_bot _ _ _ (by rw [Choreo.substCHandler_eff]; exact hps) hc,
@@ -366,7 +368,7 @@ theorem proj_choreo_subst_total
   | .raise_bot _ eff W hE hp => by
       simp only [Choreo.substChoreo]
       refine ⟨_, .raise_bot _ eff _ hE (fun hx => hp ?_), by intro q bs hx; simp at hx⟩
-      exact Choreo.lem_varSub_pn_choreo_val F D hWFF hWFD Θ Δ Γ W V T hTV hx
+      exact Choreo.varSub_pn_choreo_val F D hWFF hWFD Θ Δ Γ W V T hTV hx
   | .call_in _ f ps i hidx => ⟨_, .call_in _ f ps i hidx, by intro q bs hx; simp at hx⟩
   | .call_bot _ f ps hidx => ⟨_, .call_bot _ f ps hidx, by intro q bs hx; simp at hx⟩
 
@@ -389,7 +391,6 @@ theorem proj_handler_in_subst_total
         (tr :: Δ) retBody bodyRet hRetBody
       simp only [List.cons_append, List.length_cons] at hQE hQR
       exact ⟨_, .mk _ eff tx tk tr _ _ eff' _ _ hEff' hQE hQR⟩
-
 
 /-- Out-of-scope handlers: the merge is rebuilt with `MergeProc.subst_lift`. -/
 theorem proj_handler_out_subst_total

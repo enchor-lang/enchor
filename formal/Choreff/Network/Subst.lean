@@ -78,7 +78,7 @@ end
 
 mutual
 
-def shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
+theorem shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
   | c, .var i     => by simp [shiftVal]
   | c, .lam t b   => by
       show Val.lam t (shiftProc (c + 1) 0 b) = Val.lam t b
@@ -92,7 +92,7 @@ def shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
   | _, .const _ => rfl
   -- | _, .raise _   => rfl
 
-def shiftProc_zero : ∀ (c : Nat) (m : Proc), shiftProc c 0 m = m
+theorem shiftProc_zero : ∀ (c : Nat) (m : Proc), shiftProc c 0 m = m
   | c, .val v          => by
       show Proc.val (shiftVal c 0 v) = Proc.val v
       exact congrArg Proc.val (shiftVal_zero c v)
@@ -107,11 +107,11 @@ def shiftProc_zero : ∀ (c : Nat) (m : Proc), shiftProc c 0 m = m
   | _, .call _ _       => rfl
   | c, .mu t P         => by simp [shiftProc, shiftProc_zero (c + 2) P]
 
-def shiftHandler_zero : ∀ (c : Nat) (h : Handler), shiftHandler c 0 h = h
+theorem shiftHandler_zero : ∀ (c : Nat) (h : Handler), shiftHandler c 0 h = h
   | c, .mk _ _ _ be _ br => by
       simp [shiftHandler, shiftProc_zero (c + 2) be, shiftProc_zero (c + 1) br]
 
-def shiftBrs_zero : ∀ (c : Nat) (brs : List (BrLabel × Proc)), shiftBrs c 0 brs = brs
+theorem shiftBrs_zero : ∀ (c : Nat) (brs : List (BrLabel × Proc)), shiftBrs c 0 brs = brs
   | c, [] => rfl
   | c, (l, b) :: rest => by
       simp [shiftBrs, shiftProc_zero c b, shiftBrs_zero c rest]

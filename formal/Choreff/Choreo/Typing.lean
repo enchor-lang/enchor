@@ -1,6 +1,4 @@
-import Choreff.Choreo.Syntax
 import Choreff.Choreo.Subst
-import Mathlib.Data.Finset.Basic
 
 -- Choreography language typing rules.
 --
@@ -28,14 +26,14 @@ def pnTy : Ty → Finset PName
   | .baseat _ p        => {p}
 
 -- Process names of the innermost return type (strips arrow layers).
-def pnTy_inner : Ty → Finset PName
+def pnTyInner : Ty → Finset PName
   | .baseat _ p    => {p}
-  | .arrow _ _ _ t => pnTy_inner t
+  | .arrow _ _ _ t => pnTyInner t
 
 -- Process names of every domain along the currying spine (contravariant positions).
-def pnTy_dom : Ty → Finset PName
+def pnTyDom : Ty → Finset PName
   | .baseat _ _      => ∅
-  | .arrow t1 _ _ t2 => pnTy t1 ∪ pnTy_dom t2
+  | .arrow t1 _ _ t2 => pnTy t1 ∪ pnTyDom t2
 
 mutual
   def pnVal (Γ : TyCtx) : Val → Finset PName
@@ -67,7 +65,7 @@ end
 
 def EffRowNodup (ē : List Effect) : Prop := ∀ e ∈ ē, e.params.Nodup
 
-def EffRow.sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := pnEffRow e2 ⊆ Θ ∧ e1 ⊆ e2 ∧ EffRowNodup e2
+def EffRow.Sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := pnEffRow e2 ⊆ Θ ∧ e1 ⊆ e2 ∧ EffRowNodup e2
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 
@@ -81,23 +79,23 @@ inductive TySub (Θ: PCtx): Ty → Ty → Prop where
       TySub Θ t2 t1 → TySub Θ t1' t2' →
       pnTy (.arrow t1 ps e1 t1') ⊆ pnTy (.arrow t2 ps' e2 t2') →
       pnTy (.arrow t2 ps' e2 t2') ⊆ Θ →
-      EffRow.sub Θ e1 e2 →
+      EffRow.Sub Θ e1 e2 →
       -- pn-tight: subtyping never adds participants (so a value's pn equals its type's)
       pnTy (.arrow t2 ps' e2 t2') ⊆ pnTy (.arrow t1 ps e1 t1') →
       TySub Θ (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
 
 mutual
 
-def TyEffNodup.trans (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t1 → TyEffNodup t2
+theorem TyEffNodup.trans (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t1 → TyEffNodup t2
   | _, _, .baseat _ _ hP, _ => by simp [TyEffNodup]
   | _, _, .arrow _ _ _ _ _ _ _ _ hSub1 hSub2 _ _ hEffSub _, ⟨hEff, hDom', hCodom'⟩ => by
       exact ⟨hEffSub.2.2, TyEffNodup.conv Θ hSub1 hDom', TyEffNodup.trans Θ hSub2 hCodom'⟩
 
-def TyEffNodup.conv (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t2 → TyEffNodup t1
+theorem TyEffNodup.conv (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t2 → TyEffNodup t1
   | _, _, .baseat _ _ hP, _ => by simp [TyEffNodup]
   | _, _, .arrow _ _ _ _ _ _ e1 e2 hSub1 hSub2 _ _ hEffSub _, ⟨hEff, hDom', hCodom'⟩ => by
       have hEff' : EffRowNodup e1 := by
-        simp [EffRow.sub] at hEffSub
+        simp [EffRow.Sub] at hEffSub
         simp [EffRowNodup] at *
         intro e he
         exact hEff e (hEffSub.2.1 he)
@@ -233,7 +231,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : List Effect) :
       TypedC F D Θ Γ m t ē1 →
       TySub Θ t t' →
-      EffRow.sub Θ ē1 ē2 →
+      EffRow.Sub Θ ē1 ē2 →
       TypedC F D Θ Γ m t' ē2
 
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────

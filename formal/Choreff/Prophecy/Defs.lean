@@ -1,11 +1,8 @@
-import Choreff.Projection.Defs
-import Choreff.Network.Semantics
-import Choreff.Network.Typing
-import Choreff.Network.Properties
+import Choreff.Network.Typing.Basic
 
 namespace Choreff.Prophecy
 
-open Network (Proc Ty Frame Handler Network pnTy pnProc)
+open Network (Proc Ty Frame Handler Network pnTy)
 
 inductive DegenerateFrame : Type where
   | select : PName → BrLabel → DegenerateFrame
@@ -24,11 +21,6 @@ def DegenerateFrame.binderCount : DegenerateFrame → Nat
   | .select _ _ => 0
   | .offer _ _  => 0
   | .lamapp _ _ => 1
-
-def DegenerateFrame.pn (Γ : Network.TyCtx) : DegenerateFrame → Finset PName
-  | .select p _ => {p}
-  | .offer p _ => {p}
-  | .lamapp t P' => pnTy t ∪ pnProc Γ P'
 
 mutual
 
@@ -272,8 +264,8 @@ inductive TypedDegenerateCtx (F : List Network.EffSig) (D : List Network.ProcDef
         (ē₁ ē₂ ē₁' ē₂' : List Effect) :
       Network.TySub Θ τ₁' τ₁ →
       Network.TySub Θ τ₂ τ₂' →
-      Network.EffRow.sub Θ ē₁' ē₁ →
-      Network.EffRow.sub Θ ē₂ ē₂' →
+      Network.EffRow.Sub Θ ē₁' ē₁ →
+      Network.EffRow.Sub Θ ē₂ ē₂' →
       TypedDegenerateCtx F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
       TypedDegenerateCtx F D Θ Γ C τ₁' ē₁' τ₂' ē₂'
 
@@ -393,12 +385,5 @@ inductive ProphecyProcRedStar (FSig : List Network.EffSig) (D : List Network.Pro
   | trans (P P' P'' : Proc) (hStep : ProphecyProcRed FSig D Θ Γ τ ē P P')
       (hStar : ProphecyProcRedStar FSig D Θ Γ τ ē P' P'') :
       ProphecyProcRedStar FSig D Θ Γ τ ē P P''
-
-inductive ProphecyStep (FSig : List Network.EffSig) (D : List Network.ProcDef)
-    (Θ : Network.PCtx) : Network.Network → Network.Network → Prop where
-  | step (p : PName) (Q Q' : Proc) (N : Network.Network) (τ : Ty) (ē : List Effect)
-      (hLookup : Finmap.lookup p N = some Q)
-      (hStep : ProphecyProcRed FSig D Θ [] τ ē Q Q') :
-      ProphecyStep FSig D Θ N (Finmap.insert p Q' N)
 
 end Choreff.Prophecy

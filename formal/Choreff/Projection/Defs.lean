@@ -1,7 +1,5 @@
-import Choreff.Choreo.Semantics
+import Choreff.Choreo.Typing
 import Choreff.Network.Subst
-import Mathlib.Data.Finmap
-import Mathlib.Data.List.TakeWhile
 
 -- Endpoint Projection (EPP) for Choreff.
 -- Reference: §3 (Projection) of choreo-par.lyx.
@@ -552,7 +550,7 @@ inductive ProjCProcDef (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
 -- actually projects at that slot. Whoever eventually constructs a concrete
 -- D_n (e.g. to invoke projection_completeness/soundness) still owes a real
 -- totality proof for ProjChoreo to discharge (2); this just makes explicit
--- what "a valid projection of D" has to mean for lem_proj_redex_to_redex
+-- what "a valid projection of D" has to mean for proj_redex_to_redex
 -- (and friends) to go through.
 def IsProjProcDefs (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)

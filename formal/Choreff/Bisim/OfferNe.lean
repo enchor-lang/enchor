@@ -1,9 +1,10 @@
-import Choreff.DF.Nodup
+import Choreff.Network.EvalCtx
+import Choreff.Projection.Defs
 
 /-!
 # Offers in a projection are non-empty
 
-`NeP` mirrors `DF.NdP`: every `offer` subterm has at least one branch.  Projections
+`NeP` mirrors `Bisim.NdP`: every `offer` subterm has at least one branch.  Projections
 satisfy it (an observer's `offer` comes from a `select` or from merging two
 non-empty offers), which is what `SelectCoherent` needs: a process offering to `p`
 is offering *something*.
@@ -38,53 +39,53 @@ mutual
     | (_, b) :: rest => NeP b ∧ NeB rest
 end
 
-theorem NeB_iff : ∀ (brs : List (BrLabel × Proc)), NeB brs ↔ ∀ x ∈ brs, NeP x.2
+theorem NeB.iff : ∀ (brs : List (BrLabel × Proc)), NeB brs ↔ ∀ x ∈ brs, NeP x.2
   | [] => by simp [NeB]
-  | (l, b) :: rest => by simp [NeB, NeB_iff rest]
+  | (l, b) :: rest => by simp [NeB, NeB.iff rest]
 
-theorem NeB_append (b₁ b₂ : List (BrLabel × Proc)) : NeB (b₁ ++ b₂) ↔ NeB b₁ ∧ NeB b₂ := by
-  simp only [NeB_iff, List.mem_append]
+theorem NeB.append (b₁ b₂ : List (BrLabel × Proc)) : NeB (b₁ ++ b₂) ↔ NeB b₁ ∧ NeB b₂ := by
+  simp only [NeB.iff, List.mem_append]
   exact ⟨fun h => ⟨fun x hx => h x (Or.inl hx), fun x hx => h x (Or.inr hx)⟩,
     fun h x hx => hx.elim (h.1 x) (h.2 x)⟩
 
 mutual
-  theorem NeV_shift : ∀ (c d : Nat) (v : Val), NeV (Network.shiftVal c d v) ↔ NeV v
+  theorem NeV.shift : ∀ (c d : Nat) (v : Val), NeV (Network.shiftVal c d v) ↔ NeV v
     | _, _, .var _ => by simp [Network.shiftVal, NeV]
-    | c, d, .lam t b => by simp only [Network.shiftVal, NeV]; exact NeP_shift (c + 1) d b
-    | c, d, .fix t1 t2 b => by simp only [Network.shiftVal, NeV]; exact NeP_shift (c + 2) d b
+    | c, d, .lam t b => by simp only [Network.shiftVal, NeV]; exact NeP.shift (c + 1) d b
+    | c, d, .fix t1 t2 b => by simp only [Network.shiftVal, NeV]; exact NeP.shift (c + 2) d b
     | _, _, .send _ => by simp [Network.shiftVal, NeV]
     | _, _, .recv _ => by simp [Network.shiftVal, NeV]
     | _, _, .const _ => by simp [Network.shiftVal, NeV]
     | _, _, .bot => by simp [Network.shiftVal, NeV]
 
-  theorem NeP_shift : ∀ (c d : Nat) (P : Proc), NeP (Network.shiftProc c d P) ↔ NeP P
-    | c, d, .val v => by simp only [Network.shiftProc, NeP]; exact NeV_shift c d v
+  theorem NeP.shift : ∀ (c d : Nat) (P : Proc), NeP (Network.shiftProc c d P) ↔ NeP P
+    | c, d, .val v => by simp only [Network.shiftProc, NeP]; exact NeV.shift c d v
     | c, d, .app a b => by
-        simp only [Network.shiftProc, NeP]; rw [NeP_shift c d a, NeP_shift c d b]
+        simp only [Network.shiftProc, NeP]; rw [NeP.shift c d a, NeP.shift c d b]
     | c, d, .ite a b e => by
         simp only [Network.shiftProc, NeP]
-        rw [NeP_shift c d a, NeP_shift c d b, NeP_shift c d e]
-    | c, d, .select _ _ b => by simp only [Network.shiftProc, NeP]; exact NeP_shift c d b
+        rw [NeP.shift c d a, NeP.shift c d b, NeP.shift c d e]
+    | c, d, .select _ _ b => by simp only [Network.shiftProc, NeP]; exact NeP.shift c d b
     | c, d, .offer _ brs => by
         simp only [Network.shiftProc, NeP]
-        rw [NeB_shift c d brs]
+        rw [NeB.shift c d brs]
         cases brs <;> simp [Network.shiftBrs]
     | c, d, .handle b h => by
-        simp only [Network.shiftProc, NeP]; rw [NeP_shift c d b, NeH_shift c d h]
-    | c, d, .raise _ b => by simp only [Network.shiftProc, NeP]; exact NeP_shift c d b
+        simp only [Network.shiftProc, NeP]; rw [NeP.shift c d b, NeH.shift c d h]
+    | c, d, .raise _ b => by simp only [Network.shiftProc, NeP]; exact NeP.shift c d b
     | _, _, .call _ _ => by simp [Network.shiftProc, NeP]
-    | c, d, .mu _ b => by simp only [Network.shiftProc, NeP]; exact NeP_shift (c + 2) d b
+    | c, d, .mu _ b => by simp only [Network.shiftProc, NeP]; exact NeP.shift (c + 2) d b
 
-  theorem NeH_shift : ∀ (c d : Nat) (h : Handler), NeH (Network.shiftHandler c d h) ↔ NeH h
+  theorem NeH.shift : ∀ (c d : Nat) (h : Handler), NeH (Network.shiftHandler c d h) ↔ NeH h
     | c, d, .mk _ _ _ be _ br => by
         simp only [Network.shiftHandler, NeH]
-        rw [NeP_shift (c + 2) d be, NeP_shift (c + 1) d br]
+        rw [NeP.shift (c + 2) d be, NeP.shift (c + 1) d br]
 
-  theorem NeB_shift : ∀ (c d : Nat) (brs : List (BrLabel × Proc)),
+  theorem NeB.shift : ∀ (c d : Nat) (brs : List (BrLabel × Proc)),
       NeB (Network.shiftBrs c d brs) ↔ NeB brs
     | _, _, [] => by simp [Network.shiftBrs, NeB]
     | c, d, (_, b) :: rest => by
-        simp only [Network.shiftBrs, NeB]; rw [NeP_shift c d b, NeB_shift c d rest]
+        simp only [Network.shiftBrs, NeB]; rw [NeP.shift c d b, NeB.shift c d rest]
 end
 
 -- ─── frames and evaluation contexts ─────────────────────────────────────────
@@ -96,19 +97,19 @@ def NeF : Network.Frame → Prop
   | .handle h => NeH h
   | .raise _  => True
 
-theorem NeP_frame_fill (f : Network.Frame) (X : Proc) : NeP (f.fill X) ↔ NeF f ∧ NeP X := by
+theorem NeP.frame_fill (f : Network.Frame) (X : Proc) : NeP (f.fill X) ↔ NeF f ∧ NeP X := by
   cases f <;> simp [Network.Frame.fill, NeP, NeF] <;> tauto
 
 def NeCtx (ctx : Network.EvalCtx) : Prop := ∀ f ∈ ctx, NeF f
 
-theorem NeP_fill : ∀ (ctx : Network.EvalCtx) (X : Proc),
+theorem NeP.fill : ∀ (ctx : Network.EvalCtx) (X : Proc),
     NeP (Network.EvalCtx.fill ctx X) ↔ NeCtx ctx ∧ NeP X := by
   intro ctx
   induction ctx using List.reverseRecOn with
   | nil => intro X; simp [NeCtx, Network.EvalCtx.fill_nil]
   | append_singleton rest f ih =>
       intro X
-      rw [Network.EvalCtx.fill_snoc, NeP_frame_fill, ih]
+      rw [Network.EvalCtx.fill_snoc, NeP.frame_fill, ih]
       simp only [NeCtx, List.mem_append, List.mem_singleton]
       constructor
       · rintro ⟨hf, hr, hX⟩; exact ⟨fun g hg => hg.elim (hr g) (fun h => h ▸ hf), hX⟩
@@ -119,7 +120,7 @@ theorem MergeProc.ne {P₁ P₂ P : Proc} (h : MergeProc P₁ P₂ P) (h₁ : Ne
   cases h with
   | merge_bot => trivial
   | merge_offer bs1 bs2 q hne1 _ _ =>
-      exact ⟨by simp [hne1], (NeB_append bs1 bs2).mpr ⟨h₁.2, h₂.2⟩⟩
+      exact ⟨by simp [hne1], (NeB.append bs1 bs2).mpr ⟨h₁.2, h₂.2⟩⟩
 
 section Proj
 
@@ -145,11 +146,11 @@ mutual
     | .app_in _ _ _ v P _ h1 h2 => ⟨(ProjVal.ne h1 : NeV v), (ProjChoreo.ne h2 : NeP P)⟩
     | .app_bot _ _ _ _ _ _ _ _ => trivial
     | .letIn_in _ _ _ _ P1 P2 _ h1 h2 => ⟨(ProjChoreo.ne h2 : NeP P2), (ProjChoreo.ne h1 : NeP P1)⟩
-    | .letIn_obs _ _ _ _ _ _ h2 => (NeP_shift 0 1 _).mp (ProjChoreo.ne h2)
+    | .letIn_obs _ _ _ _ _ _ h2 => (NeP.shift 0 1 _).mp (ProjChoreo.ne h2)
     | .ite_owner _ _ _ _ PM PM1 PM2 hM hM1 hM2 =>
         ⟨(ProjChoreo.ne hM : NeP PM), (ProjChoreo.ne hM1 : NeP PM1), (ProjChoreo.ne hM2 : NeP PM2)⟩
     | .ite_obs_in _ _ _ _ PM _ _ merged _ _ _ hM hM1 hM2 hMerge =>
-        ⟨((NeP_shift 0 1 merged).mpr (MergeProc.ne hMerge (ProjChoreo.ne hM1) (ProjChoreo.ne hM2)) :
+        ⟨((NeP.shift 0 1 merged).mpr (MergeProc.ne hMerge (ProjChoreo.ne hM1) (ProjChoreo.ne hM2)) :
             NeP (Network.shiftProc 0 1 merged)),
          (ProjChoreo.ne hM : NeP PM)⟩
     | .ite_obs_out _ _ _ _ _ _ _ _ _ _ hM1 hM2 hMerge =>
@@ -173,9 +174,9 @@ mutual
 
   theorem ProjHandlerOutOfScope.ne {Γ : List Choreo.Ty} {h : Choreo.CHandler} {P : Proc} :
       ProjHandlerOutOfScope F Dc hWFF hWFD p Γ h P → NeP P
-    | .mk _ _ _ _ _ _ _ be br merged hEffBody hRetBody hMerge =>
+    | .mk _ _ _ _ _ _ _ _ _ merged hEffBody hRetBody hMerge =>
         (MergeProc.ne hMerge (ProjChoreo.ne hEffBody)
-          ((NeP_shift 0 1 _).mpr (ProjChoreo.ne hRetBody)) : NeP merged)
+          ((NeP.shift 0 1 _).mpr (ProjChoreo.ne hRetBody)) : NeP merged)
 end
 
 end Proj
@@ -184,7 +185,7 @@ end Proj
 theorem NeP.offer_ne {P : Proc} (h : NeP P) {ctx : Network.EvalCtx} {q : PName}
     {brs : List (BrLabel × Proc)} (hP : P = Network.EvalCtx.fill ctx (.offer q brs)) :
     brs ≠ [] := by
-  rw [hP, NeP_fill] at h
+  rw [hP, NeP.fill] at h
   exact h.2.1
 
 end Choreff.Bisim

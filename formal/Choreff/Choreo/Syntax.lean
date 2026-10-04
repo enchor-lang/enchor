@@ -22,6 +22,8 @@ inductive Ty : Type where
 
 -- ─── Terms (mutually recursive) ──────────────────────────────────────────────
 
+-- `Choreo.Choreo`: the term type is named after its language.
+set_option linter.dupNamespace false in
 mutual
   inductive Val : Type where
     | var   : Nat → Val                    -- de Bruijn index #i
@@ -30,7 +32,7 @@ mutual
     | const : Const → PName → Val          -- c@p
     -- | raise : Effect → Val                 -- raise_{F(p̄)}
 
-  inductive Choreo : Type where
+  @[nolint dupNamespace] inductive Choreo : Type where
     | val    : Val → Choreo
     | app    : Val → Choreo → Choreo
     | letIn  : Ty → Choreo → Choreo → Choreo   -- let T = M in M  (binds index 0 in second M)

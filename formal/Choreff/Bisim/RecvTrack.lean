@@ -1,4 +1,4 @@
-import Choreff.Bisim.HandlerGBisim
+import Choreff.Prophecy.Soundness.RaiseFwd
 
 /-!
 # A pending receive persists along `⇝*` (branch `handler-muoffer`)
@@ -6,7 +6,7 @@ import Choreff.Bisim.HandlerGBisim
 `recv p ⊥` in evaluation position survives every prophecy step (`ProphecyRed.recv_track`,
 `ParRed.recv_track`, `ProphecyProcRedStar.recv_track`): no root rule can produce or consume
 it, and the congruences keep it where it is.  This is what the soundness half needs to
-discharge its typed-result premise for a receiver (`HandlerGTyped.lean`): the official
+discharge its typed-result premise for a receiver (`Bisim/Typed.lean`): the official
 projection receives from the same sender, which pins down the choreography's `com` redex.
 -/
 

@@ -1,3 +1,9 @@
+import Mathlib.Data.Finmap
+import Mathlib.Data.Finset.Basic
+import Mathlib.Data.Finset.Dedup
+import Mathlib.Data.Finset.Image
+import Mathlib.Data.List.TakeWhile
+
 -- Shared primitive sorts for both the network and choreography languages.
 -- Term variables are represented by de Bruijn indices (Nat), so there is
 -- no named-variable sort here.  Process names, labels, and procedure/effect

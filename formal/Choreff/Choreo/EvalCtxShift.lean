@@ -1,10 +1,10 @@
-import Choreff.Choreo.Properties
+import Choreff.Choreo.Semantics
 
 -- Shifting through evaluation contexts.
 --
 -- Note for a later reorganization: related lemmas currently live elsewhere —
 --   * `Choreo.shiftChoreo_frame_fill` (one frame) in `Projection/Preservation.lean`;
---   * a local `hCtxbv` in `lem_preservationSmall` (`Choreo/Properties.lean`) that
+--   * a local `hCtxbv` in `ChoreoRed.preservation` (`Choreo/Preservation.lean`) that
 --     re-proves `shiftEvalCtx_boundVariables` below;
 --   * the Network-level analogues `substProc_evalCtx_fill` / `shiftEvalCtx_*` in
 --     `Prophecy/Ctx.lean`.

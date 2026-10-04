@@ -198,9 +198,9 @@ inductive NetStep (F : List EffSig) (D : List ProcDef) : Network → NLabel → 
       NetStep F D N (.sel p q l)
         (Finmap.insert q (ctx2.fill P2') (Finmap.insert p (ctx1.fill P1') N))
 
-inductive NetStepSilent_Star (F : List EffSig) (D : List ProcDef) : Network → Network → Prop where
-  | refl (N : Network) : NetStepSilent_Star F D N N
+inductive NetStepSilentStar (F : List EffSig) (D : List ProcDef) : Network → Network → Prop where
+  | refl (N : Network) : NetStepSilentStar F D N N
   | step (N1 N2 N3 : Network) :
-      NetStep F D N1 .silent N2 → NetStepSilent_Star F D N2 N3 → NetStepSilent_Star F D N1 N3
+      NetStep F D N1 .silent N2 → NetStepSilentStar F D N2 N3 → NetStepSilentStar F D N1 N3
 
 end Choreff.Network

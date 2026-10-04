@@ -112,7 +112,7 @@ def EvalCtx.depth : EvalCtx → Nat
   | .ans (.letA _ _) rest  => EvalCtx.depth rest + 1
   | .ans (.selA _ _ _) rest => EvalCtx.depth rest
 
-def EvalCtx.depth_eq_boundVariables_length : ∀ (ctx : EvalCtx), EvalCtx.depth ctx = (EvalCtx.boundVariables ctx).length
+theorem EvalCtx.depth_eq_boundVariables_length : ∀ (ctx : EvalCtx), EvalCtx.depth ctx = (EvalCtx.boundVariables ctx).length
   | nil => rfl
   | .frame _ rest => EvalCtx.depth_eq_boundVariables_length rest
   | .ans (.letA _ _) rest =>
@@ -204,7 +204,7 @@ def SteppableAll (ps : List PName) (Γ : TyCtx) (ctx : EvalCtx) : Prop :=
 -- A `let` annotation is *tight at r* if it mentions `r` only when `M₁` does.  The
 -- derivation-directed EPP of an unannotated choreography at `r` is `ProjChoreo` of a
 -- re-annotation tight at `r` (the annotation plays the role of the derivation's
--- type for the bound variable; see `DERIVATION_BISIM.md`).
+-- type for the bound variable; see `docs/history/DERIVATION_BISIM.md`).
 
 mutual
   def TightV (r : PName) (Γ : TyCtx) : Val → Prop
@@ -277,28 +277,6 @@ theorem SpineTight.fill (r : PName) : ∀ (ctx : EvalCtx) (Γ : TyCtx) (m : Chor
       simp only [EvalCtx.fill, AnsCtx.fill, SpineTight] at h
       obtain ⟨h1, h2⟩ := SpineTight.fill r rest Γ m h
       exact ⟨h1, by simpa [EvalCtx.boundVariables, AnsCtx.binders] using h2⟩
-
-/-- A process not mentioned in `M` has no slack in it. -/
-theorem SpineTight.of_not_pn {r : PName} : ∀ {Γ : TyCtx} (M : Choreo),
-    r ∉ pnChoreo Γ M → SpineTight r Γ M
-  | _, .val _, _ => trivial
-  | _, .app v m, h => SpineTight.of_not_pn m (fun h' => h (by
-      simp only [pnChoreo, Finset.mem_union]; exact Or.inr h'))
-  | _, .letIn t m1 m2, h => by
-      simp only [pnChoreo, Finset.mem_union, not_or] at h
-      exact ⟨fun _ => h.1.1, SpineTight.of_not_pn m1 h.1.2, SpineTight.of_not_pn m2 h.2⟩
-  | _, .ite _ m _ _, h => SpineTight.of_not_pn m (fun h' => h (by
-      simp only [pnChoreo, Finset.mem_union]; exact Or.inl (Or.inl (Or.inr h'))))
-  | _, .select _ _ _ m, h => SpineTight.of_not_pn m (fun h' => h (by
-      simp only [pnChoreo, Finset.mem_union]; exact Or.inr h'))
-  | _, .handle m hd, h => by
-      refine ⟨SpineTight.of_not_pn m (fun h' => h (by
-        simp only [pnChoreo, Finset.mem_union]; exact Or.inl h')), fun _ hk => h ?_⟩
-      cases hd
-      simp only [pnChoreo, pnCHandler, CHandler.contVarTy, Finset.mem_union] at hk ⊢
-      tauto
-  | _, .raise _ _, _ => trivial
-  | _, .call _ _, _ => trivial
 
 theorem TightC.fill (r : PName) : ∀ (ctx : EvalCtx) (Γ : TyCtx) (m : Choreo),
     TightC r Γ (ctx.fill m) → TightCtx r Γ ctx ∧ TightC r (ctx.boundVariables ++ Γ) m
@@ -586,68 +564,17 @@ theorem evalCtx_fill_pn (Γ : TyCtx) (ctx : EvalCtx) (m : Choreo) :
              fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto,
              fun x hx => by have h1 := @ih1 x; have h2 := @ih2 x; have h3 := @ih3 x; tauto⟩
 
-
--- ─── Which contexts a notion of reduction may fire under ────────────────────
---
--- `StepOK Γ lbl ctx`: every process that `ChoreoStep` needs to be steppable for
--- a redex with label `lbl` is steppable in `ctx` (for `.parts ps` it picks one
--- member).  It survives descending into the context, so a step at the hole of
--- `ctx` stays a `ChoreoStep` at the hole of every sub-context.
-
-def StepOK (Γ : TyCtx) : CLabel → EvalCtx → Prop
-  | .norm,      _   => True
-  | .parts ps,  ctx => ∃ p ∈ ps, Steppable p Γ ctx
-  | .com p q,   ctx => Steppable p Γ ctx ∧ Steppable q Γ ctx
-  | .sel p q _, ctx => Steppable p Γ ctx ∧ Steppable q Γ ctx
-
-theorem StepOK.frame {Γ : TyCtx} {lbl : CLabel} {f : Frame} {rest : EvalCtx}
-    (h : StepOK Γ lbl (.frame f rest)) : StepOK Γ lbl rest := by
-  have hs : ∀ {p}, Steppable p Γ (.frame f rest) → Steppable p Γ rest := by
-    intro p hp; cases hp with | frame _ _ _ h => exact h
-  cases lbl with
-  | norm => trivial
-  | parts ps => obtain ⟨p, hp, h⟩ := h; exact ⟨p, hp, hs h⟩
-  | com p q => exact ⟨hs h.1, hs h.2⟩
-  | sel p q l => exact ⟨hs h.1, hs h.2⟩
-
-theorem StepOK.ans {Γ : TyCtx} {lbl : CLabel} {a : AnsCtx} {rest : EvalCtx}
-    (h : StepOK Γ lbl (.ans a rest)) : StepOK (a.binders ++ Γ) lbl rest := by
-  have hs : ∀ {p}, Steppable p Γ (.ans a rest) → Steppable p (a.binders ++ Γ) rest := by
-    intro p hp; cases hp with | ans _ _ _ _ h => exact h
-  cases lbl with
-  | norm => trivial
-  | parts ps => obtain ⟨p, hp, h⟩ := h; exact ⟨p, hp, hs h⟩
-  | com p q => exact ⟨hs h.1, hs h.2⟩
-  | sel p q l => exact ⟨hs h.1, hs h.2⟩
-
-/-- A notion of reduction at a `StepOK` hole is an evaluation step. -/
-theorem ChoreoStep.of_stepOK {F : List CEffSig} {D : List CProcDef} {Γ : TyCtx}
-    {ctx : EvalCtx} {m m' : Choreo} {lbl : CLabel}
-    (hRed : ChoreoRed F D (ctx.boundVariables ++ Γ) m lbl m') (hOK : StepOK Γ lbl ctx) :
-    ∃ elbl, ChoreoStep F D Γ (ctx.fill m) elbl (ctx.fill m') := by
-  cases lbl with
-  | norm => exact ⟨_, .tau_norm "" ctx m m' hRed⟩
-  | parts ps => obtain ⟨p, hp, h⟩ := hOK; exact ⟨_, .tau p ps ctx m m' hRed hp h⟩
-  | com p q => exact ⟨_, .com p q ctx m m' hRed hOK.1 hOK.2⟩
-  | sel p q l => exact ⟨_, .sel p q l ctx m m' hRed hOK.1 hOK.2⟩
-
 end Choreff.Choreo
 
 namespace Choreff.Choreo
 
-/-- `StepOK` for the annotation-sensitive steppability. -/
+/-- Which contexts a notion of reduction may fire under: every process that a redex with
+label `lbl` needs to be steppable (`SteppableA`) is steppable in `ctx` (for `.parts ps`,
+one member). -/
 def StepOKA (Γ : TyCtx) : CLabel → EvalCtx → Prop
   | .norm,      _   => True
   | .parts ps,  ctx => ∃ p ∈ ps, SteppableA p Γ ctx
   | .com p q,   ctx => SteppableA p Γ ctx ∧ SteppableA q Γ ctx
   | .sel p q _, ctx => SteppableA p Γ ctx ∧ SteppableA q Γ ctx
-
-theorem StepOKA.toStepOK {Γ : TyCtx} {lbl : CLabel} {ctx : EvalCtx} (h : StepOKA Γ lbl ctx) :
-    StepOK Γ lbl ctx := by
-  cases lbl with
-  | norm => trivial
-  | parts ps => obtain ⟨p, hp, h⟩ := h; exact ⟨p, hp, h.toSteppable⟩
-  | com p q => exact ⟨h.1.toSteppable, h.2.toSteppable⟩
-  | sel p q l => exact ⟨h.1.toSteppable, h.2.toSteppable⟩
 
 end Choreff.Choreo

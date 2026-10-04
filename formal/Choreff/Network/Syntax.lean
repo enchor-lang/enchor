@@ -1,5 +1,4 @@
 import Choreff.Common
-import Mathlib.Data.Finmap
 
 -- Network language syntax (de Bruijn indices for term variables).
 --
@@ -84,7 +83,8 @@ end Handler
 -- Two networks are equal iff they assign the same Proc to every PName,
 -- matching the π-calculus convention that parallel composition is unordered.
 
-abbrev Network := Finmap (fun _ : PName => Proc)
+set_option linter.dupNamespace false in
+@[nolint dupNamespace] abbrev Network := Finmap (fun _ : PName => Proc)
 
 -- ─── Global environments ─────────────────────────────────────────────────────
 
