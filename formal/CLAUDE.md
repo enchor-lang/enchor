@@ -27,6 +27,7 @@ reduction `⇝` (`Prophecy/`), which lets a network be "behind" `⟦M⟧` by adm
 | Network subject reduction (silent steps) | `Network.ProcRed.preservation`, `Network.ProcStep.preservation` | `Network/Preservation.lean` |
 | Modularity of EPP (§5.2 Lemma 4) | `ProjChoreo.modularity` | `Projection/Modularity.lean` |
 | Projection completeness | `projection_completeness`, `projection_completeness_typed` | `Projection/Completeness.lean`, `Projection/CompletenessTyped.lean` |
+| Projection soundness (at a normal form) | `projection_soundness` | `Bisim/Soundness.lean` |
 | Prophecy completeness (`thm:prophecy-completeness`) | `Prophecy.completeness` | `Prophecy/Completeness.lean` |
 | Prophecy soundness (`thm:prophecy-soundness`) | `Prophecy.soundness` | `Prophecy/Soundness.lean` |
 | Weak bisimulation between a typed `M` and any `𝒩 ⇝* ⟦M⟧` (with handlers) | `weak_bisim_complete`, `weak_bisim_sound` | `Bisim/DeadlockFreedom.lean` |
@@ -36,12 +37,15 @@ Also kept as stated in the submitted paper draft (not used by the results above)
 `exists_commuteNF`, `exists_normalForm` (`Choreo/NormalForm.lean`) and
 `NormalForm.unique_decomp` (`Choreo/UniqueDecomp.lean`).
 
-**Projection soundness**, as a plain bisimulation with `⟦M⟧`, is **false** as currently
-defined: `Counterexamples/SlackSoundness.lean` machine-checks a handler whose return clause
-runs early at processes with no part left in the body.  The weak bisimulation above stands
-in for it: `weak_bisim_sound` relates every network `𝒩 ⇝* ⟦M⟧`, and the prophecy relation's
-`handleRet` rule absorbs the early return.  (The let-slack counterexample is untypable under
-pn-tight typing: `Counterexamples/PnTight.lean`.)
+**Projection soundness** (`thm:projection-soundness`): if `⟦M⟧ →μ 𝒩'` for a typed,
+spine-tight, closed `M` in normal form, then `M →μ M'` with `𝒩' ⇝* ⟦M'⟧`.  The `⇝*` cannot
+be dropped: a handler participant with no part left in the body returns early; the
+choreography matches it with `retEarly`, which peels the `handle` into a `let` for *every*
+participant, and those still in the body catch up by `handleRet`.  The normal-form
+hypothesis is kept in the statement; `weak_bisim_sound` discharges it (normalization, then
+`Prophecy.soundness`), and there a silent step may be absorbed by zero choreography steps.
+(The earlier let-slack counterexample is untypable under pn-tight typing:
+`Counterexamples/PnTight.lean`.)
 
 There is no network-level progress theorem; none is planned.
 
@@ -75,7 +79,7 @@ Choreff/
   Bisim/              -- weak bisimulation and deadlock freedom
     Decomp, Relation, Soundness, Bisimulation, Typed, DeadlockFreedom,
     RecvTrack, OfferNe, Nodup, NetRun, Measure
-  Counterexamples/    -- SlackSoundness, PnTight
+  Counterexamples/    -- PnTight
 docs/                 -- design notes (docs/README.md); docs/history/ for experiment logs
 scripts/              -- maintenance tools (below)
 ```

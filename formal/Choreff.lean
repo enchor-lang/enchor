@@ -102,7 +102,6 @@ import Choreff.Bisim.Typed
 
 -- Counterexamples
 import Choreff.Counterexamples.PnTight
-import Choreff.Counterexamples.SlackSoundness
 
 -- The main results, with an axiom check
 import Choreff.Results

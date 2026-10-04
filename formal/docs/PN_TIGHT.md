@@ -56,8 +56,9 @@ is unrestricted on the network side, because network types carry no participants
   first part) is untypable (`Counterexamples.PnTight.SlackSoundness.untypable`).  So is the `EraseSlack.lean`
   instance (`Counterexamples.PnTight.EraseSlack.untypable`).  `BotSlack.lean`'s witness is again a slack λ.
   These files are deleted on `pn-tight-muoffer`.
-- The **early-return** counterexample (`SlackSoundness.Early`) involves no slack and
-  **still holds**.  Tightness does not address it.
+- The **early-return** example (formerly `SlackSoundness.Early`) involves no slack.  It
+  refutes only the strict form `𝒩' = ⟦M'⟧`; projection soundness up to `⇝*`
+  (`projection_soundness`) matches it by `retEarly` + `handleRet`, so the file is deleted.
 
 **Expressivity cost.**
 

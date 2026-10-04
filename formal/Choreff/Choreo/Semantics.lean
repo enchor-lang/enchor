@@ -48,7 +48,7 @@ def AnsCtx.pn (Γ : TyCtx): AnsCtx → Finset PName
   | .selA p q _ => {p, q}
 
 -- Who is *blocked* by an answering context: the participants of `M₁` only.  The
--- `let` annotation is not consulted (it may carry slack; see `SlackSoundness`).
+-- `let` annotation is not consulted (it may carry slack; see `Counterexamples/PnTight`).
 -- `AnsCtx.pn` (with the annotation) is still what the `commute` side condition uses.
 def AnsCtx.blk (Γ : TyCtx) : AnsCtx → Finset PName
   | .letA _ m   => pnChoreo Γ m

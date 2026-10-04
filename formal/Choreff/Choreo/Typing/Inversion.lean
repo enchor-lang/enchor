@@ -94,7 +94,7 @@ lemma TypedC.inv_letIn
   | _ => simp at h
 
 -- letIn_annotation_tight: a `let` annotation mentions only participants of the
--- bound term.  This is what rules out the "let slack" of `SlackSoundness.lean`
+-- bound term.  This is what rules out the "let slack" of `PnTight.SlackSoundness`
 -- (an annotation mentioning `p` while `p ∉ pn(M₁)`).
 lemma letIn_annotation_tight
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)

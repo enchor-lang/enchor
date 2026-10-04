@@ -328,7 +328,7 @@ are the choreography's own `M'`.
 |---|---|
 | `Decomp` | shared decompositions (`decomp_shared`), `redex_label` (with `AdminAt`), `proj_offer_partner`, `sel_positions_agree`, `proj_succ_exists` |
 | `Relation` | `GOfficial`, `GRel` (`.init`, `.ofProjection`, `.toStar`, `.projection`, `.norm`); **`global_simulation`** (the completeness half), `g_active`, `g_passive`, `gfinish` |
-| `Soundness` | `admin_silent_absurd`, `g_redex_label`, `successor_at`, `g_soundness_com`/`_sel`/`_tau`, `g_selectCoherent`, **`g_soundness_rel`** |
+| `Soundness` | `admin_silent_absurd`, `g_redex_label`, `successor_at`, **`projection_soundness`** (`thm:projection-soundness`, at a normal form) with its cases `_com`/`_sel`/`_tau`, `g_selectCoherent`, **`g_soundness_rel`** (any related network, through `Prophecy.soundness`) |
 | `Bisimulation` | `GBisim`, `ChoreoTauStar`, `gbisim_complete`, `gbisim_normalize`, `gbisim_sound`, `gbisim_init` |
 | `Typed` | **`gbisim_step_typed`** (the typed-result premise of `Prophecy.soundness`) |
 | `DeadlockFreedom` | `GRelNd` (the relation plus distinct offer labels), `successor_nf`, **`weak_bisim_complete`**, **`weak_bisim_sound`**, `grelNd_step`, **`deadlock_freedom`** |
@@ -344,9 +344,6 @@ completeness at a normal form.  `ProcStep.det` replays a typed receive.
 
 ## Counterexamples/
 
-- **`SlackSoundness`** (namespace `Counterexamples.SlackSoundness`): projection soundness, as
-  a plain bisimulation with `⟦M⟧`, is false — a handler's return clause runs early at
-  processes with no part left in the body (`Early.present_projection_differs`).
 - **`PnTight`** (namespace `Counterexamples.PnTight`): the motivating example of pn-tight
   typing (`app_example`), and the earlier slack witnesses are untypable
   (`SlackSoundness.untypable`, `EraseSlack.untypable`, `no_widened_typing`, `no_ps_slack`).

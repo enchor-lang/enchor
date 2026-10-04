@@ -400,8 +400,9 @@ invisible to the real semantics. They are also the two lemmas that require the
 relation to be typed and the terms to be closed.
 
 Downstream, `Prophecy.completeness` is used by `projection_completeness`, and
-`Prophecy.soundness` will be used by projection soundness once the three premises of
-§6 are discharged for `⟦M⟧`.
+`Prophecy.soundness` by `g_soundness_rel`, which extends `projection_soundness` (stated
+at `⟦M⟧` itself, `M` in normal form) to any network `𝒩 ⇝* ⟦M⟧`.  The three premises of
+§6 are discharged there: `gbisim_step_typed`, `NdP.offerNodup` and `g_selectCoherent`.
 
 ---
 

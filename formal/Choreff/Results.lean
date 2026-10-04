@@ -38,6 +38,8 @@ namespace Choreff
 -- Projection completeness (`thm:projection-completeness`).
 #check @projection_completeness
 #check @projection_completeness_typed
+-- Projection soundness (`thm:projection-soundness`), at a normal form.
+#check @projection_soundness
 
 /-! ## Prophecy reduction -/
 
@@ -62,6 +64,7 @@ namespace Choreff
 #print axioms ProjChoreo.modularity
 #print axioms projection_completeness
 #print axioms projection_completeness_typed
+#print axioms projection_soundness
 #print axioms Prophecy.completeness
 #print axioms Prophecy.soundness
 #print axioms weak_bisim_complete

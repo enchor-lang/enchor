@@ -85,7 +85,7 @@ theorem no_ps_slack (Θ : PCtx) (ē : List Effect) :
 
 -- ─── The existing soundness counterexamples are no longer typable ────────────
 
--- `SlackSoundness.lean` (its removed first half): `let x : (Bool@r →_{[p]} Bool@r) = M₁ in …`
+-- The let-slack witness (formerly in a `SlackSoundness.lean`, now deleted): `let x : (Bool@r →_{[p]} Bool@r) = M₁ in …`
 -- with `p ∉ pn(M₁)`.
 namespace SlackSoundness
 

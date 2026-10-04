@@ -9,14 +9,14 @@ def rootShort : List String :=
   ["ChoreoStep.preservation", "TypedC.progress", "TypedC.progress_eff",
    "ProcRed.preservation", "ProcStep.preservation",
    "ProjChoreo.modularity",
-   "projection_completeness", "projection_completeness_typed",
+   "projection_completeness", "projection_completeness_typed", "projection_soundness",
    "Prophecy.completeness", "Prophecy.soundness",
    "weak_bisim_complete", "weak_bisim_sound", "deadlock_freedom",
    -- stated in the submitted paper draft; under review
    "exists_normalForm", "exists_commuteNF", "NormalForm.unique_decomp"]
 
 /-- Modules all of whose theorems are roots (the counterexamples). -/
-def rootModules : List Name := [`Choreff.Counterexamples.SlackSoundness, `Choreff.Counterexamples.PnTight]
+def rootModules : List Name := [`Choreff.Counterexamples.PnTight]
 
 def isChoreff (env : Environment) (n : Name) : Bool :=
   match env.getModuleIdxFor? n with

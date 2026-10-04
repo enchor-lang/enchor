@@ -16,7 +16,8 @@ the handler), and the first cannot meet a selection (`sel_vs_admin`).  So every 
 of the official term's projection is matched by one step of the official term, as in the
 handler-free `GlobalSound.lean` — no network-ahead relation (compare the superseded
 `HandlerSound.lean`, from which `g_redex_label`, `tight_successor_at`, the `com`/`sel` cases
-and `sel_vs_admin` are adapted).
+and `sel_vs_admin` are adapted).  That is **projection soundness**, `projection_soundness`;
+`g_soundness_rel` extends it to any related network through `Prophecy.soundness`.
 
 With pn-tight typing a step's successor is the step's own result: an early return's `let` is
 already tight (`stepRetTight_of_typed`), so no tight successor and no re-tightening.
@@ -212,9 +213,9 @@ theorem sel_vs_admin {ctxP ctxQ : EvalCtx} {m' mH : Choreo} {H : Choreo.CHandler
     | ans a rest =>
         cases a <;> simp only [EvalCtx.fill, Choreo.AnsCtx.fill, reduceCtorEq] at hfill
 
-/-- **Soundness for `com`**: a `com p q` step of the official term's projection is
+/-- **Projection soundness for `com`**: a `com p q` step of the official term's projection is
 matched by a `com p q` step of the official term. -/
-theorem g_soundness_com (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem projection_soundness_com (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network} {p q : PName}
     (hM : GOfficial F D Θ T [] M) (hNF : NormalForm F D [] M)
@@ -310,9 +311,9 @@ theorem g_soundness_com (hDn : IsProjProcDefs F D hWFF hWFD D_n)
             (hV.lookup_some hY).2
 
 
-/-- **Soundness for `sel`**: a `sel p q l` step of the official term's projection is
+/-- **Projection soundness for `sel`**: a `sel p q l` step of the official term's projection is
 matched by a `sel p q l` step of the official term. -/
-theorem g_soundness_sel (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem projection_soundness_sel (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network} {p q : PName}
     {l : BrLabel}
@@ -408,9 +409,9 @@ theorem g_selectCoherent (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   · rw [hΔQ] at hite; simp at hite
 
 
-/-- **Soundness for `τ`**: a silent step of the official term's projection is matched by a
+/-- **Projection soundness for `τ`**: a silent step of the official term's projection is matched by a
 `.tau` step of the official term, related at its successor. -/
-theorem g_soundness_tau (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem projection_soundness_tau (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network}
     (hM : GOfficial F D Θ T [] M) (hNF : NormalForm F D [] M)
@@ -439,9 +440,14 @@ theorem g_soundness_tau (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       exact ⟨ctxM.fill ΔM', .tau r ps ctxM ΔM ΔM' hRedM hps hStp,
         GRel.pre hStar (GRel.ofProjection hV₂)⟩
 
-/-- **Soundness with handlers, official projection**: any step of the official term's
-projection is matched by a choreography step, related at its successor. -/
-theorem g_soundness (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+/-- **Projection soundness** (`thm:projection-soundness`).  If `⟦M⟧ →μ 𝒩'` for a typed,
+spine-tight, closed `M` in normal form, then `M →μ M'` with `𝒩' ⇝* ⟦M'⟧` pointwise (`GRel`).
+
+The `⇝*` is needed: an early handler return at a participant with no part left in the
+body is matched by `retEarly`, which peels the `handle` into a `let` for every participant;
+those still in the body catch up by `handleRet`.  The normal-form hypothesis is discharged
+downstream by normalization and `Prophecy.soundness` (`weak_bisim_sound`). -/
+theorem projection_soundness (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network}
     {μ : Network.NLabel}
@@ -452,13 +458,13 @@ theorem g_soundness (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       Choreo.ChoreoStep F D [] M μc M' ∧ GRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
   cases μ with
   | silent =>
-      obtain ⟨M', h1, h2⟩ := g_soundness_tau hDn hWFFn hM hNF hV hStep
+      obtain ⟨M', h1, h2⟩ := projection_soundness_tau hDn hWFFn hM hNF hV hStep
       exact ⟨.tau, M', rfl, h1, h2⟩
   | com p q =>
-      obtain ⟨M', h1, h2⟩ := g_soundness_com hDn hWFFn hM hNF hV hStep
+      obtain ⟨M', h1, h2⟩ := projection_soundness_com hDn hWFFn hM hNF hV hStep
       exact ⟨.com p q, M', rfl, h1, h2⟩
   | sel p q l =>
-      obtain ⟨M', h1, h2⟩ := g_soundness_sel hDn hWFFn hM hNF hV hStep
+      obtain ⟨M', h1, h2⟩ := projection_soundness_sel hDn hWFFn hM hNF hV hStep
       exact ⟨.sel p q l, M', rfl, h1, h2⟩
 
 /-- **Soundness with handlers**: a step of a related network is matched by a choreography
@@ -484,7 +490,7 @@ theorem g_soundness_rel (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   rcases Prophecy.soundness hWFFn hWFDn (hR.toStar hV) hStep hTy hNodup hCoh with
     ⟨rfl, hStar⟩ | ⟨Ñ, hNS, hStar⟩
   · exact Or.inl ⟨rfl, GRel.pre hStar (GRel.ofProjection hV)⟩
-  · obtain ⟨μc, M', hlbl, hstep, hrel⟩ := g_soundness hDn hWFFn hM hNF hV hNS
+  · obtain ⟨μc, M', hlbl, hstep, hrel⟩ := projection_soundness hDn hWFFn hM hNF hV hNS
     exact Or.inr ⟨μc, M', hlbl, hstep, GRel.pre hStar hrel⟩
 
 end GSoundH
