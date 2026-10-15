@@ -1,0 +1,25 @@
+; The paper's case studies: their output (default inputs plus a few more) and
+; their projections.
+
+(rule
+ (with-stdout-to search.output
+  (progn
+   (run %{exe:../../case-studies/search/main.exe})
+   (run %{exe:../../case-studies/search/main.exe} "Record 0" "Record 9" "Record 42"))))
+
+(rule
+ (with-outputs-to file.output
+  (progn
+   (run %{exe:../../case-studies/file/main.exe})
+   (run %{exe:../../case-studies/file/main.exe} /other/path))))
+
+(rule
+ (deps
+  (:epp %{bin:choreff-epp})
+  (:src ../../case-studies/search/search.ml ../../case-studies/file/file.ml))
+ (action
+  (with-stdout-to projections.output (run %{epp} %{src}))))
+
+(rule (alias runtest) (action (diff search.expected search.output)))
+(rule (alias runtest) (action (diff file.expected file.output)))
+(rule (alias runtest) (action (diff projections.expected projections.output)))

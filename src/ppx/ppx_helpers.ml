@@ -32,7 +32,6 @@ let bottom_pattern = Ast_pattern.(pexp_ident (lident (string "bottom")))
 let branch_pattern = Ast_pattern.(pexp_match 
   (pexp_apply (pexp_ident (lident (string "branch"))) (no_label (pexp_ident (lident __)) ^:: nil))
   __)
-(* let merge_error_pattern = Ast_pattern.(pexp_extension (extension (string "ocaml.error") __)) *)
 
 (** [merge ~loc e1 e2] reconciles the projections of the two branches of a
     conditional for a participant who does not own the condition.
@@ -124,6 +123,9 @@ let rec project_pattern_opt (adt_defs: adt_def list) (proc : string) (pat : patt
   | _, ty when not (StringSet.mem proc (mentioned_procs_of_ty ty)) -> Some (ppat_any ~loc:pat.ppat_loc)
   | Ppat_any, _ -> Some pat
   | Ppat_var { txt = name; loc }, _ -> Some (ppat_var ~loc:pat.ppat_loc { txt = name; loc })
+  (* Constants, and [()], are kept at their owner; elsewhere the first case
+     above has already replaced them by [_]. *)
+  | (Ppat_constant _ | Ppat_construct ({ txt = Lident "()"; _ }, None)), _ -> Some pat
   | Ppat_tuple pats, TyTuple chor_tys ->
     let projected_pats_opt = List.map2 (project_pattern_opt adt_defs proc) pats chor_tys in
     if List.exists Option.is_none projected_pats_opt then None
@@ -164,83 +166,14 @@ let rec project_pattern_opt (adt_defs: adt_def list) (proc : string) (pat : patt
   | _ -> None
 
 let project_pattern ?(adt_defs = []) (proc : string) (pat : pattern) (chor_ty : choreo_ty) : pattern =
-  (* Printf.eprintf "Projecting pattern for process %s, adt_defs: %d\n" proc (List.length adt_defs); *)
   match project_pattern_opt adt_defs proc pat chor_ty with
   | Some p -> p
   | None -> ppat_extension ~loc:pat.ppat_loc (Location.error_extensionf ~loc:pat.ppat_loc 
     "Choreff: Pattern does not match the choreographic type %s." (string_of_choreo_ty chor_ty))
 
 
-(** [project_pattern_from_core_ty pat ty] projects the OCaml pattern [pat]
-  given the already-projected type [ty].  Currently unused: call sites project
-  patterns from the choreographic type via {!project_pattern} instead. *)
-
-let rec project_pattern_from_core_ty_opt (pat : pattern) (ty: core_type) : pattern option =
-  match pat.ppat_desc, ty.ptyp_desc with
-  | _, Ptyp_constr ({ txt = Lident "bot"; _ }, _) -> Some (ppat_any ~loc:pat.ppat_loc)
-  | Ppat_any, _ -> Some pat
-  | Ppat_var { txt = name; loc }, _ -> Some (ppat_var ~loc:pat.ppat_loc { txt = name; loc })
-  | Ppat_tuple pats, Ptyp_tuple tys ->
-    let projected_pats_opt = List.map2 project_pattern_from_core_ty_opt pats tys in
-    if List.exists Option.is_none projected_pats_opt then None
-    else
-      Some (ppat_tuple ~loc:pat.ppat_loc (List.map Option.get projected_pats_opt))
-  (* | Ppat_construct ({ txt = Lident ctor_name; _ }, pat_opt), Ptyp_constr ({ txt = Lident adt_name; _ }, _) 
-      when ctor_name = adt_name ->
-    begin match pat_opt with
-    | None -> Some (ppat_construct ~loc:pat.ppat_loc { txt = Lident ctor_name; loc = pat.ppat_loc } None)
-    | Some (_, pat) ->
-      let pat_proj = project_pattern_from_core_ty_opt pat ty in
-      (match pat_proj with
-      | Some p -> Some (ppat_construct ~loc:pat.ppat_loc { txt = Lident ctor_name; loc = pat.ppat_loc } (Some p))
-      | None -> None)
-    end *)
-  | _ -> None
-
-let project_pattern_from_core_ty (pat : pattern) (ty: core_type) : pattern =
-  match project_pattern_from_core_ty_opt pat ty with
-  | Some p -> p
-  | None -> ppat_extension ~loc:pat.ppat_loc (Location.error_extensionf ~loc:pat.ppat_loc 
-    "Choreff: Pattern does not match the projected type.")
-
 (* ------------------------------------------------------------------ *)
 (** {1 ADT projection helpers} *)
-
-(** The three [make_other_procs_*] helpers below are currently unused.  They
-    support a design in which a projected ADT constructor also carries the
-    channels of the other participants; {!project_adt_def} as written projects
-    only the constructor's data fields and stores no channels. *)
-
-(** [make_other_procs_exp ~loc other_procs] builds the expression representing
-    the process channel(s) stored inside a projected ADT constructor.
-    - 0 others → [unit]
-    - 1 other  → [(evar "proc_Q")]
-    - N others → [(tuple [proc_Q; proc_R; ...])] *)
-let make_other_procs_exp ~loc (other_procs : string list) : expression =
-  match other_procs with
-  | []  -> eunit ~loc
-  | [q] -> evar ~loc (proc_var q)
-  | qs  -> pexp_tuple ~loc (List.map (fun q -> evar ~loc (proc_var q)) qs)
-
-(** [make_other_procs_pat ~loc n] builds the pattern that binds the stored
-    process channel(s) in a projected ADT constructor match.
-    - 0 others → [None]
-    - 1+ others → [Some (ppat_var "__procs")] *)
-let make_other_procs_pat ~loc (n_others : int) : pattern option =
-  if n_others = 0 then None
-  else Some (ppat_var ~loc (Located.mk ~loc "__procs"))
-
-(** [make_other_procs_ty ~loc n] is the OCaml type for the stored process
-    channel(s) inside a projected ADT constructor:
-    - 0 others → [unit]
-    - 1 other  → [process]
-    - N others → [(process * process * ...)] *)
-let make_other_procs_ty ~loc (n_others : int) : core_type =
-  let process_ty = ptyp_constr ~loc (Located.mk ~loc (Lident "process")) [] in
-  match n_others with
-  | 0 -> ptyp_constr ~loc (Located.mk ~loc (Lident "unit")) []
-  | 1 -> process_ty
-  | n -> ptyp_tuple ~loc (List.init n (fun _ -> process_ty))
 
 (** [project_adt_def ~loc rec_flag raw_adt_defs] projects a list of
     choreographic ADT definitions to a single [Pstr_type] structure item.

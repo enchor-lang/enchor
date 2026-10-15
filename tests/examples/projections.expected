@@ -1,0 +1,69 @@
+(* === bookseller.ml *)
+[@@@ocaml.text
+  " The book-selling protocol of the paper's introduction (Section 2, Figure 1).\n\n    A buyer [B] asks a seller [S] for a book, with a budget it first transfers\n    to the bank [K]. If the book is in stock and within the budget, [B] buys it\n    and [K] settles the payment; otherwise [B] or [S] performs the abortive\n    effect [Abort(B, S)], and [K] refunds the budget. [K] takes no part in the\n    handled transaction, only in the handler. The projections correspond to\n    Figure 2. The driver is [main.ml].\n\n    Differences from Figure 1:\n    - [Abort]'s result type is [int] at [B], where Figure 1 has [void], because\n      the ppx has no empty type. [Abort] is never resumed, so no result is ever\n      produced, and the type matches the [price_B] that the handled body\n      otherwise returns.\n    - The wallet is threaded functionally: [bookseller] returns [K]'s new\n      balance, where Figure 1 updates [wallet] in place. "]
+open Runtime
+open Effect
+open Effect.Deep
+let inventory =
+  [("Types and Programming Languages", 90); ("Practical Foundations", 120)]
+let check_inventory title = List.mem_assoc title inventory
+let get_price title = List.assoc title inventory
+let shipped : string list ref = ref []
+let ship_product title = shipped := (title :: (!shipped))
+include
+  struct
+    type _ Effect.t +=  
+      | Abort_0: process * unit -> int t 
+      | Abort_1: process * bot -> bot t 
+    let bookseller_0 (proc_S : process) (proc_K : process) (title_B : string)
+      (budget_B : int) (_ : bot) =
+      (let _ = send proc_K budget_B in
+       match let _ = send proc_S title_B in
+             match branch proc_S with
+             | "in_stock" ->
+                 let price_B = recv proc_S bottom in
+                 if price_B <= budget_B
+                 then (select proc_S "buy"; price_B)
+                 else
+                   (select proc_S "cancel"; perform (Abort_0 (proc_S, ())))
+             | "out_of_stock" -> perform (Abort_0 (proc_S, ()))
+             | _ -> failwith "Unexpected label in branch from S"
+       with
+       | effect Abort_0 (__procs, _),  __cont when __procs = proc_S ->
+           let _k __arg = continue __cont __arg in
+           (select proc_K "abort"; bottom)
+       | price_B ->
+           (select proc_K "deal"; (let _ = send proc_K price_B in bottom)) : 
+      bot)
+    and bookseller_1 (proc_B : process) (proc_K : process) (_ : bot)
+      (_ : bot) (_ : bot) =
+      (match let title_S = recv proc_B bottom in
+             if check_inventory title_S
+             then
+               (select proc_B "in_stock";
+                (let price_S = get_price title_S in
+                 let _ = send proc_B price_S in
+                 match branch proc_B with
+                 | "buy" -> let _ = ship_product title_S in bottom
+                 | "cancel" -> perform (Abort_1 (proc_B, bottom))
+                 | _ -> failwith "Unexpected label in branch from B"))
+             else
+               (select proc_B "out_of_stock";
+                perform (Abort_1 (proc_B, bottom)))
+       with
+       | effect Abort_1 (__procs, _),  __cont when __procs = proc_B ->
+           let _k __arg = continue __cont __arg in bottom
+       | _ -> bottom : bot)
+    and bookseller_2 (proc_B : process) (proc_S : process) (_ : bot)
+      (_ : bot) (wallet : int) =
+      (let budget_K = recv proc_B bottom in
+       let wallet = wallet - budget_K in
+       let rec _k _ =
+         match branch proc_B with
+         | "deal" ->
+             let price_K = recv proc_B bottom in
+             wallet + (budget_K - price_K)
+         | "abort" -> wallet + budget_K
+         | _ -> failwith "Unexpected label in branch from B" in
+       _k bottom : int)
+  end

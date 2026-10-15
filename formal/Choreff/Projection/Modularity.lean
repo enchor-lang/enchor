@@ -160,12 +160,11 @@ projection for `p`. So `p`'s projected code only depends on the parts of
 the choreography that mention `p`. -/
 lemma ProjChoreo.modularity
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Γ : List Choreo.Ty) (C : Context)
     (M1 M2 : Choreo.Choreo) (p : PName)
     (h1 : p ∉ pnChoreo (C.binders ++ Γ) M1) (h2 : p ∉ pnChoreo (C.binders ++ Γ) M2)
-    (hP1 : ProjChoreo F D hWFF hWFD p Γ (C.fill M1) P1)
-    (hP2 : ProjChoreo F D hWFF hWFD p Γ (C.fill M2) P2) :
+    (hP1 : ProjChoreo F D p Γ (C.fill M1) P1)
+    (hP2 : ProjChoreo F D p Γ (C.fill M2) P2) :
     P1 = P2 := by
   cases C with
   | nil =>
@@ -180,21 +179,21 @@ lemma ProjChoreo.modularity
     | select_sender Γ _ l _ PM1 hpq hM1 =>
       cases hP2 with
       | select_sender Γ _ l _ PM2 _ hM2 =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ ctx' M1 M2 p h1 h2 hM1 hM2]
+        rw [ProjChoreo.modularity F D Γ ctx' M1 M2 p h1 h2 hM1 hM2]
       | select_receiver Γ _ l _ PM2 hpq hM2 => contradiction
       | select_obs Γ _ _ _ _ PM2 hpq hpr hM2 => contradiction
     | select_receiver Γ _ l _ PM hpq hM1 =>
       cases hP2 with
       | select_sender Γ _ l _ PM2 hpq hM2 => contradiction
       | select_receiver Γ _ l _ PM2 _ hM2 =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ ctx' M1 M2 _ h1 h2 hM1 hM2]
+        rw [ProjChoreo.modularity F D Γ ctx' M1 M2 _ h1 h2 hM1 hM2]
       | select_obs Γ _ _ _ _ PM2 hpq hpr hM2 => contradiction
     | select_obs Γ _ _ _ _ PM hp hq hM1 =>
       cases hP2 with
       | select_sender Γ _ l _ PM2 hpq hM2 => contradiction
       | select_receiver Γ _ l _ PM2 hpq hM2 => contradiction
       | select_obs Γ _ _ _ _ PM2 hpq hpr hM2 =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ ctx' M1 M2 _ h1 h2 hM1 hM2]
+        rw [ProjChoreo.modularity F D Γ ctx' M1 M2 _ h1 h2 hM1 hM2]
   | appR V C' =>
     simp [Context.binders] at h1 h2
     simp [Context.fill] at hP1 hP2
@@ -203,7 +202,7 @@ lemma ProjChoreo.modularity
       cases hP2 with
       | app_in Γ _ _ vP2 PM'2 hp hV'2 hM'2 =>
         simp [context_fill_pn] at hp
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM'1 hM'2]
+        rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM'1 hM'2]
         rw [ProjVal.inj_eq hV'1 hV'2]
       | app_bot Γ _ _ PM2 PM'2 hp' hM2 hM'2 =>
         simp [context_fill_pn, h1, h2] at hp hp'
@@ -223,7 +222,7 @@ lemma ProjChoreo.modularity
      | ite_owner Γ _ m1 m2 PM PM1 PM2 hM hM1 hM2 =>
        cases hP2 with
        | ite_owner Γ _ _ _ PM' PM1' PM2' hM' hM1' hM2' =>
-         rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM hM']
+         rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM hM']
          rw [ProjChoreo.inj_eq hM1 hM1', ProjChoreo.inj_eq hM2 hM2']
        | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged hp q hpq hM' hM1' hM2' hMerge =>
          exact absurd rfl hpq
@@ -234,7 +233,7 @@ lemma ProjChoreo.modularity
         | ite_owner Γ _ _ _ PM' PM1' PM2' hM' hM1' hM2' =>
           exact absurd rfl hpq
         | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' q' hpq' hM' hM1' hM2' hMerge' =>
-          rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM hM']
+          rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM hM']
           rw [ProjChoreo.inj_eq hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
           simp [MergeProc.inj_eq hMerge hMerge']
         | ite_obs_out Γ _ M1 M2 PM1 PM2 merged' hpM q' hpq' hM1 hM2 hMerge' =>
@@ -261,7 +260,7 @@ lemma ProjChoreo.modularity
     | ite_owner Γ _ M1' M2' PM PM1 PM2 hM hM1 hM2 =>
       cases hP2 with
       | ite_owner Γ _ _ _ PM' PM1' PM2' hM' hM1' hM2' =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM1 hM1']
+        rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM1 hM1']
         rw [ProjChoreo.inj_eq hM hM', ProjChoreo.inj_eq hM2 hM2']
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged hp q hpq hM' hM1' hM2' hMerge =>
         exact absurd rfl hpq
@@ -272,7 +271,7 @@ lemma ProjChoreo.modularity
       | ite_owner Γ _ _ _ PM' PM1' PM2' hM' hM1' hM2' =>
         exact absurd rfl hpq
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' q' hpq' hM' hM1' hM2' hMerge' =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
+        rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
         rw [ProjChoreo.inj_eq hM hM']
         simp [MergeProc.inj_eq hMerge hMerge']
       | ite_obs_out Γ _  M1 M2 PM1' PM2' merged' hpM' q' hpq' hM1' hM2' hMerge' => contradiction
@@ -282,7 +281,7 @@ lemma ProjChoreo.modularity
         exact absurd rfl hpq
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' q' hpq' hM' hM1' hM2' hMerge' => contradiction
       | ite_obs_out Γ _  M1 M2 PM1' PM2' merged' hpM' q' hpq' hM1' hM2' hMerge' =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
+        rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM1 hM1', ProjChoreo.inj_eq hM2 hM2'] at hMerge
         simp [MergeProc.inj_eq hMerge hMerge']
   | iteR q_ite M1' M2' C' =>
     simp [Context.binders] at h1 h2
@@ -291,7 +290,7 @@ lemma ProjChoreo.modularity
     | ite_owner Γ _ M1' M2' PM PM1 PM2 hM hM1 hM2 =>
       cases hP2 with
       | ite_owner Γ _ _ _ PM' PM1' PM2' hM' hM1' hM2' =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM2 hM2']
+        rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM2 hM2']
         rw [ProjChoreo.inj_eq hM hM', ProjChoreo.inj_eq hM1 hM1']
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged hp q hpq hM' hM1' hM2' hMerge =>
         exact absurd rfl hpq
@@ -302,7 +301,7 @@ lemma ProjChoreo.modularity
       | ite_owner Γ _ _ _ PM' PM1' PM2' hM' hM1' hM2' =>
         exact absurd rfl hpq
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' q' hpq' hM' hM1' hM2' hMerge' =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM2 hM2', ProjChoreo.inj_eq hM1 hM1'] at hMerge
+        rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM2 hM2', ProjChoreo.inj_eq hM1 hM1'] at hMerge
         rw [MergeProc.inj_eq hMerge hMerge']
         rw [ProjChoreo.inj_eq hM hM']
       | ite_obs_out Γ _  M1 M2 PM1' PM2' merged' hpM' q' hpq' hM1' hM2' hMerge' => contradiction
@@ -312,7 +311,7 @@ lemma ProjChoreo.modularity
         exact absurd rfl hpq
       | ite_obs_in Γ _ _ _ PM' PM1' PM2' merged' hp' q' hpq' hM' hM1' hM2' hMerge' => contradiction
       | ite_obs_out Γ _  M1 M2 PM1' PM2' merged' hpM' q' hpq' hM1' hM2' hMerge' =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM2 hM2'] at hMerge
+        rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM2 hM2'] at hMerge
         rw [ProjChoreo.inj_eq hM1 hM1'] at hMerge
         simp [MergeProc.inj_eq hMerge hMerge']
   | letL T C' M' =>
@@ -322,7 +321,7 @@ lemma ProjChoreo.modularity
     | letIn_in Γ T M' _ PM1 PM2 hp hM hM2 =>
       cases hP2 with
       | letIn_in Γ T M' _ PM1' PM2' hp' hM' hM2' =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM hM']
+        rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM hM']
         rw [ProjChoreo.inj_eq hM2 hM2']
       | letIn_obs Γ T _ M' P2' hp' hM2 =>
         simp [context_fill_pn, h2] at hp'
@@ -351,7 +350,7 @@ lemma ProjChoreo.modularity
     | letIn_in Γ T M' _ PM1 PM2 hp hM hM2 =>
       cases hP2 with
       | letIn_in Γ T M' _ PM1' PM2' hp' hM' hM2' =>
-        rw [ProjChoreo.modularity F D hWFF hWFD (T :: Γ) C' M1 M2 p h1 h2 hM2 hM2']
+        rw [ProjChoreo.modularity F D (T :: Γ) C' M1 M2 p h1 h2 hM2 hM2']
         rw [ProjChoreo.inj_eq hM hM']
       | letIn_obs Γ T M' _ P2' hp' hM2 => contradiction
     | letIn_obs Γ T M' _ P2 hp hM2 =>
@@ -360,7 +359,7 @@ lemma ProjChoreo.modularity
       | letIn_obs Γ T M' _ P2' hp' hM2' =>
           -- outer vars P1, P2 survive; hM2 : ... (shiftProc 0 1 P1), hM2' : ... (shiftProc 0 1 P2)
           -- modularity gives shiftProc 0 1 P1 = shiftProc 0 1 P2; recover P1 = P2
-          have heq := ProjChoreo.modularity F D hWFF hWFD (T :: Γ) C' M1 M2 p h1 h2 hM2 hM2'
+          have heq := ProjChoreo.modularity F D (T :: Γ) C' M1 M2 p h1 h2 hM2 hM2'
           have hh := Network.subst_shift_cancel 0 Network.Val.bot P1
           rw [heq] at hh
           exact hh.symm.trans (Network.subst_shift_cancel 0 Network.Val.bot P2)
@@ -371,7 +370,7 @@ lemma ProjChoreo.modularity
     | handle_in Γ _ h PM nh hps hM hh =>
       cases hP2 with
       | handle_in Γ _ _ PM' nh' hps' hM' hh' =>
-        rw [ProjChoreo.modularity F D hWFF hWFD Γ C' M1 M2 p h1 h2 hM hM']
+        rw [ProjChoreo.modularity F D Γ C' M1 M2 p h1 h2 hM hM']
         rw [ProjHandlerInScope.inj_eq hh hh']
       | _ => contradiction
     | handle_handler Γ _ h hdlCtx' hps _ hpn hh =>
@@ -396,7 +395,7 @@ lemma ProjChoreo.modularity
     | handle_handler Γ M' hdlCtx hdlCtx' hps _ hpn hh =>
       cases hP2 with
       | handle_handler Γ _ _ hdlCtx' hps' _ hpn' hh' =>
-        exact ProjHandlerOutOfScope.modularity F D hWFF hWFD Γ hdlCtx M1 M2 p h1 h2 hh hh'
+        exact ProjHandlerOutOfScope.modularity F D Γ hdlCtx M1 M2 p h1 h2 hh hh'
       | handle_in Γ _ h PM' nh' hps' hM' hh' =>
         cases hdlCtx with
         | _ =>
@@ -420,7 +419,7 @@ lemma ProjChoreo.modularity
           contradiction
       | handle_in Γ _ _ PM' nh' hps' hM' hh' =>
         rw [ProjChoreo.inj_eq hM hM']
-        rw [ProjHandlerInScope.modularity F D hWFF hWFD Γ hdlCtx M1 M2 p h1 h2 hh hh']
+        rw [ProjHandlerInScope.modularity F D Γ hdlCtx M1 M2 p h1 h2 hh hh']
       | handle_bot Γ _ _ hps' hpn' =>
         cases hdlCtx with
         | _ =>
@@ -443,12 +442,11 @@ lemma ProjChoreo.modularity
 
 lemma ProjHandlerInScope.modularity
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Γ : List Choreo.Ty) (HC : HdlContext)
     (M1 M2 : Choreo.Choreo) (p : PName)
     (h1 : p ∉ pnChoreo (HC.binders ++ Γ) M1) (h2 : p ∉ pnChoreo (HC.binders ++ Γ) M2)
-    (hP1 : ProjHandlerInScope F D hWFF hWFD p Γ (HC.fill M1) P1)
-    (hP2 : ProjHandlerInScope F D hWFF hWFD p Γ (HC.fill M2) P2) :
+    (hP1 : ProjHandlerInScope F D p Γ (HC.fill M1) P1)
+    (hP2 : ProjHandlerInScope F D p Γ (HC.fill M2) P2) :
     P1 = P2 := by
   cases HC with
   | eff eff tx tk ctx tr body_ret =>
@@ -458,7 +456,7 @@ lemma ProjHandlerInScope.modularity
       | mk Γ' eff' tx' tk' tr' effBody' retBody' eff2 PeffBody' PretBody' hEff' hEffBody' hRetBody' =>
         rw [Option.some.inj (hEff.symm.trans hEff')]
         simp [HdlContext.binders] at h1 h2
-        rw [ProjChoreo.modularity F D hWFF hWFD (tk :: tx :: Γ) ctx M1 M2 p h1 h2 hEffBody hEffBody']
+        rw [ProjChoreo.modularity F D (tk :: tx :: Γ) ctx M1 M2 p h1 h2 hEffBody hEffBody']
         rw [ProjChoreo.inj_eq hRetBody hRetBody']
   | ret eff tx tk body_eff tr ctx =>
       cases hP1 with
@@ -467,17 +465,16 @@ lemma ProjHandlerInScope.modularity
         | mk Γ' eff' tx' tk' tr' effBody' retBody' eff2 PeffBody' PretBody' hEff' hEffBody' hRetBody' =>
           rw [Option.some.inj (hEff.symm.trans hEff')]
           simp [HdlContext.binders] at h1 h2
-          rw [ProjChoreo.modularity F D hWFF hWFD (tr :: Γ) ctx M1 M2 p h1 h2 hRetBody hRetBody']
+          rw [ProjChoreo.modularity F D (tr :: Γ) ctx M1 M2 p h1 h2 hRetBody hRetBody']
           rw [ProjChoreo.inj_eq hEffBody hEffBody']
 
 lemma ProjHandlerOutOfScope.modularity
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Γ : List Choreo.Ty) (HC : HdlContext)
     (M1 M2 : Choreo.Choreo) (p : PName)
     (h1 : p ∉ pnChoreo (HC.binders ++ Γ) M1) (h2 : p ∉ pnChoreo (HC.binders ++ Γ) M2)
-    (hP1 : ProjHandlerOutOfScope F D hWFF hWFD p Γ (HC.fill M1) P1)
-    (hP2 : ProjHandlerOutOfScope F D hWFF hWFD p Γ (HC.fill M2) P2) :
+    (hP1 : ProjHandlerOutOfScope F D p Γ (HC.fill M1) P1)
+    (hP2 : ProjHandlerOutOfScope F D p Γ (HC.fill M2) P2) :
     P1 = P2 := by
   cases HC with
   | eff eff tx tk ctx tr body_ret =>
@@ -486,7 +483,7 @@ lemma ProjHandlerOutOfScope.modularity
       cases hP2 with
       | mk Γ' eff' tx' tk' tr' effBody' retBody' PeffBody' PretBody' merged' hEffBody' hRetBody' hMerged' =>
         simp [HdlContext.binders] at h1 h2
-        rw [ProjChoreo.modularity F D hWFF hWFD (tk :: tx :: Γ) ctx M1 M2 p h1 h2 hEffBody hEffBody'] at hMerged
+        rw [ProjChoreo.modularity F D (tk :: tx :: Γ) ctx M1 M2 p h1 h2 hEffBody hEffBody'] at hMerged
         rw [ProjChoreo.inj_eq hRetBody hRetBody'] at hMerged
         simp [MergeProc.inj_eq hMerged hMerged']
   | ret eff tx tk body_eff tr ctx =>
@@ -495,7 +492,7 @@ lemma ProjHandlerOutOfScope.modularity
         cases hP2 with
         | mk Γ' eff' tx' tk' tr' effBody' retBody' PeffBody' PretBody' merged' hEffBody' hRetBody' hMerged' =>
           simp [HdlContext.binders] at h1 h2
-          rw [ProjChoreo.modularity F D hWFF hWFD (tr :: Γ) ctx M1 M2 p h1 h2 hRetBody hRetBody'] at hMerged
+          rw [ProjChoreo.modularity F D (tr :: Γ) ctx M1 M2 p h1 h2 hRetBody hRetBody'] at hMerged
           rw [ProjChoreo.inj_eq hEffBody hEffBody'] at hMerged
           simp [MergeProc.inj_eq hMerged hMerged']
 

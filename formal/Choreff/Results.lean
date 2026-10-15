@@ -35,6 +35,8 @@ namespace Choreff
 
 -- Modularity (§5.2 Lemma 4).
 #check @ProjChoreo.modularity
+-- Projection preserves well-formedness of effect signatures: `⟦𝔽⟧` is well-formed.
+#check @proj_wfEffSigs
 -- Projection completeness (`thm:projection-completeness`).
 #check @projection_completeness
 #check @projection_completeness_typed
@@ -62,6 +64,7 @@ namespace Choreff
 #print axioms Network.ProcRed.preservation
 #print axioms Network.ProcStep.preservation
 #print axioms ProjChoreo.modularity
+#print axioms proj_wfEffSigs
 #print axioms projection_completeness
 #print axioms projection_completeness_typed
 #print axioms projection_soundness

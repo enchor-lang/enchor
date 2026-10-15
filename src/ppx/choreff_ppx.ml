@@ -12,6 +12,9 @@
           The payload may contain many [structure_item]s.}}
 
     Both cases share the same pipeline:
+      0. {!strip_merlin_attributes} — drop the attributes that Merlin's parser
+         (used by editors through ocamllsp) adds, so that the block is
+         checked as the compiler would parse it.
       1. {!Ast_of_ocaml.deconstruct_choreff_module} — classify each structure
          item as a choreographic let-group, effect definition, ADT definition,
          or a passthrough item.
@@ -36,6 +39,23 @@ let wrap_in_include ~loc items =
     ; pincl_loc = loc
     ; pincl_attributes = [] }
 
+(** Removes [merlin.*] attributes everywhere in [items].  Merlin's parser, which
+    ocamllsp uses to check files in an editor, attaches some to the AST (for
+    example [merlin.loc] on a parenthesized expression); the compiler's parser
+    never does.  The ppx rejects attributes it does not know, so without this
+    an editor would report errors that [dune build] does not. *)
+let strip_merlin_attributes (items : structure_item list) : structure_item list =
+  let is_merlin attr =
+    String.length attr.attr_name.txt >= 7 && String.sub attr.attr_name.txt 0 7 = "merlin."
+  in
+  let mapper =
+    object
+      inherit Ast_traverse.map as super
+      method! attributes attrs = super#attributes (List.filter (fun a -> not (is_merlin a)) attrs)
+    end
+  in
+  mapper#structure items
+
 (** Common expander: receives the list of [structure_item]s in the extension
     payload (either from [let%choreff] or [[%%choreff ...]]) and returns a
     single [structure_item] containing the projected bindings. *)
@@ -45,6 +65,7 @@ let expand_choreff ~ctxt (items : structure_item list) : structure_item =
     Ast_builder.Default.pstr_extension ~loc
       (Location.error_extensionf ~loc "%s" msg) []
   in
+  let items = strip_merlin_attributes items in
   (* Detect an optional leading [[@@@effects_check]] attribute in the block. *)
   let effects_check, items =
     match items with

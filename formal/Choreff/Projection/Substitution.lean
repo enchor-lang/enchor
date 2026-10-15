@@ -19,8 +19,7 @@ namespace Choreff
 
 open Choreo (pnTy pnChoreo pnCHandler pnVal TypedC PCtx)
 
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {p : PName}
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {p : PName}
   {Γ : List Choreo.Ty}
 
 /-- `⟦M⟧_p` being an `offer` at `q` is preserved, labels and all.  This is the
@@ -99,7 +98,7 @@ variable is not free in it.  When `p ∉ pn(T)` that is automatic: a free index 
 a projection forces `p` into the corresponding context type
 (`fv_proj_choreo_mem_pnTy`). -/
 lemma proj_shift_recover {Γ' : List Choreo.Ty} {T : Choreo.Ty} {M : Choreo.Choreo}
-    {Q : Network.Proc} (hQ : ProjChoreo F D hWFF hWFD p (T :: Γ') M Q) (hp : p ∉ pnTy T) :
+    {Q : Network.Proc} (hQ : ProjChoreo F D p (T :: Γ') M Q) (hp : p ∉ pnTy T) :
     ∃ Q', Q = Network.shiftProc 0 1 Q' := by
   refine ⟨Network.substProc 0 .bot Q, (shiftProc_substProc_cancel 0 .bot Q ?_).symm⟩
   intro hFree
@@ -122,11 +121,11 @@ theorem Choreo.getElem?_ctx_erase (Δ Γ : List Choreo.Ty) (T : Choreo.Ty) (i : 
 
 /-- The `⊥` half of what `MergeProc.subst_lift` needs, uniformly: `⟦M⟧_p = ⊥`
 says `p ∉ pn(M)`, and `pn` only shrinks under substitution. -/
-theorem proj_subst_bot_clause {Θ : Choreo.PCtx} {Γ Δ : List Choreo.Ty} {T : Choreo.Ty}
+theorem proj_subst_bot_clause (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : Choreo.PCtx} {Γ Δ : List Choreo.Ty} {T : Choreo.Ty}
     {V : Choreo.Val} {M : Choreo.Choreo} {PM Q : Network.Proc}
     (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
-    (hPM : ProjChoreo F D hWFF hWFD p (Δ ++ T :: Γ) M PM)
-    (hQ  : ProjChoreo F D hWFF hWFD p (Δ ++ Γ) (Choreo.substChoreo Δ.length V M) Q) :
+    (hPM : ProjChoreo F D p (Δ ++ T :: Γ) M PM)
+    (hQ  : ProjChoreo F D p (Δ ++ Γ) (Choreo.substChoreo Δ.length V M) Q) :
     PM = .val .bot → Q = .val .bot := fun h =>
   (ProjChoreo.eq_bot_iff hQ).mpr (fun hmem =>
     (ProjChoreo.eq_bot_iff hPM).mp h
@@ -149,16 +148,15 @@ substituted value actually appears.  Existence is all that is needed, so the
 `_in`/`_bot` split is decided afresh rather than transported. -/
 theorem proj_var_subst_total
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (v : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v)
+    (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (i : Nat) (ty : Choreo.Ty)
     (hLookup : (Δ ++ T :: Γ)[i]? = some ty) :
-    ∃ u', ProjVal F D hWFF hWFD p (Δ ++ Γ) (Choreo.substVal Δ.length V (.var i)) u' := by
+    ∃ u', ProjVal F D p (Δ ++ Γ) (Choreo.substVal Δ.length V (.var i)) u' := by
   by_cases hEq : i = Δ.length
   · subst hEq
     refine ⟨Network.shiftVal 0 Δ.length v, ?_⟩
-    have h := ProjVal.shift (F := F) (D := D) (hWFF := hWFF) (hWFD := hWFD) (p := p)
+    have h := ProjVal.shift (F := F) (D := D) (p := p)
       (Γ := Γ) Δ [] hPV
     simpa [Choreo.substVal] using h
   · have hL := Choreo.getElem?_ctx_erase Δ Γ T i hEq
@@ -187,15 +185,15 @@ theorem proj_val_subst_total
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
     (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
-    (v : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v)
+    (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (U : Choreo.Val) (u : Network.Val)
-    (hU : ProjVal F D hWFF hWFD p (Δ ++ T :: Γ) U u) :
-    ∃ u', ProjVal F D hWFF hWFD p (Δ ++ Γ) (Choreo.substVal Δ.length V U) u' :=
+    (hU : ProjVal F D p (Δ ++ T :: Γ) U u) :
+    ∃ u', ProjVal F D p (Δ ++ Γ) (Choreo.substVal Δ.length V U) u' :=
   match hU with
   | .var_in _ i hLookup _ =>
-      proj_var_subst_total F D hWFF hWFD Γ T V p v hPV Δ i _ hLookup
+      proj_var_subst_total F D Γ T V p v hPV Δ i _ hLookup
   | .var_bot _ i hLookup _ =>
-      proj_var_subst_total F D hWFF hWFD Γ T V p v hPV Δ i _ hLookup
+      proj_var_subst_total F D Γ T V p v hPV Δ i _ hLookup
   | .lam_in _ T' body bodyP hp hb => by
       obtain ⟨bodyQ, hbodyQ, -⟩ :=
         proj_choreo_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV (T' :: Δ) body bodyP hb
@@ -227,10 +225,10 @@ theorem proj_choreo_subst_total
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
     (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
-    (v : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v)
+    (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (M : Choreo.Choreo) (PM : Network.Proc)
-    (hPM : ProjChoreo F D hWFF hWFD p (Δ ++ T :: Γ) M PM) :
-    ∃ Q, ProjChoreo F D hWFF hWFD p (Δ ++ Γ) (Choreo.substChoreo Δ.length V M) Q ∧
+    (hPM : ProjChoreo F D p (Δ ++ T :: Γ) M PM) :
+    ∃ Q, ProjChoreo F D p (Δ ++ Γ) (Choreo.substChoreo Δ.length V M) Q ∧
       SameOffer PM Q :=
   match hPM with
   | .val _ w wP hw => by
@@ -297,7 +295,7 @@ theorem proj_choreo_subst_total
       obtain ⟨Q2, hQ2, hS2⟩ :=
         proj_choreo_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV Δ M2 PM2 h2
       obtain ⟨merged', hMerge', -, -⟩ := MergeProc.subst_lift hMerge
-        (proj_subst_bot_clause hTV h1 hQ1) (proj_subst_bot_clause hTV h2 hQ2) hS1 hS2
+        (proj_subst_bot_clause hWFF hWFD hTV h1 hQ1) (proj_subst_bot_clause hWFF hWFD hTV h2 hQ2) hS1 hS2
       simp only [Choreo.substChoreo]
       by_cases hc : p ∈ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0)
       · exact ⟨_, .ite_obs_in _ _ _ _ _ _ _ _ hc q hpq hQ0 hQ1 hQ2 hMerge',
@@ -310,7 +308,7 @@ theorem proj_choreo_subst_total
       obtain ⟨Q2, hQ2, hS2⟩ :=
         proj_choreo_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV Δ M2 PM2 h2
       obtain ⟨merged', hMerge', -, hSm⟩ := MergeProc.subst_lift hMerge
-        (proj_subst_bot_clause hTV h1 hQ1) (proj_subst_bot_clause hTV h2 hQ2) hS1 hS2
+        (proj_subst_bot_clause hWFF hWFD hTV h1 hQ1) (proj_subst_bot_clause hWFF hWFD hTV h2 hQ2) hS1 hS2
       have hc : p ∉ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) := fun h =>
         hpM (Choreo.varSub_pn_choreo F D hWFF hWFD Θ Δ Γ M0 V T hTV h)
       exact ⟨_, .ite_obs_out _ _ _ _ _ _ _ hc q hpq hQ1 hQ2 hMerge', hSm⟩
@@ -378,10 +376,10 @@ theorem proj_handler_in_subst_total
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
     (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
-    (v : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v)
+    (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (h : Choreo.CHandler) (nh : Network.Handler)
-    (hh : ProjHandlerInScope F D hWFF hWFD p (Δ ++ T :: Γ) h nh) :
-    ∃ nh', ProjHandlerInScope F D hWFF hWFD p (Δ ++ Γ)
+    (hh : ProjHandlerInScope F D p (Δ ++ T :: Γ) h nh) :
+    ∃ nh', ProjHandlerInScope F D p (Δ ++ Γ)
       (Choreo.substCHandler Δ.length V h) nh' :=
   match hh with
   | .mk _ eff tx tk tr effBody retBody eff' bodyEff bodyRet hEff' hEffBody hRetBody => by
@@ -398,10 +396,10 @@ theorem proj_handler_out_subst_total
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
     (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
-    (v : Network.Val) (hPV : ProjVal F D hWFF hWFD p Γ V v)
+    (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (h : Choreo.CHandler) (fp : Network.Proc)
-    (hh : ProjHandlerOutOfScope F D hWFF hWFD p (Δ ++ T :: Γ) h fp) :
-    ∃ fp', ProjHandlerOutOfScope F D hWFF hWFD p (Δ ++ Γ)
+    (hh : ProjHandlerOutOfScope F D p (Δ ++ T :: Γ) h fp) :
+    ∃ fp', ProjHandlerOutOfScope F D p (Δ ++ Γ)
       (Choreo.substCHandler Δ.length V h) fp' :=
   match hh with
   | .mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hEffBody hRetBody hMerge => by
@@ -409,8 +407,8 @@ theorem proj_handler_out_subst_total
         (tk :: tx :: Δ) effBody bodyEff hEffBody
       obtain ⟨QR, hQR, hSR⟩ := proj_choreo_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV
         (tr :: Δ) retBody bodyRet hRetBody
-      have hbE := proj_subst_bot_clause hTV hEffBody hQE
-      have hbR := proj_subst_bot_clause hTV hRetBody hQR
+      have hbE := proj_subst_bot_clause hWFF hWFD hTV hEffBody hQE
+      have hbR := proj_subst_bot_clause hWFF hWFD hTV hRetBody hQR
       simp only [List.cons_append, List.length_cons] at hQE hQR
       obtain ⟨merged', hMerge', -, -⟩ := MergeProc.subst_lift hMerge hbE
         (fun hx => Network.shiftProc_eq_bot_iff.mpr (hbR (Network.shiftProc_eq_bot_iff.mp hx)))

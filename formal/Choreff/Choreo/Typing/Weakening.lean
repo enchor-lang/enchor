@@ -57,9 +57,9 @@ lemma TypedC.weaken_general
   | ite Θ Γ'' m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 =>
     simp only [shiftChoreo]
     exact TypedC.ite Θ (Γ' ++ Δ ++ Γ) (shiftChoreo Γ'.length Δ.length m) (shiftChoreo Γ'.length Δ.length m1) (shiftChoreo Γ'.length Δ.length m2) p t ē hp (ihm Γ' hΓ) (ihm1 Γ' hΓ) (ihm2 Γ' hΓ)
-  | letIn Θ Γ'' t1 t2 m1 m2 ē hpn hm1 hm2 ihm1 ihm2 =>
+  | letIn Θ Γ'' t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 =>
     simp only [shiftChoreo]
-    exact TypedC.letIn Θ (Γ' ++ Δ ++ Γ) t1 t2 (shiftChoreo Γ'.length Δ.length m1) (shiftChoreo (Γ'.length + 1) Δ.length m2) ē hpn (ihm1 Γ' hΓ) (ihm2 (t1 :: Γ') (by simp [hΓ]))
+    exact TypedC.letIn Θ (Γ' ++ Δ ++ Γ) t1 t2 (shiftChoreo Γ'.length Δ.length m1) (shiftChoreo (Γ'.length + 1) Δ.length m2) ē (ihm1 Γ' hΓ) (ihm2 (t1 :: Γ') (by simp [hΓ]))
   | call Θ Γ'' f ps qs t ē body hDef hLen hNodup hPn =>
     simp only [shiftChoreo]
     exact TypedC.call Θ (Γ' ++ Δ ++ Γ) f ps qs t ē body hDef hLen hNodup hPn
@@ -118,7 +118,7 @@ lemma TypedC.shift_eq
       simp [shiftChoreo, shiftVal, ihBody]
   | app Θ Γ v m t t' ps ē₁ ē _ _ _ ih1 ih2 => simp [shiftChoreo] at ih1; simp [shiftChoreo, ih1, ih2]
   | ite Θ Γ m m1 m2 p t ē _ _ _ _ ihM ih1 ih2 => simp [shiftChoreo, ihM, ih1, ih2]
-  | letIn Θ Γ t1 t2 m1 m2 ē _ _ _ ih1 ih2 =>
+  | letIn Θ Γ t1 t2 m1 m2 ē _ _ ih1 ih2 =>
       simp only [List.length_cons] at ih2
       simp [shiftChoreo, ih1, ih2]
   | call Θ Γ f ps qs t ē body _ _ _ _ => rfl
@@ -180,7 +180,7 @@ lemma pnChoreo_nonempty
     exact ⟨p, Or.inl hp⟩
   | ite Θ Γ m m1 m2 p t ē hp hM hM1 hM2 ihM ihM1 ihM2 =>
     exact ⟨p, by simp [pnChoreo]⟩
-  | letIn Θ Γ t1 t2 m1 m2 ē hPnT1 hM1 hM2 ihM1 ihM2 =>
+  | letIn Θ Γ t1 t2 m1 m2 ē hM1 hM2 ihM1 ihM2 =>
     simp [pnChoreo]
     rcases ihM1 with ⟨p, hp⟩
     exact ⟨p, Or.inr (Or.inl hp)⟩
@@ -240,8 +240,8 @@ lemma TypedC.mono_pctx
     exact .app (F := F) (D := D) Θ' Γ m1 m2 t t' ps ē₁ ē (ihm1 Θ' hSubset) hē₁ (ihm2 Θ' hSubset)
   | ite Θ Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 =>
     exact .ite (F := F) (D := D) Θ' Γ m m1 m2 p t ē (hSubset hp) (ihm Θ' hSubset) (ihm1 Θ' hSubset) (ihm2 Θ' hSubset)
-  | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 =>
-    exact .letIn (F := F) (D := D) Θ' Γ t1 t2 m1 m2 ē (Finset.Subset.trans ht hSubset) (ihm1 Θ' hSubset) (ihm2 Θ' hSubset)
+  | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 =>
+    exact .letIn (F := F) (D := D) Θ' Γ t1 t2 m1 m2 ē (ihm1 Θ' hSubset) (ihm2 Θ' hSubset)
   | call Θ Γ f ps qs t ē body hDef hLen hNodup hPn =>
     exact .call (F := F) (D := D) Θ' Γ f ps qs t ē body hDef hLen hNodup (Finset.Subset.trans hPn hSubset)
   | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihEff ihRet ihm =>
@@ -251,7 +251,7 @@ lemma TypedC.mono_pctx
     exact .raise (F := F) (D := D) Θ' Γ sig eff v hSig hName hLen hNodup
       (Finset.Subset.trans hPs hSubset) (ihV Θ' hSubset)
   | sub Θ Γ m t₁ t₂ ē₁ ē₂ hInner hTySub hEffSub ihInner =>
-    exact .sub _ _ _ _ _ _ _ (ihInner Θ' hSubset) (TySub.mono hSubset hTySub) (EffRow.Sub.mono hSubset hEffSub)
+    exact .sub _ _ _ _ _ _ _ (ihInner Θ' hSubset) (TySub.mono hSubset hTySub) (EffSet.Sub.mono hSubset hEffSub)
 
 lemma TypedC.narrow_pctx_val
 (F : List CEffSig) (D : List CProcDef)
@@ -279,7 +279,7 @@ lemma TypedC.narrow_pctx_val
     have hResult : TypedC F D (pnTy t2) Γ m t2 [] :=
       .sub (F := F) (D := D) _ Γ m t1 t2 [] [] hm'
         (TySub.self_ctx hTySub)
-        ⟨by simp [pnEffRow], List.Subset.refl _, by simp [EffRowNodup]⟩
+        ⟨by simp [pnEffSet], List.Subset.refl _, by simp [EffSetNodup]⟩
     rw [← he]; exact hResult
   | _ => cases h'
 

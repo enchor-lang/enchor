@@ -145,26 +145,25 @@ end Choreo
 
 section Core
 
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {D_n : List ProcDef}
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List ProcDef}
 
 -- ─── successors, decompositions, what a redex's projection can do ───────────
 
 /-- After a step, the successor has a projection. -/
-theorem proj_succ_exists (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem proj_succ_exists (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {ctx : Choreo.EvalCtx}
     {n n' : Choreo} {lbl : Choreo.CLabel} {r : PName} {P : Proc}
     (hT : Choreo.TypedC F D Θ [] (ctx.fill n) T ē)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) n lbl n')
-    (hP : ProjChoreo F D hWFF hWFD r [] (ctx.fill n) P) :
-    ∃ P', ProjChoreo F D hWFF hWFD r [] (ctx.fill n') P' := by
-  have hΓ : ∀ t ∈ ([] : Choreo.TyCtx), Choreo.TyEffNodup t := by simp
+    (hP : ProjChoreo F D r [] (ctx.fill n) P) :
+    ∃ P', ProjChoreo F D r [] (ctx.fill n') P' := by
+  have hΓ : Choreo.WFTyCtx [] := by simp
   obtain ⟨Θ', T', ē', -, hTm, hbvNd⟩ := Choreo.TypedC.decompose_fill hWFF hWFD hΓ hT
-  have hΓ' : ∀ t ∈ ctx.boundVariables ++ [], Choreo.TyEffNodup t := by
-    intro t ht; simp only [List.append_nil] at ht; exact hbvNd t ht
-  obtain ⟨Qm, hQm⟩ := proj_evalCtx_hole ctx hΓ hT hP
-  obtain ⟨⟨Q', hQ'⟩, hpn⟩ := proj_red_preserves hΓ' hDn.2.1 hTm hRed hQm
-  exact (proj_evalCtx_congr ctx hΓ hT hP hQ' hpn).1
+  have hΓ' : Choreo.WFTyCtx (ctx.boundVariables ++ []) :=
+    Choreo.WFTyCtx.append hbvNd Choreo.WFTyCtx.nil
+  obtain ⟨Qm, hQm⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT hP
+  obtain ⟨⟨Q', hQ'⟩, hpn⟩ := proj_red_preserves hWFF hWFD hΓ' hDn.2.1 hTm hRed hQm
+  exact (proj_evalCtx_congr hWFF hWFD ctx hΓ hT hP hQ' hpn).1
 
 theorem isVal_of_shift {P : Proc} {c d : Nat} (h : Prophecy.IsVal (Network.shiftProc c d P)) :
     Prophecy.IsVal P := by
@@ -174,7 +173,7 @@ theorem isVal_of_shift {P : Proc} {c d : Nat} (h : Prophecy.IsVal (Network.shift
 projects to a network value: `r` is stuck there. -/
 theorem proj_ansStack_isVal (r : PName) : ∀ (as : List AnsCtx) {Γ : Choreo.TyCtx}
     {v : Choreo.Val} {P : Proc}, AnsCtxsOK r Γ as →
-    ProjChoreo F D hWFF hWFD r Γ (as.foldr (fun a acc => a.fill acc) (.val v)) P →
+    ProjChoreo F D r Γ (as.foldr (fun a acc => a.fill acc) (.val v)) P →
     Prophecy.IsVal P
   | [], Γ, v, P, _, hP => by
       cases hP with
@@ -285,7 +284,7 @@ theorem decomp_shared : ∀ (ctx1 ctx2 : EvalCtx) {Γ : Choreo.TyCtx} {Δ1 Δ2 :
 /-- The partner of an `offer` in a projection is a participant of the choreography. -/
 theorem proj_offer_partner {r : PName} : ∀ {Γ : Choreo.TyCtx} {M : Choreo} {P : Proc}
     {q' : PName} {brs : List (BrLabel × Proc)},
-    ProjChoreo F D hWFF hWFD r Γ M P → P = .offer q' brs → q' ∈ Choreff.Choreo.pnCore M
+    ProjChoreo F D r Γ M P → P = .offer q' brs → q' ∈ Choreff.Choreo.pnCore M
   | _, _, _, _, _, .val _ _ _ _, h => by cases h
   | _, _, _, _, _, .app_in _ _ _ _ _ _ _ _, h => by cases h
   | _, _, _, _, _, .app_bot _ _ _ _ _ _ _ _, h => by cases h
@@ -337,7 +336,7 @@ is a `.parts` step at `r`, or an administrative step (`AdminAt`). -/
 theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc}
     {l : Network.PLabel}
     (hRedex : RedexAt F D Γ r Δ) (hNotNorm : ¬∃ M, ChoreoRed F D Γ Δ .norm M)
-    (hQ : ProjChoreo F D hWFF hWFD r Γ Δ Q)
+    (hQ : ProjChoreo F D r Γ Δ Q)
     (hRed : Network.ProcRed (projCEffSigs F) D_n Q l Q₀) :
     (∀ q c, l = .sendL q c → Δ = .app (.com r q) (.val (.const c r))) ∧
     (∀ q c, l = .recvL q c → ∃ m2, Δ = .app (.com q r) m2 ∧

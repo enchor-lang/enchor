@@ -8,8 +8,7 @@ import Choreff.Prophecy.Substitution
 namespace Choreff
 
 open Network (Proc Ty TypedN EffSig ProcDef WFProcDefs WFEffSigs)
-open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx TypedDegenerateCtx
-  ProphecyRed ProphecyProcRed ProphecyProcRedStar)
+open Prophecy (ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
 variable {FSig : List EffSig} {D : List ProcDef} {Θ : Network.PCtx}
 
@@ -34,8 +33,8 @@ theorem RedStarAt.ofRed {X Y : Proc}
       TypedN FSig D Θ Γ X τ ē → ProphecyRed FSig D Θ Γ ē X Y) :
     RedStarAt FSig D Θ X Y := fun Γ τ ē hT =>
   .single (.step X Y .hole τ ē (.hole _ _ _)
-    (by simpa [DegenerateCtx.tyCtx] using hT)
-    (by simpa [DegenerateCtx.tyCtx] using h Γ τ ē hT))
+    (by simpa [Network.Context.tyCtx] using hT)
+    (by simpa [Network.Context.tyCtx] using h Γ τ ē hT))
 
 -- ─── Congruence, one layer at a time ────────────────────────────────────────
 

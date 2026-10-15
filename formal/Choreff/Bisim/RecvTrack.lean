@@ -96,24 +96,24 @@ theorem ProphecyRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D
         exact ⟨rest ++ [.appR (.lam hd.retVarTy hd.retBody)],
           by rw [Network.EvalCtx.fill_snoc, ← hQ]; rfl⟩
   | commute F B R hSide =>
-      have hBnv : ∀ w, B.fill R ≠ .val w := by cases B <;> simp [DegenerateFrame.fill]
+      have hBnv : ∀ w, B.fill R ≠ .val w := by cases B <;> simp [Network.DegenerateFrame.fill]
       obtain ⟨rest, rfl, hR⟩ := EvalCtx.fill_recv_frame hP.symm hBnv
       cases B with
       | select p l =>
           rcases Network.EvalCtx.eq_nil_or_snoc rest with rfl | ⟨rest', g, rfl⟩
-          · simp [recvRedex, DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
+          · simp [recvRedex, Network.DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
           · rw [Network.EvalCtx.fill_snoc] at hR
-            cases g <;> simp [DegenerateFrame.fill, Network.Frame.fill] at hR
+            cases g <;> simp [Network.DegenerateFrame.fill, Network.Frame.fill] at hR
       | offer p l =>
           rcases Network.EvalCtx.eq_nil_or_snoc rest with rfl | ⟨rest', g, rfl⟩
-          · simp [recvRedex, DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
+          · simp [recvRedex, Network.DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
           · rw [Network.EvalCtx.fill_snoc] at hR
-            cases g <;> simp [DegenerateFrame.fill, Network.Frame.fill] at hR
+            cases g <;> simp [Network.DegenerateFrame.fill, Network.Frame.fill] at hR
       | lamapp t' Q =>
-          simp only [DegenerateFrame.fill] at hR
+          simp only [Network.DegenerateFrame.fill] at hR
           obtain ⟨rest', rfl, rfl⟩ := EvalCtx.fill_recv_appR hR.symm (by simp)
           refine ⟨rest' ++ [.appR (.lam t' ((Network.shiftFrame 0 1 F).fill R))], ?_⟩
-          simp [DegenerateFrame.fill, DegenerateFrame.binderCount, Network.EvalCtx.fill_snoc,
+          simp [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount, Network.EvalCtx.fill_snoc,
             Network.Frame.fill]
 
 /-- A parallel step keeps a receive in evaluation position. -/

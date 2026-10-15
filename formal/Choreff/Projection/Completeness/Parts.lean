@@ -9,7 +9,7 @@ Early return, `proj_parts_redex`, and the communication / selection redexes.
 namespace Choreff
 open Choreo (Choreo ChoreoRed pnChoreo pnVal pnTy)
 open Network (Proc Ty TypedN ProcDef WFEffSigs WFProcDefs)
-open Prophecy (DegenerateCtx DegenerateFrame ProphecyProcRed ProphecyProcRedStar)
+open Prophecy (ProphecyProcRed ProphecyProcRedStar)
 
 section Redex
 variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
@@ -40,24 +40,24 @@ def StepRetTight (M M' : Choreo) : Prop :=
   condition is the choreography's own "the body cannot raise `H.eff`";
 * a participant outside `p̄` sees the out-of-scope handler `fix …`, which unrolls and
   prunes to the return clause (`outScope_handler_chain`). -/
-theorem proj_retEarly_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem proj_retEarly_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
     {T : Choreo.Ty} {ē : List Effect} {r : PName} {h : Choreo.CHandler} {m : Choreo}
     {Q Q' : Proc}
     (hT : Choreo.TypedC F D Θ Γ (.handle m h) T ē)
     (hCond : ¬ (h.eff.params.toFinset ⊆ pnChoreo Γ m))
     (hTight : ∀ s ∈ h.eff.params, s ∉ pnChoreo Γ m → s ∉ pnTy h.retVarTy)
-    (hQ : ProjChoreo F D hWFF hWFD r Γ (.handle m h) Q)
-    (hQ' : ProjChoreo F D hWFF hWFD r Γ (.letIn h.retVarTy m h.retBody) Q') :
+    (hQ : ProjChoreo F D r Γ (.handle m h) Q)
+    (hQ' : ProjChoreo F D r Γ (.letIn h.retVarTy m h.retBody) Q') :
     (r ∈ h.eff.params.toFinset \ pnChoreo Γ m →
         ∃ X, Network.ProcRed (projCEffSigs F) D_n Q .silent X ∧
           ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
-            (projTy T r) (projEffRow ē r) X Q') ∧
+            (projTy T r) (projEffSet ē r) X Q') ∧
     (r ∉ h.eff.params.toFinset \ pnChoreo Γ m →
         ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
-          (projTy T r) (projEffRow ē r) Q Q') := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
+          (projTy T r) (projEffSet ē r) Q Q') := by
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   have hQty := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT r Q hQ
   obtain ⟨t0, ē0, qs, rs, sig, hSubT, hSubE, hNdTx, hNdTr, hNdTk, hSigMem, hSigName, hSigPs,
     hLen, hNodup, hTx, hTk, hIn, hTkPn, hEffB, hRetB, hBody, -⟩ :=
@@ -76,17 +76,17 @@ theorem proj_retEarly_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         refine ⟨fun hact => absurd hrm (by simpa using (Finset.mem_sdiff.mp hact).2), fun _ => ?_⟩
         rcases proj_letIn_shape hQ' with ⟨P1, P2, rfl, h1, h2, hp⟩ | ⟨hp, h2⟩
         · rw [ProjChoreo.inj_eq h1 hM, ProjChoreo.inj_eq h2 hRb]
-          have hside : ∃ ē'' : List Effect, ē'' ⊆ projEffRow ē r ∧
+          have hside : ∃ ē'' : List Effect, ē'' ⊆ projEffSet ē r ∧
               (Network.Handler.mk eff' (projTy h.effVarTy r) (projTy h.contVarTy r)
                 bodyEff (projTy h.retVarTy r) bodyRet).eff ∉ ē'' ∧
               Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r) PM
                 (Network.Handler.mk eff' (projTy h.effVarTy r) (projTy h.contVarTy r)
                   bodyEff (projTy h.retVarTy r) bodyRet).retVarTy ē'' := by
-            refine ⟨projEffRow (Choreo.eraseEffRow h.eff (h.eff :: ē0)) r, ?_, ?_, ?_⟩
+            refine ⟨projEffSet (Choreo.eraseEffSet h.eff (h.eff :: ē0)) r, ?_, ?_, ?_⟩
             · -- the erased row is below the ambient one
               intro x hx
-              obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hx
-              refine mem_projEffRow_iff.mpr ⟨e, ?_, hpe⟩
+              obtain ⟨e, he, hpe⟩ := mem_projEffSet_iff.mp hx
+              refine mem_projEffSet_iff.mpr ⟨e, ?_, hpe⟩
               have : e ∈ ē0 := by
                 have h1 := (List.mem_filter.mp he).1
                 refine (List.mem_cons.mp h1).resolve_left ?_
@@ -94,7 +94,7 @@ theorem proj_retEarly_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
               exact hSubE.2.1 this
             · -- distinct choreography effects project to distinct local ones
               intro hmem
-              obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hmem
+              obtain ⟨e, he, hpe⟩ := mem_projEffSet_iff.mp hmem
               have hne : e ≠ h.eff := by
                 have := (List.mem_filter.mp he).2; simpa using this
               exact hne (projEffect_injective hpe hEff')
@@ -103,7 +103,7 @@ theorem proj_retEarly_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
               exact Network.TypedN.mono_pctx _ _ _ _ _ _ _ _ this
                 (Finset.sdiff_subset_sdiff hΘsub (Finset.Subset.refl _))
           exact .trans _ _ _ (.step _ _ .hole _ _ (.hole _ _ _)
-            (by simpa [DegenerateCtx.tyCtx] using hQty)
+            (by simpa [Network.Context.tyCtx] using hQty)
             (Prophecy.ProphecyRed.handleRet PM _ hside)) (.refl _)
         · exact absurd (Or.inr hrm) hp
       · -- `r` is a handler participant with no part in the body: it returns now
@@ -125,10 +125,10 @@ theorem proj_retEarly_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       rcases proj_letIn_shape hQ' with ⟨P1, P2, rfl, h1, h2, hp⟩ | ⟨hp, h2⟩
       · exact absurd hp (by simp [hrTy, hrm])
       · obtain ⟨bodyEff, bodyRet, hEb, hRb, hChain, -⟩ :=
-          outScope_handler_chain (D_n := D_n) (Θn := Θ \ {r}) hDn hWFFn hh
+          outScope_handler_chain hWFF hWFD (D_n := D_n) (Θn := Θ \ {r}) hDn hWFFn hh
         have hRetEq : bodyRet = Network.shiftProc 0 1 Q' := ProjChoreo.inj_eq hRb h2
-        have hch := hChain (projCtx Γ r) (projTy T r) (projEffRow ē r)
-          (by simpa [DegenerateCtx.tyCtx] using hQty)
+        have hch := hChain (projCtx Γ r) (projTy T r) (projEffSet ē r)
+          (by simpa [Network.Context.tyCtx] using hQty)
         simpa [hRetEq, Network.subst_shift_cancel] using hch
   | handle_bot _ _ _ hps hpn =>
       -- `r` is nowhere in the term: both sides are `⊥`
@@ -155,20 +155,20 @@ theorem proj_retEarly_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
 /-- All `.parts` redexes at once, at the pinned indices: at a process of the label
 the projection takes a real silent step and then `⇝*`-reaches the contractum's
 projection; at every process the two projections are `⇝*`-related. -/
-theorem proj_parts_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem proj_parts_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
     {m m' : Choreo} {ps : Finset PName} {T : Choreo.Ty} {ē : List Effect} {r : PName}
     {Q Q' : Proc}
     (hT : Choreo.TypedC F D Θ Γ m T ē) (hRed : ChoreoRed F D Γ m (.parts ps) m')
     (hRT : RetTightHole Γ m (.parts ps) m') (hr : r ∈ pnChoreo Γ m)
-    (hQ : ProjChoreo F D hWFF hWFD r Γ m Q) (hQ' : ProjChoreo F D hWFF hWFD r Γ m' Q') :
+    (hQ : ProjChoreo F D r Γ m Q) (hQ' : ProjChoreo F D r Γ m' Q') :
     (r ∈ ps → ∃ X, Network.ProcStep (projCEffSigs F) D_n Q .silent X ∧
         ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
-          (projTy T r) (projEffRow ē r) X Q') ∧
+          (projTy T r) (projEffSet ē r) X Q') ∧
     ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
-      (projTy T r) (projEffRow ē r) Q Q' := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
+      (projTy T r) (projEffSet ē r) Q Q' := by
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   have hQty := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT r Q hQ
   -- pin a `RedStarAt`-shaped redex lemma at `Q`'s indices
   have pin : ((r ∈ ps → ∃ X, Network.ProcRed (projCEffSigs F) D_n Q .silent X ∧
@@ -176,13 +176,13 @@ theorem proj_parts_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       (r ∉ ps → RedStarAt (projCEffSigs F) D_n (Θ \ {r}) Q Q')) →
       (r ∈ ps → ∃ X, Network.ProcStep (projCEffSigs F) D_n Q .silent X ∧
         ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
-          (projTy T r) (projEffRow ē r) X Q') ∧
+          (projTy T r) (projEffSet ē r) X Q') ∧
       ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
-        (projTy T r) (projEffRow ē r) Q Q' := by
+        (projTy T r) (projEffSet ē r) Q Q' := by
     rintro ⟨hin, hout⟩
     have hstep : r ∈ ps → ∃ X, Network.ProcStep (projCEffSigs F) D_n Q .silent X ∧
         ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
-          (projTy T r) (projEffRow ē r) X Q' := by
+          (projTy T r) (projEffSet ē r) X Q' := by
       intro h
       obtain ⟨X, hX, hXQ⟩ := hin h
       exact ⟨X, .step _ _ [] _ hX, hXQ _ _ _
@@ -191,52 +191,52 @@ theorem proj_parts_redex (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     by_cases h : r ∈ ps
     · obtain ⟨X, hX, hXQ⟩ := hin h
       exact .trans _ _ _ (.step _ _ .hole _ _ (.hole _ _ _)
-        (by simpa [DegenerateCtx.tyCtx] using hQty) (.compute _ _ hX))
+        (by simpa [Network.Context.tyCtx] using hQty) (.compute _ _ hX))
         (hXQ _ _ _ (Network.ProcRed.preservation _ _ hWFFn hWFDn _ _ _ _ _ _ hQty hX))
     · exact hout h _ _ _ hQty
   cases hRed with
   | letVal ty v m0 =>
-      obtain ⟨hin, hout⟩ := proj_letVal_redex hDn hΓ hT hQ hQ'
+      obtain ⟨hin, hout⟩ := proj_letVal_redex hWFF hWFD hDn hΓ hT hQ hQ'
       refine pin ⟨fun h => hin (Finset.mem_union_right _ h), fun h => ?_⟩
       by_cases hty : r ∈ pnTy ty
       · -- slack in the annotation: `r` β-reduces `(λ x. ⟦M⟧_r) ⊥`, a prophecy step
         obtain ⟨X, hX, hXQ⟩ := hin (Finset.mem_union_left _ hty)
         intro Γn τ ēn hQt
         exact .trans _ _ _ (.step _ _ .hole _ _ (.hole _ _ _)
-          (by simpa [DegenerateCtx.tyCtx] using hQt) (.compute _ _ hX))
+          (by simpa [Network.Context.tyCtx] using hQt) (.compute _ _ hX))
           (hXQ _ _ _ (Network.ProcRed.preservation _ _ hWFFn hWFDn _ _ _ _ _ _ hQt hX))
       · exact hout (by simp [hty, h])
   | ifTrue p mt me => exact pin (proj_ite_redex (b := true) hQ (by simpa using hQ'))
   | ifFalse p mt me => exact pin (proj_ite_redex (b := false) hQ (by simpa using hQ'))
-  | def_ f ps qs t ē' body hD hLen hNodup => exact pin (proj_def_redex hDn hD hLen hNodup hr hQ hQ')
-  | return_ h v => exact pin (proj_return_redex hDn hWFFn hΓ hT hr hQ hQ')
+  | def_ f ps qs t ē' body hD hLen hNodup => exact pin (proj_def_redex hWFF hWFD hDn hD hLen hNodup hr hQ hQ')
+  | return_ h v => exact pin (proj_return_redex hWFF hWFD hDn hWFFn hΓ hT hr hQ hQ')
   | retEarly h m hCond =>
-      obtain ⟨hin, hout⟩ := proj_retEarly_redex hDn hWFFn hΓ hT hCond (hRT h m rfl rfl hCond rfl) hQ hQ'
+      obtain ⟨hin, hout⟩ := proj_retEarly_redex hWFF hWFD hDn hWFFn hΓ hT hCond (hRT h m rfl rfl hCond rfl) hQ hQ'
       refine ⟨fun hp => ?_, ?_⟩
       · obtain ⟨X, hX, hXQ⟩ := hin hp
         exact ⟨X, .step _ _ [] _ hX, hXQ⟩
       · by_cases hp : r ∈ h.eff.params.toFinset \ pnChoreo Γ m
         · obtain ⟨X, hX, hXQ⟩ := hin hp
           exact .trans _ _ _ (.step _ _ .hole _ _ (.hole _ _ _)
-            (by simpa [DegenerateCtx.tyCtx] using hQty) (.compute _ _ hX)) hXQ
+            (by simpa [Network.Context.tyCtx] using hQty) (.compute _ _ hX)) hXQ
         · exact hout hp
   | handle sig ctx h v hStep hSig hName hNB =>
-      obtain ⟨hin, hout⟩ := proj_handle_redex hDn hWFFn hΓ hT hStep hSig hName hNB hr hQ hQ'
+      obtain ⟨hin, hout⟩ := proj_handle_redex hWFF hWFD hDn hWFFn hΓ hT hStep hSig hName hNB hr hQ hQ'
       refine ⟨fun hp => ?_, ?_⟩
       · obtain ⟨X, hX, hXQ⟩ := hin hp
         exact ⟨X, .step _ _ [] _ hX, hXQ⟩
       · by_cases hp : r ∈ h.eff.params.toFinset
         · obtain ⟨X, hX, hXQ⟩ := hin hp
           exact .trans _ _ _ (.step _ _ .hole _ _ (.hole _ _ _)
-            (by simpa [DegenerateCtx.tyCtx] using hQty) (.compute _ _ hX)) hXQ
+            (by simpa [Network.Context.tyCtx] using hQty) (.compute _ _ hX)) hXQ
         · exact hout hp
 
 /-- (com)  `com_{p,q} (c@p) ↦ c@q`: a `send` at `p`, a `recv` at `q`; no other
 process occurs in the redex, so its projection is `⊥` on both sides.  (A
 projection at `p` exists only if `p ≠ q`.) -/
 theorem proj_com_redex {Γ : Choreo.TyCtx} {p q r : PName} {c : Const} {Q Q' : Proc}
-    (hQ : ProjChoreo F D hWFF hWFD r Γ (.app (.com p q) (.val (.const c p))) Q)
-    (hQ' : ProjChoreo F D hWFF hWFD r Γ (.val (.const c q)) Q') :
+    (hQ : ProjChoreo F D r Γ (.app (.com p q) (.val (.const c p))) Q)
+    (hQ' : ProjChoreo F D r Γ (.val (.const c q)) Q') :
     (r = p → p ≠ q ∧ Network.ProcRed (projCEffSigs F) D_n Q (.sendL q c) Q') ∧
       (r = q → Network.ProcRed (projCEffSigs F) D_n Q (.recvL p c) Q') ∧
       (r ≠ p → r ≠ q → Q = Q') := by
@@ -271,8 +271,8 @@ theorem proj_com_redex {Γ : Choreo.TyCtx} {p q r : PName} {c : Const} {Q Q' : P
 process already projects to `⟦M⟧`. -/
 theorem proj_sel_redex {Γ : Choreo.TyCtx} {p q r : PName} {l : BrLabel} {m : Choreo}
     {Q Q' : Proc}
-    (hQ : ProjChoreo F D hWFF hWFD r Γ (.select p q l m) Q)
-    (hQ' : ProjChoreo F D hWFF hWFD r Γ m Q') :
+    (hQ : ProjChoreo F D r Γ (.select p q l m) Q)
+    (hQ' : ProjChoreo F D r Γ m Q') :
     (r = p → p ≠ q ∧ Network.ProcRed (projCEffSigs F) D_n Q (.selectL q l) Q') ∧
       (r = q → Network.ProcRed (projCEffSigs F) D_n Q (.offerL p l) Q') ∧
       (r ≠ p → r ≠ q → Q = Q') := by

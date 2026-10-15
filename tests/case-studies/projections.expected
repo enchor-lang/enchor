@@ -1,0 +1,136 @@
+(* === search.ml *)
+[@@@ocaml.text
+  " Case Study 1: Inversion of Control (Figure 13).\n\n    A server [S] walks a database and [perform]s [Yield(S)] for every record;\n    [search_db] knows nothing about the consumer.  [find_record] handles the\n    effect: each yielded record is sent to the client [C], which decides\n    whether to stop or to resume the search through the continuation, and\n    returns whether it found the target.  The driver is [main.ml].\n\n    Differences from Figure 13:\n    - [List.iter(S)] is [iter(S)], a choreographic definition below: the ppx\n      cannot apply an OCaml library function such as [List.iter] to a\n      choreographic function.  [all_records(S)] is defined below too, and\n      returns the ten records \"Record 0\" to \"Record 9\".\n    - Effects are performed as [perform ((Yield(S)) record)]: the ppx takes\n      the processes on the effect constructor, not in a [[@procs]] attribute.\n    - The argument of [all_records(S)] is located, [(() [@at S])]. "]
+open Runtime
+open Effect
+open Effect.Deep
+type string_list = string list
+include
+  struct
+    type _ Effect.t +=  
+      | Yield_0: unit * string -> unit t 
+    let all_records_0 () (_ : unit) =
+      (List.init 10 (Printf.sprintf "Record %d") : string_list)
+    let rec iter_0 () (f : string -> unit) (records : string_list) =
+      (if records = []
+       then ()
+       else (let _ = f (List.hd records) in iter_0 () f (List.tl records)) : 
+      unit)
+    let rec search_db_0 () =
+      (iter_0 () (fun (record : string) -> perform (Yield_0 ((), record)))
+         (all_records_0 () ()) : unit)
+    let find_record_0 (proc_C : process) (_ : bot) =
+      (match search_db_0 () with
+       | effect Yield_0 (__procs, record),  __cont when __procs = () ->
+           let cont __arg = continue __cont __arg in
+           (select proc_C "yield";
+            (let _ = send proc_C record in
+             match branch proc_C with
+             | "found" -> bottom
+             | "continue" -> cont ()
+             | _ -> failwith "Unexpected label in branch from C"))
+       | _ -> (select proc_C "not_found"; bottom) : bot)
+    and find_record_1 (proc_S : process) (target : string) =
+      (let rec cont _ =
+         match branch proc_S with
+         | "not_found" -> false
+         | "yield" ->
+             let record_C = recv proc_S bottom in
+             if record_C = target
+             then (select proc_S "found"; true)
+             else (select proc_S "continue"; cont bottom)
+         | _ -> failwith "Unexpected label in branch from S" in
+       cont bottom : bool)
+  end
+(* === file.ml *)
+[@@@ocaml.text
+  " Case Study 2: Exception Propagation.\n\n    A client [C] asks a server [S] to check a file path and then read it.\n    [print_file] propagates failures by hand: every step returns a choreographic\n    [result] that the caller matches on.  [print_file2] instead raises the\n    choreographic effect [Error(C, S)] from [check_exists2] and handles it once,\n    around the whole sequence.  The driver is [main.ml].\n\n    Differences from Figure 14:\n    - The data type [result] carries a [string] in both constructors, where\n      Figure 14 declares it with a type parameter, ['a result]. The ppx does\n      not support type parameters on choreographic data types.\n    - Both versions are in one file, so the names of the version with effects\n      end in 2 ([print_file2], [check_exists2], ...). Otherwise [print_file2]\n      is as in the figure.\n    - The figure omits the auxiliary functions; they are defined here. "]
+open Runtime
+open Effect
+open Effect.Deep
+include
+  struct
+    type result_0 =
+      | Ok_0 of string 
+      | Error_0 of string 
+    and result_1 =
+      | Ok_1 of bot 
+      | Error_1 of bot 
+    let check_exists_0 (proc_S : process) (path : string) =
+      (let _ = send proc_S path in
+       match branch proc_S with
+       | "exists" -> Ok_0 "File exists\n"
+       | "not_found" -> Error_0 "File does not exist\n"
+       | _ -> failwith "Unexpected label in branch from S" : result_0)
+    and check_exists_1 (proc_C : process) (_ : bot) =
+      (let path_S = recv proc_C bottom in
+       if path_S = "/valid/path"
+       then (select proc_C "exists"; Ok_1 bottom)
+       else (select proc_C "not_found"; Error_1 bottom) : result_1)
+    let check_readable_0 (proc_S : process) (path : string) =
+      (Ok_0 "File is readable\n" : result_0)
+    and check_readable_1 (proc_C : process) (_ : bot) =
+      (Ok_1 bottom : result_1)
+    let read_file_0 (proc_S : process) (path : string) =
+      (Ok_0 "File content\n" : result_0)
+    and read_file_1 (proc_C : process) (_ : bot) = (Ok_1 bottom : result_1)
+    let print_file_0 (proc_S : process) (path : string) =
+      (match check_exists_0 proc_S path with
+       | Error_0 err_msg -> prerr_string err_msg
+       | Ok_0 _ ->
+           (match check_readable_0 proc_S path with
+            | Error_0 err_msg -> prerr_string err_msg
+            | Ok_0 _ ->
+                (match read_file_0 proc_S path with
+                 | Error_0 err_msg -> prerr_string err_msg
+                 | Ok_0 content -> print_string content)) : unit)
+    and print_file_1 (proc_C : process) (_ : bot) =
+      (match check_exists_1 proc_C bottom with
+       | Error_1 _ -> bottom
+       | Ok_1 _ ->
+           (match check_readable_1 proc_C bottom with
+            | Error_1 _ -> bottom
+            | Ok_1 _ ->
+                (match read_file_1 proc_C bottom with
+                 | Error_1 _ -> bottom
+                 | Ok_1 _ -> bottom)) : bot)
+    type _ Effect.t +=  
+      | Error_0: process * string -> unit t 
+      | Error_1: process * bot -> bot t 
+    let check_exists2_0 (proc_S : process) (path : string) =
+      (let _ = send proc_S path in
+       match branch proc_S with
+       | "exists" -> ()
+       | "not_found" ->
+           let _ = perform (Error_0 (proc_S, "File does not exist\n")) in ()
+       | _ -> failwith "Unexpected label in branch from S" : unit)
+    and check_exists2_1 (proc_C : process) (_ : bot) =
+      (let path_S = recv proc_C bottom in
+       if path_S = "/valid/path"
+       then (select proc_C "exists"; bottom)
+       else
+         (select proc_C "not_found";
+          (let _ = perform (Error_1 (proc_C, bottom)) in bottom)) : bot)
+    let check_readable2_0 (proc_S : process) (path : string) = (() : unit)
+    and check_readable2_1 (proc_C : process) (_ : bot) = (bottom : bot)
+    let read_file2_0 (proc_S : process) (path : string) =
+      ("File content\n" : string)
+    and read_file2_1 (proc_C : process) (_ : bot) = (bottom : bot)
+    let print_file2_0 (proc_S : process) (path : string) =
+      (match let _ = check_exists2_0 proc_S path in
+             let _ = check_readable2_0 proc_S path in
+             read_file2_0 proc_S path
+       with
+       | effect Error_0 (__procs, err_msg),  __cont when __procs = proc_S ->
+           let _choreff_cont __arg = continue __cont __arg in
+           prerr_string err_msg
+       | content -> print_string content : unit)
+    and print_file2_1 (proc_C : process) (_ : bot) =
+      (match let _ = check_exists2_1 proc_C bottom in
+             let _ = check_readable2_1 proc_C bottom in
+             read_file2_1 proc_C bottom
+       with
+       | effect Error_1 (__procs, _),  __cont when __procs = proc_C ->
+           let _choreff_cont __arg = continue __cont __arg in bottom
+       | _ -> bottom : bot)
+  end

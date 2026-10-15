@@ -172,7 +172,7 @@ private lemma fv_merge
 -- ─── Free variable in projected proc implies type membership ──────────────────
 mutual
 
-  private theorem fv_proj_val_fwd {Γ V v} (hU : ProjVal F D hWFF hWFD p Γ V v) (j : Nat)
+  private theorem fv_proj_val_fwd {Γ V v} (hU : ProjVal F D p Γ V v) (j : Nat)
       (hF : FreeInNVal j v) :
       FreeInCVal j V ∧ ∃ T, Γ[j]? = some T ∧ p ∈ pnTy T :=
     match hU with
@@ -192,7 +192,7 @@ mutual
     | .const_in _ c => by simp [FreeInNVal] at hF
     | .const_bot _ q c h => by simp [FreeInNVal] at hF
 
-  private theorem fv_proj_choreo_fwd {Γ M PM} (hPM : ProjChoreo F D hWFF hWFD p Γ M PM) (j : Nat)
+  private theorem fv_proj_choreo_fwd {Γ M PM} (hPM : ProjChoreo F D p Γ M PM) (j : Nat)
       (hF : FreeInNProc j PM) :
       FreeInCChoreo j M ∧ ∃ T, Γ[j]? = some T ∧ p ∈ pnTy T :=
     match hPM with
@@ -289,7 +289,7 @@ mutual
     | .call_in _ f ps i h => by simp [FreeInNProc] at hF
     | .call_bot _ f ps h => by simp [FreeInNProc, FreeInNVal] at hF
 
-  private theorem fv_proj_handler_in_fwd {Γ h nh} (hh : ProjHandlerInScope F D hWFF hWFD p Γ h nh) (j : Nat)
+  private theorem fv_proj_handler_in_fwd {Γ h nh} (hh : ProjHandlerInScope F D p Γ h nh) (j : Nat)
       (hF : FreeInNHandler j nh) :
       FreeInCCHandler j h ∧ ∃ T, Γ[j]? = some T ∧ p ∈ pnTy T := by
     cases hh with
@@ -305,7 +305,7 @@ mutual
 end
 
 lemma fv_proj_choreo_mem_pnTy
-    {Γ M PM} (hPM : ProjChoreo F D hWFF hWFD p Γ M PM) (j : Nat)
+    {Γ M PM} (hPM : ProjChoreo F D p Γ M PM) (j : Nat)
     (hFree : FreeInNProc j PM) :
     ∃ T, Γ[j]? = some T ∧ p ∈ pnTy T :=
   (fv_proj_choreo_fwd hPM j hFree).2

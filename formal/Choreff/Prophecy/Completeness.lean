@@ -261,7 +261,7 @@ theorem ProphecyProcRedStar.source_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcD
   | refl => exact hP'
   | trans _ _ _ hStep _ =>
       cases hStep with
-      | step R R' O τ₁ ē₁ hCtx hR _ => exact TypedDegenerateCtx.fill_typed hWFF hWFD hCtx R hR
+      | step R R' O τ₁ ē₁ hCtx hR _ => exact Network.TypedContext.fill_typed hWFF hWFD hCtx R hR
 
 theorem NetProphecyStar.typed_of_target (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Θn : PName → Network.PCtx} {T : PName → Ty × List Effect} {N N' : Network.Network}

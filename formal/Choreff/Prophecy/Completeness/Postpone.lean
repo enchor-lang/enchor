@@ -125,7 +125,7 @@ theorem ParRed.val_domain_swap (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D
       have hPn : Network.pnTy (.arrow t ēb τb) ⊆ Θ :=
         Finset.union_subset (Finset.union_subset hPnT hPnB.1) hPnB.2
       exact .sub _ _ _ (.arrow t ēb τb) _ [] [] (.abs [] t τb ēb b b' hBody hPn)
-        (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1) ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+        (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1) ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
   | fix tf t b' =>
       obtain ⟨b, τb, ēb, rfl, rfl, -, hFix, hSub1⟩ := ParRed.val_target_fix h
       obtain ⟨_τ2, _ē2, _hEq, -, -, hSub2⟩ := inv_fix_pn h2
@@ -134,7 +134,7 @@ theorem ParRed.val_domain_swap (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D
       obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq1
       obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq2
       exact .sub _ _ _ _ _ [] [] hFix (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1)
-        ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+        ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
   | send p =>
       obtain rfl := ParRed.val_target_send h
       exact ParRed.refl (val_arrow_domain_swap hWFF hWFD h1 h2)
@@ -270,14 +270,14 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | commute F B R₀ hSide =>
       cases B with
       | select q l =>
-          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount,
+          simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
             Network.shiftFrame_zero] at hStep ⊢
           have hRed := ProcStep.select_red hStep
           cases hRed
           exact ⟨_, Network.ProcStep.under_frame F (.step _ _ [] _ (.choice q l R₀)), hY₁,
             Or.inl rfl⟩
       | offer q l =>
-          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount,
+          simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
             Network.shiftFrame_zero] at hStep ⊢
           have hRed := ProcStep.offer_red hStep
           cases hRed
@@ -287,7 +287,7 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           exact ⟨_, Network.ProcStep.under_frame F
             (.step _ _ [] _ (.offer q l' [(l', R₀)] R₀ (by simp))), hY₁, Or.inl rfl⟩
       | lamapp t Q =>
-          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount] at hStep ⊢
+          simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount] at hStep ⊢
           rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hRed, -, -⟩
           · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
           · -- the step is in the argument: fire it under `ℱ[(λ x:t. R₀) •]`
@@ -330,7 +330,7 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               simpa [Network.EvalCtx.fill] using hT
             · refine .commute F (.lamapp t Q₁) R₀ ?_
               rintro h hF t' Q' hB
-              simp only [DegenerateFrame.lamapp.injEq] at hB
+              simp only [Network.DegenerateFrame.lamapp.injEq] at hB
               obtain ⟨rfl, rfl⟩ := hB
               obtain ⟨ē'', hSub'', hNotIn, hQty⟩ := hSide h hF t Q rfl
               exact ⟨ē'', hSub'', hNotIn,
@@ -377,7 +377,7 @@ theorem ParRedInt.recv_redex_source
       -- no root rule produces a `recv` redex
       have hX₁ := ih hB
       cases hNC with
-      | commute F B0 R hSide => cases B0 <;> simp [DegenerateFrame.fill] at hX₁
+      | commute F B0 R hSide => cases B0 <;> simp [Network.DegenerateFrame.fill] at hX₁
       | muUnfold t q brs => simp [Network.substProc] at hX₁
       | _ => simp at hX₁
   | val τ' ē' v v' _ => simp at hB
@@ -505,7 +505,7 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
             have hPnē := (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hR).2
             have hFunNil := Network.TypedN.val_effectFree FSig D Θ [] u' _ _ hFunR
             have hSwap := ParRed.val_domain_swap hWFF hWFD
-              (ParRed.effRow_nil_of_isVal hInt1.toPar (by simp [IsVal])) hFunNil
+              (ParRed.effSet_nil_of_isVal hInt1.toPar (by simp [IsVal])) hFunNil
             have hPnArr := (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hFunNil).1
             exact .app [] _ _ _ _ t τ'' ē'
               (.sub [] _ _ _ _ [] ē' hSwap (Network.TySub.refl Θ _ hPnArr)

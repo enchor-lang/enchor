@@ -8,7 +8,7 @@ open Lean Meta Elab Command
 def rootShort : List String :=
   ["ChoreoStep.preservation", "TypedC.progress", "TypedC.progress_eff",
    "ProcRed.preservation", "ProcStep.preservation",
-   "ProjChoreo.modularity",
+   "ProjChoreo.modularity", "proj_wfEffSigs",
    "projection_completeness", "projection_completeness_typed", "projection_soundness",
    "Prophecy.completeness", "Prophecy.soundness",
    "weak_bisim_complete", "weak_bisim_sound", "deadlock_freedom",

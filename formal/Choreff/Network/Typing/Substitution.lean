@@ -3,7 +3,7 @@ import Choreff.Network.Typing.Weakening
 /-!
 # Substitution
 
-Substituting a value preserves typing, with the effect row unchanged (`TypedN.subst_general`).
+Substituting a value preserves typing, with the effect set unchanged (`TypedN.subst_general`).
 -/
 
 namespace Choreff.Network

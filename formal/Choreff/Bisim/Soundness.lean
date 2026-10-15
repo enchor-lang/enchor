@@ -33,18 +33,17 @@ open Prophecy (ProphecyProcRedStar)
 
 section GSoundH
 
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {D_n : List ProcDef}
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List ProcDef}
 
 /-- **An outside observer of a tight handler has no silent step.**  Its projection is
 `μk. (⟦eff⟧ ⊔ ⟦ret⟧)` (or `⊥`); spine tightness makes it take part in a clause
 (`admin_involved`), so the merge is an offer and only `muOffer` (labelled) applies. -/
 theorem admin_silent_absurd (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t) {Δ : Choreo}
+    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ) {Δ : Choreo}
     {T : Choreo.Ty} {ē : List Effect} {r : PName} {Q X : Proc}
     {FSig : List Network.EffSig} {Dn : List ProcDef}
     (hT : TypedC F D Θ Γ Δ T ē) (hTight : SpineTight r Γ Δ) (hAd : AdminAt Γ r Δ)
-    (hQ : ProjChoreo F D hWFF hWFD r Γ Δ Q) (hRed : Network.ProcRed FSig Dn Q .silent X) :
+    (hQ : ProjChoreo F D r Γ Δ Q) (hRed : Network.ProcRed FSig Dn Q .silent X) :
     False := by
   obtain ⟨m, H, rfl, hpar, hm⟩ := hAd
   cases hQ with
@@ -72,16 +71,16 @@ theorem admin_silent_absurd (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDef
 outside observer's recursive offer (`AdminAt`, with the partner in the handler), and the
 projection is exposed as a network context around the projection of the redex.  A silent
 step is never administrative: spine tightness makes the observer's `μ` an offer. -/
-theorem g_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem g_redex_label (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) {Θ : Choreo.PCtx} {T : Choreo.Ty}
     {M : Choreo} {r : PName} {P X : Proc} {l : Network.PLabel}
     (hT : TypedC F D Θ [] M T []) (hTight : SpineTight r [] M)
-    (hNF : NormalForm F D [] M) (hQ : ProjChoreo F D hWFF hWFD r [] M P)
+    (hNF : NormalForm F D [] M) (hQ : ProjChoreo F D r [] M P)
     (hStep : Network.ProcStep (projCEffSigs F) D_n P l X) :
     ∃ ctxM ΔM, M = ctxM.fill ΔM ∧ Steppable r [] ctxM ∧
       r ∈ pnChoreo (ctxM.boundVariables ++ []) ΔM ∧
       (∃ (netCtx : Network.EvalCtx) (Qδ : Proc), P = netCtx.fill Qδ ∧
-        ProjChoreo F D hWFF hWFD r (ctxM.boundVariables ++ []) ΔM Qδ) ∧
+        ProjChoreo F D r (ctxM.boundVariables ++ []) ΔM Qδ) ∧
       (∀ q c, l = .sendL q c → ΔM = .app (.com r q) (.val (.const c r))) ∧
       (∀ q c, l = .recvL q c → ∃ m2, ΔM = .app (.com q r) m2 ∧
         ((∃ c', m2 = .val (.const c' q)) ∨ r ∉ pnChoreo (ctxM.boundVariables ++ []) m2)) ∧
@@ -92,7 +91,7 @@ theorem g_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         (AdminAt (ctxM.boundVariables ++ []) r ΔM ∧ q' ∈ Choreff.Choreo.pnCore ΔM)) ∧
       (l = .silent → ∃ ps ΔM', ChoreoRed F D (ctxM.boundVariables ++ []) ΔM (.parts ps) ΔM' ∧
         r ∈ ps) := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   have hr : r ∈ pnChoreo [] M := by
     by_contra hc
     exact (Prophecy.ProcStep.source_not_isVal hStep) (by
@@ -104,15 +103,15 @@ theorem g_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     exact absurd (proj_ansStack_isVal r as hOK hQ) (Prophecy.ProcStep.source_not_isVal hStep)
   have hNotNorm : ¬∃ m, ChoreoRed F D (ctx.boundVariables ++ []) Δ .norm m := by
     simpa [List.append_nil] using hNF ctx Δ rfl
-  have hΓ : ∀ t ∈ ([] : Choreo.TyCtx), Choreo.TyEffNodup t := by simp
+  have hΓ : Choreo.WFTyCtx [] := by simp
   obtain ⟨Θ', T', ē', -, hTΔ, hbv⟩ := Choreo.TypedC.decompose_fill hWFF hWFD hΓ hT
-  have hΓ' : ∀ t ∈ ctx.boundVariables ++ [], Choreo.TyEffNodup t := by
-    intro t ht; simp only [List.append_nil] at ht; exact hbv t ht
-  obtain ⟨Qδ, hQδ⟩ := proj_evalCtx_hole ctx hΓ hT hQ
+  have hΓ' : Choreo.WFTyCtx (ctx.boundVariables ++ []) :=
+    Choreo.WFTyCtx.append hbv Choreo.WFTyCtx.nil
+  obtain ⟨Qδ, hQδ⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT hQ
   have hrΔ : r ∈ pnChoreo (ctx.boundVariables ++ []) Δ := by
     simpa [List.append_nil] using
       hRedex.mem_pn (by simpa [List.append_nil] using hNotNorm)
-  obtain ⟨netCtx, -, hCtx⟩ := proj_evalCtx (projCEffSigs F) D_n hWFDn hΓ hT
+  obtain ⟨netCtx, -, hCtx⟩ := proj_evalCtx hWFF hWFD (projCEffSigs F) D_n hWFDn hΓ hT
     (hStp.toA (SpineTight.fill r ctx [] Δ hTight).1) hQ
   obtain ⟨nf, hnf, hIn, -⟩ := hCtx Δ P Θ T [] hT hQ
   have hfill : P = netCtx.fill nf := by
@@ -148,7 +147,7 @@ theorem g_redex_label (hDn : IsProjProcDefs F D hWFF hWFD D_n)
 
 /-- **The successor of a `.parts` step, with the network step at a chosen participant**,
 for catch-up: the process whose run is being consumed is the one that steps. -/
-theorem successor_at (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem successor_at (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {ctx : EvalCtx} {m m' : Choreo}
     {qs : Finset PName} {p : PName}
@@ -156,20 +155,20 @@ theorem successor_at (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m (.parts qs) m') (hp : p ∈ qs)
     (hStp : Steppable p [] ctx) :
     TypedC F D Θ [] (ctx.fill m') T ē ∧
-      (∀ r Q, ProjChoreo F D hWFF hWFD r [] (ctx.fill m) Q →
-        ∃ Q', ProjChoreo F D hWFF hWFD r [] (ctx.fill m') Q') ∧
-      ∀ N₁ N₂, Projection F D hWFF hWFD Θ (ctx.fill m) N₁ →
-        Projection F D hWFF hWFD Θ (ctx.fill m') N₂ →
+      (∀ r Q, ProjChoreo F D r [] (ctx.fill m) Q →
+        ∃ Q', ProjChoreo F D r [] (ctx.fill m') Q') ∧
+      ∀ N₁ N₂, Projection F D Θ (ctx.fill m) N₁ →
+        Projection F D Θ (ctx.fill m') N₂ →
         ∃ P Y, N₁.lookup p = some P ∧ Network.ProcStep (projCEffSigs F) D_n P .silent Y ∧
           Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-            (fun r => (projTy T r, projEffRow ē r)) (N₁.insert p Y) N₂ := by
+            (fun r => (projTy T r, projEffSet ē r)) (N₁.insert p Y) N₂ := by
   have hps : pnChoreo [] (ctx.fill m) ⊆ Θ := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hM.1).1
   have hStep : Choreo.ChoreoStep F D [] (ctx.fill m) .tau (ctx.fill m') :=
     .tau p qs ctx m m' hRed hp hStp
   have hT' := Choreo.ChoreoStep.preservation hWFF hWFD (by simp) _ _ _ hM.1 hStep
   have hStpA := hStp.toA (SpineTight.fill p ctx [] m (hM.2 p)).1
-  exact ⟨hT', fun r Q hQ => proj_step_preserves (by simp) hDn.2.1 hM.1 hStep hQ,
-    fun N₁ N₂ h1 h2 => projection_completeness_parts_at hDn hWFFn hM.1 hRed
+  exact ⟨hT', fun r Q hQ => proj_step_preserves hWFF hWFD (by simp) hDn.2.1 hM.1 hStep hQ,
+    fun N₁ N₂ h1 h2 => projection_completeness_parts_at hWFF hWFD hDn hWFFn hM.1 hRed
       (stepRetTight_of_typed (M' := ctx.fill m') hWFF hWFD hM.1 ctx m m' _ rfl rfl) hp hStpA
       h1 h2 hps⟩
 
@@ -215,15 +214,15 @@ theorem sel_vs_admin {ctxP ctxQ : EvalCtx} {m' mH : Choreo} {H : Choreo.CHandler
 
 /-- **Projection soundness for `com`**: a `com p q` step of the official term's projection is
 matched by a `com p q` step of the official term. -/
-theorem projection_soundness_com (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem projection_soundness_com (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network} {p q : PName}
     (hM : GOfficial F D Θ T [] M) (hNF : NormalForm F D [] M)
-    (hV : Projection F D hWFF hWFD Θ M N₁)
+    (hV : Projection F D Θ M N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ (.com p q) Ñ) :
     ∃ M', Choreo.ChoreoStep F D [] M (.com p q) M' ∧
-      GRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
+      GRel F D D_n Θ T [] M' Ñ := by
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   cases hStep with
   | com p q ctx1 ctx2 P1 P1' P2 P2' _ c h1 h2 hRed1 hRed2 =>
       have hQp := (hV.lookup_some h1).2
@@ -233,9 +232,9 @@ theorem projection_soundness_com (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       have hPS2 : Network.ProcStep (projCEffSigs F) D_n (ctx2.fill P2) (.recvL p c)
           (ctx2.fill P2') := .step _ _ _ _ hRed2
       obtain ⟨ctxP, ΔP, hMeqP, hStpP, -, -, cs1, -, -, -, -⟩ :=
-        g_redex_label hDn hWFFn hM.1 (hM.2 p) hNF hQp hPS1
+        g_redex_label hWFF hWFD hDn hWFFn hM.1 (hM.2 p) hNF hQp hPS1
       obtain ⟨ctxQ, ΔQ, hMeqQ, hStpQ, -, -, -, cs2, -, -, -⟩ :=
-        g_redex_label hDn hWFFn hM.1 (hM.2 q) hNF hQq hPS2
+        g_redex_label hWFF hWFD hDn hWFFn hM.1 (hM.2 q) hNF hQq hPS2
       have hΔP := cs1 q c rfl
       obtain ⟨m2, hΔQ, hdisj⟩ := cs2 p c rfl
       subst hΔP
@@ -288,7 +287,7 @@ theorem projection_soundness_com (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       · subst hsq
         rw [Finmap.lookup_insert] at hY
         cases hY
-        obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active (μ := .recvL p c) hDn hWFFn hM.1 hRedM
+        obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .recvL p c) hDn hWFFn hM.1 hRedM
           (hStpQ.toA (SpineTight.fill s ctxP [] _ (hM.2 s)).1) (by simp [pnChoreo, pnVal])
           (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_com_redex hQa hQb).2.1 rfl), .refl _⟩) hQq
         have hdet := (Network.ProcStep.det hWFFn hWFDn hPS2 hY' (Bisim.ProjChoreo.nd hQq).offerNodup).2 rfl
@@ -298,14 +297,14 @@ theorem projection_soundness_com (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         · subst hsp
           rw [Finmap.lookup_insert] at hY
           cases hY
-          obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active (μ := .sendL q c) hDn hWFFn hM.1 hRedM
+          obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .sendL q c) hDn hWFFn hM.1 hRedM
             (hStpP.toA (SpineTight.fill s ctxP [] _ (hM.2 s)).1) (by simp [pnChoreo, pnVal])
             (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_com_redex hQa hQb).1 rfl).2, .refl _⟩) hQp
           have hdet := (Network.ProcStep.det hWFFn hWFDn hPS1 hY'
             (Bisim.ProjChoreo.nd hQp).offerNodup).2 rfl
           exact ⟨Q'', hQ'', hdet ▸ hc⟩
         · rw [Finmap.lookup_insert_of_ne _ hsp] at hY
-          exact g_passive hDn hWFFn hM.1 hRedM
+          exact g_passive hWFF hWFD hDn hWFFn hM.1 hRedM
             (fun _ {_ _ _ _ _} _ _ hQa hQb => by
               rw [(proj_com_redex (D_n := D_n) hQa hQb).2.2 hsp hsq]; exact .refl _)
             (hV.lookup_some hY).2
@@ -313,16 +312,16 @@ theorem projection_soundness_com (hDn : IsProjProcDefs F D hWFF hWFD D_n)
 
 /-- **Projection soundness for `sel`**: a `sel p q l` step of the official term's projection is
 matched by a `sel p q l` step of the official term. -/
-theorem projection_soundness_sel (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem projection_soundness_sel (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network} {p q : PName}
     {l : BrLabel}
     (hM : GOfficial F D Θ T [] M) (hNF : NormalForm F D [] M)
-    (hV : Projection F D hWFF hWFD Θ M N₁)
+    (hV : Projection F D Θ M N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ (.sel p q l) Ñ) :
     ∃ M', Choreo.ChoreoStep F D [] M (.sel p q l) M' ∧
-      GRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
+      GRel F D D_n Θ T [] M' Ñ := by
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   cases hStep with
   | select p q ctx1 ctx2 P1 P1' P2 P2' _ l h1 h2 hRed1 hRed2 =>
       have hQp := (hV.lookup_some h1).2
@@ -332,9 +331,9 @@ theorem projection_soundness_sel (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       have hPS2 : Network.ProcStep (projCEffSigs F) D_n (ctx2.fill P2) (.offerL p l)
           (ctx2.fill P2') := .step _ _ _ _ hRed2
       obtain ⟨ctxP, ΔP, hMeqP, hStpP, -, -, -, -, cs1, -, -⟩ :=
-        g_redex_label hDn hWFFn hM.1 (hM.2 p) hNF hQp hPS1
+        g_redex_label hWFF hWFD hDn hWFFn hM.1 (hM.2 p) hNF hQp hPS1
       obtain ⟨ctxQ, ΔQ, hMeqQ, hStpQ, -, -, -, -, -, cs2, -⟩ :=
-        g_redex_label hDn hWFFn hM.1 (hM.2 q) hNF hQq hPS2
+        g_redex_label hWFF hWFD hDn hWFFn hM.1 (hM.2 q) hNF hQq hPS2
       obtain ⟨m, hΔP⟩ := cs1 q l rfl
       subst hΔP
       have hEqM : ctxP.fill (.select p q l m) = ctxQ.fill ΔQ := by rw [← hMeqP, ← hMeqQ]
@@ -353,7 +352,7 @@ theorem projection_soundness_sel (hDn : IsProjProcDefs F D hWFF hWFD D_n)
       · subst hsq
         rw [Finmap.lookup_insert] at hY
         cases hY
-        obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active (μ := .offerL p l) hDn hWFFn hM.1 hRedM
+        obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .offerL p l) hDn hWFFn hM.1 hRedM
           (hStpQ.toA (SpineTight.fill s ctxP [] _ (hM.2 s)).1) (by simp [pnChoreo])
           (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_sel_redex hQa hQb).2.1 rfl), .refl _⟩) hQq
         have hdet := (Network.ProcStep.det hWFFn hWFDn hPS2 hY' (Bisim.ProjChoreo.nd hQq).offerNodup).2 rfl
@@ -363,14 +362,14 @@ theorem projection_soundness_sel (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         · subst hsp
           rw [Finmap.lookup_insert] at hY
           cases hY
-          obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active (μ := .selectL q l) hDn hWFFn hM.1 hRedM
+          obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .selectL q l) hDn hWFFn hM.1 hRedM
             (hStpP.toA (SpineTight.fill s ctxP [] _ (hM.2 s)).1) (by simp [pnChoreo])
             (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_sel_redex hQa hQb).1 rfl).2, .refl _⟩) hQp
           have hdet := (Network.ProcStep.det hWFFn hWFDn hPS1 hY'
             (Bisim.ProjChoreo.nd hQp).offerNodup).2 rfl
           exact ⟨Q'', hQ'', hdet ▸ hc⟩
         · rw [Finmap.lookup_insert_of_ne _ hsp] at hY
-          exact g_passive hDn hWFFn hM.1 hRedM
+          exact g_passive hWFF hWFD hDn hWFFn hM.1 hRedM
             (fun _ {_ _ _ _ _} _ _ hQa hQb => by
               rw [(proj_sel_redex (D_n := D_n) hQa hQb).2.2 hsp hsq]; exact .refl _)
             (hV.lookup_some hY).2
@@ -378,11 +377,11 @@ theorem projection_soundness_sel (hDn : IsProjProcDefs F D hWFF hWFD D_n)
 
 /-- The projection of the official term is `SelectCoherent` (`soundness`'s
 premise): the selecting and the offering process agree on the redex. -/
-theorem g_selectCoherent (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem g_selectCoherent (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ : Network.Network}
     (hM : GOfficial F D Θ T [] M) (hNF : NormalForm F D [] M)
-    (hV : Projection F D hWFF hWFD Θ M N₁) :
+    (hV : Projection F D Θ M N₁) :
     Prophecy.SelectCoherent (projCEffSigs F) D_n N₁ := by
   intro p q l X Y ctx brs hX hSel hQ
   have hQq := (hV.lookup_some hQ).2
@@ -392,10 +391,10 @@ theorem g_selectCoherent (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   have hStepQ : Network.ProcStep (projCEffSigs F) D_n (ctx.fill (.offer p brs)) (.offerL p l')
       (ctx.fill body) := .step _ _ ctx _ (.offer p l' brs body hmem)
   obtain ⟨ctxP, ΔP, hMeqP, hStpP, -, -, -, -, cs1, -, -⟩ :=
-    g_redex_label hDn hWFFn hM.1 (hM.2 p) hNF hQp hSel
+    g_redex_label hWFF hWFD hDn hWFFn hM.1 (hM.2 p) hNF hQp hSel
   obtain ⟨m, rfl⟩ := cs1 q l rfl
   obtain ⟨ctxQ, ΔQ, hMeqQ, hStpQ, -, -, -, -, -, cs2, -⟩ :=
-    g_redex_label hDn hWFFn hM.1 (hM.2 q) hNF hQq hStepQ
+    g_redex_label hWFF hWFD hDn hWFFn hM.1 (hM.2 q) hNF hQq hStepQ
   have hEqM : ctxP.fill (.select p q l m) = ctxQ.fill ΔQ := by rw [← hMeqP, ← hMeqQ]
   have cs2' := (cs2 p l' rfl).imp_right (fun h => h.resolve_right (by
     rintro ⟨⟨mH, H, rfl, -, hqm⟩, hpH⟩
@@ -411,24 +410,24 @@ theorem g_selectCoherent (hDn : IsProjProcDefs F D hWFF hWFD D_n)
 
 /-- **Projection soundness for `τ`**: a silent step of the official term's projection is matched by a
 `.tau` step of the official term, related at its successor. -/
-theorem projection_soundness_tau (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem projection_soundness_tau (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network}
     (hM : GOfficial F D Θ T [] M) (hNF : NormalForm F D [] M)
-    (hV : Projection F D hWFF hWFD Θ M N₁)
+    (hV : Projection F D Θ M N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ .silent Ñ) :
-    ∃ M', Choreo.ChoreoStep F D [] M .tau M' ∧ GRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
+    ∃ M', Choreo.ChoreoStep F D [] M .tau M' ∧ GRel F D D_n Θ T [] M' Ñ := by
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   cases hStep with
   | tau r netCtx P P' _ hLk hRed =>
       have hQ := (hV.lookup_some hLk).2
       have hPS : Network.ProcStep (projCEffSigs F) D_n (netCtx.fill P) .silent (netCtx.fill P') :=
         .step P P' netCtx .silent hRed
       obtain ⟨ctxM, ΔM, hMeq, hStp, -, -, -, -, -, -, c5⟩ :=
-        g_redex_label hDn hWFFn hM.1 (hM.2 r) hNF hQ hPS
+        g_redex_label hWFF hWFD hDn hWFFn hM.1 (hM.2 r) hNF hQ hPS
       obtain ⟨ps, ΔM', hRedM, hps⟩ := c5 rfl
       subst hMeq
-      obtain ⟨-, hProj, hComp⟩ := successor_at hDn hWFFn hM hRedM hps hStp
+      obtain ⟨-, hProj, hComp⟩ := successor_at hWFF hWFD hDn hWFFn hM hRedM hps hStp
       obtain ⟨N₂, hV₂⟩ := Projection.exists (M := ctxM.fill ΔM') Θ (fun s hs => by
         obtain ⟨Ps, hPs⟩ := hV.exists_lookup hs
         exact hProj s Ps (hV.lookup_some hPs).2)
@@ -447,50 +446,50 @@ The `⇝*` is needed: an early handler return at a participant with no part left
 body is matched by `retEarly`, which peels the `handle` into a `let` for every participant;
 those still in the body catch up by `handleRet`.  The normal-form hypothesis is discharged
 downstream by normalization and `Prophecy.soundness` (`weak_bisim_sound`). -/
-theorem projection_soundness (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem projection_soundness (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N₁ Ñ : Network.Network}
     {μ : Network.NLabel}
     (hM : GOfficial F D Θ T [] M) (hNF : NormalForm F D [] M)
-    (hV : Projection F D hWFF hWFD Θ M N₁)
+    (hV : Projection F D Θ M N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ μ Ñ) :
     ∃ (μc : Choreo.EvalLabel) (M' : Choreo), μc.toNLabel = μ ∧
-      Choreo.ChoreoStep F D [] M μc M' ∧ GRel F D hWFF hWFD D_n Θ T [] M' Ñ := by
+      Choreo.ChoreoStep F D [] M μc M' ∧ GRel F D D_n Θ T [] M' Ñ := by
   cases μ with
   | silent =>
-      obtain ⟨M', h1, h2⟩ := projection_soundness_tau hDn hWFFn hM hNF hV hStep
+      obtain ⟨M', h1, h2⟩ := projection_soundness_tau hWFF hWFD hDn hWFFn hM hNF hV hStep
       exact ⟨.tau, M', rfl, h1, h2⟩
   | com p q =>
-      obtain ⟨M', h1, h2⟩ := projection_soundness_com hDn hWFFn hM hNF hV hStep
+      obtain ⟨M', h1, h2⟩ := projection_soundness_com hWFF hWFD hDn hWFFn hM hNF hV hStep
       exact ⟨.com p q, M', rfl, h1, h2⟩
   | sel p q l =>
-      obtain ⟨M', h1, h2⟩ := projection_soundness_sel hDn hWFFn hM hNF hV hStep
+      obtain ⟨M', h1, h2⟩ := projection_soundness_sel hWFF hWFD hDn hWFFn hM hNF hV hStep
       exact ⟨.sel p q l, M', rfl, h1, h2⟩
 
 /-- **Soundness with handlers**: a step of a related network is matched by a choreography
 step (related at its successor), or, silent, absorbed.  The side conditions are
 `soundness`'s: the step's result is typed, and offers in evaluation position have
 distinct labels. -/
-theorem g_soundness_rel (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem g_soundness_rel (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N N' : Network.Network}
     {μ : Network.NLabel}
     (hM : GOfficial F D Θ T [] M) (hNF : NormalForm F D [] M)
-    (hR : GRel F D hWFF hWFD D_n Θ T [] M N)
+    (hR : GRel F D D_n Θ T [] M N)
     (hStep : Network.NetStep (projCEffSigs F) D_n N μ N')
     (hTy : ∀ r P, N'.lookup r = some P →
-      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffRow [] r))
+      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffSet [] r))
     (hNodup : ∀ r P, N.lookup r = some P → Prophecy.OfferNodup P) :
-    (μ = .silent ∧ GRel F D hWFF hWFD D_n Θ T [] M N') ∨
+    (μ = .silent ∧ GRel F D D_n Θ T [] M N') ∨
     ∃ (μc : Choreo.EvalLabel) (M' : Choreo), μc.toNLabel = μ ∧
-      Choreo.ChoreoStep F D [] M μc M' ∧ GRel F D hWFF hWFD D_n Θ T [] M' N' := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
+      Choreo.ChoreoStep F D [] M μc M' ∧ GRel F D D_n Θ T [] M' N' := by
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   obtain ⟨N₁, hV⟩ := hR.projection
-  have hCoh := g_selectCoherent hDn hWFFn hM hNF hV
+  have hCoh := g_selectCoherent hWFF hWFD hDn hWFFn hM hNF hV
   rcases Prophecy.soundness hWFFn hWFDn (hR.toStar hV) hStep hTy hNodup hCoh with
     ⟨rfl, hStar⟩ | ⟨Ñ, hNS, hStar⟩
   · exact Or.inl ⟨rfl, GRel.pre hStar (GRel.ofProjection hV)⟩
-  · obtain ⟨μc, M', hlbl, hstep, hrel⟩ := projection_soundness hDn hWFFn hM hNF hV hNS
+  · obtain ⟨μc, M', hlbl, hstep, hrel⟩ := projection_soundness hWFF hWFD hDn hWFFn hM hNF hV hNS
     exact Or.inr ⟨μc, M', hlbl, hstep, GRel.pre hStar hrel⟩
 
 end GSoundH

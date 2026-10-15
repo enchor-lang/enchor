@@ -13,14 +13,14 @@ lemma TypedN.pn_subset_pctx
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ : Ty) (ē : List Effect)
     (h : TypedN F D Θ Γ P τ ē) :
-    pnTy τ ⊆ Θ ∧ pnEffRow ē ⊆ Θ := by
+    pnTy τ ⊆ Θ ∧ pnEffSet ē ⊆ Θ := by
   induction h with
-  | bot Γ => exact ⟨by simp [pnTy], by simp [pnEffRow]⟩
-  | var Γ x t hx hPn => exact ⟨hPn, by simp [pnEffRow]⟩
-  | const Γ c => exact ⟨by simp [pnTy], by simp [pnEffRow]⟩
-  | send Γ p τ hp hPn => exact ⟨by simpa [pnTy, pnEffRow] using hPn, by simp [pnEffRow]⟩
-  | recv Γ p τ hp hPn => exact ⟨by simpa [pnTy, pnEffRow] using hPn, by simp [pnEffRow]⟩
-  | abs Γ τ τ' ē body hBody hPn => exact ⟨hPn, by simp [pnEffRow]⟩
+  | bot Γ => exact ⟨by simp [pnTy], by simp [pnEffSet]⟩
+  | var Γ x t hx hPn => exact ⟨hPn, by simp [pnEffSet]⟩
+  | const Γ c => exact ⟨by simp [pnTy], by simp [pnEffSet]⟩
+  | send Γ p τ hp hPn => exact ⟨by simpa [pnTy, pnEffSet] using hPn, by simp [pnEffSet]⟩
+  | recv Γ p τ hp hPn => exact ⟨by simpa [pnTy, pnEffSet] using hPn, by simp [pnEffSet]⟩
+  | abs Γ τ τ' ē body hBody hPn => exact ⟨hPn, by simp [pnEffSet]⟩
   | app Γ P1 P2 τ τ' ē hP1 hP2 ihP1 ihP2 =>
       simp only [pnTy] at ihP1
       exact ⟨Finset.Subset.trans Finset.subset_union_right
@@ -35,7 +35,7 @@ lemma TypedN.pn_subset_pctx
         obtain ⟨l, P0⟩ := hd
         exact ihBrs l P0 List.mem_cons_self
   | mu Γ τk τ ē P _ _ _ _ ih => exact ih
-  | fix Γ τ τ' ē body hBody hPn => exact ⟨hPn, by simp [pnEffRow]⟩
+  | fix Γ τ τ' ē body hBody hPn => exact ⟨hPn, by simp [pnEffSet]⟩
   | call Γ f ps qs τ ē body hDef hLen hNodup hIn =>
       have hWF := hWFD.2 _ hDef
       have hpsTheta : ps.toFinset ⊆ Θ := fun x hx => hIn x (List.mem_toFinset.mp hx)
@@ -47,7 +47,7 @@ lemma TypedN.pn_subset_pctx
       have hWFsig := hWFF.2 sig hSig
       refine ⟨(procsub_in_ty sig.params eff.params sig.retType hLen.symm
         hWFsig.2.2).trans hPs, ?_⟩
-      simp only [pnEffRow, List.foldl_cons, List.foldl_nil, Finset.empty_union, pnEff]
+      simp only [pnEffSet, List.foldl_cons, List.foldl_nil, Finset.empty_union, pnEff]
       exact hPs
   | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       exact ⟨(TySub.pn_both Θ hTySub).2, hEffSub.2⟩
@@ -227,7 +227,7 @@ lemma TypedN.inv_call
     (hM : TypedN F D Θ Γ (.call f ps) τ ē) :
     ∃ qs τ' ē' body, ⟨f, qs, τ', ē', body⟩ ∈ D ∧ ps.length = qs.length ∧ ps.Nodup ∧
       (∀ p, p ∈ ps → p ∈ Θ) ∧
-      TySub Θ (substPNamesTy qs ps τ') τ ∧ EffRow.Sub Θ (substPNamesEffRow qs ps ē') ē := by
+      TySub Θ (substPNamesTy qs ps τ') τ ∧ EffSet.Sub Θ (substPNamesEffSet qs ps ē') ē := by
   generalize h : (Proc.call f ps) = M at hM
   induction hM generalizing ps with
   | call Γ f' ps' qs τ' ē' body hDef hLen hNodup hIn =>
@@ -277,7 +277,7 @@ lemma TypedN.inv_handle
     (Θ : PCtx) (Γ : TyCtx) (P : Proc) (h : Handler) (τ : Ty) (ē : List Effect)
     (hM : TypedN F D Θ Γ (.handle P h) τ ē) :
     ∃ (τ0 : Ty) (ē0 : List Effect) (qs : List PName) (sig : EffSig),
-      TySub Θ τ0 τ ∧ EffRow.Sub Θ ē0 ē ∧
+      TySub Θ τ0 τ ∧ EffSet.Sub Θ ē0 ē ∧
       sig ∈ F ∧ sig.name = h.eff.name ∧ sig.params = qs ∧
       h.eff.params.length = qs.length ∧ h.eff.params.Nodup ∧
       h.effVarTy = substPNamesTy qs h.eff.params sig.argType ∧

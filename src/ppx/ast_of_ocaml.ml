@@ -76,10 +76,6 @@ type handler_branch_type =
     fresh type instantiation, allowing it to be used in different type contexts. *)
 let lident_ctor () = pexp_construct (lident __) none
 
-(** Matches a simple Lident identifier, capturing its name.
-    Currently unused; kept alongside {!lident_ctor} for symmetry. *)
-let lident_ident () = pexp_ident (lident __)
-
 (** Matches a parameter pattern, capturing its pattern. *)
 let p_param () = pparam_val nolabel none __
 
@@ -212,9 +208,6 @@ let deconstruct_at_ext (expr : expression) : (string * expression) option =
     end
   | _  -> 
     match get_at_attribute expr.pexp_attributes, expr.pexp_desc with
-    (* at attribute can only be applied to constant expressions or unit constructor *)
-    (* | Some proc, Pexp_constant _ 
-    | Some proc, Pexp_construct ({ txt = Lident "()"; _ }, None) ->  *)
     | Some proc, _ ->
       let expr_without_at = { expr with pexp_attributes = List.filter (fun attr -> attr.attr_name.txt <> "at") expr.pexp_attributes } in
       Some (proc, expr_without_at)
@@ -293,15 +286,30 @@ let deconstruct_ctor_app (expr : expression) : (string * string list * expressio
         | _ -> Some (ctor_name, procs, [val_arg]))
       | None -> None)
 
+(** Name given to a continuation written [_]. The handler body cannot refer
+    to it. *)
+let wildcard_cont = "_choreff_cont"
+
+(** The continuation name shared by a handler's effect cases: the first one
+    that is not [_], or [wildcard_cont] if all are. A case that writes [_] does
+    not use its continuation, so it is compatible with any name. *)
+let common_cont_name (conts : string list) : string =
+  match List.find_opt (fun c -> c <> wildcard_cont) conts with
+  | Some c -> c
+  | None -> wildcard_cont
+
 let deconstruct_match_with (expr: expression) =
   match expr.pexp_desc with
   | Pexp_match (body, cases) ->
     let parsed_cases =
       List.map (fun cs ->
         let pat, case_expr = cs.pc_lhs, cs.pc_rhs in
-          (* Effect handler case: (effect (Eff arg), cont) [@procs (P, Q)] *)
+          (* Effect handler case: (effect (Eff arg), cont) [@procs (P, Q)].
+             An unused continuation may be written [_]; it gets a name that
+             the handler body cannot refer to. *)
           parse (ppat_attributes __
-              (ppat_effect (ppat_construct (lident __) (some (nil ** __))) (ppat_var __))) pat.ppat_loc pat
+              (ppat_effect (ppat_construct (lident __) (some (nil ** __)))
+                 (ppat_var __ ||| map0 ppat_any ~f:wildcard_cont))) pat.ppat_loc pat
             (fun attrs eff_name eff_arg cont ->
               match get_procs_attribute attrs with
               | Some proc_args -> Some (Handle (eff_name, proc_args, eff_arg, cont, case_expr, (get_multishot_attribute attrs)))
@@ -368,7 +376,6 @@ type choreff_adt_def = {
 (** [extract_procs_from_param param] returns [Some procs] if [param] looks like
     a process-name pattern [(A, B)] or a single name [A]. *)
 let extract_procs_from_param (param : function_param) : string list option =
-(* let p_procs = ppat_tuple (many (alt (ppat_var __) (ppat_construct (lident __) none))) in *)
   parse (p_param ()) param.pparam_loc param
     ~on_error:(fun () -> None)
     (fun pat -> 
@@ -441,21 +448,6 @@ let vb_to_choreff_def (loc : location) (vb : value_binding) : choreff_def =
   let def_effects = get_effects_attribute vb.pvb_attributes in
   { def_name; def_procs; def_params; def_ret_type; def_ret_proc; def_body; def_loc = loc; def_effects }
 
-
-(** [deconstruct_let_choreff_group stri] parses the payload of
-    [let%choreff (rec)? f ... (and g ...)*] and returns the list of
-    {!choreff_def} values — one per binding.
-    Raises {!Parse_error} on malformed input.
-
-    Currently unused: {!choreff_ppx} routes both [let%choreff] and
-    [[%%choreff ...]] through {!deconstruct_choreff_module}, whose
-    [ChoreffDefs] case does the same job. *)
-let deconstruct_let_choreff_group (stri : structure_item) : rec_flag * choreff_def list =
-  match stri.pstr_desc with
-  | Pstr_value (_, []) -> raise (Parse_error "Choreff: empty binding group")
-  | Pstr_value (flag, bindings) ->
-    (flag, List.map (vb_to_choreff_def stri.pstr_loc) bindings)
-  | _ -> raise (Parse_error "Choreff: expected a value binding")
 
 (* ------------------------------------------------------------------ *)
 (** {1 Module-level [%%choreff] deconstruction} *)

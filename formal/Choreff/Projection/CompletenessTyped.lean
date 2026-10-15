@@ -15,8 +15,7 @@ namespace Choreff
 
 open Choreo (pnChoreo ChoreoRed)
 
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {D_n : List Network.ProcDef}
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List Network.ProcDef}
 
 /-- Every step of a typed choreography satisfies `StepRetTight`. -/
 theorem stepRetTight_of_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
@@ -30,22 +29,22 @@ theorem stepRetTight_of_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcD
     (by simpa using hBv) hHole hs
 
 /-- **Projection completeness, premise-free for typed choreographies.** -/
-theorem projection_completeness_typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem projection_completeness_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M₁ M₂ : Choreo.Choreo}
     {μ : Choreo.EvalLabel} {ps : Finset PName} {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] M₁ T ē) (hStep : Choreo.ChoreoStep F D [] M₁ μ M₂)
-    (hN₁ : Projection F D hWFF hWFD ps M₁ N₁) (hN₂ : Projection F D hWFF hWFD ps M₂ N₂)
+    (hN₁ : Projection F D ps M₁ N₁) (hN₂ : Projection F D ps M₂ N₂)
     (hps : pnChoreo [] M₁ ⊆ ps) :
     (∃ N', Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel N' ∧
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-        (fun r => (projTy T r, projEffRow ē r)) N' N₂) ∨
+        (fun r => (projTy T r, projEffSet ē r)) N' N₂) ∨
     (μ = .tau ∧
       (∃ (ctx : Choreo.EvalCtx) (m m' : Choreo.Choreo),
         M₁ = ctx.fill m ∧ ChoreoRed F D (ctx.boundVariables ++ []) m .norm m') ∧
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-        (fun r => (projTy T r, projEffRow ē r)) N₁ N₂) :=
-  projection_completeness hDn hWFFn hT hStep hN₁ hN₂ hps
+        (fun r => (projTy T r, projEffSet ē r)) N₁ N₂) :=
+  projection_completeness hWFF hWFD hDn hWFFn hT hStep hN₁ hN₂ hps
     (Choreo.TypedC.tightC hWFF hWFD hT) (stepRetTight_of_typed hWFF hWFD hT)
 
 end Choreff

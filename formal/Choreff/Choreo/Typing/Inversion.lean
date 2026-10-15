@@ -11,7 +11,7 @@ namespace Choreff.Choreo
 -- TypedC.inv_app: invert TypedC for an application.
 -- Returns: ∃ t ps, m1 : (t →_ps^ē τ) | ē  ∧  m2 : t | ē
 lemma TypedC.inv_app
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (hM : TypedC F D Θ Γ (.app v m) τ ē) :
     ∃ t ps ē₁, TypedC F D Θ Γ (.val v) (.arrow t ps ē₁ τ) ē ∧ ē₁ ⊆ ē ∧
       TypedC F D Θ Γ m t ē := by
@@ -31,11 +31,11 @@ lemma TypedC.inv_app
       exact ⟨⟨⟨h.1.1.1, h.1.1.2⟩, hTyPn⟩, h.2⟩
     have hPnEq : pnTy (t'.arrow ps' ēl t₁) = pnTy (t'.arrow ps' ēl t₂) := by
       simp only [pnTy]; rw [hTySub.pnTy_eq]
-    have hWFm1' := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm1' hΓ
-    have hWFm2' := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm2' hΓ
+    have hWFm1' := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm1' hΓ
+    have hWFm2' := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm2' hΓ
     have hT'Θ : pnTy t' ⊆ Θ := (TypedC.pn_subset_pctx hWFF hWFD hm2').2.1
     simp only [TyEffNodup] at hWFm1'
-    have hElSub : EffRow.Sub Θ ēl ēl := by
+    have hElSub : EffSet.Sub Θ ēl ēl := by
       refine ⟨?_, List.Subset.refl _, hWFm1'.1.1⟩
       have h := hm1Pn.2.1
       simp only [Finset.union_subset_iff] at h
@@ -76,18 +76,18 @@ lemma TypedC.inv_ite
 lemma TypedC.inv_letIn
     -- (F : List CEffSig) (D : List CProcDef)
     -- (Θ : PCtx) (Γ : TyCtx) (t : Ty) (m1 m2 : Choreo) (τ₂ : Ty) (ē : List Effect)
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (hM : TypedC F D Θ Γ (.letIn t m1 m2) τ₂ ē) :
     pnTy t ⊆ Θ ∧ TyEffNodup t ∧ TypedC F D Θ Γ m1 t ē ∧ TypedC F D Θ (t :: Γ) m2 τ₂ ē := by
   generalize h : (Choreo.letIn t m1 m2) = M at hM
   induction hM generalizing t m1 m2 with
-  | letIn _ _ _ _ _ _ _ ht hm1 hm2 =>
+  | letIn _ _ _ _ _ _ _ hm1 hm2 =>
     simp only [Choreo.letIn.injEq] at h; obtain ⟨rfl, rfl, rfl⟩ := h
-    have hWFt := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm1 hΓ
-    exact ⟨ht, hWFt.1, hm1, hm2⟩
+    have hWFt := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm1 hΓ
+    exact ⟨(hm1.pn_subset_pctx hWFF hWFD).2.1, hWFt.1, hm1, hm2⟩
   | sub _ _ _ t₁ t₂ ē₁ ē₂ _ hTySub hEffSub ihInner =>
     obtain ⟨ht, hWFt, hm1', hm2'⟩ := ihInner hΓ h
-    have hWFm1' := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm1' hΓ
+    have hWFm1' := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm1' hΓ
     exact ⟨ht, hWFt,
       TypedC.sub _ _ _ _ _ _ _ hm1' (TySub.refl t ht hWFm1'.1) hEffSub,
       TypedC.sub _ _ _ _ _ _ _ hm2' hTySub hEffSub⟩
@@ -97,7 +97,7 @@ lemma TypedC.inv_letIn
 -- bound term.  This is what rules out the "let slack" of `PnTight.SlackSoundness`
 -- (an annotation mentioning `p` while `p ∉ pn(M₁)`).
 lemma letIn_annotation_tight
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (hM : TypedC F D Θ Γ (.letIn t m1 m2) τ ē) :
     pnTy t ⊆ pnChoreo Γ m1 :=
   pnTy_sub_pnChoreo hWFF hWFD (TypedC.inv_letIn hWFF hWFD hΓ hM).2.2.1
@@ -120,7 +120,7 @@ lemma TypedC.inv_sel
   | _ => simp at h
 
 -- TypedC.inv_handle: invert TypedC for a handle expression.
--- Returns the inner (pre-sub) structural decomposition with a TySub/EffRow.sub witness.
+-- Returns the inner (pre-sub) structural decomposition with a TySub/EffSet.sub witness.
 -- The result carries the inner result type t and effects ē₀ (with t ≤ τ, ē₀ ⊆ ē) so
 -- that the caller can use them with TypedEC.hdl and then wrap via TypedC.sub.
 --
@@ -133,10 +133,10 @@ lemma TypedC.inv_sel
 lemma TypedC.inv_handle
     -- (F : List CEffSig) (D : List CProcDef)
     -- (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler) (τ : Ty) (ē : List Effect)
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (hM : TypedC F D Θ Γ (.handle m h) τ ē) :
     ∃ (t : Ty) (ē₀ : List Effect) (qs rs : List PName) (sig : CEffSig),
-      TySub Θ t τ ∧ EffRow.Sub Θ ē₀ ē ∧
+      TySub Θ t τ ∧ EffSet.Sub Θ ē₀ ē ∧
       TyEffNodup h.effVarTy ∧ TyEffNodup h.retVarTy ∧ TyEffNodup h.contVarTy ∧
       sig ∈ F ∧ sig.name = h.eff.name ∧ sig.params = qs ∧
       h.eff.params.length = qs.length ∧ h.eff.params.Nodup ∧
@@ -152,15 +152,15 @@ lemma TypedC.inv_handle
       hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT =>
     have hTH := handler_pn_tight hWFF hWFD hSig hSigPs hLen hT1 hIn hEff hRet hm
     simp only [Choreo.handle.injEq] at heq; obtain ⟨rfl, rfl⟩ := heq
-    -- Extract pnTy t ⊆ Θ and pnEffRow ē ⊆ Θ from hTkPn and hTk
+    -- Extract pnTy t ⊆ Θ and pnEffSet ē ⊆ Θ from hTkPn and hTk
     have hTPn : pnTy t ⊆ Θ := by
       rw [hTk] at hTkPn; simp only [pnTy] at hTkPn
       exact Finset.Subset.trans (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left) hTkPn
-    have hEffPn : pnEffRow ē ⊆ Θ := by
+    have hEffPn : pnEffSet ē ⊆ Θ := by
       rw [hTk] at hTkPn; simp only [pnTy] at hTkPn
       exact Finset.Subset.trans Finset.subset_union_right hTkPn
-    have hWFm := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm hΓ
-    have hWFret := well_typed_tyEffNodup_effRowNodup hWFF hWFD hRet (by simp; exact ⟨hWFm.1, hΓ⟩)
+    have hWFm := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm hΓ
+    have hWFret := well_typed_tyEffNodup_effSetNodup hWFF hWFD hRet (by simp; exact ⟨hWFm.1, hΓ⟩)
     have hWFSig := hWFF.2 _ hSig
     have hWFtx : TyEffNodup (substPNamesTy qs h.eff.params sig.argType) := by
       have hWFarg := hWFSig.2.1
@@ -191,7 +191,7 @@ lemma TypedC.inv_call
     ∃ qs M τ' ē',
       { name := f, params := qs, body := M, ty := τ', effs := ē' } ∈ D
       ∧ ps.length = qs.length ∧ ps.Nodup
-      ∧ TySub Θ (substPNamesTy qs ps τ') τ ∧ EffRow.Sub Θ (substPNamesEffRow qs ps ē') ē := by
+      ∧ TySub Θ (substPNamesTy qs ps τ') τ ∧ EffSet.Sub Θ (substPNamesEffSet qs ps ē') ē := by
   generalize heq : (Choreo.call f ps) = M at hM
   induction hM with
   | call _ _ _ _ qs _ _ _ hDef hLen hNodup hPs =>
@@ -203,14 +203,14 @@ lemma TypedC.inv_call
       (Finset.Subset.trans (procsub_in_ty _ _ _ hLen hWFDef.2.2.2.1) hPs)
       (TyEffNodup.substPNames _ _ _ hNodup hLen hWFDef.2.2.2.1 hWFDef.2.2.2.2.2.1),
       ⟨Finset.Subset.trans (procsub_in_effrow _ _ _ hLen hWFDef.2.2.2.2.1) hPs, by simp,
-      effRowNodup_substPNames _ _ _ hNodup hLen hWFDef.2.2.2.2.1 hWFDef.2.2.2.2.2.2⟩⟩
+      effSetNodup_substPNames _ _ _ hNodup hLen hWFDef.2.2.2.2.1 hWFDef.2.2.2.2.2.2⟩⟩
   | sub _ _ _ t₁ t₂ ē₁ ē₂ _ hTySub hEffSub ihInner =>
     obtain ⟨qs, M, τ', ē', hDef, hLen, hNodup, hTySub', hEffSub'⟩ := ihInner heq
     exact ⟨qs, M, τ', ē', hDef, hLen, hNodup, TySub.trans _ _ _ hTySub' hTySub, ⟨hEffSub.1, List.Subset.trans hEffSub'.2.1 hEffSub.2.1, hEffSub.2.2⟩⟩
   | _ => simp at heq
 
 lemma TypedC.inv_var
-    (hM: TypedC F D Θ Γ (.val (.var x)) τ ē) (hΓ : ∀ t ∈ Γ, TyEffNodup t):
+    (hM: TypedC F D Θ Γ (.val (.var x)) τ ē) (hΓ : WFTyCtx Γ):
     ∃ t, Γ[x]? = some t ∧ TyEffNodup t ∧ TySub Θ t τ := by
   generalize heq : (Choreo.val (Val.var x)) = M at hM
   induction hM with
@@ -278,7 +278,7 @@ lemma TypedC.inv_lam
         apply TySub.mono _ (TySub.self_ctx hCo)
         simp only [pnTy]
         exact Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left
-      have hEff' : EffRow.Sub (pnTy (t2.arrow ps0' e2 t2')) ē_a e2 := by
+      have hEff' : EffSet.Sub (pnTy (t2.arrow ps0' e2 t2')) ē_a e2 := by
         exact ⟨Finset.subset_union_right, hEff.2⟩
       exact ⟨t2, t2', ps0', e2, rfl, hNodup, hTheta0,
              TySub.trans _ _ _ hCont hSub,
@@ -315,8 +315,8 @@ lemma TypedC.inv_com
 
 -- ─── TypedC.inv_raise ───────────────────────────────────────────────────────────
 -- Inversion for a raise term.  `raise_{eff} V` has base type
--- sig.retType[sig.params := eff.params] and base effect row [eff]; subtyping
--- can only widen the type upwards and keep eff in the effect row.
+-- sig.retType[sig.params := eff.params] and base effect set [eff]; subtyping
+-- can only widen the type upwards and keep eff in the effect set.
 lemma TypedC.inv_raise
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F)
@@ -375,6 +375,6 @@ lemma TypedC.val_effectFree
   | raise => cases h'
   | sub Θ Γ m t₁ t₂ ē₁ ē₂ hInner hTySub hEffSub ihInner =>
     exact TypedC.sub _ _ _ _ _ _ _ (ihInner V h') hTySub
-      ⟨by simp [pnEffRow], ⟨List.Subset.refl _, by simp [EffRowNodup]⟩⟩
+      ⟨by simp [pnEffSet], ⟨List.Subset.refl _, by simp [EffSetNodup]⟩⟩
 
 end Choreff.Choreo

@@ -118,7 +118,7 @@ theorem ParRed.recv_redex_target {Γ : Network.TyCtx} {τ : Ty} {ē : List Effec
       cases hRed with
       | compute _ _ hR => subst hX; cases hR
       | commute F B R _ =>
-          cases F <;> cases B <;> simp [Network.Frame.fill, DegenerateFrame.fill] at hX
+          cases F <;> cases B <;> simp [Network.Frame.fill, Network.DegenerateFrame.fill] at hX
       | _ => simp at hX
   | _ => simp at hS
 
@@ -322,7 +322,7 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         refine .sub _ _ _ _ _ [] _ (ParRed.refl hVar)
           (Network.TySub.refl Θ _ ?_) ⟨List.nil_subset _, ?_⟩
         · exact (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ _ _ _ _ hVar).1
-        · simpa [Network.pnEffRow, Network.pnEff] using hPs
+        · simpa [Network.pnEffSet, Network.pnEff] using hPs
       · have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
           hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
         obtain ⟨ctx', v', hB, hNB', hval, hcont⟩ := ih rfl hP1 hNB₁
@@ -416,17 +416,17 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               exact absurd hEq.symm (by
                 intro h'
                 obtain ⟨ctx₃, -, h3⟩ := Network.EvalCtx.fill_raise_frame_shape
-                  (Fr := Fr) (X := .select p l R) (by simp) (by simpa [DegenerateFrame.fill] using h')
+                  (Fr := Fr) (X := .select p l R) (by simp) (by simpa [Network.DegenerateFrame.fill] using h')
                 exact Network.EvalCtx.fill_raise_ne_select h3.symm)
           | offer p l =>
               exact absurd hEq.symm (by
                 intro h'
                 obtain ⟨ctx₃, -, h3⟩ := Network.EvalCtx.fill_raise_frame_shape
                   (Fr := Fr) (X := .offer p [(l, R)]) (by simp)
-                  (by simpa [DegenerateFrame.fill] using h')
+                  (by simpa [Network.DegenerateFrame.fill] using h')
                 exact Network.EvalCtx.fill_raise_ne_offer h3.symm)
           | lamapp t Q =>
-              simp only [DegenerateFrame.fill] at hEq ⊢
+              simp only [Network.DegenerateFrame.fill] at hEq ⊢
               obtain ⟨ctx₃, rfl, h3⟩ := Network.EvalCtx.fill_raise_frame_shape
                 (Fr := Fr) (X := .app (.val (.lam t R)) Q) (by simp) hEq.symm
               obtain ⟨ctx₂, rfl, hQ⟩ := Network.EvalCtx.fill_raise_appR_shape h3.symm
@@ -458,19 +458,19 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 rw [hC]
               have hCom : ProphecyRed FSig D Θ [τret] ē'
                   ((Network.shiftFrame 0 1 Fr).fill
-                    ((DegenerateFrame.lamapp t
+                    ((Network.DegenerateFrame.lamapp t
                       ((Network.shiftEvalCtx 0 1 ctx₂).fill (.val (.var 0)))).fill
                         (Network.shiftProc 1 1 R)))
-                  ((DegenerateFrame.lamapp t
+                  ((Network.DegenerateFrame.lamapp t
                     ((Network.shiftEvalCtx 0 1 ctx₂).fill (.val (.var 0)))).fill
                       ((Network.shiftFrame 0 1 (Network.shiftFrame 0 1 Fr)).fill
                         (Network.shiftProc 1 1 R))) := by
                 refine ProphecyRed.commute (Network.shiftFrame 0 1 Fr)
-                  (DegenerateFrame.lamapp t
+                  (Network.DegenerateFrame.lamapp t
                     ((Network.shiftEvalCtx 0 1 ctx₂).fill (.val (.var 0))))
                   (Network.shiftProc 1 1 R) ?_
                 rintro h hFrEq t' Q' hBEq
-                simp only [DegenerateFrame.lamapp.injEq] at hBEq
+                simp only [Network.DegenerateFrame.lamapp.injEq] at hBEq
                 obtain ⟨rfl, rfl⟩ := hBEq
                 cases Fr with
                 | handle h₀ =>
@@ -526,7 +526,7 @@ theorem ParRed.val_domain_swap_src (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FS
       have hPn : Network.pnTy (.arrow t ēb τb) ⊆ Θ :=
         Finset.union_subset (Finset.union_subset hPnT hPnB.1) hPnB.2
       exact .sub _ _ _ (.arrow t ēb τb) _ [] [] (.abs [] t τb ēb b b' hBody hPn)
-        (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1) ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+        (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1) ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
   | fix tf t b =>
       obtain ⟨b', τb, ēb, rfl, hv', -, hFix, hSub1⟩ := ParRed.val_source_fix h
       simp only [Proc.val.injEq] at hv'
@@ -537,7 +537,7 @@ theorem ParRed.val_domain_swap_src (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FS
       obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq1
       obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq2
       exact .sub _ _ _ _ _ [] [] hFix (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1)
-        ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+        ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
   | send p =>
       have e := h.val_source_rigid (by simp) (by simp) (by simp)
       simp only [Proc.val.injEq] at e
@@ -569,14 +569,14 @@ theorem star_app (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   have s1 := ProphecyProcRedStar.under hWFF hWFD (.frame (.appL B) .hole)
     (.frame Γ (Network.Frame.appL B) .hole _ _ _ _ _ _ (.hole _ _ _)
       (Network.TypedEC.appL [] B t τ' τ' ē ē hTB (.empty _ _ hPn.1 hPn.2)))
-    (by simpa [DegenerateCtx.tyCtx] using hA)
+    (by simpa [Network.Context.tyCtx] using hA)
   have s2 := ProphecyProcRedStar.under hWFF hWFD (.appR A' .hole)
     (.appR Γ A' .hole t t τ' ē ē hTA' (.hole _ _ _))
-    (by simpa [DegenerateCtx.tyCtx] using hB)
+    (by simpa [Network.Context.tyCtx] using hB)
   have s1' : ProphecyProcRedStar FSig D Θ Γ τ' ē (.app A B) (.app A' B) := by
-    simpa [DegenerateCtx.fill, Network.Frame.fill] using s1
+    simpa [Network.Context.fill, Network.Frame.fill] using s1
   have s2' : ProphecyProcRedStar FSig D Θ Γ τ' ē (.app A' B) (.app A' B') := by
-    simpa [DegenerateCtx.fill] using s2
+    simpa [Network.Context.fill] using s2
   exact s1'.append s2'
 
 theorem star_appBot (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
@@ -591,14 +591,14 @@ theorem star_appBot (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   have s1 := ProphecyProcRedStar.under hWFF hWFD (.frame (.appL B) .hole)
     (.frame Γ (Network.Frame.appL B) .hole _ _ _ _ _ _ (.hole _ _ _)
       (Network.TypedEC.appLBot [] B .bot ē ē hTB (.empty _ _ hPn.1 hPn.2)))
-    (by simpa [DegenerateCtx.tyCtx] using hA)
+    (by simpa [Network.Context.tyCtx] using hA)
   have s2 := ProphecyProcRedStar.under hWFF hWFD (.appR A' .hole)
     (.appRBot Γ A' .hole .bot ē ē hTA' (.hole _ _ _))
-    (by simpa [DegenerateCtx.tyCtx] using hB)
+    (by simpa [Network.Context.tyCtx] using hB)
   have s1' : ProphecyProcRedStar FSig D Θ Γ .bot ē (.app A B) (.app A' B) := by
-    simpa [DegenerateCtx.fill, Network.Frame.fill] using s1
+    simpa [Network.Context.fill, Network.Frame.fill] using s1
   have s2' : ProphecyProcRedStar FSig D Θ Γ .bot ē (.app A' B) (.app A' B') := by
-    simpa [DegenerateCtx.fill] using s2
+    simpa [Network.Context.fill] using s2
   exact s1'.append s2'
 
 theorem star_ite (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
@@ -616,19 +616,19 @@ theorem star_ite (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   have s1 := ProphecyProcRedStar.under hWFF hWFD (.frame (.ite A B) .hole)
     (.frame Γ (Network.Frame.ite A B) .hole _ _ _ _ _ _ (.hole _ _ _)
       (Network.TypedEC.ite [] A B t t ē ē hTA hTB (.empty _ _ hPn.1 hPn.2)))
-    (by simpa [DegenerateCtx.tyCtx] using hC)
+    (by simpa [Network.Context.tyCtx] using hC)
   have s2 := ProphecyProcRedStar.under hWFF hWFD (.ifThen C' .hole B)
     (.ifThen Γ C' B .hole t t ē ē hTC' hTB (.hole _ _ _))
-    (by simpa [DegenerateCtx.tyCtx] using hA)
+    (by simpa [Network.Context.tyCtx] using hA)
   have s3 := ProphecyProcRedStar.under hWFF hWFD (.ifElse C' A' .hole)
     (.ifElse Γ C' A' .hole t t ē ē hTC' hTA' (.hole _ _ _))
-    (by simpa [DegenerateCtx.tyCtx] using hB)
+    (by simpa [Network.Context.tyCtx] using hB)
   have s1' : ProphecyProcRedStar FSig D Θ Γ t ē (.ite C A B) (.ite C' A B) := by
-    simpa [DegenerateCtx.fill, Network.Frame.fill] using s1
+    simpa [Network.Context.fill, Network.Frame.fill] using s1
   have s2' : ProphecyProcRedStar FSig D Θ Γ t ē (.ite C' A B) (.ite C' A' B) := by
-    simpa [DegenerateCtx.fill] using s2
+    simpa [Network.Context.fill] using s2
   have s3' : ProphecyProcRedStar FSig D Θ Γ t ē (.ite C' A' B) (.ite C' A' B') := by
-    simpa [DegenerateCtx.fill] using s3
+    simpa [Network.Context.fill] using s3
   exact (s1'.append s2').append s3'
 
 theorem star_raise (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
@@ -647,8 +647,8 @@ theorem star_raise (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (.frame Γ (Network.Frame.raise eff) .hole _ _ _ _ _ _ (.hole _ _ _)
       (Network.TypedEC.raise [] _ _ sig eff hSig hName hLen hNodup hPs
         (.empty _ _ hPn.1 hPn.2)))
-    (by simpa [DegenerateCtx.tyCtx] using hA)
-  simpa [DegenerateCtx.fill, Network.Frame.fill] using hU
+    (by simpa [Network.Context.tyCtx] using hA)
+  simpa [Network.Context.fill, Network.Frame.fill] using hU
 
 theorem star_handle (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Γ : Network.TyCtx} {qs : List PName} {Pb Pb' : Proc}
@@ -680,26 +680,26 @@ theorem star_handle (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       (.hole _ _ _)
       (Network.TypedEC.handle [] (.mk eff tx tk eb tr rb) t t ē ē qs sig
         hSig hName hPs hLen hNodup hTx hTk hΘ hPnRet hTeb hTrb (.empty _ _ hPn.1 hPn.2)))
-    (by simpa [DegenerateCtx.tyCtx] using hB)
+    (by simpa [Network.Context.tyCtx] using hB)
   have s2 := ProphecyProcRedStar.under hWFF hWFD
     (.handle Pb' (.handler eff tx tk .hole tr rb))
     (.handleEff Γ Pb' eff tx tk tr .hole rb t t ē ē qs sig
       hSig hName hPs hLen hNodup hTx hTk hΘ (.hole _ _ _) hTrb hTb')
-    (by simpa [DegenerateCtx.tyCtx] using hE)
+    (by simpa [Network.Context.tyCtx] using hE)
   have s3 := ProphecyProcRedStar.under hWFF hWFD
     (.handle Pb' (.return_ eff tx tk eb' tr .hole))
     (.handleRet Γ Pb' eff tx tk tr eb' .hole t t ē ē qs sig
       hSig hName hPs hLen hNodup hTx hTk hΘ hTeb' (.hole _ _ _) hTb')
-    (by simpa [DegenerateCtx.tyCtx] using hR)
+    (by simpa [Network.Context.tyCtx] using hR)
   have s1' : ProphecyProcRedStar FSig D Θ Γ t ē
       (.handle Pb (.mk eff tx tk eb tr rb)) (.handle Pb' (.mk eff tx tk eb tr rb)) := by
-    simpa [DegenerateCtx.fill, Network.Frame.fill] using s1
+    simpa [Network.Context.fill, Network.Frame.fill] using s1
   have s2' : ProphecyProcRedStar FSig D Θ Γ t ē
       (.handle Pb' (.mk eff tx tk eb tr rb)) (.handle Pb' (.mk eff tx tk eb' tr rb)) := by
-    simpa [DegenerateCtx.fill, DegenerateHdlCtx.fill] using s2
+    simpa [Network.Context.fill, Network.HdlContext.fill] using s2
   have s3' : ProphecyProcRedStar FSig D Θ Γ t ē
       (.handle Pb' (.mk eff tx tk eb' tr rb)) (.handle Pb' (.mk eff tx tk eb' tr rb')) := by
-    simpa [DegenerateCtx.fill, DegenerateHdlCtx.fill] using s3
+    simpa [Network.Context.fill, Network.HdlContext.fill] using s3
   exact (s1'.append s2').append s3'
 
 end Prophecy

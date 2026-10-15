@@ -34,14 +34,14 @@ lemma steppable_ctx_empty_binders
       cases hSteppable p hp with
       | frame _ _ _ hRest' => exact hRest'
     exact ih ps hSteppable' hΘ
-  | letL Θ Γ rest Θ' m₂ _ t τ₁ τ₂ ē ē' hPn hRest hm₂ ih =>
+  | letL Θ Γ rest Θ' m₂ _ t τ₁ τ₂ ē ē' hRest hm₂ ih =>
     simp [EvalCtx.boundVariables]
     have hSteppable' : SteppableAll ps Γ rest := by
       intro p hp
       cases hSteppable p hp with
       | frame _ _ _ hRest' => exact hRest'
     exact ih ps hSteppable' hΘ
-  | letR Θ Γ rest Θ' m t τ₁ τ₂ ē ē' hPn hRest hm ih =>
+  | letR Θ Γ rest Θ' m t τ₁ τ₂ ē ē' hRest hm ih =>
     simp [SteppableAll] at hSteppable
     obtain ⟨p, hp⟩ := pnChoreo_nonempty (hWFF := hWFF) (hWFD := hWFD) hm
     have hpΘ : p ∈ ps.toFinset := hΘ ▸ (TypedC.pn_subset_pctx hWFF hWFD hm).1 hp
@@ -95,7 +95,7 @@ continuation type, and the raised value has exactly its argument type.  The
 premises are those of `TypedC.handle` together with the `ChoreoRed.handle`
 side conditions. -/
 lemma TypedC.handle_continuation
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     {Θ : PCtx} {ctx : EvalCtx} {h : CHandler} {v : Val} {t : Ty} {ē : List Effect}
     {qs rs : List PName} {sig sig' : CEffSig}
     (hSigT : sig ∈ F) (hName : sig.name = h.eff.name) (hSigPs : sig.params = qs)
@@ -117,14 +117,14 @@ lemma TypedC.handle_continuation
           (shiftCHandler 0 1 h)))) h.contVarTy [] ∧
     TypedC F D Θ Γ (.val v) h.effVarTy [] := by
   obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := TypedC.decompose_fill hWFF hWFD hΓ hm
-  have hWFTys : ∀ t ∈ ctx.boundVariables ++ Γ, TyEffNodup t := by
+  have hWFTys : WFTyCtx (ctx.boundVariables ++ Γ) := by
     intro t ht
     simp at ht
     cases ht with
     | inl hCtxBv => exact hBv t hCtxBv
     | inr hΓBv => exact hΓ t hΓBv
   -- `raise` is now a term former, so the hole is inverted directly.
-  have hWFhole := well_typed_tyEffNodup_effRowNodup hWFF hWFD hHole hWFTys
+  have hWFhole := well_typed_tyEffNodup_effSetNodup hWFF hWFD hHole hWFTys
   obtain ⟨sig'', hSig', hName', hLen'', hNodup'', hPs, hEffMem, hv, hT2Sub⟩ :=
     TypedC.inv_raise F D hWFF _ _ _ _ _ _ hHole
   have hSigEq : sig' = sig'' :=
@@ -168,7 +168,7 @@ lemma TypedC.handle_continuation
   have hWFF' := hWFF.2 sig hSig
   simp [WFEffSig] at hWFF'
   rw [hSigPs] at hWFF'
-  have hWFm := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm hΓ
+  have hWFm := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm hΓ
   have hWFretBody := hWFhole
 
   -- Θ ; Γ, T₂[qs/h.eff.params] ⊢ v : T₂[qs/h.eff.params] | ē
@@ -206,7 +206,7 @@ lemma TypedC.handle_continuation
       | selA p q l =>
         simp [AnsCtx.binderCount]
         exact ihRest
-  have hWFTys : ∀ t ∈ (shiftEvalCtx 0 1 ctx).boundVariables ++ substPNamesTy qs h.eff.params sig.retType :: Γ, TyEffNodup t := by
+  have hWFTys : WFTyCtx ((shiftEvalCtx 0 1 ctx).boundVariables ++ substPNamesTy qs h.eff.params sig.retType :: Γ) := by
     intro t ht
     simp [hCtxbv] at ht
     match ht with
@@ -248,7 +248,7 @@ lemma TypedC.handle_continuation
     (Choreo.val (Val.lam (substPNamesTy qs h.eff.params sig.retType) (((shiftEvalCtx 0 1 ctx).fill (Choreo.val (Val.var (ctx.boundVariables.length)))).handle (shiftCHandler 0 1 h))))
     h.contVarTy [] := by
     -- pn-tight: the continuation's annotation is part of the handler it re-installs.
-    have hTP : rs.toFinset ∪ pnEffRow ē ⊆ pnTy (substPNamesTy qs h.eff.params sig.retType) ∪
+    have hTP : rs.toFinset ∪ pnEffSet ē ⊆ pnTy (substPNamesTy qs h.eff.params sig.retType) ∪
         pnChoreo (substPNamesTy qs h.eff.params sig.retType :: Γ)
           (((shiftEvalCtx 0 1 ctx).fill (Choreo.val (Val.var (ctx.boundVariables.length)))).handle
             (shiftCHandler 0 1 h)) := by
@@ -264,7 +264,7 @@ lemma TypedC.handle_continuation
     exact TypedC.abs Θ _ _ _ _ _ _ hHandle (TyEffNodup.substPNames qs h.eff.params _ hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2) hTkPn hTP
 
   -- Θ ; Γ ⊢ v : T₁[qs/h.eff.params] | ē
-  -- `hv` already carries the exact argument type and an empty effect row.
+  -- `hv` already carries the exact argument type and an empty effect set.
   have hv' : TypedC F D Θ Γ (Choreo.val v) (substPNamesTy qs h.eff.params sig.argType) [] :=
     TypedC.mono_pctx F D Θ' Θ _ _ _ _ hv
       (Finset.Subset.trans (context_pctx_monotone F D _ _ _ _ _ _ _ _ hCtx')
@@ -378,7 +378,7 @@ private lemma val_arrow_inv
       · exact Or.inr (Or.inl h)
       · exact Or.inr (Or.inr h)
   | sel _ _ _ _ _ _ _ _ _ _ _ _ | app _ _ _ _ _ _ _ _ _ _ _ _
-  | ite _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | letIn _ _ _ _ _ _ _ _ _ _ _ _
+  | ite _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | letIn _ _ _ _ _ _ _ _ _ _ _
   | call _ _ _ _ _ _ _ _ _ _ _ _ | handle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
   | raise _ _ _ _ _ _ _ _ _ _ _ _ =>
     cases hmv
@@ -412,7 +412,7 @@ lemma val_baseat_inv
     | baseat => exact ih hmv hΓ hτ rfl
     | arrow => simp at hτ
   | sel _ _ _ _ _ _ _ _ _ _ _ _ | app _ _ _ _ _ _ _ _ _ _ _ _
-  | ite _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | letIn _ _ _ _ _ _ _ _ _ _ _ _
+  | ite _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | letIn _ _ _ _ _ _ _ _ _ _ _
   | call _ _ _ _ _ _ _ _ _ _ _ _ | handle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     cases hmv
 
@@ -574,7 +574,7 @@ lemma TypedC.progress_eff
         simp [EvalCtx.fill, Frame.fill]
         rw [hDecomp]
       exact Or.inr (Or.inr ⟨_, eff, v, hEffIn, hSteppable', hUnbound, hDecomp'⟩)
-  | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 =>
+  | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 =>
     match ihm1 hΓ with
     | Or.inl ⟨v, hVal⟩ =>
       rw [hVal] at hm1

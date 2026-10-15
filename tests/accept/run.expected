@@ -1,0 +1,11 @@
+multishot: Q receives 11
+L logs: adding 3
+L logs: adding 2
+L logs: adding 1
+two_party_effect: W computes 6
+patterns: B receives -1 for 0
+patterns: B receives 40 for 4
+patterns: C receives -1 for 0
+patterns: C receives 105 for 5
+proxy: C receives 41
+proxy: C receives 42

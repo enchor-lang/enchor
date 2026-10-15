@@ -9,8 +9,7 @@ import Choreff.Prophecy.Substitution.Step
 
 namespace Choreff
 open Network (Proc Ty TyCtx PCtx TypedN EffSig ProcDef WFProcDefs WFEffSigs)
-open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx TypedDegenerateCtx
-  ProphecyRed ProphecyProcRed ProphecyProcRedStar)
+open Prophecy (ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 open Network (substProc substVal ClosedProc)
 variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : PCtx}
 
@@ -26,25 +25,25 @@ lemma prophecy_sub (hWFD : WFProcDefs FSig D)
   | step R R' O τ₁ ē₁ hCtx hR hStep =>
       -- The hole sits at `(O.tyCtx ++ Γ₁) ++ τ₂ :: Γ`, so its substitution index
       -- is `O.tyCtx.length + Γ₁.length` — which is `Γ₁.length + O.depth`, the
-      -- index `DegenerateCtx.subst_fill` produces.
+      -- index `Network.Context.subst_fill` produces.
       have hIdx : Γ₁.length + O.depth = (O.tyCtx ++ Γ₁).length := by
         rw [O.depth_eq_tyCtx_length, List.length_append]; omega
-      rw [DegenerateCtx.subst_fill, DegenerateCtx.subst_fill, hIdx]
+      rw [Network.Context.subst_fill, Network.Context.subst_fill, hIdx]
       have hS := prophecyRed_subst hWFD hv (by rw [← List.append_assoc] at hStep; exact hStep)
       rcases hS with hS | hEq
       · refine .inl (.step _ _ (O.subst Γ₁.length v) τ₁ ē₁ (typedDegCtx_subst hv hCtx) ?_
-          (by rw [DegenerateCtx.tyCtx_subst, ← List.append_assoc]; exact hS))
-        rw [DegenerateCtx.tyCtx_subst, ← List.append_assoc]
+          (by rw [Network.Context.tyCtx_subst, ← List.append_assoc]; exact hS))
+        rw [Network.Context.tyCtx_subst, ← List.append_assoc]
         exact Network.TypedN.subst_general FSig D Θ (O.tyCtx ++ Γ₁) Γ R v τ₁ τ₂ ē₁ ē₂
           (by rw [← List.append_assoc] at hR; exact hR) hv
       · exact .inr (by rw [hEq])
 
 -- Weakening for context typing — the `shift` counterpart of
--- `TypedDegenerateCtx.subst`, mirroring `Network.TypedEC.weaken`.
+-- `Network.TypedContext.subst`, mirroring `Network.TypedEC.weaken`.
 theorem typedDegCtx_weaken
-    {Γ₁ Δ Γ : TyCtx} {O : DegenerateCtx} {τ₁ τ : Ty} {ē₁ ē : List Effect}
-    (hCtx : TypedDegenerateCtx FSig D Θ (Γ₁ ++ Γ) O τ₁ ē₁ τ ē) :
-    TypedDegenerateCtx FSig D Θ (Γ₁ ++ Δ ++ Γ)
+    {Γ₁ Δ Γ : TyCtx} {O : Network.Context} {τ₁ τ : Ty} {ē₁ ē : List Effect}
+    (hCtx : Network.TypedContext FSig D Θ (Γ₁ ++ Γ) O τ₁ ē₁ τ ē) :
+    Network.TypedContext FSig D Θ (Γ₁ ++ Δ ++ Γ)
       (O.shift Γ₁.length Δ.length) τ₁ ē₁ τ ē := by
   generalize hΓ : Γ₁ ++ Γ = Γ' at hCtx
   induction hCtx generalizing Γ₁ with
@@ -140,14 +139,14 @@ theorem prophecyRed_shift
         | nil => exact absurd rfl hNe
         | cons b rest => simp [Network.shiftBrs]
   | commute Fr B P hSide =>
-      rw [Network.shiftProc_frame_fill, DegenerateFrame.shift_fill,
-          DegenerateFrame.shift_fill, Network.shiftProc_frame_fill]
+      rw [Network.shiftProc_frame_fill, Network.DegenerateFrame.shift_fill,
+          Network.DegenerateFrame.shift_fill, Network.shiftProc_frame_fill]
       have hFrame :
           Network.shiftFrame (Γ₁.length + B.binderCount) Δ.length
               (Network.shiftFrame 0 B.binderCount Fr)
             = Network.shiftFrame 0 (B.shift Γ₁.length Δ.length).binderCount
                 (Network.shiftFrame Γ₁.length Δ.length Fr) := by
-        rw [DegenerateFrame.binderCount_shift]
+        rw [Network.DegenerateFrame.binderCount_shift]
         have := Network.shift_comm_frame Γ₁.length Δ.length B.binderCount 0 Fr
         simpa using this.symm
       rw [hFrame]
@@ -156,10 +155,10 @@ theorem prophecyRed_shift
       -- Shifting keeps a handler's effect, and weakening keeps the witness row.
       rintro h hFr t Q hB
       cases B with
-      | select p l => exact absurd hB (by simp [DegenerateFrame.shift])
-      | offer p l => exact absurd hB (by simp [DegenerateFrame.shift])
+      | select p l => exact absurd hB (by simp [Network.DegenerateFrame.shift])
+      | offer p l => exact absurd hB (by simp [Network.DegenerateFrame.shift])
       | lamapp t0 Q0 =>
-          simp only [DegenerateFrame.shift, DegenerateFrame.lamapp.injEq] at hB
+          simp only [Network.DegenerateFrame.shift, Network.DegenerateFrame.lamapp.injEq] at hB
           obtain ⟨rfl, rfl⟩ := hB
           cases Fr with
           | handle h₀ =>
@@ -225,19 +224,19 @@ theorem prophecyProcRed_shift
   | step R R' O τ₁ ē₁ hCtx hR hStep =>
       have hIdx : Γ₁.length + O.depth = (O.tyCtx ++ Γ₁).length := by
         rw [O.depth_eq_tyCtx_length, List.length_append]; omega
-      rw [DegenerateCtx.shift_fill, DegenerateCtx.shift_fill, hIdx]
+      rw [Network.Context.shift_fill, Network.Context.shift_fill, hIdx]
       refine .step _ _ (O.shift Γ₁.length Δ.length) τ₁ ē₁ (typedDegCtx_weaken hCtx) ?_ ?_
-      · rw [DegenerateCtx.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
+      · rw [Network.Context.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
         exact Network.TypedN.weaken_general FSig D Θ Γ Δ (O.tyCtx ++ Γ₁) R τ₁ ē₁
           (by rw [← List.append_assoc] at hR; exact hR)
-      · rw [DegenerateCtx.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
+      · rw [Network.Context.tyCtx_shift, ← List.append_assoc, ← List.append_assoc]
         exact prophecyRed_shift hWFD (by rw [← List.append_assoc] at hStep; exact hStep)
 
 -- An unhandled `raise` forces its effect into the row.  This is what discharges
 -- the "impossible" `commute` case of `raise_prophecy_converse`: with the
 -- effect-based side condition, `ℬ`'s argument types without `h.eff`, so it
 -- cannot be an unhandled raise of `h.eff`.
-lemma raise_in_effRow
+lemma raise_in_effSet
     (hWFF : Network.WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Γ : TyCtx} (ctx : Network.EvalCtx) (eff : Effect) (v : Network.Val)
     {τ : Ty} {ē : List Effect}
@@ -249,7 +248,7 @@ lemma raise_in_effRow
     Network.TypedN.decompose_fill FSig D hWFF hWFD Θ Γ ctx τ ē _ hTyped
   obtain ⟨sig, -, -, -, -, -, hMem, -, -⟩ :=
     Network.TypedN.inv_raise FSig D hWFF Θ Γ eff (Proc.val v) τ' ē' hInner
-  rcases Network.TypedEC.effRow hEC eff hMem with h1 | h2
+  rcases Network.TypedEC.effSet hEC eff hMem with h1 | h2
   · exact h1
   · exact absurd h2 hNotBound
 
@@ -291,16 +290,16 @@ theorem raise_fill_typed
 
 -- The shape of `raise_prophecy`'s induction, isolated so that `O` can be the
 -- recursion target.  `hEq` is the only interesting hypothesis: it says the
--- degenerate context `O` and the evaluation context `ctx` decompose the *same*
+-- network context `O` and the evaluation context `ctx` decompose the *same*
 -- term, and the whole proof is the case analysis of how they can overlap.
 --
 -- `EvalCtx.fill` folds from the left, so `ctx` is taken apart with
 -- `EvalCtx.eq_nil_or_snoc` / `EvalCtx.fill_snoc` (outermost frame last), which
--- is the order `DegenerateCtx.frame` presents its own frame in.
+-- is the order `Network.Context.frame` presents its own frame in.
 --
 -- Written as structural recursion on `O` rather than with `induction`, since
--- `DegenerateCtx` is mutually inductive with `DegenerateHdlCtx`.  No case
--- recurses into a `DegenerateHdlCtx`: when `O = handle P' hc` the raise sits in
+-- `Network.Context` is mutually inductive with `Network.HdlContext`.  No case
+-- recurses into a `Network.HdlContext`: when `O = handle P' hc` the raise sits in
 -- the scrutinee `P'` and the step is inside the handler, so the two never
 -- interleave.
 
@@ -399,7 +398,7 @@ theorem sub_prophecy_brs
             obtain ⟨-, rfl⟩ := h2
             exact hHead')
         (fun l' P' hmem => hIH l' P' (List.mem_cons_of_mem _ hmem))
-      simp only [DegenerateCtx.fill, List.append_assoc, List.singleton_append] at head tail
+      simp only [Network.Context.fill, List.append_assoc, List.singleton_append] at head tail
       simp only [Network.substBrs]
       exact ProphecyProcRedStar.append head tail
 
@@ -443,7 +442,7 @@ theorem sub_prophecy_brs_mu
               · exact hBefore l' P' h1
               · exact hTail v hv l' P' h2)
             (.hole _ τ ē))
-        (by simpa [DegenerateCtx.tyCtx] using hIH l b (by simp))
+        (by simpa [Network.Context.tyCtx] using hIH l b (by simp))
       have tail := sub_prophecy_brs_mu hWFF hWFD hv hv' hp hk hPnk rest
         (before ++ [(l, substProc (Γ₁.length + 2) v' b)])
         (fun l' P' hmem => hBrs l' P' (List.mem_cons_of_mem _ hmem))
@@ -455,7 +454,7 @@ theorem sub_prophecy_brs_mu
             obtain ⟨-, rfl⟩ := h2
             exact hHead')
         (fun l' P' hmem => hIH l' P' (List.mem_cons_of_mem _ hmem))
-      simp only [DegenerateCtx.fill, List.append_assoc, List.singleton_append] at head tail
+      simp only [Network.Context.fill, List.append_assoc, List.singleton_append] at head tail
       simp only [Network.substBrs]
       exact ProphecyProcRedStar.append head tail
 
@@ -490,8 +489,8 @@ theorem sub_prophecy_aux
       have hPnRet : Network.pnTy (Network.substPNamesTy sig.params eff.params sig.retType) ⊆ Θ :=
         (Network.procsub_in_ty sig.params eff.params sig.retType hLen.symm
           hWFsig.2.2).trans hPs
-      have hPnEff : Network.pnEffRow [eff] ⊆ Θ := by
-        simpa [Network.pnEffRow, Network.pnEff] using hPs
+      have hPnEff : Network.pnEffSet [eff] ⊆ Θ := by
+        simpa [Network.pnEffSet, Network.pnEff] using hPs
       exact ProphecyProcRedStar.under hWFF hWFD (O := .frame (Network.Frame.raise eff) .hole)
         (.frame (Γ₁ ++ Γ) (Network.Frame.raise eff) .hole _ _ _ _ _ _
           (.hole _ _ _)

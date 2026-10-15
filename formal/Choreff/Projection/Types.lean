@@ -2,9 +2,9 @@ import Choreff.Network.Typing.Inversion
 import Choreff.Projection.EvalCtx
 
 /-!
-# Projecting types and effect rows
+# Projecting types and effect sets
 
-`projTy` / `projEffRow` against subtyping and process-name substitution.
+`projTy` / `projEffSet` against subtyping and process-name substitution.
 -/
 
 namespace Choreff
@@ -25,32 +25,32 @@ private lemma pnTy_arrow_iff {r : PName} {t1 : Choreo.Ty} {ps : List PName}
     · exact Or.inr (Or.inr (Or.inl h))
     · right; right; right
       simp only [List.any_eq_true, decide_eq_true_eq]
-      exact mem_pnEffRow_iff.mp h
+      exact mem_pnEffSet_iff.mp h
   · rintro (h | h | h | h)
     · exact Or.inl (Or.inl (Or.inl h))
     · exact Or.inl (Or.inl (Or.inr h))
     · exact Or.inl (Or.inr h)
-    · apply Or.inr; rw [mem_pnEffRow_iff]
+    · apply Or.inr; rw [mem_pnEffSet_iff]
       simp only [List.any_eq_true, decide_eq_true_eq] at h; exact h
 
 lemma projTy_arrow_of_mem {r : PName} {t1 : Choreo.Ty} {ps : List PName}
     {ē : List Effect} {t2 : Choreo.Ty}
     (h : r ∈ Choreo.pnTy (.arrow t1 ps ē t2)) :
-    projTy (.arrow t1 ps ē t2) r = .arrow (projTy t1 r) (projEffRow ē r) (projTy t2 r) := by
+    projTy (.arrow t1 ps ē t2) r = .arrow (projTy t1 r) (projEffSet ē r) (projTy t2 r) := by
   simp only [projTy, if_pos (pnTy_arrow_iff.mp h)]
 
--- ─── Helper: projEffRow preserves effect-row subset ──────────────────────────
+-- ─── Helper: projEffSet preserves effect-row subset ──────────────────────────
 
--- `hND` is the same Nodup caveat as `pnEffRow_projEffRow_sub`: without it,
+-- `hND` is the same Nodup caveat as `pnEffSet_projEffSet_sub`: without it,
 -- an effect in `ē2` repeating `r` in its params could survive projection and
--- violate the "r excluded" property that `Network.EffRow.sub`'s pn side
+-- violate the "r excluded" property that `Network.EffSet.sub`'s pn side
 -- condition needs.
-lemma projEffRow_sub (Θ : PCtx) (r : PName) {ē1 ē2 : List Effect}
-    (h : Choreo.EffRow.Sub Θ ē1 ē2) (hND : Choreo.EffRowNodup ē2) :
-    Network.EffRow.Sub (Θ \ {r}) (projEffRow ē1 r) (projEffRow ē2 r) := by
-  simp only [Choreo.EffRow.Sub] at h
-  refine ⟨?_, (pnEffRow_projEffRow_sub hND).trans (Finset.sdiff_subset_sdiff h.1 (Finset.Subset.refl _))⟩
-  simp only [projEffRow_eq_filterMap]
+lemma projEffSet_sub (Θ : PCtx) (r : PName) {ē1 ē2 : List Effect}
+    (h : Choreo.EffSet.Sub Θ ē1 ē2) (hND : Choreo.EffSetNodup ē2) :
+    Network.EffSet.Sub (Θ \ {r}) (projEffSet ē1 r) (projEffSet ē2 r) := by
+  simp only [Choreo.EffSet.Sub] at h
+  refine ⟨?_, (pnEffSet_projEffSet_sub hND).trans (Finset.sdiff_subset_sdiff h.1 (Finset.Subset.refl _))⟩
+  simp only [projEffSet_eq_filterMap]
   intro x hx
   simp only [List.mem_filterMap] at *
   obtain ⟨e, he, hpe⟩ := hx
@@ -58,12 +58,12 @@ lemma projEffRow_sub (Θ : PCtx) (r : PName) {ē1 ē2 : List Effect}
 
 -- ─── Helper: projTy preserves Choreo type subtyping ──────────────────────────
 
--- Recursive closure of `EffRowNodup` over every arrow layer of a type: needed
--- to discharge the same Nodup caveat (see `EffRowNodup`) at every nested
--- effect row `projTy_tySub` recurses through, not just the top one.
+-- Recursive closure of `EffSetNodup` over every arrow layer of a type: needed
+-- to discharge the same Nodup caveat (see `EffSetNodup`) at every nested
+-- effect set `projTy_tySub` recurses through, not just the top one.
 -- private def TyEffNodup : Choreo.Ty → Prop
 --   | .baseat _ _      => True
---   | .arrow t1 _ ē t2 => EffRowNodup ē ∧ TyEffNodup t1 ∧ TyEffNodup t2
+--   | .arrow t1 _ ē t2 => EffSetNodup ē ∧ TyEffNodup t1 ∧ TyEffNodup t2
 
 lemma projTy_tySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
     Choreo.TySub Θ t t' → Choreo.TyEffNodup t → Choreo.TyEffNodup t' →
@@ -77,7 +77,7 @@ lemma projTy_tySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
       obtain ⟨hNDe2, hNDt2, hNDt2'⟩ := hND'
       have ih1 := projTy_tySub Θ r h1 hNDt2 hNDt1  -- Network.TySub (projTy t2 r) (projTy t1 r)
       have ih2 := projTy_tySub Θ r h2 hNDt1' hNDt2'  -- Network.TySub (projTy t1' r) (projTy t2' r)
-      have heff' := projEffRow_sub Θ r heff hNDe2
+      have heff' := projEffSet_sub Θ r heff hNDe2
       by_cases hr1 : r ∈ Choreo.pnTy (.arrow t1 ps e1 t1')
       · -- r is in the domain arrow's pnTy, so also in the codomain arrow's
         have hr2 := hpn hr1
@@ -91,8 +91,8 @@ lemma projTy_tySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
 --
 -- Network.pnTy only ever accumulates through arrow effect-row annotations
 -- (base/bot types contribute ∅), so the only way `p` could survive into
--- `Network.pnTy (projTy t p)` is via a nested effect row's params — precisely
--- what `EffRowNodup`/`TyEffNodup` guard against.
+-- `Network.pnTy (projTy t p)` is via a nested effect set's params — precisely
+-- what `EffSetNodup`/`TyEffNodup` guard against.
 lemma pnTy_projTy_sub {p : PName} : ∀ {t : Choreo.Ty}, Choreo.TyEffNodup t →
     Network.pnTy (projTy t p) ⊆ Choreo.pnTy t \ {p}
   | .baseat _ _, _ => by unfold projTy; split <;> simp [Network.pnTy]
@@ -102,7 +102,7 @@ lemma pnTy_projTy_sub {p : PName} : ∀ {t : Choreo.Ty}, Choreo.TyEffNodup t →
       · rw [projTy_arrow_of_mem hp]
         have ih1 := pnTy_projTy_sub (p := p) hNDt1
         have ih2 := pnTy_projTy_sub (p := p) hNDt2
-        have ihe := pnEffRow_projEffRow_sub (p := p) hNDe
+        have ihe := pnEffSet_projEffSet_sub (p := p) hNDe
         intro x hx
         simp only [Network.pnTy, Finset.mem_union] at hx
         simp only [Finset.mem_sdiff, Finset.mem_singleton, Choreo.pnTy, Finset.mem_union]
@@ -203,7 +203,7 @@ lemma substPName_eraseIdx_eq {qs ps : List PName} {i : Nat} {q0 : PName}
     rw [hidx, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, hopt]
 
 -- projEffect commutes with process-name substitution, provided `e`'s own params
--- are Nodup (see `EffRowNodup`) and drawn from `qs` (`hContain`).
+-- are Nodup (see `EffSetNodup`) and drawn from `qs` (`hContain`).
 lemma projEffect_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {e : Effect}
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq0 : qs[i]? = some q0) (hr : ps[i]? = some r)
@@ -236,19 +236,19 @@ lemma projEffect_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {e : 
     exact substPName_eraseIdx_eq hNDqs hq0 hxqs hxne
 
 -- Lifting `projEffect_substPNames` from a single effect to a whole row.
-lemma projEffRow_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {ē : List Effect}
+lemma projEffSet_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {ē : List Effect}
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq0 : qs[i]? = some q0) (hr : ps[i]? = some r)
-    (hContain : Choreo.pnEffRow ē ⊆ qs.toFinset) (hNDē : Choreo.EffRowNodup ē) :
-    projEffRow (Choreo.substPNamesEffRow qs ps ē) r =
-      Choreo.substPNamesEffRow (qs.eraseIdx i) (ps.eraseIdx i) (projEffRow ē q0) := by
-  simp only [projEffRow_eq_filterMap, Choreo.substPNamesEffRow]
+    (hContain : Choreo.pnEffSet ē ⊆ qs.toFinset) (hNDē : Choreo.EffSetNodup ē) :
+    projEffSet (Choreo.substPNamesEffSet qs ps ē) r =
+      Choreo.substPNamesEffSet (qs.eraseIdx i) (ps.eraseIdx i) (projEffSet ē q0) := by
+  simp only [projEffSet_eq_filterMap, Choreo.substPNamesEffSet]
   rw [List.filterMap_map, List.map_filterMap]
   apply List.filterMap_congr
   intro e he
   have hContainE : e.params.toFinset ⊆ qs.toFinset := by
     intro x hx
-    exact hContain (mem_pnEffRow_iff.mpr ⟨e, he, List.mem_toFinset.mp hx⟩)
+    exact hContain (mem_pnEffSet_iff.mpr ⟨e, he, List.mem_toFinset.mp hx⟩)
   exact projEffect_substPNames hNDqs hNDps hLen hq0 hr hContainE (hNDē e he)
 
 -- Projection commutes with process-name substitution: projecting the type of a
@@ -256,7 +256,7 @@ lemma projEffRow_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {ē :
 -- `r = ps[i]`) equals projecting the *template* type (in terms of the formal
 -- parameters `qs`) at the formal name `q0 = qs[i]`, then re-instantiating the
 -- remaining formal parameters. `hContain` (every name in `t` is a formal parameter)
--- and `hND` (Nodup caveat, see `EffRowNodup`) mirror `pnTy_projTy_sub`.
+-- and `hND` (Nodup caveat, see `EffSetNodup`) mirror `pnTy_projTy_sub`.
 lemma projTy_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName}
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq0 : qs[i]? = some q0) (hr : ps[i]? = some r) :
@@ -277,11 +277,11 @@ lemma projTy_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName}
         intro x hx; apply hContain; simp only [Choreo.pnTy, Finset.mem_union]; tauto
       have hContainT2 : Choreo.pnTy t2 ⊆ qs.toFinset := by
         intro x hx; apply hContain; simp only [Choreo.pnTy, Finset.mem_union]; tauto
-      have hContainĒ : Choreo.pnEffRow ē ⊆ qs.toFinset := by
+      have hContainĒ : Choreo.pnEffSet ē ⊆ qs.toFinset := by
         intro x hx; apply hContain; simp only [Choreo.pnTy, Finset.mem_union]; tauto
       have ih1 := projTy_substPNames hNDqs hNDps hLen hq0 hr hContainT1 hNDt1
       have ih2 := projTy_substPNames hNDqs hNDps hLen hq0 hr hContainT2 hNDt2
-      have ihe := projEffRow_substPNames hNDqs hNDps hLen hq0 hr hContainĒ hNDē
+      have ihe := projEffSet_substPNames hNDqs hNDps hLen hq0 hr hContainĒ hNDē
       have hcond_iff : r ∈ Choreo.pnTy (Choreo.substPNamesTy qs ps (.arrow t1 pnames ē t2)) ↔
           q0 ∈ Choreo.pnTy (.arrow t1 pnames ē t2) := by
         rw [Choreo.pnTy_substPNames, Finset.mem_image]
@@ -295,15 +295,15 @@ lemma projTy_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName}
       simp only [Choreo.substPNamesTy]
       by_cases hcond : r ∈ Choreo.pnTy
           (.arrow (Choreo.substPNamesTy qs ps t1) (pnames.map (Choreo.substPName qs ps))
-            (Choreo.substPNamesEffRow qs ps ē) (Choreo.substPNamesTy qs ps t2))
+            (Choreo.substPNamesEffSet qs ps ē) (Choreo.substPNamesTy qs ps t2))
       · have hcond0 := hcond_iff.mp (by simpa [Choreo.substPNamesTy] using hcond)
         rw [projTy_arrow_of_mem hcond, projTy_arrow_of_mem hcond0]
-        -- `Choreo.substPNamesEffRow`/`Network.substPNamesEffRow` are definitionally
+        -- `Choreo.substPNamesEffSet`/`Network.substPNamesEffSet` are definitionally
         -- the same computation (both just `List.map` over the shared `substPName`),
-        -- so `ihe` (stated on the Choreo side, matching `projEffRow_substPNames`)
+        -- so `ihe` (stated on the Choreo side, matching `projEffSet_substPNames`)
         -- transfers to the Network-side goal by `rfl`.
-        have iheNet : projEffRow (Choreo.substPNamesEffRow qs ps ē) r =
-            Network.substPNamesEffRow (qs.eraseIdx i) (ps.eraseIdx i) (projEffRow ē q0) := ihe
+        have iheNet : projEffSet (Choreo.substPNamesEffSet qs ps ē) r =
+            Network.substPNamesEffSet (qs.eraseIdx i) (ps.eraseIdx i) (projEffSet ē q0) := ihe
         simp only [Network.substPNamesTy]
         rw [ih1, ih2, iheNet]
       · have hcond0 : q0 ∉ Choreo.pnTy (.arrow t1 pnames ē t2) := fun h =>
@@ -332,8 +332,8 @@ lemma tySub_bot_of_typed_bot
 -- If  Θ ; Γ ⊢ M : T | ē  (choreo, signed F / D_c), and D_n is a valid projection
 -- of D_c (via hDn : IsProjProcDefs), then for every participant p ∈ Θ there exists
 -- a network process PM such that:
---   (1)  ProjChoreo F D_c hWFF hWFD p Γ M PM
---   (2)  (Θ \ {p}) ; projCtx Γ p ⊢_N PM : projTy T p | projEffRow ē p
+--   (1)  ProjChoreo F D_c p Γ M PM
+--   (2)  (Θ \ {p}) ; projCtx Γ p ⊢_N PM : projTy T p | projEffSet ē p
 --          (signed projCEffSigs F / D_n)
 
 /-- `MergeProc` preserves typing: merging two projected branches (e.g. from
@@ -367,15 +367,15 @@ lemma MergeProc.typed
 -- participants).
 lemma proj_latent_widen
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hΓ : Choreo.WFTyCtx Γ)
     {v : Choreo.Val} {m : Choreo.Choreo} {t T : Choreo.Ty} {ps : List PName} {ē₁ ē : List Effect}
     (hV : Choreo.TypedC F D Θ Γ (.val v) (.arrow t ps ē₁ T) ē) (hē₁ : ē₁ ⊆ ē)
     (hM : Choreo.TypedC F D Θ Γ m t ē) (r : PName) :
-    Network.TySub (Θ \ {r}) (.arrow (projTy t r) (projEffRow ē₁ r) (projTy T r))
-      (.arrow (projTy t r) (projEffRow ē r) (projTy T r)) ∧
-    Network.pnEffRow (projEffRow ē r) ⊆ Θ \ {r} := by
-  have hWFV := Choreo.well_typed_tyEffNodup_effRowNodup hWFF hWFD hV hΓ
-  have hWFM := Choreo.well_typed_tyEffNodup_effRowNodup hWFF hWFD hM hΓ
+    Network.TySub (Θ \ {r}) (.arrow (projTy t r) (projEffSet ē₁ r) (projTy T r))
+      (.arrow (projTy t r) (projEffSet ē r) (projTy T r)) ∧
+    Network.pnEffSet (projEffSet ē r) ⊆ Θ \ {r} := by
+  have hWFV := Choreo.well_typed_tyEffNodup_effSetNodup hWFF hWFD hV hΓ
+  have hWFM := Choreo.well_typed_tyEffNodup_effSetNodup hWFF hWFD hM hΓ
   obtain ⟨_, hNDt, hNDT⟩ := hWFV.1
   have hArrPn := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hV).2.1
   simp only [Choreo.pnTy, Finset.union_subset_iff] at hArrPn
@@ -383,7 +383,7 @@ lemma proj_latent_widen
     (pnTy_projTy_sub hNDt).trans (Finset.sdiff_subset_sdiff hArrPn.1.1.2 (Finset.Subset.refl _))
   have hT'Pn : Network.pnTy (projTy T r) ⊆ Θ \ {r} :=
     (pnTy_projTy_sub hNDT).trans (Finset.sdiff_subset_sdiff hArrPn.1.2 (Finset.Subset.refl _))
-  have hRowSub := projEffRow_sub Θ r (ē1 := ē₁) (ē2 := ē)
+  have hRowSub := projEffSet_sub Θ r (ē1 := ē₁) (ē2 := ē)
     ⟨(Choreo.TypedC.pn_subset_pctx hWFF hWFD hM).2.2, hē₁, hWFM.2⟩ hWFM.2
   exact ⟨Network.TySub.arrow _ _ _ _ _ _ (Network.TySub.refl _ _ hTPn)
     (Network.TySub.refl _ _ hT'Pn) hRowSub, hRowSub.2⟩

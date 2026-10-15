@@ -124,12 +124,11 @@ theorem MergeProc.ne {P₁ P₂ P : Proc} (h : MergeProc P₁ P₂ P) (h₁ : Ne
 
 section Proj
 
-variable {F : List Choreo.CEffSig} {Dc : List Choreo.CProcDef} {hWFF : Choreo.WFEffSigs F}
-  {hWFD : Choreo.WFProcDefs F Dc} {p : PName}
+variable {F : List Choreo.CEffSig} {Dc : List Choreo.CProcDef} {p : PName}
 
 mutual
   theorem ProjVal.ne {Γ : List Choreo.Ty} {V : Choreo.Val} {v : Val} :
-      ProjVal F Dc hWFF hWFD p Γ V v → NeV v
+      ProjVal F Dc p Γ V v → NeV v
     | .lam_in _ _ _ B _ hb => (ProjChoreo.ne hb : NeP B)
     | .var_in _ _ _ _ => trivial
     | .var_bot _ _ _ _ => trivial
@@ -141,7 +140,7 @@ mutual
     | .const_bot _ _ _ _ => trivial
 
   theorem ProjChoreo.ne {Γ : List Choreo.Ty} {M : Choreo.Choreo} {P : Proc} :
-      ProjChoreo F Dc hWFF hWFD p Γ M P → NeP P
+      ProjChoreo F Dc p Γ M P → NeP P
     | .val _ _ w hv => (ProjVal.ne hv : NeV w)
     | .app_in _ _ _ v P _ h1 h2 => ⟨(ProjVal.ne h1 : NeV v), (ProjChoreo.ne h2 : NeP P)⟩
     | .app_bot _ _ _ _ _ _ _ _ => trivial
@@ -168,12 +167,12 @@ mutual
     | .call_bot _ _ _ _ => trivial
 
   theorem ProjHandlerInScope.ne {Γ : List Choreo.Ty} {h : Choreo.CHandler} {nh : Handler} :
-      ProjHandlerInScope F Dc hWFF hWFD p Γ h nh → NeH nh
+      ProjHandlerInScope F Dc p Γ h nh → NeH nh
     | .mk _ _ _ _ _ _ _ _ be br _ hEffBody hRetBody =>
         ⟨(ProjChoreo.ne hEffBody : NeP be), (ProjChoreo.ne hRetBody : NeP br)⟩
 
   theorem ProjHandlerOutOfScope.ne {Γ : List Choreo.Ty} {h : Choreo.CHandler} {P : Proc} :
-      ProjHandlerOutOfScope F Dc hWFF hWFD p Γ h P → NeP P
+      ProjHandlerOutOfScope F Dc p Γ h P → NeP P
     | .mk _ _ _ _ _ _ _ _ _ merged hEffBody hRetBody hMerge =>
         (MergeProc.ne hMerge (ProjChoreo.ne hEffBody)
           ((NeP.shift 0 1 _).mpr (ProjChoreo.ne hRetBody)) : NeP merged)

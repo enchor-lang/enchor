@@ -6,7 +6,7 @@ namespace Choreff
 
 open Choreo (Choreo ChoreoRed ChoreoNormRed pnChoreo pnVal pnTy)
 open Network (Proc Ty TypedN EffSig ProcDef WFProcDefs WFEffSigs)
-open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx ProphecyRed ProphecyProcRed ProphecyProcRedStar)
+open Prophecy (ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
 -- A silent `ProcRed` under a network evaluation context is a prophecy step:
 -- `compute` at the hole, then one `ProphecyProcRed.under` per frame.
@@ -20,7 +20,7 @@ theorem prophecy_of_procRed_under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSi
   | nil =>
       intro Γ τ ē R R' hT hRed
       rw [Network.EvalCtx.fill_nil] at hT ⊢
-      exact .step _ _ .hole τ ē (.hole _ τ ē) (by simpa [DegenerateCtx.tyCtx] using hT)
+      exact .step _ _ .hole τ ē (.hole _ τ ē) (by simpa [Network.Context.tyCtx] using hT)
         (.compute _ _ hRed)
   | append_singleton ctx₀ g ih =>
       intro Γ τ ē R R' hT hRed
@@ -29,7 +29,7 @@ theorem prophecy_of_procRed_under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSi
         Network.TypedN.decompose_fill FSig D hWFF hWFD Θ Γ [g] τ ē _ hT
       exact ProphecyProcRed.under (O := .frame g .hole) hWFF hWFD
         (.frame Γ g .hole τ' τ' τ ē' ē' ē (.hole _ τ' ē') hEC)
-        (by simpa [DegenerateCtx.tyCtx] using ih hInner hRed)
+        (by simpa [Network.Context.tyCtx] using ih hInner hRed)
 
 theorem prophecy_of_silentSteps (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {X Y : Proc}
@@ -51,7 +51,7 @@ theorem prophecy_of_silentSteps (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig 
 -- Same, but with `TypedC.effectErase_row`: no hypothesis on `τ` at all.
 lemma effectErase_row_many {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
     {Θ : Choreo.PCtx} {M : Choreo.Choreo} {τ : Choreo.Ty} {ē : List Effect}
     (effs : List Effect)
     (hPnM : ∀ e ∈ effs, Choreo.pnChoreo Γ M ⊆ e.params.toFinset ∧
@@ -64,10 +64,10 @@ lemma effectErase_row_many {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
   | cons e rest ih =>
       obtain ⟨ē', hsub, hnotin, hT⟩ := ih (fun x hx => hPnM x (by simp [hx]))
       have hE := Choreo.TypedC.effectErase_row (eff := e) hWFF hWFD hΓ hT (hPnM e (by simp))
-      refine ⟨Choreo.eraseEffRow e ē', ?_, ?_, hE⟩
+      refine ⟨Choreo.eraseEffSet e ē', ?_, ?_, hE⟩
       · exact fun x hx => hsub (List.mem_of_mem_filter hx)
       · intro x hx hmem
-        simp only [Choreo.eraseEffRow, List.mem_filter, decide_eq_true_eq] at hmem
+        simp only [Choreo.eraseEffSet, List.mem_filter, decide_eq_true_eq] at hmem
         rcases List.mem_cons.mp hx with rfl | hx'
         · exact hmem.2 rfl
         · exact hnotin x hx' hmem.1
@@ -102,17 +102,17 @@ theorem projEffect_params_toFinset_eq {e e' x : Effect} {p : PName}
 -- to know that `projEffect` is injective.
 theorem commute_side_letA
     {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-    {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {p : PName} {Γ : Choreo.TyCtx} {Θ : Choreo.PCtx} {D_n : List ProcDef}
-    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
-    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hΓ : Choreo.WFTyCtx Γ)
+    (hDn : IsProjProcDefs F D D_n)
     {t T : Choreo.Ty} {m1 mbody : Choreo.Choreo} {H : Choreo.CHandler}
     {ē : List Effect} {nh : Network.Handler} {P1 : Proc}
     (hTyped : Choreo.TypedC F D Θ Γ (.handle (.letIn t m1 mbody) H) T ē)
     (hNotHandle : ¬(H.eff.params.toFinset ⊆ pnChoreo Γ m1))
     (hEffH : projEffect H.eff p = some nh.eff)
-    (h1 : ProjChoreo F D hWFF hWFD p Γ m1 P1) :
-    ∃ ē' : List Effect, ē' ⊆ projEffRow ē p ∧ nh.eff ∉ ē' ∧
+    (h1 : ProjChoreo F D p Γ m1 P1) :
+    ∃ ē' : List Effect, ē' ⊆ projEffSet ē p ∧ nh.eff ∉ ē' ∧
       Network.TypedN (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p) P1 (projTy t p) ē' := by
       -- the participant `q` that `hNotHandle` provides
       simp only [Finset.subset_iff, not_forall] at hNotHandle
@@ -127,7 +127,7 @@ theorem commute_side_letA
       have hRowSub : ∀ e ∈ H.eff :: ē₀, e.params.toFinset ⊆
           H.eff.params.toFinset := by
         intro e he x hx
-        exact hPn1.2.2 ((Choreo.pnEffRow_mem_iff' _ x).mpr ⟨e, he, hx⟩)
+        exact hPn1.2.2 ((Choreo.pnEffSet_mem_iff' _ x).mpr ⟨e, he, hx⟩)
       have hRowNd : ∀ e ∈ H.eff :: ē₀, e.params.Nodup := by
         intro e he
         rcases List.mem_cons.mp he with rfl | he'
@@ -159,12 +159,12 @@ theorem commute_side_letA
         rcases List.mem_cons.mp (hsub₁ hx) with rfl | hx'
         · exact absurd hx (hnot₁ _ hHeffEffs)
         · exact hEffSub.2.1 hx'
-      refine ⟨projEffRow ē₁ p, ?_, ?_, ?_⟩
+      refine ⟨projEffSet ē₁ p, ?_, ?_, ?_⟩
       · intro x hx
-        obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hx
-        exact mem_projEffRow_iff.mpr ⟨e, hsubē he, hpe⟩
+        obtain ⟨e, he, hpe⟩ := mem_projEffSet_iff.mp hx
+        exact mem_projEffSet_iff.mpr ⟨e, hsubē he, hpe⟩
       · intro hx
-        obtain ⟨e, he, hpe⟩ := mem_projEffRow_iff.mp hx
+        obtain ⟨e, he, hpe⟩ := mem_projEffSet_iff.mp hx
         refine hnot₁ e ?_ he
         simp [hEffs, List.mem_filter, hpe, hsub₁ he]
       · refine Network.TypedN.mono_pctx _ _ _ _ _ _ _ _
@@ -174,40 +174,40 @@ theorem commute_side_letA
         exact ⟨hContΘ (hSubCont hx.1), hx.2⟩
 
 -- `ProphecyProcRed` is a *typed* relation, so the indices cannot be arbitrary:
--- `ProphecyProcRed.step` needs a `TypedDegenerateCtx` and a `TypedN` for the
+-- `ProphecyProcRed.step` needs a `Network.TypedContext` and a `TypedN` for the
 -- redex, and there is no way to produce those at an unrelated `τ_n | ē_n`.  The
 -- indices `proj_type_preservation` gives `P` are the only ones that can work,
 -- so the choreography's typing derivation is a hypothesis and they are pinned
--- to `(Θ \ {p}) ; projCtx Γ p ⊢ P : projTy T p | projEffRow ē p`.
-theorem projection_normal_step
-    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+-- to `(Θ \ {p}) ; projCtx Γ p ⊢ P : projTy T p | projEffSet ē p`.
+theorem projection_normal_step (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (hΓ : Choreo.WFTyCtx Γ)
     (hTyped : Choreo.TypedC F D Θ Γ M T ē)
     (hRed: ChoreoRed F D Γ M .norm M')
-    (hMProj: ProjChoreo F D hWFF hWFD p Γ M P)
-    (hM'Proj: ProjChoreo F D hWFF hWFD p Γ M' P')
-    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hMProj: ProjChoreo F D p Γ M P)
+    (hM'Proj: ProjChoreo F D p Γ M' P')
+    (hDn : IsProjProcDefs F D D_n)
     -- `Network.WFEffSigs (projCEffSigs F)` is the Nodup-ness of the *projected*
-    -- effect-signature names (`sig.name ++ "_" ++ toString i`).  It is not
+    -- effect-signature names (`mangle sig.name i`).  It is not
     -- derivable from `hWFF`: it needs a naming-hygiene fact about those generated
     -- names, so it is taken as a hypothesis here.
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) :
     ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
-      (projTy T p) (projEffRow ē p) P P' := by
+      (projTy T p) (projEffSet ē p) P P' := by
   -- `P` is well typed at exactly the indices the goal is stated at; that is what
   -- lets any of the cases below build a `ProphecyProcRed.step`.
   have hPty := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hTyped p P hMProj
   -- one prophecy step at the top level (`O = •`)
   have hstep : ∀ {Q Q' : Proc},
       Network.TypedN (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p) Q (projTy T p)
-        (projEffRow ē p) →
-      ProphecyRed (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p) (projEffRow ē p) Q Q' →
+        (projEffSet ē p) →
+      ProphecyRed (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p) (projEffSet ē p) Q Q' →
       ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p) (projTy T p)
-        (projEffRow ē p) Q Q' := by
+        (projEffSet ē p) Q Q' := by
     intro Q Q' hQ hRedQ
     exact ProphecyProcRedStar.single
       (.step Q Q' .hole _ _ (.hole _ _ _)
-        (by simpa [DegenerateCtx.tyCtx] using hQ)
-        (by simpa [DegenerateCtx.tyCtx] using hRedQ))
+        (by simpa [Network.Context.tyCtx] using hQ)
+        (by simpa [Network.Context.tyCtx] using hRedQ))
   cases hRed with
   | app t body m =>
     -- M = (λ x:t. body) m  ↦  M' = let t = m in body.  Which of the six shapes
@@ -273,7 +273,7 @@ theorem projection_normal_step
     --
     -- `proj_frame` turns ℱ into a single `Network.Frame` `nf` that does not
     -- depend on the hole's contents, and `proj_ansCtx_pair_typed` turns 𝒜 into a
-    -- `DegenerateFrame` `B` (`lamapp` for `letA`, `select`/`offer` for `selA`).
+    -- `Network.DegenerateFrame` `B` (`lamapp` for `letA`, `select`/`offer` for `selA`).
     -- So `P = nf.fill (B.fill Pm)` and `P' = B.fill (nf'.fill Pm)`, which is
     -- exactly `ProphecyRed.commute` once `nf' = shiftFrame 0 B.binderCount nf`.
     --
@@ -315,10 +315,10 @@ theorem projection_normal_step
                     rw [hPeq, hEq2 hpm]
                     refine hstep hPty ?_
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
-                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
-                      nf (DegenerateFrame.select r l) Pm2
+                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffSet ē p)
+                      nf (Network.DegenerateFrame.select r l) Pm2
                       (by intro h _ _ _ hB; exact absurd hB (by simp))
-                    simpa [DegenerateFrame.fill, DegenerateFrame.binderCount,
+                    simpa [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
                       Network.shiftFrame_zero] using hc
                 | select_receiver _ _ _ _ _ _ _ => exact absurd rfl hpq
                 | select_obs _ _ _ _ _ _ hpq' _ _ => exact absurd rfl hpq'
@@ -330,10 +330,10 @@ theorem projection_normal_step
                     rw [hPeq, hEq2 hpm]
                     refine hstep hPty ?_
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
-                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
-                      nf (DegenerateFrame.offer q l) Pm2
+                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffSet ē p)
+                      nf (Network.DegenerateFrame.offer q l) Pm2
                       (by intro h _ _ _ hB; exact absurd hB (by simp))
-                    simpa [DegenerateFrame.fill, DegenerateFrame.binderCount,
+                    simpa [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
                       Network.shiftFrame_zero] using hc
                 | select_sender _ _ _ _ _ _ _ => exact absurd rfl hpq
                 | select_obs _ _ _ _ _ _ _ hpq' _ => exact absurd rfl hpq'
@@ -372,16 +372,16 @@ theorem projection_normal_step
                     rw [hPeq₀, hQeq]
                     refine hstep (by rw [hPeq₀] at hPty; exact hPty) ?_
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
-                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
-                      nf₀ (DegenerateFrame.lamapp (projTy t p) P1') Pm ?_
-                    · simpa [DegenerateFrame.fill, DegenerateFrame.binderCount] using hc
+                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffSet ē p)
+                      nf₀ (Network.DegenerateFrame.lamapp (projTy t p) P1') Pm ?_
+                    · simpa [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount] using hc
                     · -- `commute`'s effect-based side condition (see
                       -- `commute_side_letA`)
                       rintro nh hEqFrame t' Q' hB
-                      simp only [DegenerateFrame.lamapp.injEq] at hB
+                      simp only [Network.DegenerateFrame.lamapp.injEq] at hB
                       obtain ⟨rfl, rfl⟩ := hB
                       obtain ⟨H, rfl, hpH, hEffH⟩ := hHandleId nh hEqFrame
-                      refine commute_side_letA hΓ hDn hTyped ?_ hEffH h1
+                      refine commute_side_letA hWFF hWFD hΓ hDn hTyped ?_ hEffH h1
                       simp only [not_exists, not_and, Choreo.Frame.handle.injEq] at hNotHandle
                       exact fun hc => hNotHandle H rfl
                         (hc)
@@ -391,7 +391,7 @@ theorem projection_normal_step
           Choreo.TypedC.decompose_fill (ctx := Choreo.EvalCtx.frame f Choreo.EvalCtx.nil)
             hWFF hWFD hΓ (by simpa [Choreo.EvalCtx.fill] using hTyped)
         simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTypedInner
-        have hWFDn := proj_wfProcDefs hWFD hDn
+        have hWFDn := proj_wfProcDefs hWFF hWFD hDn
         cases a with
         | selA q r l =>
             simp only [Choreo.AnsCtx.binders, List.nil_append] at hpm
@@ -420,10 +420,10 @@ theorem projection_normal_step
                     have hPeq₀ := hPeqIn hpBig
                     rw [hPeq₀] at hPty
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
-                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
-                      nf₀ (DegenerateFrame.select r l) Pm
+                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffSet ē p)
+                      nf₀ (Network.DegenerateFrame.select r l) Pm
                       (by intro h _ _ _ hB; exact absurd hB (by simp))
-                    simp only [DegenerateFrame.fill, DegenerateFrame.binderCount,
+                    simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
                       Network.shiftFrame_zero] at hc
                     have hSilent : ProcSilentSteps (projCEffSigs F) D_n (nf₀.fill Pm) Q := by
                       have := hSteps (by simpa using hpm)
@@ -434,11 +434,11 @@ theorem projection_normal_step
                     rw [hPeq₀]
                     refine (hstep hPty hc).append ?_
                     have hUnder := ProphecyProcRedStar.under hWFFn hWFDn
-                      (O := .degFrame (DegenerateFrame.select r l) .hole)
+                      (O := .degFrame (Network.DegenerateFrame.select r l) .hole)
                       (.dfSelect _ r l .hole _ _ _ _ hrΘ (.hole _ _ _))
-                      (by simpa [DegenerateCtx.tyCtx] using
+                      (by simpa [Network.Context.tyCtx] using
                         prophecy_of_silentSteps hWFFn hWFDn hFiller hSilent)
-                    simpa [DegenerateCtx.fill, DegenerateFrame.fill] using hUnder
+                    simpa [Network.Context.fill, Network.DegenerateFrame.fill] using hUnder
                 | select_receiver _ _ _ _ _ _ _ => exact absurd rfl hpq
                 | select_obs _ _ _ _ _ _ hpq' _ _ => exact absurd rfl hpq'
             | select_receiver _ _ _ _ Pm hpq hPm =>
@@ -452,10 +452,10 @@ theorem projection_normal_step
                     have hPeq₀ := hPeqIn hpBig
                     rw [hPeq₀] at hPty
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
-                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
-                      nf₀ (DegenerateFrame.offer q l) Pm
+                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffSet ē p)
+                      nf₀ (Network.DegenerateFrame.offer q l) Pm
                       (by intro h _ _ _ hB; exact absurd hB (by simp))
-                    simp only [DegenerateFrame.fill, DegenerateFrame.binderCount,
+                    simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
                       Network.shiftFrame_zero] at hc
                     have hSilent : ProcSilentSteps (projCEffSigs F) D_n (nf₀.fill Pm) Q := by
                       have := hSteps (by simpa using hpm)
@@ -467,11 +467,11 @@ theorem projection_normal_step
                     rw [hPeq₀]
                     refine (hstep hPty hc).append ?_
                     have hUnder := ProphecyProcRedStar.under hWFFn hWFDn
-                      (O := .degFrame (DegenerateFrame.offer q l) .hole)
+                      (O := .degFrame (Network.DegenerateFrame.offer q l) .hole)
                       (.dfOffer _ q l .hole _ _ _ _ hqΘ (.hole _ _ _))
-                      (by simpa [DegenerateCtx.tyCtx] using
+                      (by simpa [Network.Context.tyCtx] using
                         prophecy_of_silentSteps hWFFn hWFDn hFiller hSilent)
-                    simpa [DegenerateCtx.fill, DegenerateFrame.fill] using hUnder
+                    simpa [Network.Context.fill, Network.DegenerateFrame.fill] using hUnder
                 | select_sender _ _ _ _ _ _ _ => exact absurd rfl hpq
                 | select_obs _ _ _ _ _ _ _ hpq' _ => exact absurd rfl hpq'
             | select_obs _ _ _ _ _ _ hpq hpr _ =>
@@ -508,23 +508,23 @@ theorem projection_normal_step
                     rw [hPeq₀] at hPty
                     have hSide : ∀ (nh : Network.Handler), nf₀ = Network.Frame.handle nh →
                         ∀ (t'' : Ty) (Q'' : Proc),
-                          DegenerateFrame.lamapp (projTy t p) P1'
-                            = DegenerateFrame.lamapp t'' Q'' →
-                          ∃ ē₂, ē₂ ⊆ projEffRow ē p ∧ nh.eff ∉ ē₂ ∧
+                          Network.DegenerateFrame.lamapp (projTy t p) P1'
+                            = Network.DegenerateFrame.lamapp t'' Q'' →
+                          ∃ ē₂, ē₂ ⊆ projEffSet ē p ∧ nh.eff ∉ ē₂ ∧
                             Network.TypedN (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
                               Q'' t'' ē₂ := by
                       rintro nh hEqFrame t'' Q'' hB
-                      simp only [DegenerateFrame.lamapp.injEq] at hB
+                      simp only [Network.DegenerateFrame.lamapp.injEq] at hB
                       obtain ⟨rfl, rfl⟩ := hB
                       obtain ⟨H, rfl, hpH, hEffH⟩ := hHandleId nh hEqFrame
-                      refine commute_side_letA hΓ hDn hTyped ?_ hEffH h1
+                      refine commute_side_letA hWFF hWFD hΓ hDn hTyped ?_ hEffH h1
                       simp only [not_exists, not_and, Choreo.Frame.handle.injEq] at hNotHandle
                       exact fun hc => hNotHandle H rfl
                         (hc)
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
-                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffRow ē p)
-                      nf₀ (DegenerateFrame.lamapp (projTy t p) P1') Pm hSide
-                    simp only [DegenerateFrame.fill, DegenerateFrame.binderCount] at hc
+                      (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffSet ē p)
+                      nf₀ (Network.DegenerateFrame.lamapp (projTy t p) P1') Pm hSide
+                    simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount] at hc
                     have hMid := prophecyRed_preservation hWFFn hWFDn hPty hc
                     -- split the commute target so the silent steps can run under
                     -- the λ
@@ -537,15 +537,15 @@ theorem projection_normal_step
                     simp only [Ty.arrow.injEq] at hArrEq
                     obtain ⟨rfl, rfl, rfl⟩ := hArrEq
                     have hX' : Network.TypedN (projCEffSigs F) D_n (Θ \ {p})
-                        (projTy t p :: projCtx Γ p) _ (projTy T p) (projEffRow ē p) :=
+                        (projTy t p :: projCtx Γ p) _ (projTy T p) (projEffSet ē p) :=
                       .sub _ _ _ _ _ _ _ hX hCod hEff
                     have hP1ty' : Network.TypedN (projCEffSigs F) D_n (Θ \ {p})
-                        (projCtx Γ p) P1' (projTy t p) (projEffRow ē p) :=
+                        (projCtx Γ p) P1' (projTy t p) (projEffSet ē p) :=
                       .sub _ _ _ _ _ _ _ hP1ty hDom
                         ⟨List.Subset.refl _,
                           (Network.TypedN.pn_subset_pctx _ _ hWFFn hWFDn _ _ _ _ _ hPty).2⟩
                     have hPnArrow : Network.pnTy
-                        (.arrow (projTy t p) (projEffRow ē p) (projTy T p)) ⊆ Θ \ {p} := by
+                        (.arrow (projTy t p) (projEffSet ē p) (projTy T p)) ⊆ Θ \ {p} := by
                       have h₁ := Network.TypedN.pn_subset_pctx _ _ hWFFn hWFDn _ _ _ _ _ hP1ty'
                       have h₂ := Network.TypedN.pn_subset_pctx _ _ hWFFn hWFDn _ _ _ _ _ hPty
                       simp only [Network.pnTy]
@@ -553,11 +553,11 @@ theorem projection_normal_step
                     rw [hPeq₀]
                     refine (hstep hPty hc).append ?_
                     have hUnder := ProphecyProcRedStar.under hWFFn hWFDn
-                      (O := .degFrame (DegenerateFrame.lamapp (projTy t p) P1') .hole)
+                      (O := .degFrame (Network.DegenerateFrame.lamapp (projTy t p) P1') .hole)
                       (.dfLamapp _ (projTy t p) P1' .hole _ _ _ _ (.hole _ _ _) hP1ty' hPnArrow)
-                      (by simpa [DegenerateCtx.tyCtx] using
+                      (by simpa [Network.Context.tyCtx] using
                         prophecy_of_silentSteps hWFFn hWFDn hX' hSilent)
-                    simpa [DegenerateCtx.fill, DegenerateFrame.fill] using hUnder
+                    simpa [Network.Context.fill, Network.DegenerateFrame.fill] using hUnder
     · -- 𝒜 projects away for `p` (`proj_ansCtx_out`), so the commute is
       -- invisible: `P = P'`.
       by_cases hpm : p ∈ pnChoreo (a.binders ++ Γ) m
@@ -571,8 +571,8 @@ theorem projection_normal_step
           cases a <;> simp only [Choreo.AnsCtx.binders, pnChoreo,
             Finset.mem_union, List.nil_append, List.singleton_append] at hpm ⊢ <;> tauto
         obtain ⟨nN, hnN, hEqIn, -⟩ := hProjf (a.fill m) P Θ' T' ē' hTypedInner hMProj
-        have hOutM := proj_ansCtx_out F D hWFF hWFD Γ p a hpa hnN
-        have hOutM' := proj_ansCtx_out F D hWFF hWFD Γ p a hpa hM'Proj
+        have hOutM := proj_ansCtx_out F D Γ p a hpa hnN
+        have hOutM' := proj_ansCtx_out F D Γ p a hpa hM'Proj
         rw [← hbLen] at hOutM hOutM'
         obtain ⟨nf₀, hPIn, -, hP'In, -, -⟩ :=
           proj_frame_shift (Δ := a.binders) (projCEffSigs F) D_n hnN hMProj
@@ -600,7 +600,7 @@ theorem projection_normal_step
             simp only [Choreo.AnsCtx.binders, Choreo.AnsCtx.pn,
               pnChoreo, Finset.mem_union, Finset.mem_insert, Finset.mem_singleton,
               List.nil_append, List.singleton_append, not_or] at hpa hpm ⊢ <;> tauto
-        have hOutM' := proj_ansCtx_out F D hWFF hWFD Γ p a hpa hM'Proj
+        have hOutM' := proj_ansCtx_out F D Γ p a hpa hM'Proj
         rw [← hbLen] at hOutM'
         have hEqShift :=
           proj_frame_shift_bot (Δ := a.binders) hpAfill hpm hMProj hOutM'
@@ -631,29 +631,29 @@ theorem projection_normal_step
 -- * a dropped one only shifts, under a `⊥` binder (`prophecyStar_unshiftBot`).
 theorem proj_ctx_lift_star_of_holeTyped
     {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-    {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {p : PName} {D_n : List ProcDef}
-    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
     ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
       {m0 m0' : Choreo} {P P' : Proc},
-      (∀ t ∈ Γ, Choreo.TyEffNodup t) →
+      (Choreo.WFTyCtx Γ) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
       Choreo.HoleTyped F D (ctx.boundVariables ++ Γ) m0 m0' →
       True →  -- (was `StepOK`: only ever used for typing; see `ChoreoRed.preservation_fill`)
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
       (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
-        (∀ t ∈ ctx.boundVariables ++ Γ, Choreo.TyEffNodup t) →
+        (Choreo.WFTyCtx (ctx.boundVariables ++ Γ)) →
         Choreo.TypedC F D Θ' (ctx.boundVariables ++ Γ) m0 T' ē' →
-        ProjChoreo F D hWFF hWFD p (ctx.boundVariables ++ Γ) m0 Q →
-        ProjChoreo F D hWFF hWFD p (ctx.boundVariables ++ Γ) m0' Q' →
+        ProjChoreo F D p (ctx.boundVariables ++ Γ) m0 Q →
+        ProjChoreo F D p (ctx.boundVariables ++ Γ) m0' Q' →
         ProphecyProcRedStar (projCEffSigs F) D_n (Θ' \ {p})
-          (projCtx (ctx.boundVariables ++ Γ) p) (projTy T' p) (projEffRow ē' p) Q Q') →
-      ProjChoreo F D hWFF hWFD p Γ (ctx.fill m0) P →
-      ProjChoreo F D hWFF hWFD p Γ (ctx.fill m0') P' →
+          (projCtx (ctx.boundVariables ++ Γ) p) (projTy T' p) (projEffSet ē' p) Q Q') →
+      ProjChoreo F D p Γ (ctx.fill m0) P →
+      ProjChoreo F D p Γ (ctx.fill m0') P' →
       ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
-        (projTy T p) (projEffRow ē p) P P' := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
+        (projTy T p) (projEffSet ē p) P P' := by
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   induction ctx with
   | nil =>
       intro Θ Γ T ē m0 m0' P P' hΓ hT _ _ _ hBase hP hP'
@@ -669,16 +669,16 @@ theorem proj_ctx_lift_star_of_holeTyped
           (by simpa [Choreo.EvalCtx.fill] using hT)
       simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTin
       have hTin' := Choreo.fill_holeTyped hWFF hWFD hΓ rest hTin hRed
-      obtain ⟨nN, hN⟩ := proj_frame_hole hΓ f hTin hP
-      obtain ⟨nN', hN'⟩ := proj_frame_hole hΓ f hTin' hP'
+      obtain ⟨nN, hN⟩ := proj_frame_hole hWFF hWFD hΓ f hTin hP
+      obtain ⟨nN', hN'⟩ := proj_frame_hole hWFF hWFD hΓ f hTin' hP'
       have hpN : p ∈ pnChoreo Γ (rest.fill m0) := (Choreo.evalCtx_fill_pn Γ rest m0).2.2 hpm
       obtain ⟨nf, T', ē', hTN, hEC, rfl, hSil⟩ :=
-        proj_frame_pair_typed hΓ hDn hWFFn hT hpN hP hP' hN hN'
+        proj_frame_pair_typed hWFF hWFD hΓ hDn hWFFn hT hpN hP hP' hN hN'
       have hIn := ih hΓ hTN hRed hOK hpm hBase hN hN'
       have hU := ProphecyProcRedStar.under hWFFn hWFDn (.frame nf .hole)
         (.frame _ nf .hole _ _ _ _ _ _ (.hole _ _ _) hEC)
-        (by simpa [DegenerateCtx.tyCtx] using hIn)
-      simp only [DegenerateCtx.fill] at hU
+        (by simpa [Network.Context.tyCtx] using hIn)
+      simp only [Network.Context.fill] at hU
       have hPT := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT p _ hP
       exact hU.append (prophecy_of_silentSteps hWFFn hWFDn
         (preservation_prophecy_star hWFFn hWFDn hU hPT) hSil)
@@ -695,28 +695,22 @@ theorem proj_ctx_lift_star_of_holeTyped
       by_cases hpa : p ∈ a.pn Γ
       · -- 𝒜 survives projection as a degenerate frame
         obtain ⟨B, hTN, hNdb, hCtx, hTyEq, rfl, rfl⟩ :=
-          proj_ansCtx_pair_typed hΓ hDn hWFFn hT hpa hP hP' hN hN'
-        have hΓ' : ∀ t ∈ a.binders ++ Γ, Choreo.TyEffNodup t := by
-          intro t ht
-          rcases List.mem_append.mp ht with h | h
-          exacts [hNdb t h, hΓ t h]
+          proj_ansCtx_pair_typed hWFF hWFD hΓ hDn hWFFn hT hpa hP hP' hN hN'
+        have hΓ' : Choreo.WFTyCtx (a.binders ++ Γ) := Choreo.WFTyCtx.append hNdb hΓ
         have hIn := ih hΓ' hTN hRed hOK' hpm hBase hN hN'
         rw [← hTyEq] at hIn
-        simpa [DegenerateCtx.fill] using
+        simpa [Network.Context.fill] using
           ProphecyProcRedStar.under hWFFn hWFDn (.degFrame B .hole) hCtx hIn
       · -- 𝒜 projects away: the hole's projections are the outer ones, shifted
-        have hOut := proj_ansCtx_out F D hWFF hWFD Γ p a hpa hP
-        have hOut' := proj_ansCtx_out F D hWFF hWFD Γ p a hpa hP'
+        have hOut := proj_ansCtx_out F D Γ p a hpa hP
+        have hOut' := proj_ansCtx_out F D Γ p a hpa hP'
         cases a with
         | letA t m1 =>
             simp only [Choreo.AnsCtx.fill, Choreo.AnsCtx.binders, Choreo.AnsCtx.binderCount,
               Choreo.AnsCtx.pn, Finset.mem_union, not_or, List.singleton_append]
               at hT hpa hOut hOut' hRed hpm hOK' hBase
             obtain ⟨-, hNdt, -, hTN⟩ := Choreo.TypedC.inv_letIn hWFF hWFD hΓ hT
-            have hΓ' : ∀ t' ∈ t :: Γ, Choreo.TyEffNodup t' := by
-              intro t' ht'
-              rcases List.mem_cons.mp ht' with rfl | h
-              exacts [hNdt, hΓ t' h]
+            have hΓ' : Choreo.WFTyCtx (t :: Γ) := hΓ.cons hNdt
             have hIn := ih hΓ' hTN hRed hOK' hpm hBase hOut hOut'
             simp only [projCtx, List.map_cons, projTy_bot_of_not_mem hpa.1] at hIn
             exact prophecyStar_unshiftBot hWFDn (by simpa [projCtx] using hIn)
@@ -728,63 +722,63 @@ theorem proj_ctx_lift_star_of_holeTyped
 
 theorem proj_ctx_lift_star
     {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-    {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {p : PName} {D_n : List ProcDef}
-    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
     ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
       {m0 m0' : Choreo} {P P' : Proc} {lbl : Choreo.CLabel},
-      (∀ t ∈ Γ, Choreo.TyEffNodup t) →
+      (Choreo.WFTyCtx Γ) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
       ChoreoRed F D (ctx.boundVariables ++ Γ) m0 lbl m0' →
       True →  -- (was `StepOK`: only ever used for typing; see `ChoreoRed.preservation_fill`)
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
       (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
-        (∀ t ∈ ctx.boundVariables ++ Γ, Choreo.TyEffNodup t) →
+        (Choreo.WFTyCtx (ctx.boundVariables ++ Γ)) →
         Choreo.TypedC F D Θ' (ctx.boundVariables ++ Γ) m0 T' ē' →
-        ProjChoreo F D hWFF hWFD p (ctx.boundVariables ++ Γ) m0 Q →
-        ProjChoreo F D hWFF hWFD p (ctx.boundVariables ++ Γ) m0' Q' →
+        ProjChoreo F D p (ctx.boundVariables ++ Γ) m0 Q →
+        ProjChoreo F D p (ctx.boundVariables ++ Γ) m0' Q' →
         ProphecyProcRedStar (projCEffSigs F) D_n (Θ' \ {p})
-          (projCtx (ctx.boundVariables ++ Γ) p) (projTy T' p) (projEffRow ē' p) Q Q') →
-      ProjChoreo F D hWFF hWFD p Γ (ctx.fill m0) P →
-      ProjChoreo F D hWFF hWFD p Γ (ctx.fill m0') P' →
+          (projCtx (ctx.boundVariables ++ Γ) p) (projTy T' p) (projEffSet ē' p) Q Q') →
+      ProjChoreo F D p Γ (ctx.fill m0) P →
+      ProjChoreo F D p Γ (ctx.fill m0') P' →
       ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
-        (projTy T p) (projEffRow ē p) P P' :=
+        (projTy T p) (projEffSet ē p) P P' :=
   fun hΓ hT hRed hOK hpm hBase hP hP' =>
-    proj_ctx_lift_star_of_holeTyped hDn hWFFn ctx hΓ hT (Choreo.HoleTyped.ofRed hWFF hWFD hRed) hOK hpm hBase hP hP'
+    proj_ctx_lift_star_of_holeTyped hWFF hWFD hDn hWFFn ctx hΓ hT (Choreo.HoleTyped.ofRed hWFF hWFD hRed) hOK hpm hBase hP hP'
 
 -- `.norm` step congruence: the `.norm` instance of `proj_ctx_lift_star`, with
 -- `projection_normal_step` at the hole.
 theorem projection_normal_ctx
     {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-    {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {p : PName} {D_n : List ProcDef}
-    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
     ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
       {m0 m0' : Choreo} {P P' : Proc},
-      (∀ t ∈ Γ, Choreo.TyEffNodup t) →
+      (Choreo.WFTyCtx Γ) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
       ChoreoRed F D (ctx.boundVariables ++ Γ) m0 .norm m0' →
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
-      ProjChoreo F D hWFF hWFD p Γ (ctx.fill m0) P →
-      ProjChoreo F D hWFF hWFD p Γ (ctx.fill m0') P' →
+      ProjChoreo F D p Γ (ctx.fill m0) P →
+      ProjChoreo F D p Γ (ctx.fill m0') P' →
       ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
-        (projTy T p) (projEffRow ē p) P P' :=
+        (projTy T p) (projEffSet ē p) P P' :=
   fun hΓ hT hRed hpm hP hP' =>
-    proj_ctx_lift_star hDn hWFFn ctx hΓ hT hRed trivial hpm
-      (fun hΓ' hT' hQ hQ' => projection_normal_step hΓ' hT' hRed hQ hQ' hDn hWFFn) hP hP'
+    proj_ctx_lift_star hWFF hWFD hDn hWFFn ctx hΓ hT hRed trivial hpm
+      (fun hΓ' hT' hQ hQ' => projection_normal_step hWFF hWFD hΓ' hT' hRed hQ hQ' hDn hWFFn) hP hP'
 
-theorem projection_normal
-    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+theorem projection_normal (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (hΓ : Choreo.WFTyCtx Γ)
     (hTyped : Choreo.TypedC F D Θ Γ M T ē)
     (hRed: ChoreoNormRed F D Γ M M')
-    (hMProj: ProjChoreo F D hWFF hWFD p Γ M P)
-    (hM'Proj: ProjChoreo F D hWFF hWFD p Γ M' P')
-    (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+    (hMProj: ProjChoreo F D p Γ M P)
+    (hM'Proj: ProjChoreo F D p Γ M' P')
+    (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) :
     ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p)
-      (projTy T p) (projEffRow ē p) P P'
+      (projTy T p) (projEffSet ē p) P P'
      := by
   induction hRed generalizing P P' T ē with
   | base m => rw [ProjChoreo.inj_eq hMProj hM'Proj]; exact .refl _
@@ -793,20 +787,17 @@ theorem projection_normal
       -- preserved by `.norm` steps (`Projection/Preservation.lean`), and it
       -- stays well typed.
       obtain ⟨Θ', T', ē', -, hTm, hbv⟩ := Choreo.TypedC.decompose_fill hWFF hWFD hΓ hTyped
-      have hΓ' : ∀ t ∈ ctx.boundVariables ++ Γ, Choreo.TyEffNodup t := by
-        intro t ht
-        rcases List.mem_append.mp ht with h | h
-        exacts [hbv t h, hΓ t h]
-      obtain ⟨Qm, hQm⟩ := proj_evalCtx_hole ctx hΓ hTyped hMProj
-      obtain ⟨⟨Qm', hQm'⟩, hpn⟩ := proj_norm_red_preserves hΓ' hTm hStep hQm
-      obtain ⟨⟨P1, hP1⟩, -⟩ := proj_evalCtx_congr ctx hΓ hTyped hMProj hQm' hpn
+      have hΓ' : Choreo.WFTyCtx (ctx.boundVariables ++ Γ) := Choreo.WFTyCtx.append hbv hΓ
+      obtain ⟨Qm, hQm⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hTyped hMProj
+      obtain ⟨⟨Qm', hQm'⟩, hpn⟩ := proj_norm_red_preserves hWFF hWFD hΓ' hTm hStep hQm
+      obtain ⟨⟨P1, hP1⟩, -⟩ := proj_evalCtx_congr hWFF hWFD ctx hΓ hTyped hMProj hQm' hpn
       have hT' := Choreo.ChoreoStep.preservation hWFF hWFD hΓ _ _ _ hTyped
         (Choreo.ChoreoStep.tau_norm p ctx m0 m0' hStep)
       refine ProphecyProcRedStar.append ?_ (ih hT' hP1 hM'Proj)
       -- (1) Congruence.  If `p` occurs in the redex, lift `projection_normal_step`
       -- through `ctx`; if not, the two projections coincide.
       by_cases hpm : p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0
-      · exact projection_normal_ctx hDn hWFFn ctx hΓ hTyped hStep hpm hMProj hP1
+      · exact projection_normal_ctx hWFF hWFD hDn hWFFn ctx hΓ hTyped hStep hpm hMProj hP1
       · rw [proj_evalCtx_modularity ctx hpm (fun h => hpm (hpn h)) hMProj hP1]
         exact .refl _
 

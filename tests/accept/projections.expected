@@ -1,0 +1,157 @@
+(* === editor_attributes.ml *)
+open Runtime
+include
+  struct
+    let relay_0 (proc_Q : process) (x : int) = (send proc_Q x : bot)
+    and relay_1 (proc_P : process) (_ : bot) = (recv proc_P bottom : int)
+  end
+(* === multishot.ml *)
+open Runtime
+open Effect
+open Effect.Deep
+include
+  struct
+    type _ Effect.t +=  
+      | Flip_0: unit * unit -> bool t 
+    let coin_0 () =
+      (let heads = perform (Flip_0 ((), ())) in if heads then 1 else 10 : 
+      int)
+    let both_outcomes_0 (proc_Q : process) =
+      (let total =
+         match coin_0 () with
+         | effect Flip_0 (__procs, _),  __cont when __procs = () ->
+             let k __arg = continue (clone_continuation __cont) __arg in
+             let a = k true in let b = k false in a + b
+         | n -> n in
+       send proc_Q total : bot)
+    and both_outcomes_1 (proc_P : process) = (recv proc_P bottom : int)
+  end
+(* === patterns.ml *)
+open Runtime
+open Effect
+open Effect.Deep
+include
+  struct
+    type _ Effect.t +=  
+      | Stop_0: process * unit -> int t 
+      | Stop_1: process * bot -> bot t 
+    type _ Effect.t +=  
+      | Ask_0: process * unit -> int t 
+      | Ask_1: process * bot -> bot t 
+    let check_0 (proc_B : process) (n : int) =
+      (match n with
+       | 0 -> (select proc_B "zero"; perform (Stop_0 (proc_B, ())))
+       | _ -> (select proc_B "other"; n * 10) : int)
+    and check_1 (proc_A : process) (_ : bot) =
+      (match branch proc_A with
+       | "zero" -> perform (Stop_1 (proc_A, bottom))
+       | "other" -> bottom
+       | _ -> failwith "Unexpected label in branch from A" : bot)
+    let guarded_0 (proc_B : process) (n : int) =
+      (match check_0 proc_B n with
+       | effect Stop_0 (__procs, ()),  __cont when __procs = proc_B ->
+           let _choreff_cont __arg = continue __cont __arg in
+           (select proc_B "stopped"; bottom)
+       | v -> (select proc_B "value"; send proc_B v) : bot)
+    and guarded_1 (proc_A : process) (_ : bot) =
+      (match check_1 proc_A bottom with
+       | effect Stop_1 (__procs, _),  __cont when __procs = proc_A ->
+           let _choreff_cont __arg = continue __cont __arg in
+           (match branch proc_A with
+            | "stopped" -> (-1)
+            | _ -> failwith "Unexpected label in branch from A")
+       | _ ->
+           (match branch proc_A with
+            | "value" -> recv proc_A bottom
+            | _ -> failwith "Unexpected label in branch from A") : int)
+    let ask_0 (proc_B : process) (n : int) =
+      (if n = 0
+       then (select proc_B "stop"; perform (Stop_0 (proc_B, ())))
+       else
+         (select proc_B "ask";
+          (let x = perform (Ask_0 (proc_B, ())) in x + n)) : int)
+    and ask_1 (proc_A : process) (_ : bot) =
+      (match branch proc_A with
+       | "stop" -> perform (Stop_1 (proc_A, bottom))
+       | "ask" -> let _ = perform (Ask_1 (proc_A, bottom)) in bottom
+       | _ -> failwith "Unexpected label in branch from A" : bot)
+    let mixed_0 (proc_B : process) (proc_C : process) (n : int) =
+      (match ask_0 proc_B n with
+       | effect Stop_0 (__procs, ()),  __cont when __procs = proc_B ->
+           let _choreff_cont __arg = continue __cont __arg in
+           (select proc_C "stopped"; bottom)
+       | effect Ask_0 (__procs, ()),  __cont when __procs = proc_B ->
+           let k __arg = continue __cont __arg in
+           (select proc_C "asked"; k 100)
+       | v -> (select proc_C "value"; send proc_C v) : bot)
+    and mixed_1 (proc_A : process) (proc_C : process) (_ : bot) =
+      (match ask_1 proc_A bottom with
+       | effect Stop_1 (__procs, _),  __cont when __procs = proc_A ->
+           let _choreff_cont __arg = continue __cont __arg in bottom
+       | effect Ask_1 (__procs, _),  __cont when __procs = proc_A ->
+           let k __arg = continue __cont __arg in k bottom
+       | _ -> bottom : bot)
+    and mixed_2 (proc_A : process) (proc_B : process) (_ : bot) =
+      (let rec k _ =
+         match branch proc_A with
+         | "value" -> recv proc_A bottom
+         | "stopped" -> (-1)
+         | "asked" -> k bottom
+         | _ -> failwith "Unexpected label in branch from A" in
+       k bottom : int)
+  end
+(* === proxy.ml *)
+open Runtime
+include
+  struct
+    let twice_0 (proc_C : process) (f : int -> unit) (x : int) =
+      (let _ = f x in f (x + 1) : unit)
+    and twice_1 (proc_S : process) (f : bot -> bot) (_ : bot) =
+      (let _ = f bottom in f bottom : bot)
+    let notify_0 (proc_C : process) (x : int) =
+      (twice_0 proc_C (fun (y : int) -> let _ = send proc_C y in ()) x : 
+      unit)
+    and notify_1 (proc_S : process) (_ : bot) =
+      (twice_1 proc_S
+         (fun (y : bot) ->
+            let y_C = recv proc_S bottom in
+            let _ = Printf.printf "proxy: C receives %d\n%!" y_C in bottom)
+         bottom : bot)
+  end
+(* === two_party_effect.ml *)
+open Runtime
+open Effect
+open Effect.Deep
+include
+  struct
+    type _ Effect.t +=  
+      | Log_0: process * string -> unit t 
+      | Log_1: process * bot -> bot t 
+    let rec sum_to_0 (proc_L : process) (n : int) =
+      (if n = 0
+       then (select proc_L "done"; 0)
+       else
+         (select proc_L "step";
+          (let _ = perform (Log_0 (proc_L, ("adding " ^ (string_of_int n)))) in
+           let rest = sum_to_0 proc_L (n - 1) in n + rest)) : int)
+    and sum_to_1 (proc_W : process) (_ : bot) =
+      (match branch proc_W with
+       | "done" -> bottom
+       | "step" ->
+           let _ = perform (Log_1 (proc_W, bottom)) in
+           let _ = sum_to_1 proc_W bottom in bottom
+       | _ -> failwith "Unexpected label in branch from W" : bot)
+    let logged_sum_0 (proc_L : process) (n : int) =
+      (match sum_to_0 proc_L n with
+       | effect Log_0 (__procs, msg),  __cont when __procs = proc_L ->
+           let k __arg = continue __cont __arg in
+           let _ = send proc_L msg in k ()
+       | v -> v : int)
+    and logged_sum_1 (proc_W : process) (_ : bot) =
+      (match sum_to_1 proc_W bottom with
+       | effect Log_1 (__procs, _),  __cont when __procs = proc_W ->
+           let k __arg = continue __cont __arg in
+           let m = recv proc_W bottom in
+           let _ = print_endline ("L logs: " ^ m) in k bottom
+       | _ -> bottom : bot)
+  end

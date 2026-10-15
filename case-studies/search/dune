@@ -1,6 +1,14 @@
-(executable
- (name main)
+; The choreography, preprocessed by the Choreff ppx.
+(library
+ (name search)
+ (modules search)
  (preprocess (pps choreff_ppx))
  (libraries choreff_runtime)
- (ocamlopt_flags (:standard -rectypes -w -5-27-32-39))
- (ocamlc_flags (:standard -rectypes -w -5-27-32-39)))
+ (flags (:standard -rectypes -w -5-27-32-38-39)))
+
+; A plain OCaml driver that runs the projections, one Domain per process.
+(executable
+ (name main)
+ (modules main)
+ (libraries search choreff_runtime)
+ (flags (:standard -rectypes)))

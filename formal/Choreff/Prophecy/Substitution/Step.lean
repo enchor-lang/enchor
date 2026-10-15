@@ -5,7 +5,7 @@ import Choreff.Prophecy.Ctx
 /-!
 # Steps under substitution
 
-Closed terms, `ProcRed.subst`, and a single prophecy step (`prophecyRed_subst`) or degenerate-context typing (`typedDegCtx_subst`) under substitution.
+Closed terms, `ProcRed.subst`, and a single prophecy step (`prophecyRed_subst`) or network context typing (`typedDegCtx_subst`) under substitution.
 -/
 
 -- Substitution lemmas for the prophecy relation.
@@ -15,17 +15,16 @@ Closed terms, `ProcRed.subst`, and a single prophecy step (`prophecyRed_subst`) 
 --
 -- The appendix states all four with named variables, so each proof spends most
 -- of its length on "x = the binder / x ≠ the binder" splits.  Under de Bruijn
--- those splits are exactly the index bookkeeping in `DegenerateCtx.depth`
+-- those splits are exactly the index bookkeeping in `Network.Context.depth`
 -- (Prophecy/Ctx.lean), so the structure here is instead:
 --
---   prophecy_sub   =  DegenerateCtx.subst_fill  +  prophecyRed_subst
+--   prophecy_sub   =  Network.Context.subst_fill  +  prophecyRed_subst
 --   sub_prophecy   =  induction on P  +  ProphecyProcRed.under  +  shift stability
 
 namespace Choreff
 
 open Network (Proc Ty TyCtx PCtx TypedN EffSig ProcDef WFProcDefs WFEffSigs)
-open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx TypedDegenerateCtx
-  ProphecyRed ProphecyProcRed ProphecyProcRedStar)
+open Prophecy (ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
 namespace Network
 
@@ -222,7 +221,7 @@ lemma var_bot_lookup {Γ : TyCtx} {i : Nat} {τ : Ty} {ē : List Effect}
 -- One prophecy notion of reduction, under a substitution.
 --
 -- The `commute` case is the one the effect-based side condition buys us:
--- `Network.TypedN.subst_general` preserves the effect row *exactly*, so
+-- `Network.TypedN.subst_general` preserves the effect set *exactly*, so
 -- the witness row `ē'` (and `h.eff ∉ ē'`) carries over untouched.  The old
 -- `pn`-based condition could not do this, since `pn` grows when a value
 -- replaces a variable.
@@ -254,38 +253,38 @@ theorem prophecyRed_subst
       | select p l =>
           -- binderCount = 0, so the frame is unshifted and the side condition
           -- is vacuous (a `select` frame is never a `lamapp`).
-          simp only [DegenerateFrame.binderCount, Network.shiftFrame_zero] at *
-          rw [Network.substProc_frame_fill, DegenerateFrame.subst_fill,
-              DegenerateFrame.subst_fill, Network.substProc_frame_fill]
+          simp only [Network.DegenerateFrame.binderCount, Network.shiftFrame_zero] at *
+          rw [Network.substProc_frame_fill, Network.DegenerateFrame.subst_fill,
+              Network.DegenerateFrame.subst_fill, Network.substProc_frame_fill]
           have hc := ProphecyRed.commute (FSig := FSig) (D := D) (Θ := Θ)
             (Γ := Γ₁ ++ Γ) (ē := ē)
-            (Network.Frame.subst Γ₁.length v Fr) (DegenerateFrame.select p l)
+            (Network.Frame.subst Γ₁.length v Fr) (Network.DegenerateFrame.select p l)
             (substProc Γ₁.length v P)
             (by intro h _ t Q hEq; exact absurd hEq (by simp))
-          simpa [DegenerateFrame.binderCount, DegenerateFrame.subst,
+          simpa [Network.DegenerateFrame.binderCount, Network.DegenerateFrame.subst,
             Network.shiftFrame_zero] using hc
       | offer p l =>
-          simp only [DegenerateFrame.binderCount, Network.shiftFrame_zero] at *
-          rw [Network.substProc_frame_fill, DegenerateFrame.subst_fill,
-              DegenerateFrame.subst_fill, Network.substProc_frame_fill]
+          simp only [Network.DegenerateFrame.binderCount, Network.shiftFrame_zero] at *
+          rw [Network.substProc_frame_fill, Network.DegenerateFrame.subst_fill,
+              Network.DegenerateFrame.subst_fill, Network.substProc_frame_fill]
           have hc := ProphecyRed.commute (FSig := FSig) (D := D) (Θ := Θ)
             (Γ := Γ₁ ++ Γ) (ē := ē)
-            (Network.Frame.subst Γ₁.length v Fr) (DegenerateFrame.offer p l)
+            (Network.Frame.subst Γ₁.length v Fr) (Network.DegenerateFrame.offer p l)
             (substProc Γ₁.length v P)
             (by intro h _ t Q hEq; exact absurd hEq (by simp))
-          simpa [DegenerateFrame.binderCount, DegenerateFrame.subst,
+          simpa [Network.DegenerateFrame.binderCount, Network.DegenerateFrame.subst,
             Network.shiftFrame_zero] using hc
       | lamapp t Q =>
-          simp only [DegenerateFrame.binderCount] at *
-          rw [Network.substProc_frame_fill, DegenerateFrame.subst_fill,
-              DegenerateFrame.subst_fill, Network.substProc_frame_fill]
-          simp only [DegenerateFrame.binderCount, DegenerateFrame.subst]
+          simp only [Network.DegenerateFrame.binderCount] at *
+          rw [Network.substProc_frame_fill, Network.DegenerateFrame.subst_fill,
+              Network.DegenerateFrame.subst_fill, Network.substProc_frame_fill]
+          simp only [Network.DegenerateFrame.binderCount, Network.DegenerateFrame.subst]
           rw [Network.Frame.subst_shift_comm]
           refine .commute (Network.Frame.subst Γ₁.length v Fr)
-            (DegenerateFrame.lamapp t (substProc Γ₁.length v Q)) _ ?_
+            (Network.DegenerateFrame.lamapp t (substProc Γ₁.length v Q)) _ ?_
           rintro h hFr t' Q' hB
           -- `hB` pins down t' = t and Q' = Q[Γ₁.length := v]
-          simp only [DegenerateFrame.lamapp.injEq] at hB
+          simp only [Network.DegenerateFrame.lamapp.injEq] at hB
           obtain ⟨rfl, rfl⟩ := hB
           cases Fr with
           | handle h₀ =>
@@ -368,9 +367,9 @@ theorem prophecyRed_subst
 theorem typedDegCtx_subst
     {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}
     (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ē₂)
-    {O : DegenerateCtx} {τ₁ τ : Ty} {ē₁ ē : List Effect}
-    (hCtx : TypedDegenerateCtx FSig D Θ (Γ₁ ++ τ₂ :: Γ) O τ₁ ē₁ τ ē) :
-    TypedDegenerateCtx FSig D Θ (Γ₁ ++ Γ) (O.subst Γ₁.length v) τ₁ ē₁ τ ē := by
+    {O : Network.Context} {τ₁ τ : Ty} {ē₁ ē : List Effect}
+    (hCtx : Network.TypedContext FSig D Θ (Γ₁ ++ τ₂ :: Γ) O τ₁ ē₁ τ ē) :
+    Network.TypedContext FSig D Θ (Γ₁ ++ Γ) (O.subst Γ₁.length v) τ₁ ē₁ τ ē := by
   generalize hΓ : Γ₁ ++ τ₂ :: Γ = Γ' at hCtx
   induction hCtx generalizing Γ₁ with
   | hole Γ' t r => exact .hole _ t r

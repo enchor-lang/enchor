@@ -104,8 +104,7 @@ theorem MergeProc.shift (c d : Nat) {P1 P2 P : Network.Proc} (h : MergeProc P1 P
       refine .merge_offer _ _ q (by simpa using hne1) (by simpa using hne2) ?_
       simpa [labelsDisjoint, List.map_map, Function.comp] using hDisj
 
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {p : PName}
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {p : PName}
   {Γ : List Choreo.Ty}
 
 theorem Choreo.shiftCHandler_eff (c d : Nat) (h : Choreo.CHandler) :
@@ -122,8 +121,8 @@ mutual
 
 theorem ProjVal.shift (Δ : List Choreo.Ty) :
     ∀ (Γ₁ : List Choreo.Ty) {V : Choreo.Val} {v : Network.Val},
-      ProjVal F D hWFF hWFD p (Γ₁ ++ Γ) V v →
-      ProjVal F D hWFF hWFD p (Γ₁ ++ Δ ++ Γ)
+      ProjVal F D p (Γ₁ ++ Γ) V v →
+      ProjVal F D p (Γ₁ ++ Δ ++ Γ)
         (Choreo.shiftVal Γ₁.length Δ.length V) (Network.shiftVal Γ₁.length Δ.length v)
   | Γ₁, _, _, .var_in _ i hLookup hp => by
       simp only [Choreo.shiftVal, Network.shiftVal]
@@ -151,8 +150,8 @@ theorem ProjVal.shift (Δ : List Choreo.Ty) :
 
 theorem ProjChoreo.shift (Δ : List Choreo.Ty) :
     ∀ (Γ₁ : List Choreo.Ty) {M : Choreo.Choreo} {P : Network.Proc},
-      ProjChoreo F D hWFF hWFD p (Γ₁ ++ Γ) M P →
-      ProjChoreo F D hWFF hWFD p (Γ₁ ++ Δ ++ Γ)
+      ProjChoreo F D p (Γ₁ ++ Γ) M P →
+      ProjChoreo F D p (Γ₁ ++ Δ ++ Γ)
         (Choreo.shiftChoreo Γ₁.length Δ.length M) (Network.shiftProc Γ₁.length Δ.length P)
   | Γ₁, _, _, .val _ v vP hv => by
       simp only [Choreo.shiftChoreo, Network.shiftProc]
@@ -229,8 +228,8 @@ theorem ProjChoreo.shift (Δ : List Choreo.Ty) :
 
 theorem ProjHandlerInScope.shift (Δ : List Choreo.Ty) :
     ∀ (Γ₁ : List Choreo.Ty) {h : Choreo.CHandler} {nh : Network.Handler},
-      ProjHandlerInScope F D hWFF hWFD p (Γ₁ ++ Γ) h nh →
-      ProjHandlerInScope F D hWFF hWFD p (Γ₁ ++ Δ ++ Γ)
+      ProjHandlerInScope F D p (Γ₁ ++ Γ) h nh →
+      ProjHandlerInScope F D p (Γ₁ ++ Δ ++ Γ)
         (Choreo.shiftCHandler Γ₁.length Δ.length h) (Network.shiftHandler Γ₁.length Δ.length nh)
   | Γ₁, _, _, .mk _ eff tx tk tr be br eff' bodyEff bodyRet hE hBe hBr => by
       have hBe' := ProjChoreo.shift Δ (tk :: tx :: Γ₁) hBe
@@ -242,8 +241,8 @@ theorem ProjHandlerInScope.shift (Δ : List Choreo.Ty) :
 
 theorem ProjHandlerOutOfScope.shift (Δ : List Choreo.Ty) :
     ∀ (Γ₁ : List Choreo.Ty) {h : Choreo.CHandler} {fp : Network.Proc},
-      ProjHandlerOutOfScope F D hWFF hWFD p (Γ₁ ++ Γ) h fp →
-      ProjHandlerOutOfScope F D hWFF hWFD p (Γ₁ ++ Δ ++ Γ)
+      ProjHandlerOutOfScope F D p (Γ₁ ++ Γ) h fp →
+      ProjHandlerOutOfScope F D p (Γ₁ ++ Δ ++ Γ)
         (Choreo.shiftCHandler Γ₁.length Δ.length h) (Network.shiftProc Γ₁.length Δ.length fp)
   | Γ₁, _, _, .mk _ eff tx tk tr be br bodyEff bodyRet merged hBe hBr hM => by
       have hBe' := ProjChoreo.shift Δ (tk :: tx :: Γ₁) hBe
@@ -271,28 +270,28 @@ end
 -- Choreo `AnsCtx` does to the frame it commutes past.
 
 theorem ProjVal.shift_nil (Δ : List Choreo.Ty) {V : Choreo.Val} {v : Network.Val}
-    (h : ProjVal F D hWFF hWFD p Γ V v) :
-    ProjVal F D hWFF hWFD p (Δ ++ Γ)
+    (h : ProjVal F D p Γ V v) :
+    ProjVal F D p (Δ ++ Γ)
       (Choreo.shiftVal 0 Δ.length V) (Network.shiftVal 0 Δ.length v) := by
   simpa using ProjVal.shift Δ [] h
 
 theorem ProjChoreo.shift_nil (Δ : List Choreo.Ty) {M : Choreo.Choreo} {P : Network.Proc}
-    (h : ProjChoreo F D hWFF hWFD p Γ M P) :
-    ProjChoreo F D hWFF hWFD p (Δ ++ Γ)
+    (h : ProjChoreo F D p Γ M P) :
+    ProjChoreo F D p (Δ ++ Γ)
       (Choreo.shiftChoreo 0 Δ.length M) (Network.shiftProc 0 Δ.length P) := by
   simpa using ProjChoreo.shift Δ [] h
 
 theorem ProjHandlerInScope.shift_nil (Δ : List Choreo.Ty)
     {h : Choreo.CHandler} {nh : Network.Handler}
-    (hh : ProjHandlerInScope F D hWFF hWFD p Γ h nh) :
-    ProjHandlerInScope F D hWFF hWFD p (Δ ++ Γ)
+    (hh : ProjHandlerInScope F D p Γ h nh) :
+    ProjHandlerInScope F D p (Δ ++ Γ)
       (Choreo.shiftCHandler 0 Δ.length h) (Network.shiftHandler 0 Δ.length nh) := by
   simpa using ProjHandlerInScope.shift Δ [] hh
 
 theorem ProjHandlerOutOfScope.shift_nil (Δ : List Choreo.Ty)
     {h : Choreo.CHandler} {fp : Network.Proc}
-    (hh : ProjHandlerOutOfScope F D hWFF hWFD p Γ h fp) :
-    ProjHandlerOutOfScope F D hWFF hWFD p (Δ ++ Γ)
+    (hh : ProjHandlerOutOfScope F D p Γ h fp) :
+    ProjHandlerOutOfScope F D p (Δ ++ Γ)
       (Choreo.shiftCHandler 0 Δ.length h) (Network.shiftProc 0 Δ.length fp) := by
   simpa using ProjHandlerOutOfScope.shift Δ [] hh
 

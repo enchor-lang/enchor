@@ -8,8 +8,7 @@ import Choreff.Prophecy.Par.Basic
 
 namespace Choreff
 open Network (Proc Ty TyCtx PCtx TypedN EffSig ProcDef WFProcDefs WFEffSigs)
-open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx TypedDegenerateCtx
-  ProphecyRed ProphecyProcRed ProphecyProcRedStar)
+open Prophecy (ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
 namespace Prophecy
 variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
@@ -19,9 +18,9 @@ inductive ProphecyRedNC (FSig : List Network.EffSig) (D : List Network.ProcDef)
   | prune (q : PName) (branches branches' : List (BrLabel × Proc))
       (hSub : branches'.Sublist branches) (hNonempty : branches' ≠ []) :
       ProphecyRedNC FSig D Θ Γ ē (Proc.offer q branches) (Proc.offer q branches')
-  | commute (F : Network.Frame) (B : DegenerateFrame) (P : Proc)
+  | commute (F : Network.Frame) (B : Network.DegenerateFrame) (P : Proc)
       (hSide : ∀ (h : Network.Handler), F = Network.Frame.handle h →
-          ∀ (t : Ty) (Q : Proc), B = DegenerateFrame.lamapp t Q →
+          ∀ (t : Ty) (Q : Proc), B = Network.DegenerateFrame.lamapp t Q →
             ∃ ē' : List Effect,
               ē' ⊆ ē ∧ h.eff ∉ ē' ∧ Network.TypedN FSig D Θ Γ Q t ē') :
       ProphecyRedNC FSig D Θ Γ ē
@@ -123,7 +122,7 @@ inductive ParRedInt (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ 
       ps.length = qs.length →
       ps.Nodup →
       (∀ p, p ∈ ps → p ∈ Θ) →
-      ParRedInt FSig D Θ Γ (Network.substPNamesTy qs ps τ) (Network.substPNamesEffRow qs ps ē)
+      ParRedInt FSig D Θ Γ (Network.substPNamesTy qs ps τ) (Network.substPNamesEffSet qs ps ē)
         (.call f ps) (.call f ps)
 
   -- the handled body is active; the clauses are not
@@ -175,7 +174,7 @@ inductive ParRedInt (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ 
   | sub (Γ : Network.TyCtx) (P P' : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
       ParRedInt FSig D Θ Γ τ₁ ē₁ P P' →
       Network.TySub Θ τ₁ τ₂ →
-      Network.EffRow.Sub Θ ē₁ ē₂ →
+      Network.EffSet.Sub Θ ē₁ ē₂ →
       ParRedInt FSig D Θ Γ τ₂ ē₂ P P'
 
 theorem ParRedInt.toPar {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
@@ -289,7 +288,7 @@ theorem ParRedInt.isVal_iff {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P
       | prune q brs brs' _ _ => simp [IsVal]
       | commute Fr B P _ =>
           cases Fr <;> cases B <;>
-            simp [IsVal, Network.Frame.fill, DegenerateFrame.fill]
+            simp [IsVal, Network.Frame.fill, Network.DegenerateFrame.fill]
       | handleRet P hd _ => simp [IsVal]
       | bottom P => simp [IsVal]
       | botVar _ _ => simp [IsVal]
@@ -589,14 +588,14 @@ theorem ncStep_postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       cases B with
       | select p l =>
           exact absurd hStep (fun h => ProcStep.select_silent_absurd
-            (by simpa [DegenerateFrame.fill, DegenerateFrame.binderCount,
+            (by simpa [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
               Network.shiftFrame_zero] using h))
       | offer p l =>
           exact absurd hStep (fun h => ProcStep.offer_silent_absurd
-            (by simpa [DegenerateFrame.fill, DegenerateFrame.binderCount,
+            (by simpa [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
               Network.shiftFrame_zero] using h))
       | lamapp t Q =>
-          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount] at hStep ⊢
+          simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount] at hStep ⊢
           by_cases hQ : IsVal Q
           · -- the commuted term is a β-redex; firing it lands where the source's
             -- own β (under `F`) lands, because `subst` undoes the frame's shift
@@ -618,7 +617,7 @@ theorem ncStep_postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             · -- the side condition transfers to `Q₁` by preservation
               refine hXeq ▸ ProphecyRedNC.commute F (.lamapp t Q₁) R ?_
               rintro h rfl t' Q' hB
-              simp only [DegenerateFrame.lamapp.injEq] at hB
+              simp only [Network.DegenerateFrame.lamapp.injEq] at hB
               obtain ⟨rfl, rfl⟩ := hB
               obtain ⟨ē', hSubset, hNotIn, hQty⟩ := hSide h rfl t Q rfl
               exact ⟨ē', hSubset, hNotIn,

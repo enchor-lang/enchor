@@ -9,19 +9,19 @@ The process names of a typed term are in scope (`TypedC.pn_subset_pctx`); a valu
 
 namespace Choreff.Choreo
 
-lemma well_typed_tyEffNodup_effRowNodup
+lemma well_typed_tyEffNodup_effSetNodup
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (hM : TypedC F D Θ Γ M T ē) (hΓ : ∀ t ∈ Γ, TyEffNodup t):
-    TyEffNodup T ∧ EffRowNodup ē := by
+    (hM : TypedC F D Θ Γ M T ē) (hΓ : WFTyCtx Γ):
+    TyEffNodup T ∧ EffSetNodup ē := by
   induction hM with
-  | com Θ Γ p q α hp hq => simp [TyEffNodup, EffRowNodup]
+  | com Θ Γ p q α hp hq => simp [TyEffNodup, EffSetNodup]
   | sel Θ Γ p q l m t ē hp hq hm ih => exact ih hΓ
   | var Θ Γ x t hLookup hp =>
     have htInΓ : t ∈ Γ := List.mem_of_getElem? hLookup
-    exact ⟨hΓ _ htInΓ, by simp [EffRowNodup]⟩
-  | const Θ Γ c p hp => simp [TyEffNodup, EffRowNodup]
+    exact ⟨hΓ _ htInΓ, by simp [EffSetNodup]⟩
+  | const Θ Γ c p hp => simp [TyEffNodup, EffSetNodup]
   | abs Θ Γ t t' ps ē body hM hNodup hPn _ ih =>
-    simp [TyEffNodup, EffRowNodup] at *
+    simp [TyEffNodup, EffSetNodup] at *
     have ih := ih hNodup hΓ
     exact ⟨ih.2, hNodup, ih.1⟩
   | app Θ Γ v1 m2 t t' ps ē₁ ē hm1 _ hm2 ihm1 ihm2 =>
@@ -29,12 +29,12 @@ lemma well_typed_tyEffNodup_effRowNodup
     simp [TyEffNodup] at ihm1
     exact ⟨ihm1.1.2.2, ihm1.2⟩
   | ite Θ Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 => exact ihm1 hΓ
-  | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 => exact ihm2 (by simp; exact ⟨(ihm1 hΓ).1, hΓ⟩)
+  | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 => exact ihm2 (by simp; exact ⟨(ihm1 hΓ).1, hΓ⟩)
   | call Θ Γ f ps qs t ē body hDef hLen hNodup hPn =>
     have hwf := hWFD.2 _ hDef
     simp [WFProcDef] at hwf
     exact ⟨TyEffNodup.substPNames qs ps _ hNodup hLen hwf.2.2.2.1 hwf.2.2.2.2.2.1,
-      effRowNodup_substPNames qs ps _ hNodup hLen hwf.2.2.2.2.1 hwf.2.2.2.2.2.2⟩
+      effSetNodup_substPNames qs ps _ hNodup hLen hwf.2.2.2.2.1 hwf.2.2.2.2.2.2⟩
   | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEffBody hRetBody hRest hTT ihEffBody ihRetBody ihm =>
     have ihm := ihm hΓ
     exact ihRetBody (by simp; exact ⟨ihm.1, hΓ⟩)
@@ -43,7 +43,7 @@ lemma well_typed_tyEffNodup_effRowNodup
     simp only [WFEffSig] at hwf
     refine ⟨TyEffNodup.substPNames sig.params eff.params _ hNodup hLen.symm
       hwf.2.2.1 hwf.2.2.2.2, ?_⟩
-    simp only [EffRowNodup, List.mem_singleton]
+    simp only [EffSetNodup, List.mem_singleton]
     rintro e rfl
     exact hNodup
   | sub Θ Γ m t1 t2 ē1 ē2 hInner hTySub hEffSub ihInner =>
@@ -55,10 +55,10 @@ lemma TypedC.pn_subset_pctx
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     -- (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (T : Ty) (ē : List Effect)
     (hM : TypedC F D Θ Γ M T ē) :
-    pnChoreo Γ M ⊆ Θ ∧ pnTy T ⊆ Θ ∧ (pnEffRow ē) ⊆ Θ := by
+    pnChoreo Γ M ⊆ Θ ∧ pnTy T ⊆ Θ ∧ (pnEffSet ē) ⊆ Θ := by
     induction hM with
     | com Θ Γ p q α hp hq =>
-      simp only [pnChoreo, pnVal, pnTy, pnEffRow, List.foldl, List.toFinset_nil]
+      simp only [pnChoreo, pnVal, pnTy, pnEffSet, List.foldl, List.toFinset_nil]
       refine ⟨?_, ?_, by simp⟩ <;>
       · intro x hx; simp at hx; rcases hx with (rfl | rfl) <;> assumption
     | sel Θ Γ p q l m t ē hp hq hM ih =>
@@ -66,13 +66,13 @@ lemma TypedC.pn_subset_pctx
       exact ⟨Finset.union_subset (by simp [Finset.insert_subset_iff, hp, hq]) ih.1,
              ih.2.1, ih.2.2⟩
     | var Θ Γ x t hΓ hp =>
-      simp only [pnChoreo, pnVal, hΓ, pnEffRow, List.foldl]
+      simp only [pnChoreo, pnVal, hΓ, pnEffSet, List.foldl]
       exact ⟨hp, hp, by simp⟩
     | const Θ Γ c p hp =>
-      simp only [pnChoreo, pnVal, pnTy, pnEffRow, List.foldl]
+      simp only [pnChoreo, pnVal, pnTy, pnEffSet, List.foldl]
       exact ⟨by simp [hp], by simp [hp], by simp⟩
     | abs Θ Γ t t' ps ē body hM hNodup hPn _ ih =>
-      simp [pnChoreo, pnVal, pnEffRow]
+      simp [pnChoreo, pnVal, pnEffSet]
       -- TODO: set reasoning
       exact ⟨Finset.union_subset
           (by simp [pnTy] at hPn
@@ -88,9 +88,9 @@ lemma TypedC.pn_subset_pctx
       simp only [pnChoreo]
       exact ⟨Finset.union_subset (Finset.union_subset (Finset.union_subset
         (Finset.singleton_subset_iff.mpr hp) ihm.1) ihm1.1) ihm2.1, ihm1.2.1, ihm.2.2⟩
-    | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 =>
+    | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 =>
       simp only [pnChoreo]
-      exact ⟨Finset.union_subset (Finset.union_subset ht ihm1.1) ihm2.1, ihm2.2.1, ihm1.2.2⟩
+      exact ⟨Finset.union_subset (Finset.union_subset ihm1.2.1 ihm1.1) ihm2.1, ihm2.2.1, ihm1.2.2⟩
     | call Θ Γ f ps qs t ē body hDef hLen hNodup hPn =>
       have hwf := hWFD.2 ⟨f, qs, t, ē, body⟩ hDef
       simp only [WFProcDef] at hwf
@@ -128,9 +128,9 @@ lemma TypedC.pn_subset_pctx
         exact Finset.union_subset hPs (by simpa only [pnChoreo] using ihV.1)
       · exact Finset.Subset.trans
           (procsub_in_ty sig.params eff.params sig.retType hLen.symm hRetPn.1) hPs
-      · simpa only [pnEffRow, List.foldl, pnEff, Finset.empty_union] using hPs
+      · simpa only [pnEffSet, List.foldl, pnEff, Finset.empty_union] using hPs
     | sub Θ Γ m t1 t2 ē1 ē2 hInner hTySub hEffSub ihInner =>
-      exact ⟨ihInner.1, TySub.pnTy_right_subset hTySub, EffRow.Sub.pnEffRow_right hEffSub⟩
+      exact ⟨ihInner.1, TySub.pnTy_right_subset hTySub, EffSet.Sub.pnEffSet_right hEffSub⟩
 
 -- handler_pn_tight: a handler's clauses (and annotations) only involve the
 -- participants of its continuation type.  This is what makes the continuation
@@ -209,7 +209,7 @@ lemma pnTy_sub_pnChoreo
     pnTy T ⊆ pnChoreo Γ M := by
   induction hM with
   | com Θ Γ p q α hp hq =>
-    intro x hx; simp [pnTy, pnEffRow] at hx; simp [pnChoreo, pnVal]; tauto
+    intro x hx; simp [pnTy, pnEffSet] at hx; simp [pnChoreo, pnVal]; tauto
   | sel Θ Γ p q l m t ē hp hq hm ih =>
     exact ih.trans (by simp only [pnChoreo]; exact Finset.subset_union_right)
   | var Θ Γ x t hLookup hp => simp [pnChoreo, pnVal, hLookup]
@@ -231,7 +231,7 @@ lemma pnTy_sub_pnChoreo
   | ite Θ Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 =>
     simp only [pnChoreo]
     exact ihm1.trans (Finset.subset_union_right.trans Finset.subset_union_left)
-  | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 =>
+  | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 =>
     simp only [pnChoreo]; exact ihm2.trans Finset.subset_union_right
   | call Θ Γ f ps qs t ē body hDef hLen hNodup hPn =>
     have hwf := hWFD.2 ⟨f, qs, t, ē, body⟩ hDef

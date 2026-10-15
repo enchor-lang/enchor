@@ -4,7 +4,7 @@ import Choreff.Network.Typing.Substitution
 /-!
 # Evaluation contexts
 
-Typing facts for `TypedEC` (`TypedEC.effRow`, `TypedEC.weaken_general`, `TypedEC.subst`) and how an evaluation context can decompose a `raise`.
+Typing facts for `TypedEC` (`TypedEC.effSet`, `TypedEC.weaken_general`, `TypedEC.subst`) and how an evaluation context can decompose a `raise`.
 -/
 
 namespace Choreff.Network
@@ -29,7 +29,7 @@ lemma TypedN.inv_choose {F : List EffSig} {D : List ProcDef}
 -- hole's row is contained in the result's row together with the bound handlers.
 -- Used both by `prophecyRed_preservation`'s `commute` case and (for the
 -- unhandled-raise argument) by `raise_prophecy_converse`.
-lemma TypedEC.effRow {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCtx}
+lemma TypedEC.effSet {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCtx}
     {ctx : EvalCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
     (h : TypedEC F D Θ Γ ctx τ₁ τ₂ ē₁ ē₂) :
     ∀ e ∈ ē₁, e ∈ ē₂ ∨ e ∈ ctx.boundHandlers := by
@@ -79,7 +79,7 @@ lemma TypedEC.effRow {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCt
 
 -- Weakening for `TypedEC` in the general position `Γ₁ ++ Δ ++ Γ`
 -- (`TypedEC.weaken` only covers the outermost prefix, but a
--- `DegenerateCtx` grows the context under its binders).
+-- `Network.Context` grows the context under its binders).
 lemma TypedEC.weaken_general {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
     (Γ₁ Δ Γ : TyCtx) {ctx : EvalCtx} {τ1 τ2 : Ty} {ē1 ē2 : List Effect}
     (h : TypedEC F D Θ (Γ₁ ++ Γ) ctx τ1 τ2 ē1 ē2) :
@@ -138,7 +138,7 @@ lemma TypedEC.weaken_general {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
 
 -- With `TypedEC.empty`/`TypedEC.handle` carrying their pn side conditions, a
 -- context typing pins down that all four of its indices are well scoped.  This
--- is what makes `TySub.refl` available when inverting a `TypedDegenerateCtx`
+-- is what makes `TySub.refl` available when inverting a `Network.TypedContext`
 -- through its `sub` wrappers.
 
 -- Replacing the argument of a singleton `appL` context.  Stated as a swap
@@ -150,7 +150,7 @@ lemma TypedEC.weaken_general {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
 --
 -- `EvalCtx.fill` folds from the left, so the *last* frame is the outermost one.
 -- The `raise_prophecy` case analysis is outside-in (it has to match a
--- `DegenerateCtx`, whose `frame` constructor puts its frame outermost), so it
+-- `Network.Context`, whose `frame` constructor puts its frame outermost), so it
 -- needs the snoc view.
 
 theorem EvalCtx.fill_snoc (ctx : EvalCtx) (f : Frame) (P : Proc) :

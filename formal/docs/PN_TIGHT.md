@@ -72,9 +72,9 @@ is unrestricted on the network side, because network types carry no participants
 Branch `pn-tight-rowfree`, WIP.  With a row-free `pnTy` and pn-preserving `TySub`,
 `pnTy_sub_pnChoreo` goes through the same way.  Two problems appeared:
 
-1. **Scoping needs rows anyway.**  `Θ` must still bound the names in effect rows.
-   Process-name renaming needs this for `EffRowNodup` (`F(q,r)[q:=r]`).  The network
-   side's `EffRow.Sub` needs it too.  So every type needs two name sets, a row-free
+1. **Scoping needs rows anyway.**  `Θ` must still bound the names in effect sets.
+   Process-name renaming needs this for `EffSetNodup` (`F(q,r)[q:=r]`).  The network
+   side's `EffSet.Sub` needs it too.  So every type needs two name sets, a row-free
    `pnTy` (participation) and `pnTyAll` (scope).  The `TAbs` body context has to be
    `pnTyAll` for scope, plus a separate tightness side condition.
 2. **"Dead" effects break the handler commute rule.**  Take

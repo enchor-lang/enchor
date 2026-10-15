@@ -1,48 +1,26 @@
-open Runtime
-open Effect
-open Effect.Deep
+(* Driver for Case Study 1: runs the projections of [Search.find_record] at S
+   and C, once per target record, and prints C's result.
 
-let found (record: string) = Printf.printf "Found record: %s\n" record
-let not_found () = Printf.printf "Record not found\n"
+     dune exec case-studies/search/main.exe                  # "Record 5", "Record 10"
+     dune exec case-studies/search/main.exe -- "Record 3"    # custom targets
 
-[%%choreff
-[@@@effects_check]
+   The database holds "Record 0" to "Record 9". *)
 
-type _ Effect.t += Yield: (string [@at A]) -> (unit [@at A]) t [@procs A]
-
-let [@effects [Yield(P)]] rec search_helper(P) (i : int [@at P]) (n: int [@at P]): unit [@at P] =
-    if [%at P (i < n)] then
-        let record = [%at P (Printf.sprintf "Record %d" i)] in
-        let _ = perform ((Yield(P)) record) in
-        search_helper(P) [%at P (i + 1)] n
-    else
-        () [@at P]
-
-let [@effects [Yield(P)]] search_db(P) : unit [@at P] =
-    search_helper(P) (0 [@at P]) (10 [@at P])
-
-let find_record(P, C) (target: string [@at C]): unit [@at C] =
-    match search_db(P) with
-    | effect (Yield record), cont [@procs (P)] ->
-        select (P, C) "yield";
-        let record_C = com(P, C) record in
-        if [%at C (record_C = target)] then
-            (select (C, P) "found"; 
-            [%at C (found record_C)])
-        else
-            (select (C, P) "continue";
-            cont (() [@at P]))
-    | _ ->
-        select (P, C) "not_found"; 
-        [%at C (not_found ())]
-]
+let find target =
+  (* S's projection returns [bottom] : [Runtime.bot], a function type, so it is
+     bound rather than passed to [ignore] (warning 5). *)
+  Runtime.run "S" (fun () -> let (_ : Runtime.bot) = Search.find_record_0 "C" Runtime.bottom in ());
+  Runtime.run "C" (fun () ->
+      if Search.find_record_1 "S" target then Printf.printf "Found record: %s\n" target
+      else Printf.printf "Record not found\n");
+  Runtime.wait_all ();
+  flush stdout
 
 let () =
-  Runtime.setup [ "P"; "C" ];
-  Runtime.run "P" (fun () -> ignore (find_record_0 "C" bottom));
-  Runtime.run "C" (fun () -> ignore (find_record_1 "P" "Record 5"));
-  Runtime.wait_all ();
-
-  Runtime.run "P" (fun () -> ignore (find_record_0 "C" bottom));
-  Runtime.run "C" (fun () -> ignore (find_record_1 "P" "Record 10"));
-  Runtime.wait_all ()
+  let targets =
+    match List.tl (Array.to_list Sys.argv) with
+    | [] -> [ "Record 5"; "Record 10" ]
+    | ts -> ts
+  in
+  Runtime.setup [ "S"; "C" ];
+  List.iter find targets

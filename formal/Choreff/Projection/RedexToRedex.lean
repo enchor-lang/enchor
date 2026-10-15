@@ -24,7 +24,7 @@ variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
 
 /-- The handler's argument and return binders mention only its parameters. -/
 theorem handle_binder_names (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t) {m : Choreo}
+    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ) {m : Choreo}
     {h : Choreo.CHandler} {T : Choreo.Ty} {ē : List Effect}
     (hT : TypedC F D Θ Γ (.handle m h) T ē) :
     pnTy h.effVarTy ⊆ h.eff.params.toFinset ∧ pnTy h.retVarTy ⊆ h.eff.params.toFinset ∧
@@ -41,7 +41,7 @@ theorem handle_binder_names (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDef
 with the continuation `k` at its own annotation.  Otherwise it would be slack (`HSlack`),
 tightness would keep it out of `tk`, and then out of the handler altogether. -/
 theorem admin_involved (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t) {m : Choreo}
+    {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ) {m : Choreo}
     {h : Choreo.CHandler} {T : Choreo.Ty} {ē : List Effect} {r : PName}
     (hT : TypedC F D Θ Γ (.handle m h) T ē) (hTight : SpineTight r Γ (.handle m h))
     (hpar : r ∉ h.eff.params) (hin : r ∈ pnCHandler Γ h) :
@@ -83,15 +83,15 @@ its projection, then `Pδ` can itself take a `Network.ProcRed` step. The core
 lemma feeding the (not-yet-proved) EPP completeness theorem. -/
 lemma proj_redex_to_redex
     -- (F   : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c) (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
-    (D_n : List Network.ProcDef) (hD : IsProjProcDefs F D_c hWFF hWFD D_n)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c) (hΓ : Choreo.WFTyCtx Γ)
+    (D_n : List Network.ProcDef) (hD : IsProjProcDefs F D_c D_n)
     -- (Γ : List Choreo.Ty) (Δ : Choreo.Choreo) (r : PName)
     (hTypedΔ : Choreo.TypedC F D_c Θ Γ Δ τ ē)
     (hRed : RedexAt F D_c Γ r Δ)
     (hNotNorm : ¬∃ M, Choreo.ChoreoRed F D_c Γ Δ .norm M)
     (hTight : Choreo.SpineTight r Γ Δ)
     -- (hNotApp : ∀ v M, Δ ≠ .app (.val v) M)
-    (Pδ : Network.Proc) (hPδ : ProjChoreo F D_c hWFF hWFD r Γ Δ Pδ) :
+    (Pδ : Network.Proc) (hPδ : ProjChoreo F D_c r Γ Δ Pδ) :
     ∃ (lbl : Network.PLabel) (δ' : Network.Proc),
       Network.ProcRed (projCEffSigs F) D_n Pδ lbl δ' := by
     cases Δ with
@@ -194,9 +194,9 @@ lemma proj_redex_to_redex
             have hqsIdx : qs[i]? = some qs[i] := List.getElem?_eq_getElem hiqs
             obtain ⟨Pbody, hProjBody⟩ := hD.2.1 _ hD_c i qs[i] hqsIdx
             set nd : Network.ProcDef :=
-              ⟨f ++ "_" ++ toString i, qs.eraseIdx i, projTy τ' qs[i], projEffRow ē' qs[i], Pbody⟩
+              ⟨mangle f i, qs.eraseIdx i, projTy τ' qs[i], projEffSet ē' qs[i], Pbody⟩
               with hndDef
-            have hProjDef : ProjCProcDef F D_c hWFF hWFD
+            have hProjDef : ProjCProcDef F D_c
                 ⟨f, qs, τ', ē', body⟩ nd :=
               ProjCProcDef.mk _ i qs[i] Pbody hqsIdx hProjBody
             have hndMem : nd ∈ D_n := (hD.1 _).mpr ⟨_, hD_c, hProjDef⟩
@@ -346,7 +346,7 @@ lemma proj_redex_to_redex
             obtain ⟨Θ', ⟨t', ē', hCtx, hRaise, hWFCtxbv⟩⟩ :=
               Choreo.TypedC.decompose_fill hWFF hWFD hΓ hBody
             have hbv0 := Choreo.steppable_ctx_empty_binders F D_c hWFF hWFD _ _ _ _ _ _ _ _ hCtx hSteppable
-            have hCtxProj := proj_evalCtx (projCEffSigs F) D_n (proj_wfProcDefs hWFD hD) hΓ hBody (Choreo.Steppable.toA_of_bv_nil hbv0 (hSteppable r hps)) hM
+            have hCtxProj := proj_evalCtx hWFF hWFD (projCEffSigs F) D_n (proj_wfProcDefs hWFF hWFD hD) hΓ hBody (Choreo.Steppable.toA_of_bv_nil hbv0 (hSteppable r hps)) hM
             rcases hCtxProj with ⟨PCtx, hBh, hProj⟩
             rcases hProj _ _ _ _ _ hBody hM with ⟨PRaise, hRaiseProj, hPM⟩
             have hCtxDepth : ctx.depth = 0 := by
@@ -361,7 +361,7 @@ lemma proj_redex_to_redex
             have hNotBound' : nh.eff ∉ PCtx.boundHandlers := by
               rw [hBh]
               intro hmem
-              obtain ⟨e', he'mem, he'proj⟩ := mem_projEffRow_iff.mp hmem
+              obtain ⟨e', he'mem, he'proj⟩ := mem_projEffSet_iff.mp hmem
               have hEffProj : projEffect h.eff r = some nh.eff := by
                 cases hh with
                 | mk _ eff _ _ _ _ _ eff' _ _ hEff' _ _ => exact hEff'

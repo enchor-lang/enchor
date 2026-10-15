@@ -10,16 +10,29 @@ a small runtime library for communication.
 
 Repository layout for this part:
 
+- `src/README.md` — user-facing guide to the implementation: build, run,
+  tests, the case studies, and how the code corresponds to the paper.
 - `src/ppx/` — the rewriter itself. **See `src/ppx/CLAUDE.md`** for the module
-  map, the TC→EPP pass structure, generated-code conventions, and the invariants
-  to respect when editing. Read it before touching anything in that directory.
-- `src/ppx/syntax.md` — user-facing surface syntax (incomplete; ends in a TODO).
+  map, the TC→EPP pass structure, generated-code conventions, the invariants
+  to respect when editing, and how the tests work. Read it before touching
+  anything in that directory.
+- `src/ppx/syntax.md` — user-facing surface syntax and how to call the
+  projected code.
 - `runtime/` — `choreff_runtime`, the library the projected code depends on:
   `send`/`recv`, `select`/`branch`, the `bottom` placeholder,
   `clone_continuation` (re-exported from `multicont`, for `[@multishot]`
   handlers), and `setup`/`run`/`wait_all` for launching one Domain per process.
-- `case-studies/{file,search}/` — the worked examples, which double as the only
-  regression tests. There is no test suite.
+- `examples/bookseller/` — the paper's introductory example (§2, Figures 1–2):
+  choreography `bookseller.ml` and driver `main.ml`.
+- `case-studies/search/` (paper: Case Study 1, Inversion of Control) and
+  `case-studies/file/` (Case Study 2, Exception Propagation) — each split into
+  the choreography (`search.ml` / `file.ml`) and a driver (`main.ml`).
+- `src/bin/choreff_epp.ml` — `choreff-epp`, which runs the ppx on a file and
+  prints the projected code (`-o OUT` to save it) or, with `--errors`, only the
+  diagnostics: `dune exec choreff-epp -- FILE.ml`.
+- `tests/` — snapshot tests run by `dune test` (case-study output and
+  projections, programs that must be accepted, programs that must be rejected),
+  produced with `choreff-epp`.
 - `implementation.md` — draft prose (for the paper) on why a PPX, the two-pass
   structure, and the annotation table.
 
@@ -27,13 +40,14 @@ Everything is one dune workspace rooted here:
 
 ```sh
 dune build
+dune test                                        # review diffs, then `dune promote`
 dune exec case-studies/search/main.exe
-dune describe pp case-studies/search/main.ml   # inspect the projected OCaml
+dune exec choreff-epp -- case-studies/search/search.ml   # the projected OCaml
 ```
 
 Note that the earlier transpiler from a custom `*.cf` source language has been
-deleted; `src/` now contains only `ppx/`. Ignore references to it in older
-commits or documents.
+deleted; `src/` now contains only `ppx/`, `bin/` and `README.md`. Ignore
+references to it in older commits or documents.
 
 ### Formalization of Core Choreff (Ongoing)
 

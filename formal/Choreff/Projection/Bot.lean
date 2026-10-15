@@ -14,7 +14,7 @@ open Network  (ProcRed PLabel Proc)
 
 lemma ProjVal.eq_bot_iff
     -- (Γ : List Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (hP : ProjVal F D hWFF hWFD p Γ V v)
+    (hP : ProjVal F D p Γ V v)
     -- (hTyped : TypedC F D Θ Γ M T ē)
     :
     v = .bot ↔ p ∉ pnVal Γ V := by
@@ -39,7 +39,7 @@ lemma ProjVal.eq_bot_iff
 lemma ProjChoreo.eq_bot_iff
     -- (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     -- (Γ : List Choreo.Ty) (M : Choreo.Choreo) (p : PName)
-    (hP : ProjChoreo F D hWFF hWFD p Γ M P)
+    (hP : ProjChoreo F D p Γ M P)
     -- (hTyped : TypedC F D Θ Γ M T ē)
     :
     P = (.val .bot) ↔ p ∉ pnChoreo Γ M := by
@@ -179,9 +179,9 @@ mutual
 
 lemma ProjVal.bot_of_not_mem
     (hTyped : TypedC F D Θ Γ (.val V) T ē)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ : Choreo.WFTyCtx Γ)
     (hp : p ∉ pnVal Γ V):
-    ProjVal F D hWFF hWFD p Γ V .bot := by
+    ProjVal F D p Γ V .bot := by
   cases V with
   | var i =>
     have hLookup : ∃ T', Γ[i]? = some T' ∧ Choreo.TySub Θ T' T := by
@@ -216,9 +216,9 @@ lemma ProjVal.bot_of_not_mem
 
 lemma ProjChoreo.bot_of_not_mem
     (hTyped : TypedC F D Θ Γ M T ē)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ : Choreo.WFTyCtx Γ)
     (hp : p ∉ pnChoreo Γ M):
-    ProjChoreo F D hWFF hWFD p Γ M (.val .bot) := by
+    ProjChoreo F D p Γ M (.val .bot) := by
   cases M with
   | val v => exact ProjChoreo.val _ _ _ (ProjVal.bot_of_not_mem hTyped hWFF hWFD hΓ hp)
   | raise eff V =>

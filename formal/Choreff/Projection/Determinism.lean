@@ -43,7 +43,7 @@ mutual
 --       ite_obs_out); both lemmas are TODO.
 
 theorem ProjChoreo.inj_eq {Γ M P1 P2}:
-    ProjChoreo F D hWFF hWFD p Γ M P1 → ProjChoreo F D hWFF hWFD p Γ M P2 → P1 = P2
+    ProjChoreo F D p Γ M P1 → ProjChoreo F D p Γ M P2 → P1 = P2
   -- val
   | .val _ _ _ hvP1, .val _ _ _ hvP2 =>
       congrArg Network.Proc.val (ProjVal.inj_eq hvP1 hvP2)
@@ -130,7 +130,7 @@ theorem ProjChoreo.inj_eq {Γ M P1 P2}:
   | .call_bot _ _ _ _, .call_bot _ _ _ _ => rfl
 
 theorem ProjVal.inj_eq {Γ v vP1 vP2}:
-    ProjVal F D hWFF hWFD Γ p v vP1 → ProjVal F D hWFF hWFD Γ p v vP2 → vP1 = vP2
+    ProjVal F D Γ p v vP1 → ProjVal F D Γ p v vP2 → vP1 = vP2
   -- var
   | .var_in _ _ _ _, .var_in _ _ _ _ => rfl
   | .var_in _ _ _ hp, .var_bot _ _ _ hp' => by simp_all
@@ -159,7 +159,7 @@ theorem ProjVal.inj_eq {Γ v vP1 vP2}:
   | .const_bot _ _ _ _, .const_bot _ _ _ _ => rfl
 
 theorem ProjHandlerInScope.inj_eq {Γ h nh1 nh2}
-    (hd : ProjHandlerInScope F D hWFF hWFD Γ p h nh1) (hd' : ProjHandlerInScope F D hWFF hWFD Γ p h nh2) :
+    (hd : ProjHandlerInScope F D Γ p h nh1) (hd' : ProjHandlerInScope F D Γ p h nh2) :
     nh1 = nh2 :=
   match hd, hd' with
   | .mk _ _ _ _ _ _ _ _ _ _ hEff hEffBody hRetBody,
@@ -170,7 +170,7 @@ theorem ProjHandlerInScope.inj_eq {Γ h nh1 nh2}
       simp [heff, hbody, hret]
 
 theorem ProjHandlerOutOfScope.inj_eq {Γ h fp1 fp2}
-    (hd : ProjHandlerOutOfScope F D hWFF hWFD Γ p h fp1) (hd' : ProjHandlerOutOfScope F D hWFF hWFD Γ p h fp2) :
+    (hd : ProjHandlerOutOfScope F D Γ p h fp1) (hd' : ProjHandlerOutOfScope F D Γ p h fp2) :
     fp1 = fp2 :=
   match hd, hd' with
   | .mk _ _ _ _ _ _ _ bodyEff bodyRet merged hEffBody hRetBody hMerge,

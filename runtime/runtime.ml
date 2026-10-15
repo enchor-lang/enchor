@@ -123,26 +123,22 @@ let get_channel tbl src dst =
 let send (dst : process) (v : 'a) =
   let src = self () in
   let ch  = get_channel value_channels src dst in
-  (* Printf.sprintf "Runtime: %s sending value to %s" src dst |> print_endline; *)
   rdv_put ch (Marshal.to_bytes v []);
   bottom
 
 let recv (src : process) (_: bot) : 'a =
   let dst = self () in
   let ch  = get_channel value_channels src dst in
-  (* Printf.sprintf "Runtime: %s receiving value from %s" dst src |> print_endline; *)
   Marshal.from_bytes (rdv_get ch) 0
 
 let select (dst : process) (lbl : label) =
   let src = self () in
   let ch  = get_channel label_channels src dst in
-  (* Printf.sprintf "Runtime: %s sending label \"%s\" to %s" src lbl dst |> print_endline; *)
   rdv_put ch (Marshal.to_bytes lbl [])
 
 let branch (src : process) : label =
   let dst = self () in
   let ch  = get_channel label_channels src dst in
-  (* Printf.sprintf "Runtime: %s receiving label from %s" dst src |> print_endline; *)
   Marshal.from_bytes (rdv_get ch) 0
 
 (* ---------------------------------------------------------------------- *)

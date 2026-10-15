@@ -161,7 +161,7 @@ lemma evalCtx_fill_pnChoreo:
 
 -- A value typed at a base type `α@p` is either a constant located at `p`,
 -- or a variable (whose type in Γ is `α@p`).  Generalises `val_baseat_inv`
--- to an arbitrary term context and an arbitrary effect row.
+-- to an arbitrary term context and an arbitrary effect set.
 lemma val_baseat
     -- (F : List CEffSig) (D : List CProcDef)
     -- (Θ : PCtx) (Γ : TyCtx) (v : Val) (α : BaseTy) (p : PName) (ē : List Effect)
@@ -186,7 +186,7 @@ lemma val_baseat
     cases hTySub with
     | baseat => exact ih hmv rfl
   | sel _ _ _ _ _ _ _ _ _ _ _ _ | app _ _ _ _ _ _ _ _ _ _ _ _
-  | ite _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | letIn _ _ _ _ _ _ _ _ _ _ _ _
+  | ite _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | letIn _ _ _ _ _ _ _ _ _ _ _
   | call _ _ _ _ _ _ _ _ _ _ _ _ | handle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     cases hmv
 
@@ -239,10 +239,10 @@ lemma eraseEffTy_sub {Θ : PCtx} (eff : Effect) :
 
 -- The sharp version of `TypedC.effectErase_strong`: the type is unchanged.
 lemma TypedC.effectErase_row
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (hM : TypedC F D Θ Γ M τ ē)
     (hPn : pnChoreo Γ M ⊆ eff.params.toFinset ∧ pnChoreo Γ M ≠ eff.params.toFinset) :
-    TypedC F D Θ Γ M τ (eraseEffRow eff ē) := by
+    TypedC F D Θ Γ M τ (eraseEffSet eff ē) := by
   have hErased := TypedC.effectErase_strong hWFF hWFD hΓ hM hPn
   have hdom : pnTyDom τ ⊆ pnChoreo Γ M :=
     pnTy_dom_sub_pnChoreo F D hWFF hWFD Θ Γ M τ ē hM
@@ -250,11 +250,11 @@ lemma TypedC.effectErase_row
   have hdomNe : pnTyDom τ ≠ eff.params.toFinset := fun hEq =>
     hPn.2 (Finset.Subset.antisymm hPn.1 (hEq ▸ hdom))
   obtain ⟨-, hPnτ, hPnē⟩ := TypedC.pn_subset_pctx hWFF hWFD hM
-  obtain ⟨hNdτ, hNdē⟩ := well_typed_tyEffNodup_effRowNodup hWFF hWFD hM hΓ
+  obtain ⟨hNdτ, hNdē⟩ := well_typed_tyEffNodup_effSetNodup hWFF hWFD hM hΓ
   exact TypedC.sub Θ Γ M _ τ _ _ hErased
     (eraseEffTy_sub eff τ hdomSub hdomNe hPnτ hNdτ)
-    ⟨Finset.Subset.trans (pnEffRow_eraseEffRow_subset eff ē) hPnē,
-     List.Subset.refl _, effRowNodup_eraseEffRow eff hNdē⟩
+    ⟨Finset.Subset.trans (pnEffSet_eraseEffSet_subset eff ē) hPnē,
+     List.Subset.refl _, effSetNodup_eraseEffSet eff hNdē⟩
 
 -- ChoreoRed.preservation (Small Step Preservation)
 -- If Θ ; Γ ⊢ M : τ | ē  and  F D ⊢ M ↦^lbl M',
@@ -264,7 +264,7 @@ lemma TypedC.effectErase_row
 context involved yet): typing is preserved across the step. -/
 lemma ChoreoRed.preservation
     (F : List CEffSig) (D : List CProcDef)
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (M M' : Choreo) (lbl : CLabel)
     (hM  : TypedC F D Θ Γ M τ ē)
     (hRed : ChoreoRed F D Γ M lbl M') :
@@ -351,21 +351,21 @@ lemma ChoreoRed.preservation
       obtain ⟨rfl, rfl, rfl, rfl⟩ := hτ
       -- Now: hSub : TySub t ty, hBody : TypedC ... (ty :: Γ) body t' ē
       -- subst hm2_eq substituted m' := m2, so use m2 here
-      have hPn' : pnTy ty ⊆ Θ ∧ pnEffRow ē ⊆ Θ:= by
+      have hPn' : pnTy ty ⊆ Θ ∧ pnEffSet ē ⊆ Θ:= by
         have hPnChoreoM1 := (TypedC.pn_subset_pctx hWFF hWFD hm1).1
         have hPnEffM1 := (TypedC.pn_subset_pctx hWFF hWFD hm1).2.2
         simp [pnChoreo, pnVal] at hPnChoreoM1
         exact ⟨Finset.Subset.trans (Finset.subset_union_left) hPnChoreoM1, hPnEffM1⟩
-      have hWFm2 := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm2 hΓ
+      have hWFm2 := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm2 hΓ
       have hm2' := TypedC.sub Θ Γ m2 t ty ē ē hm2 hSub ⟨hPn'.2, List.Subset.refl _, hWFm2.2⟩
       -- pn-tight: the body is typed at the function's latent row ē₁ ⊆ ē; widen it here.
       have hBodyΘ := TypedC.mono_pctx F D _ _ _ _ _ _ hBody hPn
-      have hWFbody := well_typed_tyEffNodup_effRowNodup hWFF hWFD hBodyΘ
+      have hWFbody := well_typed_tyEffNodup_effSetNodup hWFF hWFD hBodyΘ
         (by intro x hx; simp at hx; rcases hx with rfl | hx; exact hNdTy; exact hΓ x hx)
       have hBody' := TypedC.sub _ _ _ t' t' ē₁ ē hBodyΘ
         (TySub.refl t' (TypedC.pn_subset_pctx hWFF hWFD hBodyΘ).2.1 hWFbody.1)
         ⟨hPn'.2, hē₁, hWFm2.2⟩
-      exact TypedC.letIn Θ Γ ty t' m2 body ē hPn'.1 hm2' hBody'
+      exact TypedC.letIn Θ Γ ty t' m2 body ē hm2' hBody'
     | com p q c =>
       -- h : .app m1 m2 = .app (.val (.com p q)) (.val (.const c p))
       -- Reduction: (.app (.val (.com p q)) (.val (.const c p))) → (.val (.const c q))
@@ -382,7 +382,7 @@ lemma ChoreoRed.preservation
       subst ht'
       subst ht
       have hm1Pn := TypedC.pn_subset_pctx hWFF hWFD hm1
-      have hWF := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm1 hΓ
+      have hWF := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm1 hΓ
       simp [pnTy] at hm1Pn
       have hα_eq : constTy c = α :=
         (val_const_basety F D Θ Γ c p α ē hm2).symm
@@ -417,7 +417,7 @@ lemma ChoreoRed.preservation
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill]
           obtain ⟨ht_a, _, hm_a, hm'⟩ := TypedC.inv_letIn hWFF hWFD hΓ hm2
           have hApp := TypedC.app Θ (t_a :: Γ) (shiftVal 0 1 v1) m' t t' ps ē₁ ē (TypedC.weaken_val F D Θ Γ [t_a] v1 (t.arrow ps ē₁ t') ē hm1) hē₁ hm'
-          exact TypedC.letIn Θ Γ t_a t' m2_a (.app (shiftVal 0 1 v1) m') ē ht_a hm_a hApp
+          exact TypedC.letIn Θ Γ t_a t' m2_a (.app (shiftVal 0 1 v1) m') ē hm_a hApp
         | selA p q l =>
           -- .app (val v) (selA p q l m') -> selA p q l (.app (val v) m')
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill, shiftVal_zero]
@@ -452,7 +452,7 @@ lemma ChoreoRed.preservation
           obtain ⟨ht_a, _, hm_a, hm'⟩ := TypedC.inv_letIn hWFF hWFD hΓ hm
           have hIte := TypedC.ite Θ (t_a :: Γ) m' (shiftChoreo 0 1 mt) (shiftChoreo 0 1 me) p τ ē hp hm'
             (TypedC.weaken F D Θ Γ [t_a] mt τ ē hmt) (TypedC.weaken F D Θ Γ [t_a] me τ ē hme)
-          exact TypedC.letIn Θ Γ t_a τ m2_a (Choreo.ite p m' (shiftChoreo 0 1 mt) (shiftChoreo 0 1 me)) ē ht_a hm_a hIte
+          exact TypedC.letIn Θ Γ t_a τ m2_a (Choreo.ite p m' (shiftChoreo 0 1 mt) (shiftChoreo 0 1 me)) ē hm_a hIte
         | selA p' q l =>
           -- .ite p (selA p' q l m') mt me -> selA p' q l (.ite p m' mt me)
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill, shiftChoreo_zero]
@@ -463,7 +463,7 @@ lemma ChoreoRed.preservation
     | _ => simp_all
   -- ── letIn case ───────────────────────────────────────────────────────────────
   -- Applicable rules: letVal (substitution), commute (with .letL frame).
-  | letIn Θ Γ t1 t2 m1 m2 ē ht hm1 hm2 ihm1 ihm2 =>
+  | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 =>
     generalize h : Choreo.letIn t1 m1 m2 = M_gen
     intro M' lbl hRed
     cases hRed with
@@ -484,14 +484,14 @@ lemma ChoreoRed.preservation
           -- .letIn t1 (letIn t_a m2_a m') m2 -> letIn t_a m2_a (.letIn t1 m' m2)
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill]
           obtain ⟨ht_a, _, hm_a, hm'⟩ := TypedC.inv_letIn hWFF hWFD hΓ hm1
-          have hLet := TypedC.letIn Θ (t_a :: Γ) t1 t2 m' (shiftChoreo 1 1 m2) ē ht
+          have hLet := TypedC.letIn Θ (t_a :: Γ) t1 t2 m' (shiftChoreo 1 1 m2) ē
             hm' (TypedC.weaken_general F D Θ Γ [t_a] [t1] m2 t2 ē hm2)
-          exact TypedC.letIn Θ Γ t_a t2 m2_a (.letIn t1 m' (shiftChoreo 1 1 m2)) ē ht_a hm_a hLet
+          exact TypedC.letIn Θ Γ t_a t2 m2_a (.letIn t1 m' (shiftChoreo 1 1 m2)) ē hm_a hLet
         | selA p q l =>
           -- .letIn t1 (selA p q l m') m2 -> selA p q l (.letIn t1 m' m2)
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill, shiftChoreo_zero]
           obtain ⟨hp, hq, hm'⟩ := TypedC.inv_sel hm1
-          have hLet := TypedC.letIn Θ Γ t1 t2 m' m2 ē ht hm' hm2
+          have hLet := TypedC.letIn Θ Γ t1 t2 m' m2 ē hm' hm2
           exact TypedC.sel Θ Γ _ _ _ _ _ _ hp hq hLet
       | _ => simp_all [Frame.fill]
     | _ => simp_all
@@ -513,9 +513,9 @@ lemma ChoreoRed.preservation
       have hRecEq := h_inj (by simp [hDefEq])
       have hQsEq : qs = qs' := congr_arg CProcDef.params hRecEq
       have hTEq : t = t' := congr_arg CProcDef.ty hRecEq
-      have hEffRowEq : ē = ē' := congr_arg CProcDef.effs hRecEq
+      have hEffSetEq : ē = ē' := congr_arg CProcDef.effs hRecEq
       have hBodyEq : body = body' := congr_arg CProcDef.body hRecEq
-      subst hDefEq hPsEq hQsEq hTEq hEffRowEq hBodyEq
+      subst hDefEq hPsEq hQsEq hTEq hEffSetEq hBodyEq
 
       have hProcSub := TypedC.substPNames F D hWFF hWFD _ _ _ _ _ qs ps hLen hNodup (hWFD.2 _ hDef).2.1 (by simp) (hWFD.2 _ hDef).2.2.1
       simp at hProcSub
@@ -576,25 +576,24 @@ lemma ChoreoRed.preservation
       have hNeq : pnChoreo Γ m ≠ h.eff.params.toFinset := by
         intro heq; exact hCond (heq ▸ Finset.Subset.refl _)
       have hErased := TypedC.effectErase_row hWFF hWFD hΓ hm ⟨hmPn.1, hNeq⟩
-      have hEffPn : pnEffRow ē ⊆ h.eff.params.toFinset := by
+      have hEffPn : pnEffSet ē ⊆ h.eff.params.toFinset := by
         intro p hp
         apply hmPn.2.2
-        rw [pnEffRow_mem_iff] at hp ⊢
+        rw [pnEffSet_mem_iff] at hp ⊢
         obtain ⟨e', he', hpe'⟩ := hp
         exact ⟨e', List.mem_cons_of_mem _ he', hpe'⟩
-      have hEraseSubē : eraseEffRow h.eff (h.eff :: ē) ⊆ ē := by
+      have hEraseSubē : eraseEffSet h.eff (h.eff :: ē) ⊆ ē := by
         intro x hx
-        unfold eraseEffRow at hx
+        unfold eraseEffSet at hx
         rw [List.mem_filter, List.mem_cons, decide_eq_true_eq, ne_eq] at hx
         exact hx.1.resolve_left hx.2
-      have hWFm := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm hΓ
-      simp only [EffRowNodup, List.mem_cons] at hWFm
+      have hWFm := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm hΓ
+      simp only [EffSetNodup, List.mem_cons] at hWFm
       have hmRow : TypedC F D h.eff.params.toFinset Γ m h.retVarTy ē :=
         TypedC.sub _ _ _ _ _ _ _ hErased (TySub.refl _ hmPn.2.1 hWFm.1)
           ⟨hEffPn, hEraseSubē, fun e he => hWFm.2 e (Or.inr he)⟩
       have hΘsub : h.eff.params.toFinset ⊆ Θ := Finset.Subset.trans hIn hTkPn
       exact TypedC.letIn Θ Γ h.retVarTy t m h.retBody ē
-        (Finset.Subset.trans hmPn.2.1 hΘsub)
         (TypedC.mono_pctx F D _ _ _ _ _ _ hmRow hΘsub)
         (TypedC.mono_pctx F D _ _ _ _ _ _ hRet hTkPn)
 
@@ -633,23 +632,23 @@ lemma ChoreoRed.preservation
               intro heq; exact hPnCommute ⟨h, rfl, heq ▸ Finset.Subset.refl _⟩
             -- sharp erasure: only the row loses `h.eff`, the type is kept
             have hErased := TypedC.effectErase_row hWFF hWFD hΓ hm_a ⟨hM2aPn.1, hM2aNeq⟩
-            have hEffPn : pnEffRow ē ⊆ h.eff.params.toFinset := by
+            have hEffPn : pnEffSet ē ⊆ h.eff.params.toFinset := by
               intro p hp
               apply hM2aPn.2.2
-              rw [pnEffRow_mem_iff] at hp ⊢
+              rw [pnEffSet_mem_iff] at hp ⊢
               obtain ⟨e', he', hpe'⟩ := hp
               exact ⟨e', List.mem_cons_of_mem _ he', hpe'⟩
-            have hEraseSubē : eraseEffRow h.eff (h.eff :: ē) ⊆ ē := by
+            have hEraseSubē : eraseEffSet h.eff (h.eff :: ē) ⊆ ē := by
               intro x hx
-              unfold eraseEffRow at hx
+              unfold eraseEffSet at hx
               rw [List.mem_filter, List.mem_cons, decide_eq_true_eq, ne_eq] at hx
               exact hx.1.resolve_left hx.2
-            have hWFm_a := well_typed_tyEffNodup_effRowNodup hWFF hWFD hm_a hΓ
-            simp [EffRowNodup] at hWFm_a
-            have hM2aEffRow : TypedC F D h.eff.params.toFinset Γ m2_a t_a ē :=
+            have hWFm_a := well_typed_tyEffNodup_effSetNodup hWFF hWFD hm_a hΓ
+            simp [EffSetNodup] at hWFm_a
+            have hM2aEffSet : TypedC F D h.eff.params.toFinset Γ m2_a t_a ē :=
               TypedC.sub _ _ _ _ _ _ _ hErased (TySub.refl _ ht_a hWFm_a.1)
                 ⟨hEffPn, hEraseSubē, hWFm_a.2.2⟩
-            exact TypedC.mono_pctx F D _ Θ _ _ _ _ hM2aEffRow (Finset.Subset.trans hIn hTkPn)
+            exact TypedC.mono_pctx F D _ Θ _ _ _ _ hM2aEffSet (Finset.Subset.trans hIn hTkPn)
 
           have hTT' : TkTight (t_a :: Γ) (shiftCHandler 0 1 h) := by
             simpa using TkTight.shift (Γ := Γ) (Δ := [t_a]) (Γ' := []) F D ∅ hTT
@@ -660,7 +659,7 @@ lemma ChoreoRed.preservation
           have hHandle := TypedC.handle Θ (t_a :: Γ) m' (shiftCHandler 0 1 h) t ē qs rs sig
             hSig hName hSigPs hLen hNodup hT1 hTk (by rw [←hSameEff, ←hSameContVarTy]; exact hIn) (by rw [←hSameContVarTy]; exact hTkPn) hEff' hRet' hm' hTT'
             -- (TypedC.weaken_general F D Θ Γ [t'] t_a m2 t1 (h.eff :: ē) hm_a)
-          exact TypedC.letIn (F := F) (D := D) Θ Γ t_a t m2_a (.handle m' (shiftCHandler 0 1 h)) ē (Finset.Subset.trans ht_a (Finset.Subset.trans hIn hTkPn)) hm_a' hHandle
+          exact TypedC.letIn (F := F) (D := D) Θ Γ t_a t m2_a (.handle m' (shiftCHandler 0 1 h)) ē hm_a' hHandle
         | selA p q l =>
           -- .handle (selA p q l m') h -> selA p q l (.handle m' h)
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill, shiftCHandler_zero]
@@ -670,16 +669,16 @@ lemma ChoreoRed.preservation
             hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm' hTT
           exact TypedC.sel Θ Γ _ _ _ _ _ _ ((Finset.Subset.trans hIn hTkPn) hp) ((Finset.Subset.trans hIn hTkPn) hq) hHandle
       | _ => simp_all [Frame.fill]
-    | _ => simp_all
+    | _ => simp_all [WFTyCtx]
 
 -- ChoreoStep.preservation (Preservation)
 -- If Θ ; Γ ⊢ M : τ | ē  and  F D ⊢ M --lbl--> M',
 -- then Θ ; Γ ⊢ M' : τ | ē.
 /-- Main Choreo-level subject reduction theorem: a `ChoreoStep` (a
 `ChoreoRed` step taken under any steppable evaluation context, any label)
-preserves the type and effect row. -/
+preserves the type and effect set. -/
 theorem ChoreoStep.preservation
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (M M' : Choreo) (lbl : EvalLabel)
     (hM   : TypedC F D Θ Γ M τ ē)
     (hStep : ChoreoStep F D Γ M lbl M') :
@@ -700,7 +699,7 @@ theorem ChoreoStep.preservation
     cases hStep with
     | com p q ctx M1 M2 hRed hPStep hQStep =>
       obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := TypedC.decompose_fill hWFF hWFD hΓ hM
-      have hWFTys : ∀ t ∈ ctx.boundVariables ++ Γ, TyEffNodup t := by
+      have hWFTys : WFTyCtx (ctx.boundVariables ++ Γ) := by
         intro t ht
         cases List.mem_append.mp ht with
         | inl hBound => exact hBv t hBound
@@ -711,7 +710,7 @@ theorem ChoreoStep.preservation
     cases hStep with
     | sel p q l ctx M1 M2 hRed =>
       obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := TypedC.decompose_fill hWFF hWFD hΓ hM
-      have hWFTys : ∀ t ∈ ctx.boundVariables ++ Γ, TyEffNodup t := by
+      have hWFTys : WFTyCtx (ctx.boundVariables ++ Γ) := by
         intro t ht
         cases List.mem_append.mp ht with
         | inl hBound => exact hBv t hBound
@@ -722,7 +721,7 @@ theorem ChoreoStep.preservation
     cases hStep with
     | tau p ps ctx M1 M2 hRed hP hPStep =>
       obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := TypedC.decompose_fill hWFF hWFD hΓ hM
-      have hWFTys : ∀ t ∈ ctx.boundVariables ++ Γ, TyEffNodup t := by
+      have hWFTys : WFTyCtx (ctx.boundVariables ++ Γ) := by
         intro t ht
         cases List.mem_append.mp ht with
         | inl hBound => exact hBv t hBound
@@ -731,7 +730,7 @@ theorem ChoreoStep.preservation
       exact TypedEC.fill_typed hWFF hWFD hWFTys hCtx hM2
     | tau_norm p ctx M1 M2 hRed =>
       obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := TypedC.decompose_fill hWFF hWFD hΓ hM
-      have hWFTys : ∀ t ∈ ctx.boundVariables ++ Γ, TyEffNodup t := by
+      have hWFTys : WFTyCtx (ctx.boundVariables ++ Γ) := by
         intro t ht
         cases List.mem_append.mp ht with
         | inl hBound => exact hBv t hBound
@@ -742,13 +741,13 @@ theorem ChoreoStep.preservation
 /-- Preservation for a notion of reduction under *any* evaluation context: typing
 never needed the steppability premises of `ChoreoStep`. -/
 theorem ChoreoRed.preservation_fill
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (ctx : EvalCtx) {m m' : Choreo} {lbl : CLabel}
     (hM : TypedC F D Θ Γ (ctx.fill m) τ ē)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ Γ) m lbl m') :
     TypedC F D Θ Γ (ctx.fill m') τ ē := by
   obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := TypedC.decompose_fill hWFF hWFD hΓ hM
-  have hWFTys : ∀ t ∈ ctx.boundVariables ++ Γ, TyEffNodup t := by
+  have hWFTys : WFTyCtx (ctx.boundVariables ++ Γ) := by
     intro t ht
     cases List.mem_append.mp ht with
     | inl hBound => exact hBv t hBound
@@ -760,7 +759,7 @@ theorem ChoreoRed.preservation_fill
 replacement needs for its context to stay typed.  A reduction gives it
 (`HoleTyped.ofRed`); so does a re-annotation of a `let` (branch `global-tight`). -/
 def HoleTyped (F : List CEffSig) (D : List CProcDef) (G : TyCtx) (m m' : Choreo) : Prop :=
-  (∀ t ∈ G, TyEffNodup t) → ∀ {Θ' : PCtx} {τ' : Ty} {ē' : List Effect},
+  (WFTyCtx G) → ∀ {Θ' : PCtx} {τ' : Ty} {ē' : List Effect},
     TypedC F D Θ' G m τ' ē' → TypedC F D Θ' G m' τ' ē'
 
 theorem HoleTyped.ofRed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
@@ -770,13 +769,13 @@ theorem HoleTyped.ofRed (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
 
 /-- `ChoreoRed.preservation_fill` for any typed hole replacement. -/
 theorem fill_holeTyped
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : ∀ t ∈ Γ, TyEffNodup t)
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (ctx : EvalCtx) {m m' : Choreo}
     (hM : TypedC F D Θ Γ (ctx.fill m) τ ē)
     (hH : HoleTyped F D (ctx.boundVariables ++ Γ) m m') :
     TypedC F D Θ Γ (ctx.fill m') τ ē := by
   obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := TypedC.decompose_fill hWFF hWFD hΓ hM
-  have hWFTys : ∀ t ∈ ctx.boundVariables ++ Γ, TyEffNodup t := by
+  have hWFTys : WFTyCtx (ctx.boundVariables ++ Γ) := by
     intro t ht
     cases List.mem_append.mp ht with
     | inl hBound => exact hBv t hBound

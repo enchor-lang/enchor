@@ -1,0 +1,32 @@
+== ping_pong
+B received 41
+A received 42
+== guess
+B guesses 50
+B guesses 75
+B guesses 62
+B guesses 68
+B guesses 71
+B guesses 73
+B found 73
+== ask
+with_defaults: 10
+C looks up "unit price"
+C looks up "quantity"
+with_config: 60
+== starter
+W: skipping laptop
+W: skipping server
+ran: pens, chair, desk
+== part 1
+M: approves a job of cost 1200
+M: approves a job of cost 300
+M: rejects a job of cost 8000
+W: skipping server
+M: approves a job of cost 450
+ran: pens, laptop, chair, desk
+== part 2
+M: approves a job of cost 1200
+M: approves a job of cost 300
+M: cancels the batch at a job of cost 8000
+ran: pens, laptop, chair

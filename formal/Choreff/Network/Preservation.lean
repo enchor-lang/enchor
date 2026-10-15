@@ -28,7 +28,7 @@ lemma TypedN.pHandle_continuation
     (τ : Ty) (ē : List Effect)
     (hP : TypedN F D Θ Γ (.handle (ctx.fill (.raise h.eff (.val v))) h) τ ē)
     (hNotBound : h.eff ∉ ctx.boundHandlers) (hSigF : sig ∈ F) (hSigName : sig.name = h.eff.name) :
-    ∃ τ0 ē0, TySub Θ τ0 τ ∧ EffRow.Sub Θ ē0 ē ∧
+    ∃ τ0 ē0, TySub Θ τ0 τ ∧ EffSet.Sub Θ ē0 ē ∧
       TypedN F D Θ (h.contVarTy :: Γ) (substProc 1 v h.effBody) τ0 ē0 ∧
       TypedN F D Θ Γ (.val (.lam (substPNamesTy sig.params h.eff.params sig.retType)
           ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)) |>.handle (shiftHandler 0 1 h))))
@@ -107,7 +107,7 @@ lemma TypedN.pHandle_continuation
   exact ⟨τ0, ē0, hSub, hESub, by simpa using hStep1, hCont⟩
 
 /-- Subject reduction for `.silent` `ProcRed`: a well-typed single process
-that takes a pure (silent) reduction step keeps the same type and effect row. -/
+that takes a pure (silent) reduction step keeps the same type and effect set. -/
 theorem ProcRed.preservation
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
@@ -201,7 +201,7 @@ theorem ProcRed.preservation
       have h2 := TypedN.mono_pctx F D _ Θ [] _ _ _ h1 (hSubQsPs.trans hPsSubΘ)
       have hShiftFree := TypedN.shift_eq h2 0 Γ.length (by simp)
       have h3 := TypedN.weaken_general F D Θ [] Γ [] (substPNamesProc qs ps body)
-        (substPNamesTy qs ps ty') (substPNamesEffRow qs ps ē') h2
+        (substPNamesTy qs ps ty') (substPNamesEffSet qs ps ē') h2
       simp only [List.nil_append, List.append_nil, List.length_nil] at h3
       rw [hShiftFree] at h3
       exact TypedN.sub (F := F) (D := D) _ _ _ _ _ _ _ h3 hSub hESub
@@ -252,7 +252,7 @@ lemma TypedN.inv_mu (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P : Proc} {τ : Ty} {ē : List Effect}
     (hM : TypedN F D Θ Γ (.mu t P) τ ē) :
-    ∃ ē0 τ0, t = .arrow .bot ē0 τ0 ∧ pnTy t ⊆ Θ ∧ TySub Θ τ0 τ ∧ EffRow.Sub Θ ē0 ē ∧
+    ∃ ē0 τ0, t = .arrow .bot ē0 τ0 ∧ pnTy t ⊆ Θ ∧ TySub Θ τ0 τ ∧ EffSet.Sub Θ ē0 ē ∧
       MuBody P ∧ TypedN F D Θ (t :: .bot :: Γ) P τ0 ē0 := by
   generalize hS : Proc.mu t P = S at hM
   induction hM with

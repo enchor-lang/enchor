@@ -29,9 +29,9 @@ type is `Choreo.Choreo`; the `dupNamespace` linter is silenced there.
 **Subst.lean.**  `substChoreo`/`substVal` (de Bruijn), `shiftChoreo`/`shiftVal`,
 `substPNamesChoreo` (simultaneous process-name renaming).
 
-**Typing.lean.**  `TypedC F D Θ Γ M T ē`; `TySub Θ t₁ t₂`; `EffRow.Sub Θ ē₁ ē₂` (`ē₁ ⊆ ē₂`,
+**Typing.lean.**  `TypedC F D Θ Γ M T ē`; `TySub Θ t₁ t₂`; `EffSet.Sub Θ ē₁ ē₂` (`ē₁ ⊆ ē₂`,
 `pn(ē₂) ⊆ Θ`); `WFEffSigs`, `WFProcDefs`; process-name collectors `pnTy`, `pnVal`, `pnChoreo`,
-`pnCHandler`, `pnEffRow`, `pnTyInner`.  **pn-tight typing** (`../docs/PN_TIGHT.md`) differs
+`pnCHandler`, `pnEffSet`, `pnTyInner`.  **pn-tight typing** (`../docs/PN_TIGHT.md`) differs
 from the paper in three rules, so that a value mentions exactly its type's processes:
 `app` is algorithmic (`v : t →^{ps, ē₁} t' | ē`, `ē₁ ⊆ ē`, `m : t | ē`); `abs` requires
 `ps ∪ pn(ē) ⊆ pn(t) ∪ pn(body)`; `handle` has a last premise `TkTight`:
@@ -55,7 +55,7 @@ folding the evaluation context in as `ChoreoStep.tau_norm` does; `ChoreoNormRed.
 
 | File | Contents |
 |---|---|
-| `Subtyping` | `TySub.refl`, `TySub.trans`, `TySub.mono`; `EffRow.Sub.mono`; effect erasure on types (`eraseEffRow`, `eraseEffTy`) |
+| `Subtyping` | `TySub.refl`, `TySub.trans`, `TySub.mono`; `EffSet.Sub.mono`; effect erasure on types (`eraseEffSet`, `eraseEffTy`) |
 | `EvalCtxBasic` | `ChoreoCommuteRed` (commute-only reduction); `TypedEC`, typing a context as a map from its hole's type to the whole term's |
 | `RenamePNames` | process-name renaming preserves typing: `TypedC.substPNames`, `TySub.substPNames` |
 | `PNames` | `TypedC.pn_subset_pctx`; **pn-tight**: `TypedC.pnVal_eq_pnTy` (`pn(V) = pn(T)`) |
@@ -106,7 +106,7 @@ slot it fills, matching `TypedN.subst_general`, so on the right it is substitute
 related only to itself: `TySub.bot_left`/`_right`), `WFEffSigs`, `WFProcDefs`.  `TypedN.appBot`
 types `P₁ P₂ : ⊥` from `P₁ : ⊥`, `P₂ : ⊥`; under pn-tight typing a projected application whose
 function is `⊥` always has argument and result `⊥`, so no arrow type has `⊥` as a value.
-`TypedEC`, `TypedDegenerateCtx`, `ParRed` and `ParRedInt` carry matching `…Bot` constructors.
+`TypedEC`, `Network.TypedContext`, `ParRed` and `ParRedInt` carry matching `…Bot` constructors.
 
 **Semantics.lean.**  `EvalCtx := List Frame` (`appL`, `appR`, `ite`, `handle`, `raise`; no
 answering contexts).  `ProcRed D P lbl P'` (labels `PLabel`: `.sendL`, `.recvL`, `.selectL`,
@@ -121,11 +121,11 @@ answering contexts).  `ProcRed D P lbl P'` (labels `PLabel`: `.sendL`, `.recvL`,
 `Inversion` (`TypedN.pn_subset_pctx`, the `TypedN.inv_*` lemmas; `TypedN.inv_app` returns
 the arrow case *or* the `appBot` case, `TypedN.inv_app_val` is the arrow-only form),
 `Weakening` (`TypedN.weaken_general`, `TypedN.weaken_val`, `TypedEC.weaken`),
-`Substitution` (`TypedN.subst`, `TypedN.subst_general`, which keeps the effect row
+`Substitution` (`TypedN.subst`, `TypedN.subst_general`, which keeps the effect set
 *exactly*), `EvalCtx` (`TypedN.decompose_fill`, `TypedEC.fill_typed`, `TypedN.mono_pctx`),
 `RenamePNames` (`TypedN.substPNames`).
 
-**EvalCtx.lean.**  `TypedEC.weaken_general`, `TypedEC.subst`, `TypedEC.effRow` (a context
+**EvalCtx.lean.**  `TypedEC.weaken_general`, `TypedEC.subst`, `TypedEC.effSet` (a context
 only adds effects at its `handle` frames), `TypedN.inv_choose`, and how an evaluation
 context can decompose a `raise`.
 
@@ -142,12 +142,14 @@ steps only: preservation for `send`/`recv`/`select`/`offer` is a network-level q
 ## Projection/ — endpoint projection (namespace `Choreff`)
 
 **Defs.lean.**  `MergeProc P₁ P₂ P` (merging observer branches: both `⊥`, or disjoint `offer`
-branches concatenated), `projTy`, `projEffect` (renames an effect to `F_i`, `i` the
-position of `p` in its parameters; `none` if `p` is not a parameter), `projEffRow`.
+branches concatenated), `projTy`, `projEffect` (renames an effect to `F_i` = `mangle F i`, injective by `mangle_inj`, `i` the
+position of `p` in its parameters; `none` if `p` is not a parameter), `projEffSet`.
 The projection relation (mutual) `ProjVal`, `ProjChoreo`, `ProjHandlerInScope`,
 `ProjHandlerOutOfScope`, each constructor in an `_in` (`p` takes part) and a `_bot` (`p`
-does not: `⊥`) form; the well-formedness witnesses are carried so recursion on a
-derivation always has them.  `IsProjProcDefs`, `Projection` (a whole network).
+does not: `⊥`) form.  The relation is purely syntactic: no typing premises and no
+well-formedness witnesses.  Lemmas that need well-formedness take `hWFF`/`hWFD` as explicit
+hypotheses (first among the explicit arguments); `scripts/NeededWF.lean` checks that each one
+is needed.  `IsProjProcDefs`, `Projection` (a whole network).
 
 | File | Contents |
 |---|---|
@@ -158,8 +160,8 @@ derivation always has them.  `IsProjProcDefs`, `Projection` (a whole network).
 | `Modularity` | `ProjChoreo.modularity` (§5.2 Lemma 4), with full contexts `Context` / `HdlContext` and `context_fill_pn` |
 | `EvalCtx` | `proj_frame`: a Choreo frame projects to a network frame |
 | `EvalCtxShift` | `proj_frame_shift`, `proj_frame_shift_bot`, `proj_evalCtx` |
-| `Types` | `projTy` / `projEffRow` against subtyping and renaming; `MergeProc.typed` |
-| `TypePreservation` | `proj_type_preservation` (§5.3), `proj_wfProcDefs` |
+| `Types` | `projTy` / `projEffSet` against subtyping and renaming; `MergeProc.typed` |
+| `TypePreservation` | `proj_type_preservation` (§5.3), `proj_wfProcDefs`, `proj_wfEffSigs` |
 | `Substitution` | `proj_choreo_subst_total` (`M[x := V]` still projects, keeping `offer` heads: `SameOffer`), `MergeProc.subst_lift` |
 | `SubstEq` | **`proj_subst_eq`**: `⟦M[x := V]⟧_p = ⟦M⟧_p[x := ⟦V⟧_p]` (pn-tight: by `TypedC.pnVal_eq_pnTy`, substituting `V` changes no subterm's `pn`, so every `_in`/`_bot` decision and every merge is the same on both sides) |
 | `Rename` | `proj_substPNames` |
@@ -177,8 +179,8 @@ derivation always has them.  `IsProjProcDefs`, `Projection` (a whole network).
   frame; `v v` fits both `v •` and `• v`, so it builds the frame itself;
   `proj_handle_frame_typedEC` reads the hole indices off the projected handler),
   `proj_ansCtx_pair_typed` (Lemma B: a kept answering context projects to a typed
-  `DegenerateFrame`), `prophecyStar_unshiftBot` (Lemma C: a dropped `let` layer),
-  `evalCtxToContext` / `proj_evalCtx_modularity` (Lemma D).  A single `DegenerateCtx` for the
+  `Network.DegenerateFrame`), `prophecyStar_unshiftBot` (Lemma C: a dropped `let` layer),
+  `evalCtxToContext` / `proj_evalCtx_modularity` (Lemma D).  A single `Network.Context` for the
   whole `EvalCtx` is the wrong shape: dropped and kept `letA` layers interleave.
 - **`Normal.lean`** — `projection_normal_step` (a `.norm` step is matched by prophecy steps on
   the projections), `proj_ctx_lift_star` (lift a hole-level `⇝*` through a context, any
@@ -207,13 +209,16 @@ derivation always has them.  `IsProjProcDefs`, `Projection` (a whole network).
 
 ## Prophecy/ — the prophecy relation (namespace `Choreff.Prophecy`)
 
-**Defs.lean.**  `DegenerateFrame` (`select p l`, `offer p l`, `lamapp τ Q`),
-`DegenerateCtx` / `DegenerateHdlCtx` (mutual one-hole contexts; `offer` keeps
-`before`/`after` lists so the hole may be at any branch), `TypedDegenerateCtx` (a single,
+The network contexts the relation works under, and their algebra, are in namespace
+`Choreff.Network` although they are defined here (`Defs.lean`, `Ctx.lean`).
+
+**Defs.lean.**  `Network.DegenerateFrame` (`select p l`, `offer p l`, `lamapp τ Q`),
+`Network.Context` / `Network.HdlContext` (mutual one-hole contexts; `offer` keeps
+`before`/`after` lists so the hole may be at any branch), `Network.TypedContext` (a single,
 non-mutual inductive, since `induction` does not support mutual inductives; the handler shapes
 are its `handleEff`/`handleRet` cases).  **`ProphecyRed`** — `compute` (a silent `ProcRed`),
 `prune` (keep a nonempty *sublist* of the branches, so distinct labels stay distinct),
-`commute` (swap a `Frame` past a `DegenerateFrame`), `bottom` (`⊥ P ⇝ ⊥`), `botVar` (a
+`commute` (swap a `Frame` past a `Network.DegenerateFrame`), `bottom` (`⊥ P ⇝ ⊥`), `botVar` (a
 variable bound at `⊥` becomes `⊥`; the only rule with a value on the left, see
 `ProphecyRed.from_val`), `handleRet` (an inert handler is its return clause), `muUnfold`.
 `ProphecyProcRed`, `ProphecyProcRedStar`.
@@ -231,8 +236,8 @@ variable bound at `⊥` becomes `⊥`; the only rule with a value on the left, s
   row exactly.
 
 **Ctx.lean.**  Context algebra (`comp`, `depth`, `tyCtx`, `subst`, `shift` with their `fill`
-lemmas), `TypedDegenerateCtx.comp` (its `sub` case needs `pn` hypotheses: get them from
-`TypedN.pn_subset_pctx` on the redex), `TypedDegenerateCtx.fill_typed`,
+lemmas), `Network.TypedContext.comp` (its `sub` case needs `pn` hypotheses: get them from
+`TypedN.pn_subset_pctx` on the redex), `Network.TypedContext.fill_typed`,
 `ProphecyProcRed.under`/`.sub`, `ProphecyProcRedStar.single`/`.append`/`.under`/`.sub`.
 
 **Preservation.lean.**  `prophecyRed_preservation`, `preservation_prophecy`.  The `commute`
@@ -243,7 +248,7 @@ exactly what the target needs.
 `prophecyRed_subst`, `typedDegCtx_subst`/`_weaken`, `prophecyRed_shift`).  `prophecy_sub`
 (`lem:prophecy-sub`; *step or equal*, because substituting `⊥` into `x ⇝ ⊥` gives `⊥ = ⊥`)
 and `sub_prophecy` (`lem:sub-prophecy`), which inducts on the **typing derivation** of `P`
-(every congruence step needs a `TypedDegenerateCtx` witness) and so depends on
+(every congruence step needs a `Network.TypedContext` witness) and so depends on
 `preservation_prophecy`.
 
 ### Par.lean and Par/ — Crary's standardization
@@ -272,7 +277,7 @@ typing *and* closedness, so Lemma 6 upward is stated at `Γ = []`) and
 postponement).  Also: `ParRed.toStar` (`⇛ ⊆ ⇝*`), `ParRed.shift`, `ParRed.refl`,
 `ParRed.typed_left`/`_right`, `ParRedInt.isVal_iff`, the inversions into values
 (`ParRed.val_target_lam`/`_fix`/`_bot`/`_const`, resting on `ProphecyRed.from_val`),
-`ParRed.effRow_nil_of_isVal`, and the step decompositions (`ProcStep.app_decomp`, …).
+`ParRed.effSet_nil_of_isVal`, and the step decompositions (`ProcStep.app_decomp`, …).
 
 ### Completeness.lean and Completeness/ — `thm:prophecy-completeness`
 

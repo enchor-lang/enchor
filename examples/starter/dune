@@ -1,0 +1,8 @@
+; Starter code for the task in examples/README.md. To start your own program,
+; copy this directory; dune picks up the copy, and `dune build` builds it.
+(executable
+ (name main)
+ (modules approval main)
+ (preprocess (pps choreff_ppx))
+ (libraries choreff_runtime)
+ (flags (:standard -rectypes -w -5-27-32-38-39)))

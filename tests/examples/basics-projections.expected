@@ -1,0 +1,106 @@
+(* === ping_pong.ml *)
+[@@@ocaml.text
+  " Example 1: communication.\n\n    [A] sends a number to [B]; [B] adds one and sends it back. Every value in\n    the choreography has a location ([int [@at A]]), [com (A, B) e] moves a\n    value from [A] to [B], and [[%at B e]] runs plain OCaml at [B].\n\n    The second half of the file is the driver: plain OCaml that runs the\n    projection of [ping_pong] at each process, one Domain per process. "]
+open Runtime
+include
+  struct
+    let ping_pong_0 (proc_B : process) (n : int) =
+      (let _ = send proc_B n in recv proc_B bottom : int)
+    and ping_pong_1 (proc_A : process) (_ : bot) =
+      (let n_B = recv proc_A bottom in
+       let m_B = Printf.printf "B received %d\n%!" n_B; n_B + 1 in
+       send proc_A m_B : bot)
+  end
+let run () =
+  Runtime.setup ["A"; "B"];
+  Runtime.run "A"
+    (fun () ->
+       let m = ping_pong_0 "B" 41 in Printf.printf "A received %d\n%!" m);
+  Runtime.run "B"
+    (fun () -> let (_ : Runtime.bot) = ping_pong_1 "A" Runtime.bottom in ());
+  Runtime.wait_all ()
+(* === guess.ml *)
+[@@@ocaml.text
+  " Example 2: choice.\n\n    [A] picks a secret number between 1 and 100, and [B] finds it by binary\n    search. After each guess, [A] decides whether it was correct, too low or\n    too high. Only [A] can evaluate that condition, so in each branch [A]\n    first tells [B] which branch it took, with [select (A, B) \"label\"]. Without\n    the [select]s, [B] could not know whether to guess again, and the ppx\n    rejects the program (\"cannot merge branches\"). "]
+open Runtime
+include
+  struct
+    let rec guess_0 (proc_B : process) (secret : int) (_ : bot) (_ : bot) =
+      (let g_A = recv proc_B bottom in
+       if g_A = secret
+       then (select proc_B "correct"; bottom)
+       else
+         if g_A < secret
+         then (select proc_B "higher"; guess_0 proc_B secret bottom bottom)
+         else (select proc_B "lower"; guess_0 proc_B secret bottom bottom) : 
+      bot)
+    and guess_1 (proc_A : process) (_ : bot) (lo : int) (hi : int) =
+      (let g = (lo + hi) / 2 in
+       let _ = Printf.printf "B guesses %d\n%!" g in
+       let _ = send proc_A g in
+       match branch proc_A with
+       | "correct" -> g
+       | "higher" -> guess_1 proc_A bottom (g + 1) hi
+       | "lower" -> guess_1 proc_A bottom lo (g - 1)
+       | _ -> failwith "Unexpected label in branch from A" : int)
+  end
+let run () =
+  Runtime.setup ["A"; "B"];
+  Runtime.run "A"
+    (fun () ->
+       let (_ : Runtime.bot) = guess_0 "B" 73 Runtime.bottom Runtime.bottom in
+       ());
+  Runtime.run "B"
+    (fun () ->
+       let n = guess_1 "A" Runtime.bottom 1 100 in
+       Printf.printf "B found %d\n%!" n);
+  Runtime.wait_all ()
+(* === ask.ml *)
+[@@@ocaml.text
+  " Example 3: effects and handlers.\n\n    [order] computes the price of an order at a process [W]. Whenever it needs\n    a setting it performs the effect [Ask(W)], without saying where the answer\n    comes from. Two handlers give two answers:\n\n    - [with_defaults (W)] answers at [W] itself, from a table of defaults;\n    - [with_config (W, C)] sends each question to a configuration server [C],\n      and resumes [order] with [C]'s answer.\n\n    [order] is the same in both: the handler alone decides whether, and with\n    whom, [W] communicates. "]
+open Runtime
+open Effect
+open Effect.Deep
+let defaults = [("unit price", 10); ("quantity", 1)]
+let config = [("unit price", 12); ("quantity", 5)]
+include
+  struct
+    type _ Effect.t +=  
+      | Ask_0: unit * string -> int t 
+    let order_0 () =
+      (let price = perform (Ask_0 ((), "unit price")) in
+       let qty = perform (Ask_0 ((), "quantity")) in price * qty : int)
+    let with_defaults_0 () =
+      (match order_0 () with
+       | effect Ask_0 (__procs, key),  __cont when __procs = () ->
+           let k __arg = continue __cont __arg in k (List.assoc key defaults)
+       | total -> total : int)
+    let with_config_0 (proc_C : process) =
+      (match order_0 () with
+       | effect Ask_0 (__procs, key),  __cont when __procs = () ->
+           let k __arg = continue __cont __arg in
+           (select proc_C "ask";
+            (let _ = send proc_C key in k (recv proc_C bottom)))
+       | total -> (select proc_C "done"; total) : int)
+    and with_config_1 (proc_W : process) =
+      (let rec k _ =
+         match branch proc_W with
+         | "done" -> bottom
+         | "ask" ->
+             let key_C = recv proc_W bottom in
+             let v =
+               Printf.printf "C looks up %S\n%!" key_C;
+               List.assoc key_C config in
+             k (send proc_W v)
+         | _ -> failwith "Unexpected label in branch from W" in
+       k bottom : bot)
+  end
+let run () =
+  Runtime.setup ["W"; "C"];
+  Runtime.run "W"
+    (fun () -> Printf.printf "with_defaults: %d\n%!" (with_defaults_0 ()));
+  Runtime.wait_all ();
+  Runtime.run "W"
+    (fun () -> Printf.printf "with_config: %d\n%!" (with_config_0 "C"));
+  Runtime.run "C" (fun () -> let (_ : Runtime.bot) = with_config_1 "W" in ());
+  Runtime.wait_all ()

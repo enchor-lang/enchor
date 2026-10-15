@@ -1,5 +1,5 @@
 {
-  description = "Choreff transpiler — research language to OCaml";
+  description = "Choreff: choreographic programming with effect handlers (OCaml ppx + Lean formalization)";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
@@ -31,7 +31,6 @@
           buildInputs = (with pkgs.ocamlPackages; [
             ocaml
             dune_3
-            menhir
             ocaml-lsp
             ocamlformat
             utop

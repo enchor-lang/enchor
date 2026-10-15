@@ -65,25 +65,25 @@ theorem ProphecyRed.mu_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : Pro
         exact Or.inl ⟨rest ++ [.appR (.lam hd.retVarTy hd.retBody)], t, brs,
           by rw [Network.EvalCtx.fill_snoc, ← hQ]; rfl, rfl⟩
   | commute F B R hSide =>
-      have hBnv : ∀ w, B.fill R ≠ .val w := by cases B <;> simp [DegenerateFrame.fill]
+      have hBnv : ∀ w, B.fill R ≠ .val w := by cases B <;> simp [Network.DegenerateFrame.fill]
       obtain ⟨rest, rfl, hR⟩ := EvalCtx.fill_mu_frame hP.symm hBnv
       cases B with
       | select p l =>
           rcases Network.EvalCtx.eq_nil_or_snoc rest with rfl | ⟨rest', g, rfl⟩
-          · simp [DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
+          · simp [Network.DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
           · rw [Network.EvalCtx.fill_snoc] at hR
-            cases g <;> simp [DegenerateFrame.fill, Network.Frame.fill] at hR
+            cases g <;> simp [Network.DegenerateFrame.fill, Network.Frame.fill] at hR
       | offer p l =>
           rcases Network.EvalCtx.eq_nil_or_snoc rest with rfl | ⟨rest', g, rfl⟩
-          · simp [DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
+          · simp [Network.DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
           · rw [Network.EvalCtx.fill_snoc] at hR
-            cases g <;> simp [DegenerateFrame.fill, Network.Frame.fill] at hR
+            cases g <;> simp [Network.DegenerateFrame.fill, Network.Frame.fill] at hR
       | lamapp t' Q =>
-          simp only [DegenerateFrame.fill] at hR
+          simp only [Network.DegenerateFrame.fill] at hR
           obtain ⟨rest', rfl, rfl⟩ := EvalCtx.fill_mu_appR hR.symm
           refine Or.inl ⟨rest' ++ [.appR (.lam t' ((Network.shiftFrame 0 1 F).fill R))], t, brs,
             ?_, rfl⟩
-          simp [DegenerateFrame.fill, DegenerateFrame.binderCount, Network.EvalCtx.fill_snoc,
+          simp [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount, Network.EvalCtx.fill_snoc,
             Network.Frame.fill]
 
 /-- A parallel step on a term with a recursive offer in evaluation position. -/
@@ -345,7 +345,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             exact Or.inr (Or.inl ⟨_, .step _ _ [] _ (.pApp hd.retVarTy hd.retBody w), Or.inl rfl⟩)
         | pHandle ctx hd' v sig hNB hSigMem hSigName =>
             -- the body raises the handled effect, which the side condition forbids
-            exact absurd (raise_in_effRow hWFF hWFD ctx hd.eff v hNB hQty) hNotIn
+            exact absurd (raise_in_effSet hWFF hWFD ctx hd.eff v hNB hQty) hNotIn
   | bottom Q =>
       rcases ProcStep.app_decomp hStep with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hR, -, hVQ⟩
       · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
@@ -361,7 +361,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | commute F B R hSide =>
       cases B with
       | select p l =>
-          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount,
+          simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
             Network.shiftFrame_zero] at hStep ⊢
           rcases ProcStep.frame_decomp hStep (by simp [IsVal]) with ⟨X₁, rfl, hX⟩ | hR
           · have hR := ProcStep.select_red hX
@@ -370,7 +370,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           · obtain ⟨hd, ctx, v, -, hX, -⟩ := ProcRed.frame_root hR (by simp [IsVal])
             exact absurd hX.symm Network.EvalCtx.fill_raise_ne_select
       | offer p l =>
-          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount,
+          simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
             Network.shiftFrame_zero] at hStep ⊢
           rcases ProcStep.frame_decomp hStep (by simp [IsVal]) with ⟨X₁, rfl, hX⟩ | hR
           · have hR := ProcStep.offer_red hX
@@ -384,7 +384,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           · obtain ⟨hd, ctx, v, -, hX, -⟩ := ProcRed.frame_root hR (by simp [IsVal])
             exact absurd hX.symm Network.EvalCtx.fill_raise_ne_offer
       | lamapp t Q =>
-          simp only [DegenerateFrame.fill, DegenerateFrame.binderCount] at hStep ⊢
+          simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount] at hStep ⊢
           rcases ProcStep.frame_decomp hStep (by simp [IsVal]) with ⟨X₁, rfl, hX⟩ | hR
           · rcases ProcStep.app_decomp hX with ⟨A₁, -, hA₁⟩ | ⟨Q₁, rfl, hQ₁, -⟩ | ⟨hRX, -, hVQ⟩
             · exact absurd hA₁ (fun h => ProcStep.source_not_isVal h (by simp [IsVal]))
@@ -396,7 +396,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                     (Network.Frame.appR (.lam t ((Network.shiftFrame 0 1 F).fill R))) hQ₁
               · refine .commute F (.lamapp t Q₁) R ?_
                 rintro h hF t' Q' hB
-                simp only [DegenerateFrame.lamapp.injEq] at hB
+                simp only [Network.DegenerateFrame.lamapp.injEq] at hB
                 obtain ⟨rfl, rfl⟩ := hB
                 obtain ⟨ē', hSub', hNotIn, hQty⟩ := hSide h hF t Q rfl
                 obtain ⟨σ, ρ, -, hIn⟩ :=
@@ -419,7 +419,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             obtain ⟨ē', -, hNotIn, hQty⟩ := hSide hd rfl t _ rfl
             have hNB₀ : hd.eff ∉ Network.EvalCtx.boundHandlers ctx₀ := fun hm =>
               hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
-            exact absurd (raise_in_effRow hWFF hWFD ctx₀ hd.eff v hNB₀ hQty) hNotIn
+            exact absurd (raise_in_effSet hWFF hWFD ctx₀ hd.eff v hNB₀ hQty) hNotIn
 
 -- ═══ Inversions of `⇛` out of a value ═══════════════════════════════════════
 

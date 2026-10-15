@@ -3,7 +3,7 @@ import Choreff.Choreo.Typing
 /-!
 # Subtyping
 
-`TySub` is a preorder (`TySub.refl`, `TySub.trans`), monotone in the process context; effect erasure on types (`eraseEffRow`, `eraseEffTy`).
+`TySub` is a preorder (`TySub.refl`, `TySub.trans`), monotone in the process context; effect erasure on types (`eraseEffSet`, `eraseEffTy`).
 -/
 
 -- Properties of Choreography (Section 5.1)
@@ -24,10 +24,10 @@ namespace Choreff.Choreo
 
 -- ─── Effect erasure ──────────────────────────────────────────────────────────
 
-def eraseEffRow (eff : Effect) (ē : List Effect) : List Effect :=
+def eraseEffSet (eff : Effect) (ē : List Effect) : List Effect :=
   ē.filter (· ≠ eff)
 
--- erase_{F(p̄)}(T): remove effect F(p̄) from all effect rows in T.
+-- erase_{F(p̄)}(T): remove effect F(p̄) from all effect sets in T.
 -- When F(p̄) ∈ ē for an arrow type, we compensate the pnTy loss by migrating
 -- eff.params into the ps field, so that pnTy (eraseEffTy eff τ) = pnTy τ always.
 def eraseEffTy (eff : Effect) : Ty → Ty
@@ -35,7 +35,7 @@ def eraseEffTy (eff : Effect) : Ty → Ty
   | .arrow t1 ps ē t2 =>
       .arrow (eraseEffTy eff t1)
              (if eff ∈ ē then ps ++ eff.params else ps)
-             (eraseEffRow eff ē)
+             (eraseEffSet eff ē)
              (eraseEffTy eff t2)
 
 -- ─── TySub reflexivity ───────────────────────────────────────────────────────
@@ -88,7 +88,7 @@ theorem TySub.trans {Θ : PCtx} : ∀ (t₁ t₂ t₃ : Ty), TySub Θ t₁ t₂ 
           ⟨he23.1, List.Subset.trans he12.2.1 he23.2.1, he23.2.2⟩
           (hpt23.trans hpt12)
 
--- ─── pnEffRow membership ─────────────────────────────────────────────────────
+-- ─── pnEffSet membership ─────────────────────────────────────────────────────
 
 private lemma foldl_union_mem' {α β : Type*} [DecidableEq α]
     (init : Finset α) (l : List β) (f : β → Finset α) (p : α) :
@@ -108,9 +108,9 @@ private lemma foldl_union_mem' {α β : Type*} [DecidableEq α]
       · exact Or.inr ⟨e', he', hp⟩
 
 -- (public: also used by `Projection/Completeness/Normal.lean`)
-lemma pnEffRow_mem_iff' (ē : List Effect) (p : PName) :
-    p ∈ pnEffRow ē ↔ ∃ e ∈ ē, p ∈ pnEff e := by
-  unfold pnEffRow; rw [foldl_union_mem']; simp
+lemma pnEffSet_mem_iff' (ē : List Effect) (p : PName) :
+    p ∈ pnEffSet ē ↔ ∃ e ∈ ē, p ∈ pnEff e := by
+  unfold pnEffSet; rw [foldl_union_mem']; simp
 
 -- ─── TySub: extract right-side process-name bound ────────────────────────────
 
@@ -125,11 +125,11 @@ theorem TySub.pnTy_eq {Θ : PCtx} {t1 t2 : Ty} (h : TySub Θ t1 t2) : pnTy t1 = 
   | baseat => rfl
   | arrow _ _ _ _ _ _ _ _ _ _ hpn _ _ hpt => exact Finset.Subset.antisymm hpn hpt
 
-theorem EffRow.Sub.pnEffRow_right {Θ : PCtx} {ē1 ē2 : List Effect} (h : EffRow.Sub Θ ē1 ē2) :
-    pnEffRow ē2 ⊆ Θ := h.1
+theorem EffSet.Sub.pnEffSet_right {Θ : PCtx} {ē1 ē2 : List Effect} (h : EffSet.Sub Θ ē1 ē2) :
+    pnEffSet ē2 ⊆ Θ := h.1
 
-theorem EffRow.Sub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {ē1 ē2 : List Effect}
-    (h : EffRow.Sub Θ ē1 ē2) : EffRow.Sub Θ' ē1 ē2 :=
+theorem EffSet.Sub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {ē1 ē2 : List Effect}
+    (h : EffSet.Sub Θ ē1 ē2) : EffSet.Sub Θ' ē1 ē2 :=
   ⟨Finset.Subset.trans h.1 hSub, h.2⟩
 
 theorem TySub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {t1 t2 : Ty}
@@ -138,7 +138,7 @@ theorem TySub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {t1 t2 : Ty}
   | baseat α p hp => exact TySub.baseat α p (hSub hp)
   | arrow t1 t1' t2 t2' ps ps' e1 e2 _ _ hpn hTheta he hpt ih1 ih2 =>
     exact TySub.arrow t1 t1' t2 t2' ps ps' e1 e2 ih1 ih2 hpn
-      (Finset.Subset.trans hTheta hSub) (EffRow.Sub.mono hSub he) hpt
+      (Finset.Subset.trans hTheta hSub) (EffSet.Sub.mono hSub he) hpt
 
 -- Given TySub Θ t1 t2, we can retract the context to pnTy t2 (the minimal context for t2).
 theorem TySub.self_ctx {Θ : PCtx} {t1 t2 : Ty} (h : TySub Θ t1 t2) :

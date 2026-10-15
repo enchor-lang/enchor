@@ -26,6 +26,7 @@ reduction `⇝` (`Prophecy/`), which lets a network be "behind" `⟦M⟧` by adm
 | Choreo progress with ambient effects (value / steps / stuck on a raise) | `Choreo.TypedC.progress_eff` | `Choreo/Progress.lean` |
 | Network subject reduction (silent steps) | `Network.ProcRed.preservation`, `Network.ProcStep.preservation` | `Network/Preservation.lean` |
 | Modularity of EPP (§5.2 Lemma 4) | `ProjChoreo.modularity` | `Projection/Modularity.lean` |
+| EPP preserves well-formedness of effect signatures (`⟦𝔽⟧`) | `proj_wfEffSigs` | `Projection/TypePreservation.lean` |
 | Projection completeness | `projection_completeness`, `projection_completeness_typed` | `Projection/Completeness.lean`, `Projection/CompletenessTyped.lean` |
 | Projection soundness (at a normal form) | `projection_soundness` | `Bisim/Soundness.lean` |
 | Prophecy completeness (`thm:prophecy-completeness`) | `Prophecy.completeness` | `Prophecy/Completeness.lean` |
@@ -48,6 +49,20 @@ hypothesis is kept in the statement; `weak_bisim_sound` discharges it (normaliza
 `Counterexamples/PnTight.lean`.)
 
 There is no network-level progress theorem; none is planned.
+
+### Differences from the paper
+
+Besides pn-tight typing (`Choreff/CLAUDE.md`, Typing.lean) and the hypotheses the paper
+leaves implicit (`hWFF`/`hWFD`, projectability as a `ProjChoreo` derivation, `TyEffNodup`):
+- **[TRaise]** requires `p̄ ⊆ Θ` where the paper has `p̄ = Θ`.  `TypedC.mono_pctx` needs it,
+  and it types no more handleable raises (explained at the rule in `Choreo/Typing.lean`).
+- **[TDef]** has an extra premise `p̄ ⊆ Θ`, which makes it stricter than the paper's.
+- **Progress** (`TypedC.progress_eff`, `TypedC.progress`) holds for closed terms only.  The
+  paper states it for any `Γ`, which fails for open terms such as `x V`.
+- **Well-formed definitions** (`WFProcDef`): that the type and effects of `f(p̄) : T ∣ ē = M`
+  mention only `p̄` is a separate conjunct; it does not follow from typing `M`
+  (`f(P) : Int@Q = f(P)` is well typed, since a call does not check that its result is in
+  scope).
 
 ## Directory structure
 
@@ -136,10 +151,13 @@ the directory holds its supporting lemmas and the file holds the main theorem.
 - **Term variables**: de Bruijn indices (`Nat`); index 0 = innermost binder.
 - **Process names**: `String` (no binding structure), collected by `pnTy`, `pnChoreo`, `pnVal`,
   `pnCHandler`.  **Process context** `Θ : Finset PName`; **term context** `Γ : List Ty`.
-- **Effect rows**: `List Effect` treated as sets (subtyping = subset);
+- **Effect sets**: `List Effect` treated as sets (subtyping = subset);
   `Effect = { name : EffName; params : List PName }`.
 - **Global environments**: `F : List CEffSig` (effect signatures), `D : List CProcDef` /
   `List ProcDef` (procedure definitions), passed as parameters everywhere.
+- **Well-formed term contexts**: `Choreo.WFTyCtx Γ` (every type in `Γ` is `TyEffNodup`), an
+  `abbrev`, so `hΓ t ht` still works; build it with `hΓ.cons`, `.append`, `WFTyCtx.nil`, and
+  `simp` splits it with `cons_iff` / `append_iff`.  It sits next to `hWFF`/`hWFD` in statements.
 - **Typing judgments**: `TypedC F D Θ Γ M T ē` (Choreo) and `TypedN F D Θ Γ P τ ē` (Network).
 - **Names** follow Mathlib: theorems `snake_case`, with a referenced type written in
   `lowerCamelCase` (`tySub_bot_of_typed_bot`); types and `Prop`s `UpperCamelCase`; data
@@ -155,6 +173,7 @@ the directory holds its supporting lemmas and the file holds the main theorem.
 | Script | Use |
 |---|---|
 | `lake env lean scripts/Reach.lean` | Dead-code report: declarations no main result uses (`unreached.tsv`).  Its root list mirrors `Results.lean`.  Currently 70, all unused members of mutual blocks. |
+| `lake env lean scripts/NeededWF.lean` | `neededWF.tsv`: for each declaration with `WFEffSigs`/`WFProcDefs` arguments, whether each is really needed (used other than by passing it to an unneeded position; greatest fixpoint over proof terms).  Only `._f` auxiliaries of structural recursion are reported unneeded. |
 | `lake env lean scripts/Lint.lean` | Batteries `#lint` (accepted reports listed in the file) |
 | `lake env lean scripts/Deps.lean && python3 scripts/min_imports.py` | Recompute minimal imports; then `python3 scripts/fix_opens.py` drops stale `open` names |
 | `python3 scripts/keywords.py fill` / `apply` | Choose `theorem`/`lemma` per declaration in `scripts/renames.tsv` |

@@ -69,15 +69,14 @@ end Net
 
 section Main
 
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {D_n : List Network.ProcDef}
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List Network.ProcDef}
 
-theorem Projection.typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem Projection.typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo} {N : Network}
-    (hT : Choreo.TypedC F D Θ [] M T ē) (h : Projection F D hWFF hWFD Θ M N) :
+    (hT : Choreo.TypedC F D Θ [] M T ē) (h : Projection F D Θ M N) :
     ∀ p P, N.lookup p = some P →
       Network.TypedN (projCEffSigs F) D_n ((fun r => Θ \ {r}) p) []
-        P ((fun r => (projTy T r, projEffRow ē r)) p).1 ((fun r => (projTy T r, projEffRow ē r)) p).2 := by
+        P ((fun r => (projTy T r, projEffSet ē r)) p).1 ((fun r => (projTy T r, projEffSet ē r)) p).2 := by
   intro p P hP
   exact proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT p P (h.lookup_some hP).2
 

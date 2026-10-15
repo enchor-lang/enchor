@@ -1,3 +1,18 @@
+(** Choreographic types, shared by the TC and EPP passes.
+
+    A choreographic type ({!choreo_ty}) records only where values live;
+    the base types are left to the OCaml compiler, which checks the projected
+    code.  This module provides:
+    {ul
+      {li {!choreo_ty} and the ADT definitions it refers to;}
+      {li substitution of concrete processes for process parameters;}
+      {li conversion from annotated OCaml types ([int [\@at P]], ...) and
+          printing;}
+      {li subtyping, least upper and greatest lower bounds (effect sets are
+          compared only when effect checking is on);}
+      {li the {!Type_error} exception for malformed declarations;}
+      {li {!tc_annot}, the table through which TC passes type information
+          to EPP.}} *)
 
 open Ppxlib
 open Ast_of_ocaml
@@ -159,21 +174,6 @@ let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
 (** [eff_subset e1 e2] is [true] when every element of [e1] appears in [e2]. *)
 let eff_subset (e1 : eff_call list) (e2 : eff_call list) : bool =
   List.for_all (fun ec -> List.exists (fun ec2 -> compare_eff_call ec ec2 = 0) e2) e1
-
-(** Structural equality on choreographic types.
-    Currently unused — {!is_subtype} is what the TC pass calls. *)
-let rec type_equals t1 t2 =
-  match t1, t2 with
-  | TyAt p1, TyAt p2 -> p1 = p2
-  | TyFun (arg1, ps1, eff1, ret1), TyFun (arg2, ps2, eff2, ret2) ->
-    type_equals arg1 arg2
-    && List.sort compare ps1 = List.sort compare ps2
-    && List.sort compare_eff_call eff1 = List.sort compare_eff_call eff2
-    && type_equals ret1 ret2
-  | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
-    List.for_all2 type_equals tys1 tys2
-  | TyADT (n1, ps1), TyADT (n2, ps2) -> n1 = n2 && ps1 = ps2
-  | _ -> false
 
 let rec is_subtype ?(effects_check = true) t1 t2 =
   match t1, t2 with

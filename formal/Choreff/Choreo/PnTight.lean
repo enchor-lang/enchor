@@ -135,7 +135,7 @@ lemma TypedC.spineTight (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
   | sel _ _ _ _ _ _ _ _ _ _ _ ih => simpa [SpineTight] using ih
   | app _ _ _ _ _ _ _ _ _ _ _ _ _ ih2 => simpa [SpineTight] using ih2
   | ite _ _ _ _ _ _ _ _ _ _ _ _ ih _ _ => simpa [SpineTight] using ih
-  | letIn _ _ t1 _ m1 _ _ _ hm1 _ ih1 ih2 =>
+  | letIn _ _ t1 _ m1 _ _ hm1 _ ih1 ih2 =>
       exact ⟨fun hr ht => hr (pnTy_sub_pnChoreo hWFF hWFD hm1 ht), ih1, ih2⟩
   | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihEff ihRet ihm =>
       refine ⟨ihm, fun hs hr => ?_⟩
@@ -157,7 +157,7 @@ lemma TypedC.tightC (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
   | sel _ _ _ _ _ _ _ _ _ _ _ ih => simpa [TightC] using ih
   | app _ _ _ _ _ _ _ _ _ _ _ _ ih1 ih2 => exact ⟨by simpa [TightC] using ih1, ih2⟩
   | ite _ _ _ _ _ _ _ _ _ _ _ _ ih ih1 ih2 => exact ⟨ih, ih1, ih2⟩
-  | letIn _ _ t1 _ m1 _ _ _ hm1 _ ih1 ih2 =>
+  | letIn _ _ t1 _ m1 _ _ hm1 _ ih1 ih2 =>
       exact ⟨fun hr ht => hr (pnTy_sub_pnChoreo hWFF hWFD hm1 ht), ih1, ih2⟩
   | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihEff ihRet ihm =>
       cases h with
@@ -167,7 +167,7 @@ lemma TypedC.tightC (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
 -- `retEarly`'s tight successor is its plain successor: no absent parameter occurs in the
 -- return type (it is the body's type, whose names all occur in the body).
 lemma retEarly_absent_not_in_retTy (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (hΓ : ∀ t ∈ Γ, TyEffNodup t) (hM : TypedC F D Θ Γ (.handle m h) T ē)
+    (hΓ : WFTyCtx Γ) (hM : TypedC F D Θ Γ (.handle m h) T ē)
     {q : PName} (hq : q ∉ pnChoreo Γ m) : q ∉ pnTy h.retVarTy := by
   obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hBody, -⟩ :=
     TypedC.inv_handle hWFF hWFD hΓ hM

@@ -1,0 +1,8 @@
+; Solutions to the task in examples/README.md, whose starter code is in
+; examples/starter/.
+(executable
+ (name main)
+ (modules task1 task2 main)
+ (preprocess (pps choreff_ppx))
+ (libraries choreff_runtime)
+ (flags (:standard -rectypes -w -5-27-32-38-39)))

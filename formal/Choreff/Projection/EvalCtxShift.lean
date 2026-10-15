@@ -22,11 +22,11 @@ open Network  (ProcRed PLabel Proc)
 lemma proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
     (F_n : List Network.EffSig) (D_n : List Network.ProcDef)
     {N : Choreo.Choreo} {nN nfN : Network.Proc}
-    (hN : ProjChoreo F D hWFF hWFD p Γ N nN)
-    (hfN : ProjChoreo F D hWFF hWFD p Γ (f.fill N) nfN)
+    (hN : ProjChoreo F D p Γ N nN)
+    (hfN : ProjChoreo F D p Γ (f.fill N) nfN)
     {N' : Choreo.Choreo} {nN' nfN' : Network.Proc}
-    (hN' : ProjChoreo F D hWFF hWFD p (Δ ++ Γ) N' nN')
-    (hfN' : ProjChoreo F D hWFF hWFD p (Δ ++ Γ)
+    (hN' : ProjChoreo F D p (Δ ++ Γ) N' nN')
+    (hfN' : ProjChoreo F D p (Δ ++ Γ)
               ((Choreo.shiftFrame 0 Δ.length f).fill N') nfN') :
     ∃ nf : Network.Frame,
       (p ∈ Choreo.pnChoreo Γ N → nfN = nf.fill nN) ∧
@@ -45,7 +45,7 @@ lemma proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
   | appR V =>
       simp only [Choreo.Frame.fill, Choreo.shiftFrame] at hfN hfN'
       obtain ⟨v, hv, hUnIn, hUnBot⟩ :
-          ∃ v, ProjVal F D hWFF hWFD p Γ V v ∧
+          ∃ v, ProjVal F D p Γ V v ∧
             (p ∈ Choreo.pnChoreo Γ N → nfN = (Network.Frame.appR v).fill nN) ∧
             (p ∉ Choreo.pnChoreo Γ N →
               ProcSilentSteps F_n D_n ((Network.Frame.appR v).fill nN) nfN) := by
@@ -104,8 +104,8 @@ lemma proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
                 exact ⟨.ite PM1 PM2, fun _ => rfl, fun _ => ProcSilentSteps.refl _,
                   fun _ => rfl, fun _ => ProcSilentSteps.refl _, by simp⟩
       · obtain ⟨PM1, PM2, merged, hM1, hM2, hMerge, hUnIn, hUnBot⟩ :
-            ∃ PM1 PM2 merged, ProjChoreo F D hWFF hWFD p Γ mt PM1 ∧
-              ProjChoreo F D hWFF hWFD p Γ me PM2 ∧ MergeProc PM1 PM2 merged ∧
+            ∃ PM1 PM2 merged, ProjChoreo F D p Γ mt PM1 ∧
+              ProjChoreo F D p Γ me PM2 ∧ MergeProc PM1 PM2 merged ∧
               (p ∈ Choreo.pnChoreo Γ N → nfN =
                 (Network.Frame.appR (.lam .bot (Network.shiftProc 0 1 merged))).fill nN) ∧
               (p ∉ Choreo.pnChoreo Γ N → ProcSilentSteps F_n D_n
@@ -162,7 +162,7 @@ lemma proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
   | letL ty m2 =>
       simp only [Choreo.Frame.fill, Choreo.shiftFrame] at hfN hfN'
       obtain ⟨Q2, hQ2, hUnIn, hUnBot⟩ :
-          ∃ Q2, ProjChoreo F D hWFF hWFD p (ty :: Γ) m2 Q2 ∧
+          ∃ Q2, ProjChoreo F D p (ty :: Γ) m2 Q2 ∧
             (p ∈ Choreo.pnChoreo Γ N → nfN =
               (Network.Frame.appR (.lam (projTy ty p) Q2)).fill nN) ∧
             (p ∉ Choreo.pnChoreo Γ N → ProcSilentSteps F_n D_n
@@ -303,8 +303,8 @@ lemma proj_frame_shift_bot (Δ : List Choreo.Ty) {f : Choreo.Frame}
     {N' : Choreo.Choreo} {nfN' : Network.Proc}
     (hpN : p ∉ Choreo.pnChoreo Γ N)
     (hpN' : p ∉ Choreo.pnChoreo (Δ ++ Γ) N')
-    (hfN : ProjChoreo F D hWFF hWFD p Γ (f.fill N) nfN)
-    (hfN' : ProjChoreo F D hWFF hWFD p (Δ ++ Γ)
+    (hfN : ProjChoreo F D p Γ (f.fill N) nfN)
+    (hfN' : ProjChoreo F D p (Δ ++ Γ)
               ((Choreo.shiftFrame 0 Δ.length f).fill N') nfN') :
     nfN' = Network.shiftProc 0 Δ.length nfN := by
   cases f with
@@ -431,26 +431,26 @@ private lemma EvalCtx.depth_ans (a : Choreo.AnsCtx) (rest : Choreo.EvalCtx) :
 
 -- ─── §5.2 Lemma 7: Projection of evaluation contexts ────────────────────────
 
-lemma proj_evalCtx
+lemma proj_evalCtx (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
     (F_n : List Network.EffSig) (D_n : List Network.ProcDef)
     (hWFD_n : Network.WFProcDefs F_n D_n)
-    (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hΓ : Choreo.WFTyCtx Γ)
     (hTypedM : Choreo.TypedC F D_c Θ₀ Γ (ctx.fill M) T₀ ē₀)
     (hSteppable : Choreo.SteppableA r Γ ctx)
-    (hProj: ProjChoreo F D_c hWFF hWFD r Γ (ctx.fill M) PM) :
+    (hProj: ProjChoreo F D_c r Γ (ctx.fill M) PM) :
     ∃ (netCtx : Network.EvalCtx),
-      netCtx.boundHandlers = projEffRow ctx.boundHandlers r ∧
+      netCtx.boundHandlers = projEffSet ctx.boundHandlers r ∧
       ∀ (N : Choreo.Choreo) (PctxN : Network.Proc) Θ T ē,
         (hTypedN : Choreo.TypedC F D_c Θ Γ (ctx.fill N) T ē) →
-        (hctxNProj : ProjChoreo F D_c hWFF hWFD r Γ (ctx.fill N) PctxN) →
-        (∃ nfN, ProjChoreo F D_c hWFF hWFD r (ctx.boundVariables ++ Γ) N nfN ∧
+        (hctxNProj : ProjChoreo F D_c r Γ (ctx.fill N) PctxN) →
+        (∃ nfN, ProjChoreo F D_c r (ctx.boundVariables ++ Γ) N nfN ∧
           (r ∈ pnChoreo (ctx.boundVariables ++ Γ) N → (Network.shiftProc 0 ctx.depth PctxN) = netCtx.fill nfN) ∧
           (r ∉ pnChoreo (ctx.boundVariables ++ Γ) N → ProcSilentSteps F_n D_n (netCtx.fill nfN) (Network.shiftProc 0 ctx.depth PctxN))) := by
   induction ctx generalizing Γ PM Θ₀ T₀ ē₀ with
   | nil =>
     exists []
     simp [Network.EvalCtx.fill, EvalCtx.fill, Network.EvalCtx.boundHandlers, EvalCtx.boundHandlers,
-          projEffRow, EvalCtx.boundVariables]
+          projEffSet, EvalCtx.boundVariables]
     simp [EvalCtx.fill] at hProj
     intros N PN Θ T ē hTypedN hNProj
     refine ⟨PN, hNProj, ?_, ?_⟩
@@ -471,7 +471,7 @@ lemma proj_evalCtx
       refine ⟨netCtx' ++ [Network.shiftFrame 0 ctx'.depth nf], ?_, ?_⟩
       · rw [Network.EvalCtx.boundHandlers_append, hbh', Network.Frame.boundHandler_shiftFrame, hbh]
         cases f <;>
-          simp [EvalCtx.boundHandlers, Choreo.Frame.boundHandler, projEffRow_eq_filterMap,
+          simp [EvalCtx.boundHandlers, Choreo.Frame.boundHandler, projEffSet_eq_filterMap,
                 List.filterMap_append]
       · intro N PctxN Θ T ē hTypedN hctxNProj
         obtain ⟨Θ'', T'', ē'', _, hTypedN', _⟩ :=
@@ -513,8 +513,8 @@ lemma proj_evalCtx
     simp only [EvalCtx.boundVariables_ans, EvalCtx.boundVariables, List.nil_append] at hTypedM'
     cases hSteppable
     rename_i hpn hSteppable'
-    · have hNProj := proj_ansCtx_out F D_c hWFF hWFD Γ r a hpn hProj
-      have hWFTys : ∀ t ∈ a.binders ++ Γ, Choreo.TyEffNodup t := by
+    · have hNProj := proj_ansCtx_out F D_c Γ r a hpn hProj
+      have hWFTys : Choreo.WFTyCtx (a.binders ++ Γ) := by
         intro t ht
         simp only [List.mem_append] at ht
         cases ht with
@@ -535,7 +535,7 @@ lemma proj_evalCtx
             -- (Choreo.EvalCtx.ans a Choreo.EvalCtx.nil) (ctx'.fill N) T ē
             (by simpa [Choreo.EvalCtx.fill] using hTypedN)
         simp only [EvalCtx.boundVariables_ans, EvalCtx.boundVariables, List.nil_append] at hTypedN'
-        have hNProj' := proj_ansCtx_out F D_c hWFF hWFD Γ r a hpn hctxNProj
+        have hNProj' := proj_ansCtx_out F D_c Γ r a hpn hctxNProj
         obtain ⟨nfN, hnfNProj, hEqIn, hStepsOut⟩ :=
           hInner N (Network.shiftProc 0 a.binderCount PctxN) Θ'' T'' ē'' hTypedN' hNProj'
         refine ⟨nfN, ?_, ?_, ?_⟩

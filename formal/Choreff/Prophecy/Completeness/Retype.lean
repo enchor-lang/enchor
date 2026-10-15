@@ -64,7 +64,7 @@ lemma inv_send {Γ : Network.TyCtx} {p : PName} {τ : Ty} {ē : List Effect}
   | send Γ' p' t hp hPn =>
       cases hM
       exact ⟨t, hp, hPn, Network.TySub.refl Θ _ (by
-        simpa [Network.pnTy, Network.pnEffRow] using hPn)⟩
+        simpa [Network.pnTy, Network.pnEffSet] using hPn)⟩
   | sub Γ' P τ1 τ2 ē1 ē2 _ hT _ ih =>
       obtain ⟨t, hp, hPn, hSub⟩ := ih hM
       exact ⟨t, hp, hPn, Network.TySub.trans _ _ _ hSub hT⟩
@@ -78,7 +78,7 @@ lemma inv_recv {Γ : Network.TyCtx} {p : PName} {τ : Ty} {ē : List Effect}
   | recv Γ' p' t hp hPn =>
       cases hM
       exact ⟨t, hp, hPn, Network.TySub.refl Θ _ (by
-        simpa [Network.pnTy, Network.pnEffRow] using hPn)⟩
+        simpa [Network.pnTy, Network.pnEffSet] using hPn)⟩
   | sub Γ' P τ1 τ2 ē1 ē2 _ hT _ ih =>
       obtain ⟨t, hp, hPn, hSub⟩ := ih hM
       exact ⟨t, hp, hPn, Network.TySub.trans _ _ _ hSub hT⟩
@@ -149,7 +149,7 @@ theorem val_arrow_domain_swap (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq1
       obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq2
       exact .sub Θ [] _ (.arrow t ēb τb) _ [] [] (.abs Θ [] t τb ēb body hb hPn)
-        (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1) ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+        (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1) ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
   | fix tf t body =>
       obtain ⟨τb, ēb, rfl, hPn, hb, hSub1⟩ := inv_fix_pn h1
       obtain ⟨τb', ēb', _hEqf, -, -, hSub2⟩ := inv_fix_pn h2
@@ -158,7 +158,7 @@ theorem val_arrow_domain_swap (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq1
       obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq2
       exact .sub Θ [] _ (.arrow t ēb τb) _ [] [] (.fix Θ [] t τb ēb body hb hPn)
-        (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1) ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+        (.arrow A' t τb B ēb ē hDom2 hCod1 hEff1) ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
   | send p =>
       obtain ⟨t, hp, hPnT, hSub1⟩ := inv_send h1
       obtain ⟨_a5, _b5, _c5, hEq1, hDom1, hCod1, hEff1⟩ := Network.TySub.inv_arrow_left hSub1
@@ -170,7 +170,7 @@ theorem val_arrow_domain_swap (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         exact hpn (by simp only [Network.pnTy, Finset.mem_union]; tauto)
       exact .sub Θ [] _ (.arrow A' [] .bot) _ [] [] (.send Θ [] p A' hp hPnA')
         (.arrow A' A' .bot B [] ē (Network.TySub.refl Θ A' hPnA') hCod1 hEff1)
-        ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+        ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
   | recv p =>
       -- the domain is `⊥` on both sides, so there is nothing to swap
       obtain ⟨t, hp, hPnT, hSub1⟩ := inv_recv h1
@@ -249,7 +249,7 @@ theorem frame_recv_retype (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       have hBodyNil := Network.TypedN.val_effectFree FSig D Θ [] (.const c) _ _ hBody'
       have hPnRet : Network.pnTy hd.retVarTy ⊆ Θ :=
         (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hBodyNil).1
-      have hPnE0 : Network.pnEffRow (hd.eff :: ē0) ⊆ Θ :=
+      have hPnE0 : Network.pnEffSet (hd.eff :: ē0) ⊆ Θ :=
         (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hBodyR).2
       refine .sub Θ [] _ τ0 τm ē0 ēm ?_ hSubT hSubE
       exact .handle Θ [] qs _ _ τ0 ē0 sig hSig hName hPsq hLen hNodup hTx hTk hΘ hEff hRet
@@ -296,7 +296,7 @@ theorem recv_retype (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 -- ═══ Every prophecy step is a parallel step ═════════════════════════════════
 --
 -- Bifurcation runs on `ParRed` chains; the completeness hypotheses are `⇝*`
--- chains.  A prophecy step is one root rule under a degenerate context, so this
+-- chains.  A prophecy step is one root rule under a network context, so this
 -- is congruence closure — first through evaluation contexts, then through
 -- degenerate ones — with `ParRed.refl` on every sibling.
 
@@ -377,29 +377,29 @@ theorem brs_update {before after : List (BrLabel × Proc)} {l : BrLabel} {A A' :
       exact hRefl l' P (List.mem_append_right _ (List.mem_of_getElem? h1))
 
 theorem ParRed.under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {O : DegenerateCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
-    (hCtx : TypedDegenerateCtx FSig D Θ Γ O τ₁ ē₁ τ₂ ē₂) :
+    {Γ : Network.TyCtx} {O : Network.Context} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    (hCtx : Network.TypedContext FSig D Θ Γ O τ₁ ē₁ τ₂ ē₂) :
     ∀ {X X' : Proc}, ParRed FSig D Θ (O.tyCtx ++ Γ) τ₁ ē₁ X X' →
       ParRed FSig D Θ Γ τ₂ ē₂ (O.fill X) (O.fill X') := by
   induction hCtx with
-  | hole Γ τ ē => intro X X' h; simpa [DegenerateCtx.tyCtx, DegenerateCtx.fill] using h
+  | hole Γ τ ē => intro X X' h; simpa [Network.Context.tyCtx, Network.Context.fill] using h
   | frame Γ Fr C τ₁ τm τ₂ ē₁ ēm ē₂ _ hEC ih =>
       intro X X' h
-      exact ParRed.evalCtx hWFF hWFD hEC (ih (by simpa [DegenerateCtx.tyCtx] using h))
+      exact ParRed.evalCtx hWFF hWFD hEC (ih (by simpa [Network.Context.tyCtx] using h))
   | dfSelect Γ p l C τ₁ τ₂ ē₁ ē₂ hp _ ih =>
       intro X X' h
       exact .choose Γ p l _ _ τ₂ ē₂ hp
-        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx] using h))
+        (ih (by simpa [Network.Context.tyCtx, Network.DegenerateFrame.tyCtx] using h))
   | dfOffer Γ p l C τ₁ τ₂ ē₁ ē₂ hp _ ih =>
       intro X X' h
-      have hC := ih (by simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx] using h)
+      have hC := ih (by simpa [Network.Context.tyCtx, Network.DegenerateFrame.tyCtx] using h)
       obtain ⟨hL, hB⟩ := brs_update (before := []) (after := []) (l := l)
         (ParRed FSig D Θ Γ τ₂ ē₂) hC (by simp)
       exact .offer Γ p _ _ τ₂ ē₂ hp (by simp) (by simpa using hL) (by simpa using hB)
   | dfLamapp Γ t Q C τ₁ τ₂ ē₁ ē hC hQ hPn ih =>
       intro X X' h
       have hBody := ih (by
-        simpa [DegenerateCtx.tyCtx, DegenerateFrame.tyCtx, List.append_assoc] using h)
+        simpa [Network.Context.tyCtx, Network.DegenerateFrame.tyCtx, List.append_assoc] using h)
       have hPnē := (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ _ _ hQ).2
       exact .app Γ _ _ _ _ t τ₂ ē
         (.sub Γ _ _ _ _ [] ē (.abs Γ t τ₂ ē _ _ hBody hPn) (Network.TySub.refl Θ _ hPn)
@@ -407,51 +407,51 @@ theorem ParRed.under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         (ParRed.refl hQ)
   | offer Γ p before after l C τ₁ τ₂ ē₁ ē₂ hp hBrs _ ih =>
       intro X X' h
-      have hC := ih (by simpa [DegenerateCtx.tyCtx] using h)
+      have hC := ih (by simpa [Network.Context.tyCtx] using h)
       obtain ⟨hL, hB⟩ := brs_update (before := before) (after := after) (l := l)
         (ParRed FSig D Θ Γ τ₂ ē₂) hC (fun l' P hm => ParRed.refl (hBrs l' P hm))
-      simp only [DegenerateCtx.fill, List.append_assoc, List.singleton_append]
+      simp only [Network.Context.fill, List.append_assoc, List.singleton_append]
       exact .offer Γ p _ _ τ₂ ē₂ hp (by simp) hL hB
   | lam Γ t τ' ē' C τ₁ ē₁ _ hPn ih =>
       intro X X' h
-      exact .abs Γ t τ' ē' _ _ (ih (by simpa [DegenerateCtx.tyCtx] using h)) hPn
+      exact .abs Γ t τ' ē' _ _ (ih (by simpa [Network.Context.tyCtx] using h)) hPn
   | appR Γ P' C τ₁ τm τ₂ ē₁ ē hP' _ ih =>
       intro X X' h
-      exact .app Γ _ _ _ _ τm τ₂ ē (ParRed.refl hP') (ih (by simpa [DegenerateCtx.tyCtx] using h))
+      exact .app Γ _ _ _ _ τm τ₂ ē (ParRed.refl hP') (ih (by simpa [Network.Context.tyCtx] using h))
   | appRBot Γ P' C τ₁ ē₁ ē hP' _ ih =>
       intro X X' h
-      exact .appBot Γ _ _ _ _ ē (ParRed.refl hP') (ih (by simpa [DegenerateCtx.tyCtx] using h))
+      exact .appBot Γ _ _ _ _ ē (ParRed.refl hP') (ih (by simpa [Network.Context.tyCtx] using h))
   | ifThen Γ P' P2 C τ₁ τ₂ ē₁ ē₂ hP' hP2 _ ih =>
       intro X X' h
       exact .ite Γ _ _ _ _ _ _ τ₂ ē₂ (ParRed.refl hP')
-        (ih (by simpa [DegenerateCtx.tyCtx] using h)) (ParRed.refl hP2)
+        (ih (by simpa [Network.Context.tyCtx] using h)) (ParRed.refl hP2)
   | ifElse Γ P' P1 C τ₁ τ₂ ē₁ ē₂ hP' hP1 _ ih =>
       intro X X' h
       exact .ite Γ _ _ _ _ _ _ τ₂ ē₂ (ParRed.refl hP') (ParRed.refl hP1)
-        (ih (by simpa [DegenerateCtx.tyCtx] using h))
+        (ih (by simpa [Network.Context.tyCtx] using h))
   | handleEff Γ P' eff tx tk tr C P_ret τ₁ τ₂ ē₁ ē₂ qs sig hSig hName hPs hLen hNodup hTx hTk hΘ
       _ hRet hP' ih =>
       intro X X' h
       exact .handle Γ qs _ _ eff tx tk tr _ _ _ _ τ₂ ē₂ sig hSig hName hPs hLen hNodup hTx hTk hΘ
-        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx, List.append_assoc] using h))
+        (ih (by simpa [Network.Context.tyCtx, Network.HdlContext.tyCtx, List.append_assoc] using h))
         (ParRed.refl hRet) (ParRed.refl hP')
   | handleRet Γ P' eff tx tk tr P_eff C τ₁ τ₂ ē₁ ē₂ qs sig hSig hName hPs hLen hNodup hTx hTk hΘ
       hEff _ hP' ih =>
       intro X X' h
       exact .handle Γ qs _ _ eff tx tk tr _ _ _ _ τ₂ ē₂ sig hSig hName hPs hLen hNodup hTx hTk hΘ
         (ParRed.refl hEff)
-        (ih (by simpa [DegenerateCtx.tyCtx, DegenerateHdlCtx.tyCtx, List.append_assoc] using h))
+        (ih (by simpa [Network.Context.tyCtx, Network.HdlContext.tyCtx, List.append_assoc] using h))
         (ParRed.refl hP')
   | fix Γ t τ' ē' C τ₁ ē₁ _ hPn ih =>
       intro X X' h
       exact .fix Γ t τ' ē' _ _
-        (ih (by simpa [DegenerateCtx.tyCtx, List.append_assoc] using h)) hPn
+        (ih (by simpa [Network.Context.tyCtx, List.append_assoc] using h)) hPn
   | mu Γ t p before after l C τ₁ τ₂ ē₁ ē₂ ht hPn hp hBrs _ ih =>
       intro X X' h
-      have hC := ih (by simpa [DegenerateCtx.tyCtx, List.append_assoc] using h)
+      have hC := ih (by simpa [Network.Context.tyCtx, List.append_assoc] using h)
       obtain ⟨hL, hB⟩ := brs_update (before := before) (after := after) (l := l)
         (ParRed FSig D Θ (t :: .bot :: Γ) τ₂ ē₂) hC (fun l' P hm => ParRed.refl (hBrs l' P hm))
-      simp only [DegenerateCtx.fill, List.append_assoc, List.singleton_append]
+      simp only [Network.Context.fill, List.append_assoc, List.singleton_append]
       exact .mu Γ t τ₂ ē₂ p _ _ ht hPn hp (by simp) hL hB
   | sub Γ C τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂' hT1 hT2 hE1 hE2 _ ih =>
       intro X X' h

@@ -8,8 +8,7 @@ import Choreff.Prophecy.Par.ToStrong
 
 namespace Choreff
 open Network (Proc Ty TyCtx PCtx TypedN EffSig ProcDef WFProcDefs WFEffSigs)
-open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx TypedDegenerateCtx
-  ProphecyRed ProphecyProcRed ProphecyProcRedStar)
+open Prophecy (ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
 namespace Prophecy
 variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
@@ -252,7 +251,7 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               refine .sub _ _ _ _ _ [] _ (ParRed.refl hVar)
                 (Network.TySub.refl Θ _ ?_) ⟨List.nil_subset _, ?_⟩
               · exact (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ _ _ _ _ hVar).1
-              · simpa [Network.pnEffRow, Network.pnEff] using hPs
+              · simpa [Network.pnEffSet, Network.pnEff] using hPs
       · -- the tracked raise is inside this raise's argument
         have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
           hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
@@ -305,7 +304,7 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           have hNB₂ : eff ∉ ctx₂.boundHandlers := fun hm =>
             hNB₁ ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
           have hEffNe : eff ≠ hd.eff := fun hEq' =>
-            hNotIn (hEq' ▸ raise_in_effRow hWFF hWFD ctx₂ eff v₁ hNB₂ (by rw [hQ] at hQty; exact hQty))
+            hNotIn (hEq' ▸ raise_in_effSet hWFF hWFD ctx₂ eff v₁ hNB₂ (by rw [hQ] at hQty; exact hQty))
           refine ⟨ctx₂ ++ [.handle hd], v₁,
             by rw [Network.EvalCtx.fill_snoc, ← hQ]; rfl, ?_, hval, ?_⟩
           · intro hm
@@ -347,14 +346,14 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           cases B0 with
           | select p l =>
               exact absurd hX₁.symm (by
-                simpa [DegenerateFrame.fill, DegenerateFrame.binderCount,
+                simpa [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
                   Network.shiftFrame_zero] using Network.EvalCtx.fill_raise_ne_select)
           | offer p l =>
               exact absurd hX₁.symm (by
-                simpa [DegenerateFrame.fill, DegenerateFrame.binderCount,
+                simpa [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount,
                   Network.shiftFrame_zero] using Network.EvalCtx.fill_raise_ne_offer)
           | lamapp t Q =>
-              simp only [DegenerateFrame.fill, DegenerateFrame.binderCount] at hX₁
+              simp only [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount] at hX₁
               obtain ⟨ctx₂, rfl, hQ⟩ := Network.EvalCtx.fill_raise_appR_shape hX₁.symm
               have hNB₂ : eff ∉ ctx₂.boundHandlers := fun hm =>
                 hNB₁ ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
@@ -371,7 +370,7 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                   | handle h₀ =>
                       obtain ⟨ē'', hSub'', hNotIn, hQty⟩ := hSide h₀ rfl t Q rfl
                       have hIn : eff ∈ ē'' :=
-                        raise_in_effRow hWFF hWFD ctx₂ eff v₁ hNB₂ (by rw [hQ] at hQty; exact hQty)
+                        raise_in_effSet hWFF hWFD ctx₂ eff v₁ hNB₂ (by rw [hQ] at hQty; exact hQty)
                       simp only [Network.EvalCtx.boundHandlers, List.mem_singleton] at h2
                       exact hNotIn (h2 ▸ hIn)
                   | appL _ => simp [Network.EvalCtx.boundHandlers] at h2
@@ -397,19 +396,19 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               -- the same `commute`, one binder deeper
                 have hCom : ProphecyRed FSig D Θ [τret] ē'
                     ((Network.shiftFrame 0 1 Fr).fill
-                      ((DegenerateFrame.lamapp t
+                      ((Network.DegenerateFrame.lamapp t
                         ((Network.shiftEvalCtx 0 1 ctx₂).fill (.val (.var 0)))).fill
                           (Network.shiftProc 1 1 R)))
-                    ((DegenerateFrame.lamapp t
+                    ((Network.DegenerateFrame.lamapp t
                       ((Network.shiftEvalCtx 0 1 ctx₂).fill (.val (.var 0)))).fill
                         ((Network.shiftFrame 0 1 (Network.shiftFrame 0 1 Fr)).fill
                           (Network.shiftProc 1 1 R))) := by
                   refine ProphecyRed.commute (Network.shiftFrame 0 1 Fr)
-                    (DegenerateFrame.lamapp t
+                    (Network.DegenerateFrame.lamapp t
                       ((Network.shiftEvalCtx 0 1 ctx₂).fill (.val (.var 0))))
                     (Network.shiftProc 1 1 R) ?_
                   rintro h hFrEq t' Q' hBEq
-                  simp only [DegenerateFrame.lamapp.injEq] at hBEq
+                  simp only [Network.DegenerateFrame.lamapp.injEq] at hBEq
                   obtain ⟨rfl, rfl⟩ := hBEq
                   cases Fr with
                   | handle h₀ =>
@@ -522,7 +521,7 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         have hTy2 := hInt2.toPar.typed_left
         -- the argument's parallel step, re-indexed at the empty row
         have hArgNil : ParRed FSig D Θ [] τ' [] P2 P2' :=
-          ParRed.effRow_nil_of_isVal hInt2.toPar hP2val
+          ParRed.effSet_nil_of_isVal hInt2.toPar hP2val
         match P1, hP1val, P2, hP2val with
         | .val u, _, .val w, _ =>
           cases hRed with
@@ -534,7 +533,7 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
               -- move the argument to the λ's own domain type
               have hvv : ParRed FSig D Θ [] ty [] (.val w) (.val v) :=
-                .sub _ _ _ τ' ty [] [] hArgNil hDom ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+                .sub _ _ _ τ' ty [] [] hArgNil hDom ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
               have hv : Network.TypedN FSig D Θ [] (.val w) ty [] := hvv.typed_left
               refine ⟨Network.substProc 0 w body, .step _ _ [] .silent (.pApp ty body w), ?_⟩
               have hsub := ParRed.subst (Γ₁ := []) hWFD hv hvv hBody
@@ -546,7 +545,7 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 Network.TySub.inv_arrow_left hSubArr
               obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
               have hvv : ParRed FSig D Θ [] ty [] (.val w) (.val v) :=
-                .sub _ _ _ τ' ty [] [] hArgNil hDom ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+                .sub _ _ _ τ' ty [] [] hArgNil hDom ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
               have hv : Network.TypedN FSig D Θ [] (.val w) ty [] := hvv.typed_left
               have hvFix : Network.TypedN FSig D Θ [] (.val (.fix (.arrow ty ēb τb) ty body))
                   (.arrow ty ēb τb) [] := hFix.typed_left
@@ -664,7 +663,7 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             match A, hAval with
             | .val v₀, _ =>
                 have hvv : ParRed FSig D Θ [] tr [] (.val v₀) (.val v) :=
-                  ParRed.effRow_nil_of_isVal hIntBody.toPar (by simp [IsVal])
+                  ParRed.effSet_nil_of_isVal hIntBody.toPar (by simp [IsVal])
                 have hv : Network.TypedN FSig D Θ [] (.val v₀) tr [] := hvv.typed_left
                 refine ⟨Network.substProc 0 v₀ rb, .step _ _ [] .silent (.pReturn _ v₀), ?_⟩
                 exact ParRed.subst (Γ₁ := []) hWFD hv hvv hRet
@@ -692,7 +691,7 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 effSig_unique hWFF hSig'' hSigR (hName''.trans hNameR.symm)
               rw [hsig''] at hSubRet hLen''
               refine .sub Θ _ _ _ τh [] [] (.var Θ _ 0 _ rfl ?_) hSubRet
-                ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+                ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
               have hWFsig := hWFF.2 sigR hSigR
               exact (Network.procsub_in_ty sigR.params eff.params sigR.retType
                 hLen''.symm hWFsig.2.2).trans hPs''

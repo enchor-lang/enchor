@@ -56,7 +56,6 @@ theorem MergeProc.substPNames (qs ps : List PName) {A B C : Network.Proc}
 section Rename
 
 variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D}
   {qs ps : List PName} {i : Nat} {q r : PName}
 
 /-- On names drawn from `qs`, the renaming hits `r` exactly at `q`. -/
@@ -89,16 +88,16 @@ theorem rename_other (hNDqs : qs.Nodup) (hq : qs[i]? = some q) {x : PName} (hx :
 /-- Projection commutes with process-name renaming.  If `q = q̄[i]` and
 `r = p̄[i]`, projecting `M[q̄ := p̄]` at `r` gives the projection of `M` at `q`
 with the *other* names renamed.  The typing supplies what the renaming needs to
-be injective on everything it touches (`Θ ⊆ q̄`) and the `Nodup` effect rows
+be injective on everything it touches (`Θ ⊆ q̄`) and the `Nodup` effect sets
 that `projEffect` relies on. -/
-theorem proj_substPNames
+theorem proj_substPNames (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq : qs[i]? = some q) (hr : ps[i]? = some r)
     {Θ : PCtx} {Γ : Choreo.TyCtx} {M : Choreo.Choreo} {τ : Choreo.Ty} {ē : List Effect}
     (hT : TypedC F D Θ Γ M τ ē) :
-    Θ ⊆ qs.toFinset → (∀ t ∈ Γ, Choreo.TyEffNodup t) → (∀ t ∈ Γ, pnTy t ⊆ qs.toFinset) →
-    ∀ P, ProjChoreo F D hWFF hWFD q Γ M P →
-      ProjChoreo F D hWFF hWFD r (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps M)
+    Θ ⊆ qs.toFinset → (Choreo.WFTyCtx Γ) → (∀ t ∈ Γ, pnTy t ⊆ qs.toFinset) →
+    ∀ P, ProjChoreo F D q Γ M P →
+      ProjChoreo F D r (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps M)
         (Network.substPNamesProc (qs.eraseIdx i) (ps.eraseIdx i) P) := by
   have hqqs : q ∈ qs := List.mem_of_getElem? hq
   have hself := rename_self hNDqs hNDps hLen hq hr
@@ -188,8 +187,7 @@ theorem proj_substPNames
       have htq : pnTy t ⊆ qs.toFinset := fun x hx =>
         hΘ (hPn (by simp only [pnTy, Finset.mem_union]; tauto))
       have hΘ' := hPn.trans hΘ
-      have hΓ' : ∀ x ∈ t :: Γ, Choreo.TyEffNodup x := by
-        intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNd, hΓ x hx]
+      have hΓ' : Choreo.WFTyCtx (t :: Γ) := hΓ.cons hNd
       have hΓpn' : ∀ x ∈ t :: Γ, pnTy x ⊆ qs.toFinset := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [htq, hΓpn x hx]
       have hbody : pnChoreo (t :: Γ) body ⊆ qs.toFinset :=
@@ -225,8 +223,8 @@ theorem proj_substPNames
           q ∈ pnVal Γ v ∨ q ∈ pnChoreo Γ m := by
         rw [pnVal_substPNames, pnChoreo_substPNames, rename_guard hNDqs hNDps hLen hq hr hvq,
           rename_guard hNDqs hNDps hLen hq hr hmq]
-      have hval : ∀ {w}, ProjVal F D hWFF hWFD q Γ v w →
-          ProjVal F D hWFF hWFD r (Γ.map (substPNamesTy qs ps)) (substPNamesVal qs ps v)
+      have hval : ∀ {w}, ProjVal F D q Γ v w →
+          ProjVal F D r (Γ.map (substPNamesTy qs ps)) (substPNamesVal qs ps v)
             (Network.substPNamesVal (qs.eraseIdx i) (ps.eraseIdx i) w) := by
         intro w hw
         have := ihv hΘ hΓ hΓpn _ (.val _ _ _ hw)
@@ -240,12 +238,11 @@ theorem proj_substPNames
       | app_bot _ _ _ w P0 hp h1 h2 =>
           simp only [substPNamesChoreo, Network.substPNamesProc, Network.substPNamesVal]
           exact .app_bot _ _ _ _ _ (fun h => hp (hguard.mp h)) (hval h1) (ihm hΘ hΓ hΓpn _ h2)
-  | letIn Θ Γ t1 t2 m1 m2 ē hpn1 hm1 hm2 ih1 ih2 =>
+  | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ih1 ih2 =>
       intro hΘ hΓ hΓpn P hP
-      have hNd := (Choreo.well_typed_tyEffNodup_effRowNodup hWFF hWFD hm1 hΓ).1
-      have htq : pnTy t1 ⊆ qs.toFinset := hpn1.trans hΘ
-      have hΓ' : ∀ x ∈ t1 :: Γ, Choreo.TyEffNodup x := by
-        intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNd, hΓ x hx]
+      have hNd := (Choreo.well_typed_tyEffNodup_effSetNodup hWFF hWFD hm1 hΓ).1
+      have htq : pnTy t1 ⊆ qs.toFinset := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hm1).2.1.trans hΘ
+      have hΓ' : Choreo.WFTyCtx (t1 :: Γ) := hΓ.cons hNd
       have hΓpn' : ∀ x ∈ t1 :: Γ, pnTy x ⊆ qs.toFinset := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [htq, hΓpn x hx]
       have hm1q : pnChoreo Γ m1 ⊆ qs.toFinset := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hm1).1.trans hΘ
@@ -326,8 +323,8 @@ theorem proj_substPNames
       have hvq : pnVal Γ v ⊆ qs.toFinset := by
         have := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hv).1; simp only [pnChoreo] at this
         exact this.trans hΘ
-      have hval : ∀ {w}, ProjVal F D hWFF hWFD q Γ v w →
-          ProjVal F D hWFF hWFD r (Γ.map (substPNamesTy qs ps)) (substPNamesVal qs ps v)
+      have hval : ∀ {w}, ProjVal F D q Γ v w →
+          ProjVal F D r (Γ.map (substPNamesTy qs ps)) (substPNamesVal qs ps v)
             (Network.substPNamesVal (qs.eraseIdx i) (ps.eraseIdx i) w) := by
         intro w hw
         have := ih hΘ hΓ hΓpn _ (.val _ _ _ hw)
@@ -370,14 +367,11 @@ theorem proj_substPNames
                 exact Or.inl (Or.inl (Or.inl (Or.inr hx))))
       have htr : pnTy tr ⊆ qs.toFinset := fun x hx =>
         hHq (by simp only [pnCHandler, Finset.mem_union]; exact Or.inl (Or.inr hx))
-      have hΓE : ∀ x ∈ tk :: tx :: Γ, Choreo.TyEffNodup x := by
-        intro x hx; simp only [List.mem_cons] at hx
-        rcases hx with rfl | rfl | hx; exacts [hNdk, hNdx, hΓ x hx]
+      have hΓE : Choreo.WFTyCtx (tk :: tx :: Γ) := (hΓ.cons hNdx).cons hNdk
       have hΓEpn : ∀ x ∈ tk :: tx :: Γ, pnTy x ⊆ qs.toFinset := by
         intro x hx; simp only [List.mem_cons] at hx
         rcases hx with rfl | rfl | hx; exacts [htk, htx, hΓpn x hx]
-      have hΓR : ∀ x ∈ tr :: Γ, Choreo.TyEffNodup x := by
-        intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hNdr, hΓ x hx]
+      have hΓR : Choreo.WFTyCtx (tr :: Γ) := hΓ.cons hNdr
       have hΓRpn : ∀ x ∈ tr :: Γ, pnTy x ⊆ qs.toFinset := by
         intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [htr, hΓpn x hx]
       have hproj := projEffect_substPNames hNDqs hNDps hLen hq hr heffq hNodup

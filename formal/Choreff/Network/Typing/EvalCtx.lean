@@ -149,8 +149,8 @@ lemma substPNamesBrs_mem (qs ps : List PName) (l : BrLabel) (P : Proc)
 -- If typed under Θ and Θ ⊆ Θ', also typed under Θ' (Choreo analogue:
 -- TypedN.mono_pctx). Needed to widen a procedure body's own declared-parameter
 -- context (qs.toFinset) up to an arbitrary call-site's Θ.
-theorem EffRow.Sub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {e1 e2 : List Effect}
-    (h : EffRow.Sub Θ e1 e2) : EffRow.Sub Θ' e1 e2 :=
+theorem EffSet.Sub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {e1 e2 : List Effect}
+    (h : EffSet.Sub Θ e1 e2) : EffSet.Sub Θ' e1 e2 :=
   ⟨h.1, h.2.trans hSub⟩
 
 theorem TySub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {t1 t2 : Ty} (h : TySub Θ t1 t2) :
@@ -159,7 +159,7 @@ theorem TySub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {t1 t2 : Ty} (h : TySub �
   | base α => exact TySub.base α
   | bot => exact TySub.bot
   | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo =>
-      exact TySub.arrow _ _ _ _ _ _ ihCont ihCo (EffRow.Sub.mono hSub hEffSub)
+      exact TySub.arrow _ _ _ _ _ _ ihCont ihCo (EffSet.Sub.mono hSub hEffSub)
   | trans t1 t2 t3 h12 h23 ih12 ih23 => exact TySub.trans _ _ _ ih12 ih23
 
 lemma TypedN.mono_pctx
@@ -198,6 +198,6 @@ lemma TypedN.mono_pctx
       exact TypedN.raise _ _ sig eff v hSig hName hLen hNodup (hPsΘ.trans hSub)
         (ihv Θ' hSub)
   | sub Γ P0 τ1 τ2 ē1 ē2 hInner hTySub hEffSub ih =>
-      exact TypedN.sub _ _ _ _ _ _ _ (ih Θ' hSub) (TySub.mono hSub hTySub) (EffRow.Sub.mono hSub hEffSub)
+      exact TypedN.sub _ _ _ _ _ _ _ (ih Θ' hSub) (TySub.mono hSub hTySub) (EffSet.Sub.mono hSub hEffSub)
 
 end Choreff.Network

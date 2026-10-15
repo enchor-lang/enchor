@@ -1,0 +1,6 @@
+print_file  /valid/path: File content
+print_file  /invalid/path: File does not exist
+print_file2 /valid/path: File content
+print_file2 /invalid/path: File does not exist
+print_file  /other/path: File does not exist
+print_file2 /other/path: File does not exist

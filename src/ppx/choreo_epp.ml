@@ -1,4 +1,4 @@
-(** Endpoint projection (EPP) pass for ChorEff.
+(** Endpoint projection (EPP) pass for Choreff.
 
     This module consumes the annotation table filled by {!Choreo_tc} and the
     original choreographic expression AST, and produces one projected OCaml
@@ -278,7 +278,7 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
       let common_proc_args_set = StringSet.of_list common_proc_args in
       let common_cont = match handle_cases with
         | [] -> type_error "Internal error: handler match with no effect cases"
-        | (_, _, _, cont, _, _) :: _ -> cont
+        | cases -> common_cont_name (List.map (fun (_, _, _, c, _, _) -> c) cases)
       in
       let handle_cases_epp = List.map (fun (eff_name, proc_args, eff_arg_pat, cont, h_body, is_multishot) ->
         (eff_name, proc_args, eff_arg_pat, cont, epp_expr env h_body, is_multishot)
@@ -519,7 +519,7 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
       if StringSet.mem proc mentioned then
         let e2_proj = proj_of ~loc e2_epp proc in
         if StringSet.mem proc e1_epp.epp_mentioned then
-          (* esequence ~loc [proj_of ~loc e1_epp proc; e2_proj] *)
+          (* [let _ = e1 in e2] rather than [e1; e2]: e1's projection need not be unit. *)
           pexp_let ~loc Nonrecursive 
             [value_binding ~loc ~pat:(ppat_any ~loc) ~expr:(proj_of ~loc e1_epp proc)]
             e2_proj

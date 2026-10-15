@@ -8,8 +8,7 @@ import Choreff.Prophecy.Par.Internal
 
 namespace Choreff
 open Network (Proc Ty TyCtx PCtx TypedN EffSig ProcDef WFProcDefs WFEffSigs)
-open Prophecy (DegenerateCtx DegenerateFrame DegenerateHdlCtx TypedDegenerateCtx
-  ProphecyRed ProphecyProcRed ProphecyProcRedStar)
+open Prophecy (ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
 namespace Prophecy
 variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
@@ -102,7 +101,7 @@ theorem ParRed.val_target_const {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect
 /-- A `ParRed` out of a value can be re-indexed at the empty row: every value
 rule already concludes at `[]`, `sub` only widens, and the one root rule
 available on a value (`botVar`) does not touch the row. -/
-theorem ParRed.effRow_nil_of_isVal {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {A B : Proc}
+theorem ParRed.effSet_nil_of_isVal {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {A B : Proc}
     (h : ParRed FSig D Θ Γ τ ē A B) (hA : IsVal A) : ParRed FSig D Θ Γ τ [] A B := by
   induction h with
   | bot Γ' => exact .bot _
@@ -113,7 +112,7 @@ theorem ParRed.effRow_nil_of_isVal {Γ : Network.TyCtx} {τ : Ty} {ē : List Eff
   | abs Γ' t τ' ē' b b' hb hPn _ => exact .abs _ t τ' ē' b b' hb hPn
   | fix Γ' t τ' ē' b b' hb hPn _ => exact .fix _ t τ' ē' b b' hb hPn
   | sub Γ' A' B' τ₁ τ₂ ē₁ ē₂ _ hT hE ih =>
-      exact .sub _ _ _ τ₁ τ₂ [] [] (ih hA) hT ⟨List.Subset.refl _, by simp [Network.pnEffRow]⟩
+      exact .sub _ _ _ τ₁ τ₂ [] [] (ih hA) hT ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
   | step Γ' τ' ē' X X₁ X' hX hRed _ ih =>
       -- `ProphecyRed.from_val`: the only root rule on a value is `botVar`
       match X, hA with

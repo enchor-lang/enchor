@@ -28,8 +28,7 @@ open Prophecy (ProphecyProcRedStar recvRedex)
 
 section GTyped
 
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-  {hWFF : Choreo.WFEffSigs F} {hWFD : Choreo.WFProcDefs F D} {D_n : List ProcDef}
+variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List ProcDef}
 
 /-- A step that is not a receive keeps a typed process typed. -/
 theorem nonrecv_result_typed {FSig : List Network.EffSig} {Dn : List ProcDef}
@@ -54,18 +53,18 @@ theorem nonrecv_result_typed {FSig : List Network.EffSig} {Dn : List ProcDef}
 /-- **A receive's result is typed** in a network related to an official choreography in
 normal form: the sender pins the choreography's `com` redex, whose projection at the
 receiver is replayed on the network process by prophecy completeness. -/
-theorem gbisim_recv_typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem gbisim_recv_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N : Network.Network}
     {p q : PName} {c : Const} {ctxq : Network.EvalCtx} {Xp Xp' : Proc}
-    (hB : GBisim F D hWFF hWFD D_n Θ T M N) (hNF : NormalForm F D [] M)
+    (hB : GBisim F D D_n Θ T M N) (hNF : NormalForm F D [] M)
     (hLq : N.lookup q = some (ctxq.fill (recvRedex p)))
     (hLp : N.lookup p = some Xp)
     (hSend : Network.ProcStep (projCEffSigs F) D_n Xp (.sendL q c) Xp') :
     TypedN (projCEffSigs F) D_n (Θ \ {q}) [] (ctxq.fill (.val (.const c)))
-      (projTy T q) (projEffRow [] q) := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
-  have hΓ : ∀ t ∈ ([] : Choreo.TyCtx), Choreo.TyEffNodup t := by simp
+      (projTy T q) (projEffSet [] q) := by
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
+  have hΓ : Choreo.WFTyCtx [] := by simp
   obtain ⟨Qq, hQq, cq⟩ := hB.rel.2 q _ hLq
   obtain ⟨Qp, hQp, cp⟩ := hB.rel.2 p _ hLp
   have hTyQp := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hB.official.1 p Qp hQp
@@ -73,7 +72,7 @@ theorem gbisim_recv_typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   -- the sender's step, pushed to the official projection
   have hXp' := nonrecv_result_typed hWFFn hWFDn hXp hSend (by simp)
   obtain ⟨P₃, hQpStep, -⟩ : ∃ P₃, Network.ProcStep (projCEffSigs F) D_n Qp (.sendL q c) P₃ ∧
-      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) [] (projTy T p) (projEffRow [] p)
+      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) [] (projTy T p) (projEffSet [] p)
         Xp' P₃ := by
     rcases Prophecy.proc_soundness hWFFn hWFDn cp hSend hXp' (fun _ _ h => by cases h) with
       ⟨h, -⟩ | h | ⟨_, _, _, _, h, -, -⟩
@@ -81,14 +80,14 @@ theorem gbisim_recv_typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
     · exact h
     · cases h
   obtain ⟨ctxP, ΔP, hMeqP, hStpP, -, -, cs1, -, -, -, -⟩ :=
-    g_redex_label hDn hWFFn hB.official.1 (hB.official.2 p) hNF hQp hQpStep
+    g_redex_label hWFF hWFD hDn hWFFn hB.official.1 (hB.official.2 p) hNF hQp hQpStep
   -- the receiver's official projection receives from `p` too
   obtain ⟨ctxq', hQqEq⟩ := cq.recv_track hWFFn hWFDn ctxq rfl
   have hQqStep : Network.ProcStep (projCEffSigs F) D_n Qq (.recvL p c)
       (ctxq'.fill (.val (.const c))) := by
     rw [hQqEq]; exact .step _ _ _ _ (.recv p c)
   obtain ⟨ctxQ, ΔQ, hMeqQ, hStpQ, -, -, -, cs2, -, -, -⟩ :=
-    g_redex_label hDn hWFFn hB.official.1 (hB.official.2 q) hNF hQq hQqStep
+    g_redex_label hWFF hWFD hDn hWFFn hB.official.1 (hB.official.2 q) hNF hQq hQqStep
   have hΔP := cs1 q c rfl
   obtain ⟨m2, hΔQ, hdisj⟩ := cs2 p c rfl
   subst hΔP
@@ -134,7 +133,7 @@ theorem gbisim_recv_typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
   have hRedM : ChoreoRed F D (ctxP.boundVariables ++ []) (.app (.com p q) (.val (.const c p)))
       (.com p q) (.val (.const c q)) := .com p q c
   -- the receiver's step of the official projection, `⇝*` the successor's (typed) projection
-  obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active (μ := .recvL p c) hDn hWFFn hB.official.1 hRedM
+  obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .recvL p c) hDn hWFFn hB.official.1 hRedM
     (hStpQ.toA (SpineTight.fill q ctxP [] _ (hB.official.2 q)).1) (by simp [pnChoreo, pnVal])
     (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_com_redex hQa hQb).2.1 rfl), .refl _⟩) hQq
   have hStepM : Choreo.ChoreoStep F D [] (ctxP.fill (.app (.com p q) (.val (.const c p))))
@@ -160,19 +159,19 @@ theorem gbisim_recv_typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
 
 /-- **Every network step of a related network has a typed result** (at a normal form of the
 official term): `gbisim_sound`'s `hTy` premise. -/
-theorem gbisim_step_typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
+theorem gbisim_step_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N N' : Network.Network}
     {μ : Network.NLabel}
-    (hB : GBisim F D hWFF hWFD D_n Θ T M N) (hNF : NormalForm F D [] M)
+    (hB : GBisim F D D_n Θ T M N) (hNF : NormalForm F D [] M)
     (hStep : Network.NetStep (projCEffSigs F) D_n N μ N') :
     ∀ r P, N'.lookup r = some P →
-      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffRow [] r) := by
-  have hWFDn := proj_wfProcDefs hWFD hDn
-  have hΓ : ∀ t ∈ ([] : Choreo.TyCtx), Choreo.TyEffNodup t := by simp
+      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffSet [] r) := by
+  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
+  have hΓ : Choreo.WFTyCtx [] := by simp
   -- every process of `N` is typed: it `⇝*`-reaches a typed projection
   have hTyN : ∀ r P, N.lookup r = some P →
-      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffRow [] r) := by
+      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffSet [] r) := by
     intro r P hP
     obtain ⟨Q, hQ, hc⟩ := hB.rel.2 r P hP
     have := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hB.official.1 r Q hQ
@@ -194,7 +193,7 @@ theorem gbisim_step_typed (hDn : IsProjProcDefs F D hWFF hWFD D_n)
         rw [Finmap.lookup_insert] at hs
         cases hs
         cases hR2
-        exact gbisim_recv_typed hDn hWFFn hB hNF h2 h1 (.step _ _ ctx1 _ hR1)
+        exact gbisim_recv_typed hWFF hWFD hDn hWFFn hB hNF h2 h1 (.step _ _ ctx1 _ hR1)
       · rw [Finmap.lookup_insert_of_ne _ hsq] at hs
         by_cases hsp : s = p
         · subst hsp

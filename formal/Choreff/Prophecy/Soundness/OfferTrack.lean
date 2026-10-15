@@ -17,7 +17,7 @@ Offers in evaluation position along prophecy steps: `OfferFail`, `OfferNodup`, `
 --
 -- The single-step lemma is proved for a *parallel* step (`ParRed.strip`) because
 -- `ParRed`'s congruence rules follow the term structure, which is what the real
--- step's decomposition (`ProcStep.*_decomp`) follows too; the degenerate-context
+-- step's decomposition (`ProcStep.*_decomp`) follows too; the network context
 -- vs. evaluation-context overlap analysis of the appendix disappears.  A single
 -- `⇝` is a `⇛` (`ParRed.ofProphecy`).
 --
@@ -437,29 +437,29 @@ theorem ProphecyRed.offer_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : 
         exact ⟨rest ++ [.appR (.lam hd.retVarTy hd.retBody)], brs,
           by rw [Network.EvalCtx.fill_snoc, ← hQ]; rfl, List.Sublist.refl _⟩
   | commute F B R hSide =>
-      have hBnv : ∀ w, B.fill R ≠ .val w := by cases B <;> simp [DegenerateFrame.fill]
+      have hBnv : ∀ w, B.fill R ≠ .val w := by cases B <;> simp [Network.DegenerateFrame.fill]
       obtain ⟨rest, rfl, hR⟩ := EvalCtx.fill_offer_frame hP.symm hBnv
       cases B with
       | select p l =>
           rcases Network.EvalCtx.eq_nil_or_snoc rest with rfl | ⟨rest', g, rfl⟩
-          · simp [DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
+          · simp [Network.DegenerateFrame.fill, Network.EvalCtx.fill_nil] at hR
           · rw [Network.EvalCtx.fill_snoc] at hR
-            cases g <;> simp [DegenerateFrame.fill, Network.Frame.fill] at hR
+            cases g <;> simp [Network.DegenerateFrame.fill, Network.Frame.fill] at hR
       | offer p l =>
           rcases Network.EvalCtx.eq_nil_or_snoc rest with rfl | ⟨rest', g, rfl⟩
-          · simp only [DegenerateFrame.fill, Network.EvalCtx.fill_nil, Proc.offer.injEq] at hR
+          · simp only [Network.DegenerateFrame.fill, Network.EvalCtx.fill_nil, Proc.offer.injEq] at hR
             obtain ⟨rfl, rfl⟩ := hR
             exact ⟨[], [(l, (Network.shiftFrame 0 0 F).fill R)],
-              by simp [DegenerateFrame.fill, DegenerateFrame.binderCount, Network.EvalCtx.fill_nil],
+              by simp [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount, Network.EvalCtx.fill_nil],
               by simp⟩
           · rw [Network.EvalCtx.fill_snoc] at hR
-            cases g <;> simp [DegenerateFrame.fill, Network.Frame.fill] at hR
+            cases g <;> simp [Network.DegenerateFrame.fill, Network.Frame.fill] at hR
       | lamapp t Q =>
-          simp only [DegenerateFrame.fill] at hR
+          simp only [Network.DegenerateFrame.fill] at hR
           obtain ⟨rest', rfl, rfl⟩ := EvalCtx.fill_offer_appR hR.symm
           refine ⟨rest' ++ [.appR (.lam t ((Network.shiftFrame 0 1 F).fill R))], brs, ?_,
             List.Sublist.refl _⟩
-          simp [DegenerateFrame.fill, DegenerateFrame.binderCount, Network.EvalCtx.fill_snoc,
+          simp [Network.DegenerateFrame.fill, Network.DegenerateFrame.binderCount, Network.EvalCtx.fill_snoc,
             Network.Frame.fill]
 
 /-- A parallel step out of a value lands on a value. -/

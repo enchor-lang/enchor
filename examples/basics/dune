@@ -1,0 +1,9 @@
+; The basic examples of examples/README.md. Each module holds a choreography
+; and, after it, the plain OCaml code that runs its projections; main.ml picks
+; which to run.
+(executable
+ (name main)
+ (modules ping_pong guess ask main)
+ (preprocess (pps choreff_ppx))
+ (libraries choreff_runtime)
+ (flags (:standard -rectypes -w -5-27-32-38-39)))

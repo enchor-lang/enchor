@@ -8,7 +8,7 @@ Substitution through frames and evaluation contexts, and the de Bruijn substitut
 
 -- Structural algebra for prophecy contexts.
 --
--- `DegenerateCtx`/`DegenerateHdlCtx` (Prophecy/Defs.lean) are one-hole contexts
+-- `Network.Context`/`Network.HdlContext` (Prophecy/Defs.lean) are one-hole contexts
 -- over `Proc`.  This file gives them the three operations every prophecy proof
 -- in the appendix needs:
 --

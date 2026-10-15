@@ -67,13 +67,17 @@ type tc_env = {
       so the list is the same object throughout an entire [tc_def] run. *)
 }
 
-let empty_env = { procs = []; vars = []; topdefs = []; effectdefs = []; adtdefs = []; effects_check = false; annots = Hashtbl.create 0; errors = ref [] }
+(** A function rather than a value so that every definition gets its own
+    [errors] accumulator: a shared ref would leak one definition's errors into
+    every definition typechecked after it. *)
+let empty_env () = { procs = []; vars = []; topdefs = []; effectdefs = []; adtdefs = []; effects_check = false; annots = Hashtbl.create 0; errors = ref [] }
 
 let add_var env x ty = { env with vars = (x, ty) :: env.vars }
 
 let rec add_vars_from_pattern env pat ty = 
   match pat.ppat_desc, ty with
   | Ppat_any, _ | Ppat_constant _, _ -> env
+  | Ppat_construct ({ txt = Lident "()"; _ }, None), _ -> env
   | Ppat_var { txt = x; _ }, _ -> add_var env x ty
   | Ppat_tuple pats, TyTuple tys when List.length pats = List.length tys ->
     List.fold_left2 add_vars_from_pattern env pats tys
@@ -539,14 +543,15 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (match_res: tc_res) h
   let common_proc_args = body_res.mentioned_procs |> StringSet.elements in
   let _common_cont = match handle_infos with
     | [] -> type_error "This case should not happen"
-    | (_, _, _, first_cont, _, _) :: _ ->
+    | _ :: _ ->
+      let first_cont = common_cont_name (List.map (fun (_, _, _, c, _, _) -> c) handle_infos) in
       let sorted_first = List.sort compare common_proc_args in
       List.iter (fun (eff_name, pa, _, cont, _, _) ->
         if not (List.for_all (fun p -> List.mem p pa) sorted_first) then
           type_error "Choreff: handler branch for %s does not cover all processes in the match scrutinee\nscrutinee involves: %s\nhandler declares:   %s\nHint: every process involved in the scrutinee must also be handled here"
             eff_name
             (String.concat ", " sorted_first) (String.concat ", " (List.sort compare pa))
-        else if cont <> first_cont then
+        else if cont <> first_cont && cont <> wildcard_cont then
           type_error "Choreff: handler branches have different continuation name"
       ) handle_infos;
       first_cont
@@ -663,6 +668,19 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     else
       tc_at_ext ~loc env proc base_expr
   | None ->
+
+  (* Any other attribute on an expression.  The matchers below would raise
+     ppxlib's "Attributes not allowed here", which aborts the whole block.
+     No EPP counterpart: EPP runs only on definitions without TC errors. *)
+  match expr.pexp_attributes with
+  | { attr_name = { txt = "procs"; _ }; _ } :: _
+    when (match expr.pexp_desc with
+          | Pexp_apply ({ pexp_desc = Pexp_ident { txt = Lident "perform"; _ }; _ }, _) -> true
+          | _ -> false) ->
+    err "Choreff: write the processes of a performed effect on its constructor, \
+         as in perform ((Eff(P, Q)) arg), not in a [@procs] attribute"
+  | attr :: _ -> err "Choreff: attribute [@%s] not allowed on this expression" attr.attr_name.txt
+  | [] ->
 
   (* com (P, Q) — value communication *)
   match deconstruct_com expr with
@@ -1064,7 +1082,7 @@ let tc_def
     let env =
       List.fold_left (fun acc { param_pat; param_type; _ } ->
           add_vars_from_pattern acc param_pat (choreo_ty_of_core_type param_type)
-      ) { empty_env with procs = def.def_procs; topdefs; effectdefs; adtdefs; effects_check; annots }
+      ) { (empty_env ()) with procs = def.def_procs; topdefs; effectdefs; adtdefs; effects_check; annots }
         def.def_params
     in
     let res = typecheck_expr env def.def_body in
@@ -1073,7 +1091,10 @@ let tc_def
        TCError annotation at the same location. *)
     let tc_errors = !(env.errors) in
     if tc_errors <> [] then begin
-      let (error_loc, error_msg) = List.hd tc_errors in
+      (* Report the first error found (errors are pushed on the front): later
+         ones may be consequences of it, e.g. a [let] whose right-hand side
+         failed leaves its variable unbound. *)
+      let (error_loc, error_msg) = List.hd (List.rev tc_errors) in
       error_bindings_of_def ~error_loc:(Some error_loc) ~loc def error_msg
     end else
     let expected_ty = choreo_ty_of_core_type def.def_ret_type in

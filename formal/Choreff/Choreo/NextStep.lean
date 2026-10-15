@@ -21,7 +21,7 @@ lemma pn_raise_sub_pnChoreo
 -- If TypedC (.handle body H) and h.eff.params ⊆ pnChoreo body, then h.eff.params ⊆ H.eff.params
 private lemma inner_handle_pctx_sub {h : CHandler}
     -- (F : List CEffSig) (D : List CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ : ∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ : Choreo.WFTyCtx Γ)
     -- (h H : CHandler) (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : List Effect) (body : Choreo)
     (hTy : TypedC F D Θ Γ (.handle body H) τ ē)
     (hSub : h.eff.params.toFinset ⊆ pnChoreo Γ body) :
@@ -57,7 +57,7 @@ private lemma raise_ctx_decomp
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (h : CHandler) (w : Val) (p : PName) (hp : p ∈ h.eff.params.toFinset) :
     ∀ (ctx : EvalCtx) (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : List Effect),
-      (∀ t ∈ Γ, Choreo.TyEffNodup t) →
+      (Choreo.WFTyCtx Γ) →
       TypedC F D Θ Γ (ctx.fill (.raise h.eff w)) τ ē →
       Steppable p Γ ctx →
       h.eff ∉ ctx.boundHandlers →
@@ -147,7 +147,7 @@ position. The effect-aware progress lemma feeding `Choreo.TypedC.next_step` and 
 projection simulation argument. -/
 lemma Choreo.TypedC.next_step_eff
     (F : List CEffSig) (D : List CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ :∀ t ∈ Γ, Choreo.TyEffNodup t)
+    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ :Choreo.WFTyCtx Γ)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : List Effect) (p: PName)
     (hM : TypedC F D Θ Γ M τ ē)
     (hp : p ∈ pnChoreo Γ M) (hTight : Choreo.SpineTight p Γ M) :
@@ -560,7 +560,7 @@ lemma Choreo.TypedC.next_step_eff
               Steppable.frame _ _ _ _ (steppable_onlyFrames hOF p Γ),
               RedexAt.norm _ _ (ChoreoRed.commute f a inner (by simp only [EvalCtx.boundVariables, onlyFrames_boundVariables hOF]; exact hCond)),
               by simp [EvalCtx.fill, hΔeq]⟩
-        · -- eff ≠ h.eff: pass through; eff propagates to the outer effect row via hEffSub
+        · -- eff ≠ h.eff: pass through; eff propagates to the outer effect set via hEffSub
           have hEffInOuter : eff ∈ ē := hEffSub.2.1 ((List.mem_cons.mp hEff).resolve_left hne)
           have hBhOuter : eff ∉ (EvalCtx.frame (Frame.handle h) ctx).boundHandlers := by
             simp only [EvalCtx.boundHandlers, List.mem_append, List.mem_singleton]

@@ -1,0 +1,42 @@
+; The book-selling example of the paper's introduction: its output (default
+; orders plus one more) and its projections.
+
+(rule
+ (with-stdout-to bookseller.output
+  (progn
+   (run %{exe:../../examples/bookseller/main.exe})
+   (run %{exe:../../examples/bookseller/main.exe} "Practical Foundations" 150))))
+
+(rule
+ (deps
+  (:epp %{bin:choreff-epp})
+  (:src ../../examples/bookseller/bookseller.ml))
+ (action
+  (with-stdout-to projections.output (run %{epp} %{src}))))
+
+(rule (alias runtest) (action (diff bookseller.expected bookseller.output)))
+(rule (alias runtest) (action (diff projections.expected projections.output)))
+
+; The basic examples, the starter code and the solutions of the task in
+; examples/README.md: their output, and the projections of the basic examples.
+
+(rule
+ (with-stdout-to guide.output
+  (progn
+   (run %{exe:../../examples/basics/main.exe})
+   (echo "== starter\n")
+   (run %{exe:../../examples/starter/main.exe})
+   (run %{exe:../../examples/solution/main.exe}))))
+
+(rule
+ (deps
+  (:epp %{bin:choreff-epp})
+  (:src
+   ../../examples/basics/ping_pong.ml
+   ../../examples/basics/guess.ml
+   ../../examples/basics/ask.ml))
+ (action
+  (with-stdout-to basics-projections.output (run %{epp} %{src}))))
+
+(rule (alias runtest) (action (diff guide.expected guide.output)))
+(rule (alias runtest) (action (diff basics-projections.expected basics-projections.output)))

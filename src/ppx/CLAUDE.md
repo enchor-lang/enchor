@@ -1,6 +1,6 @@
-# ChorEff PPX — developer guide
+# Choreff PPX — developer guide
 
-This directory is the ChorEff "compiler": a ppxlib rewriter that adds
+This directory is the Choreff "compiler": a ppxlib rewriter that adds
 choreographic typechecking and endpoint projection (EPP) to OCaml 5.
 `[%%choreff ... ]` blocks are typechecked, projected once per participant, and
 replaced by ordinary OCaml bindings that call the `choreff_runtime` library.
@@ -8,43 +8,76 @@ replaced by ordinary OCaml bindings that call the `choreff_runtime` library.
 Read this file before changing anything under `src/ppx/`. For the paper-facing
 narrative (why a PPX, prose on the annotation table) see
 [implementation.md](../../implementation.md); for user-facing surface syntax see
-[syntax.md](syntax.md) (incomplete — it still ends in a `TODO`).
+[syntax.md](syntax.md); for the user-facing overview (build, tests,
+paper ↔ code) see [../README.md](../README.md).
 
 ## Build, run, inspect
 
 Everything is one dune workspace rooted at the repo root.
 
 ```sh
-dune build                                   # builds ppx + runtime + case studies
-dune exec case-studies/search/main.exe       # run a case study
+dune build                                     # ppx, runtime, case studies, tests
+dune test                                      # all snapshot tests (see below)
+dune exec case-studies/search/main.exe         # run a case study
 dune exec case-studies/file/main.exe
-dune describe pp case-studies/search/main.ml # THE debugging tool: see projected OCaml
+dune exec choreff-epp -- FILE.ml               # THE debugging tool: see projected OCaml
+dune describe pp case-studies/search/search.ml # same, for files inside the project
 ```
 
-`dune describe pp <file.ml>` prints the post-expansion source. Use it constantly
+`choreff-epp` ([../bin/choreff_epp.ml](../bin/choreff_epp.ml)) prints the
+post-expansion source of any `.ml` file, with no dune stanza needed; `--errors`
+prints only the diagnostics. Use it constantly
 — nearly every bug in this codebase is best diagnosed by reading the generated
-code rather than by reasoning about the AST builders. Note dune must have built
-the file at least once, and dune ignores directories starting with `_` or `.`
-(so a scratch case study must not be named `_scratch`).
+code rather than by reasoning about the AST builders. (`dune describe pp`
+needs dune to have built the file at least once, and dune ignores directories
+starting with `_` or `.`, so a scratch case study must not be named
+`_scratch`.)
 
-There is **no test suite**. `case-studies/file` and `case-studies/search` are the
-de facto regression tests: after any change, build them and diff the `describe pp`
-output. Adding a real test directory would be a genuine improvement.
+Each case study is split into the choreography (`search.ml`, `file.ml`, a
+library of the same name) and a plain-OCaml driver (`main.ml`) that runs the
+projections with inputs from the command line.
+
+### Tests
+
+`dune test` runs snapshot tests under [tests/](../../tests); every check is a
+`diff` against a checked-in `*.expected` file. After an intended change to the
+output, review the diff and accept it with `dune promote`.
+
+| Directory | Snapshots |
+|---|---|
+| `tests/case-studies/` | case-study output (`search.expected`, `file.expected`) and projections (`projections.expected`) |
+| `tests/accept/` | small programs for features the case studies miss (`[@multishot]`, a two-process effect, a proxy process with `[@via]`): projections, and output of `run.exe` |
+| `tests/reject/` | one mistake per file; the ppx's diagnostics (`diagnostics.expected`) |
+
+The projection and diagnostic snapshots come from `choreff-epp`, which runs
+this ppx in-process (`choreff-epp FILE...` prints the projected OCaml, as
+`dune describe pp` would; `--errors` prints only `[%ocaml.error]` /
+`[@@@ocaml.ppwarning]` nodes, tagged with the definition they occur in). A
+change to EPP therefore shows up as a diff in `projections.expected`, and a
+change to an error message as a diff in `diagnostics.expected`.
+
+To add a test: drop a file into `tests/reject/` (picked up automatically), or
+into `tests/accept/` and add it to that directory's `dune` (library modules and
+the `projections.output` rule); then `dune test` and `dune promote`.
+
+### Clients
 
 A client of the ppx needs, in its `dune`:
 
 ```
 (preprocess (pps choreff_ppx))
 (libraries choreff_runtime)
-(ocamlopt_flags (:standard -rectypes -w -5-27-32-38-39))
-(ocamlc_flags  (:standard -rectypes -w -5-27-32-38-39))
+(flags (:standard -rectypes -w -5-27-32-38-39))
 ```
 
-`-rectypes` is **mandatory**: the projected code's placeholder value has type
-`bot = bot -> bot` ([runtime.ml:10](../../runtime/runtime.ml#L10)). The warning
-suppressions cover partial applications, unused variables and unused
-constructors that projection routinely produces. Client files also need
-`open Runtime`, `open Effect` and `open Effect.Deep` in scope.
+`-rectypes` is **mandatory**, also for plain-OCaml code that merely calls the
+projections: the placeholder value has type `bot = bot -> bot`
+([runtime.ml:10](../../runtime/runtime.ml#L10)). The warning suppressions cover
+partial applications, unused variables, values, constructors and `rec` flags
+that projection routinely produces. Client files also need `open Runtime`,
+`open Effect` and `open Effect.Deep` in scope. A caller that discards a
+projection returning `bot` must bind it (`let (_ : Runtime.bot) = ...`):
+`ignore` on a function type trips warning 5.
 
 ## Module map
 
@@ -60,42 +93,38 @@ order. The actual layering, lowest first:
 | [choreo_tc.ml](choreo_tc.ml) | all of the above | The TC pass plus the top-level driver (`typecheck_module`, `tc_def`, `bindings_of_def`). |
 | [choreff_ppx.ml](choreff_ppx.ml) | `Ast_of_ocaml`, `Choreo_tc` | ppxlib registration; wraps output in `include struct ... end`. |
 
-A handful of helpers are defined but never called, and are marked as such in
-their doc comments: `make_other_procs_{exp,pat,ty}` and
-`project_pattern_from_core_ty` in `ppx_helpers.ml`, `type_equals` in
-`choreo_types.ml`, and `deconstruct_let_choreff_group` / `lident_ident` in
-`ast_of_ocaml.ml`. The `make_other_procs_*` trio in particular describes a
-design in which projected ADT constructors also carry the other participants'
-channels — `project_adt_def` does not do that, so don't read them as a
-description of the current output.
-
 ## Pipeline
 
 `[%%choreff items]` and `let%choreff ...` share one expander,
 [choreff_ppx.ml:42](choreff_ppx.ml#L42):
 
+0. Drop every `merlin.*` attribute (`strip_merlin_attributes`). Merlin's parser,
+   which ocamllsp runs in editors, adds some (`[@merlin.loc]` on parenthesized
+   expressions); the compiler's never does. Without this step the editor shows
+   "attribute not allowed" errors that `dune build` does not
+   (`tests/accept/editor_attributes.ml`).
 1. Strip a leading `[@@@effects_check]` attribute → the `effects_check` flag.
-2. [`Ast_of_ocaml.deconstruct_choreff_module`](ast_of_ocaml.ml#L479) classifies
+2. [`Ast_of_ocaml.deconstruct_choreff_module`](ast_of_ocaml.ml#L456) classifies
    each structure item into `ChoreffDefs | ChoreffEffectDefs | ChoreffADTDefs |
    ChoreffPassthrough`. A `Parse_error` here aborts the **entire block** and
    replaces it with a single `[%%ocaml.error]`.
-3. [`Choreo_tc.typecheck_module`](choreo_tc.ml#L1153) folds left over the items,
+3. [`Choreo_tc.typecheck_module`](choreo_tc.ml#L1161) folds left over the items,
    threading `topdefs`, `effectdefs` and `adtdefs` so each item sees everything
    declared before it (mirroring OCaml scoping). For `ChoreffDefs`, a `rec` group
    also sees itself.
-4. Per definition, [`tc_def`](choreo_tc.ml#L1022) runs TC, then — only if TC found
-   no errors — EPP, then [`bindings_of_def`](choreo_tc.ml#L939) assembles one
+4. Per definition, [`tc_def`](choreo_tc.ml#L1030) runs TC, then — only if TC found
+   no errors — EPP, then [`bindings_of_def`](choreo_tc.ml#L947) assembles one
    `value_binding` per participant.
 5. The resulting `structure_item list` is wrapped in `include struct ... end`
    because a ppxlib structure-item expander may return only one item.
 
 TC and EPP are two separate traversals of the *same in-memory AST*, communicating
 through a `(Location.t, tc_annot) Hashtbl.t` created fresh per definition
-([choreo_tc.ml:1058](choreo_tc.ml#L1058)).
+([choreo_tc.ml:1066](choreo_tc.ml#L1066)).
 
 ## Core data structures
 
-**`choreo_ty`** ([choreo_types.ml:16](choreo_types.ml#L16)) tracks *process
+**`choreo_ty`** ([choreo_types.ml:31](choreo_types.ml#L31)) tracks *process
 ownership only* — base types are left entirely to the OCaml compiler downstream.
 
 ```
@@ -109,13 +138,15 @@ TyADT (name, proc_args)
 `TyAt "_error"` is a sentinel for a failed subexpression; `is_error_type` /
 `is_error_res` test for it and callers propagate it instead of cascading errors.
 
-**`tc_res`** ([choreo_tc.ml:104](choreo_tc.ml#L104)) = `{ expr_ty; mentioned_procs;
+**`tc_res`** ([choreo_tc.ml:107](choreo_tc.ml#L107)) = `{ expr_ty; mentioned_procs;
 raised_effects }`. TC produces no code.
 
 **`tc_env`** ([choreo_tc.ml:39](choreo_tc.ml#L39)) = participants in scope, var
 types, `topdefs`, `effectdefs`, `adtdefs`, the `effects_check` flag, the annots
 table, and an `errors : (Location.t * string) list ref` shared by every derived
-environment.
+environment. `empty_env` is a *function* so that each `tc_def` gets a fresh
+`errors` ref; when it was a value, one definition's error was reported again on
+every later definition (`tests/reject/error_isolation.ml` guards this).
 
 **`tc_annot`** ([choreo_types.ml:243](choreo_types.ml#L243)) is the TC→EPP
 channel: `TCError`, `VarProcs`, `BindTy`, `CondOwner`, `MatchScrut`,
@@ -152,9 +183,9 @@ the output".
   tuple of *other* participants' channels (or `unit` when n = 1). Handler cases
   are emitted with the guard `when __procs = <expected tuple>`, so the runtime
   distinguishes instances of the same effect at different process sets
-  ([choreo_epp.ml:325](choreo_epp.ml#L325)).
+  ([choreo_epp.ml:322](choreo_epp.ml#L322)).
 - **Non-owners of a branch point** get `merge`d branches
-  ([ppx_helpers.ml:46](ppx_helpers.ml#L46)): the two projections must be both
+  ([ppx_helpers.ml:45](ppx_helpers.ml#L45)): the two projections must be both
   `bottom`, or both `match (branch proc_P) with ...` from the same `P`, in which
   case case lists are concatenated. Anything else is a projection-time error
   telling the user to add `select`. Handler non-owners additionally get the
@@ -162,7 +193,7 @@ the output".
 
 ## Dispatch order is a shared invariant
 
-Both [`typecheck_expr`](choreo_tc.ml#L645) and [`epp_expr`](choreo_epp.ml#L86)
+Both [`typecheck_expr`](choreo_tc.ml#L653) and [`epp_expr`](choreo_epp.ml#L86)
 dispatch through the same cascade of `deconstruct_*` matchers *in the same order*
 before falling through to structural `pexp_desc` cases:
 
@@ -177,7 +208,7 @@ shape; keep them aligned so a side-by-side diff stays readable.
 
 Consequences of this order worth remembering:
 
-- [`deconstruct_toplevel_fun`](ast_of_ocaml.ml#L251) matches *any* application
+- [`deconstruct_toplevel_fun`](ast_of_ocaml.ml#L244) matches *any* application
   whose head is a plain identifier and whose first argument parses as a tuple of
   capitalised constructors. So `g (A, B) x` is always read as a choreographic
   call; if `g` is a local variable you get "Top-level function g not found".
@@ -185,24 +216,27 @@ Consequences of this order worth remembering:
   `select (P, Q) "l"` falls through to structural application and fails with
   "Unbound variable: select".
 - A `[@at P]` attribute on an expression is handled by the same
-  `deconstruct_at_ext` as `[%at P e]` ([ast_of_ocaml.ml:198](ast_of_ocaml.ml#L198)),
+  `deconstruct_at_ext` as `[%at P e]` ([ast_of_ocaml.ml:194](ast_of_ocaml.ml#L194)),
   so `1 [@at P]` and `[%at P 1]` are equivalent.
 
 ## Error reporting: two mechanisms, different blast radius
 
-- **`make_error_res ~loc env msg`** ([choreo_tc.ml:128](choreo_tc.ml#L128)) —
+- **`make_error_res ~loc env msg`** ([choreo_tc.ml:131](choreo_tc.ml#L131)) —
   the localized path. Writes a `TCError` annotation, pushes onto `env.errors`,
   and returns a `tc_res` typed `TyAt "_error"` so enclosing forms can propagate
   rather than cascade. Prefer this.
-- **`type_error fmt`** ([choreo_types.ml:11](choreo_types.ml#L11)) — raises
+- **`type_error fmt`** ([choreo_types.ml:26](choreo_types.ml#L26)) — raises
   `Type_error`, caught by `tc_def`, which discards the whole definition and emits
   `error_bindings_of_def`: correct per-process headers with an `[%ocaml.error]`
   body. Use only for malformed declarations (bad parameter annotation, undeclared
   process in a signature) where no meaningful `tc_res` exists.
 
-`tc_def` skips EPP entirely whenever `env.errors` is non-empty and reports
-`List.hd` of it — errors are pushed on the front, so the user sees one error per
-definition per compile.
+`tc_def` skips EPP entirely whenever `env.errors` is non-empty and reports the
+*first* error found (errors are pushed on the front, so it takes the last
+element): later errors are often consequences of it, e.g. a `let` whose
+right-hand side failed leaves its variable unbound, giving "Unbound variable"
+further down (`tests/reject/unlocated_constant.ml` guards this). The user sees
+one error per definition per compile.
 
 ## Non-choreographic items inside a block
 
@@ -213,7 +247,7 @@ They are not typechecked or projected, but they are usable by the rest of the
 program.
 
 Whether a `let` group is choreographic at all is decided by
-[`vb_looks_choreographic`](ast_of_ocaml.ml#L395): a binding counts as
+[`vb_looks_choreographic`](ast_of_ocaml.ml#L387): a binding counts as
 choreographic iff its first parameter parses as a process list (`(A, B)` or
 `A`). This is what separates "ordinary OCaml sharing the block" from "a
 choreographic definition that is malformed in some other way" — the latter
@@ -238,16 +272,16 @@ When on:
 
 - `let [@effects [Eff(P, Q); ...]] f (P, Q) ... = ...` declares the effect set.
   The declared set lands on the **innermost** arrow of the curried signature
-  ([`def_signature`](choreo_tc.ml#L915)); zero-parameter (deferred) definitions
+  ([`def_signature`](choreo_tc.ml#L923)); zero-parameter (deferred) definitions
   instead store it in the third component of the `topdefs` entry and raise it at
-  invocation time ([`tc_toplevel_fun`](choreo_tc.ml#L436)).
+  invocation time ([`tc_toplevel_fun`](choreo_tc.ml#L439)).
 - `tc_def` verifies `res.raised_effects ⊆ def.def_effects` and errors listing the
   undeclared ones.
 - Handler matches subtract handled effects from the body's set
-  ([`tc_handler_match`](choreo_tc.ml#L532)).
+  ([`tc_handler_match`](choreo_tc.ml#L535)).
 - Effects whose process-argument count differs from the definition's participant
   count are flagged "unhandleable" with a `ppwarning` on the projected binding
-  ([choreo_tc.ml:969](choreo_tc.ml#L969)).
+  ([choreo_tc.ml:977](choreo_tc.ml#L977)).
 
 When `effects_check = false`, every effect set is forced to `[]` and
 `is_subtype` / `least_common_supertype` skip the effect comparison — so a program
@@ -259,16 +293,19 @@ The trickiest form; both passes special-case it.
 
 - A `match` is a handler match iff at least one case is
   `| effect (Eff arg), k [@procs (P, ...)] [@multishot]? -> body`
-  ([`deconstruct_match_with`](ast_of_ocaml.ml#L296)). At least one ordinary
+  ([`deconstruct_match_with`](ast_of_ocaml.ml#L289)). At least one ordinary
   pattern case (the return clause) is required.
 - **Every branch's `[@procs ...]` must contain `body_res.mentioned_procs`**,
-  and all branches must use the same continuation name. 
+  and all branches must use the same continuation name, except branches that
+  write `_` (parsed as `wildcard_cont`; `common_cont_name` picks the shared
+  name, which processes outside the scrutinee use for their recursive
+  wrapper). 
   Containment is the invariant EPP relies on: 
   if this invariant is broken, a process
   involved in the scrutinee but absent from the handler would keep running the
   body while the others jumped to the handler — a deadlock.
-- TC runs the handler branches **twice** ([choreo_tc.ml:741](choreo_tc.ml#L741)
-  and [:770](choreo_tc.ml#L770)): the first pass computes the handler's own
+- TC runs the handler branches **twice** ([choreo_tc.ml:749](choreo_tc.ml#L749)
+  and [:778](choreo_tc.ml#L778)): the first pass computes the handler's own
   result so the second can give the continuation variable its real type
   `TyFun (eff_ret, mentioned_procs, unhandled_effects, ret_ty)`. Only the second
   pass writes the `HandlerArgTy` / `HandlerScrut` annotations. If you change the
@@ -291,19 +328,17 @@ The trickiest form; both passes special-case it.
 3. Wire it into `typecheck_expr`'s cascade at the right position; if EPP will
    need type information, define a `tc_annot` variant and write it here.
 4. Mirror the case in `epp_expr` **at the same position in the cascade**.
-5. Rebuild both case studies and diff `dune describe pp` output.
+5. Add a program using the form to `tests/accept/` (and, if it can be misused,
+   one to `tests/reject/`); run `dune test`, review the diffs, `dune promote`.
 
 ## Known rough edges
 
 - `Pexp_let (Recursive, …)`, `function | … -> …`, labelled/optional parameters,
   and record patterns in choreographic ADTs are all rejected.
 - Curried application where fewer arguments are supplied than parameters is a
-  standing `TODO` in [`tc_apply`](choreo_tc.ml#L323).
+  standing `TODO` in [`tc_apply`](choreo_tc.ml#L326).
 - Recursive choreographic ADTs parse and project but correctness is not
   established (per [syntax.md](syntax.md)).
-- `[@via [P; Q]]` on arrow types is parsed
-  ([`get_via_attribute`](ast_of_ocaml.ml#L159)) and feeds `TyFun`'s proxy set,
-  but no case study exercises it.
 - `merge` drops wildcard cases from the left branch when concatenating
-  ([ppx_helpers.ml:64](ppx_helpers.ml#L64)) — deliberate, but surprising if you
+  ([ppx_helpers.ml:63](ppx_helpers.ml#L63)) — deliberate, but surprising if you
   are chasing a missing branch in generated code.

@@ -27,14 +27,14 @@ def substPName (qs ps : List PName) (p : PName) : PName :=
 def substPNamesEffect (qs ps : List PName) (e : Effect) : Effect :=
   ⟨e.name, e.params.map (substPName qs ps)⟩
 
--- Substitute process names in an effect row.
-def substPNamesEffRow (qs ps : List PName) (ē : List Effect) : List Effect :=
+-- Substitute process names in an effect set.
+def substPNamesEffSet (qs ps : List PName) (ē : List Effect) : List Effect :=
   ē.map (substPNamesEffect qs ps)
 
 -- Substitute process names in a network type.
 def substPNamesTy (qs ps : List PName) : Ty → Ty
   | .arrow t1 ē t2 =>
-      .arrow (substPNamesTy qs ps t1) (substPNamesEffRow qs ps ē) (substPNamesTy qs ps t2)
+      .arrow (substPNamesTy qs ps t1) (substPNamesEffSet qs ps ē) (substPNamesTy qs ps t2)
   | .base α => .base α
   | .bot    => .bot
 

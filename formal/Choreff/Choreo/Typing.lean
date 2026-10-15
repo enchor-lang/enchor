@@ -18,11 +18,11 @@ abbrev PCtx  := Finset PName
 def pnEff : Effect → Finset PName
   | e => e.params.toFinset
 
-def pnEffRow (ē : List Effect) : Finset PName :=
+def pnEffSet (ē : List Effect) : Finset PName :=
   ē.foldl (fun acc e => acc ∪ pnEff e) ∅
 
 def pnTy : Ty → Finset PName
-  | .arrow t1 ps ē t2 => ps.toFinset ∪ pnTy t1 ∪ pnTy t2 ∪ pnEffRow ē
+  | .arrow t1 ps ē t2 => ps.toFinset ∪ pnTy t1 ∪ pnTy t2 ∪ pnEffSet ē
   | .baseat _ p        => {p}
 
 -- Process names of the innermost return type (strips arrow layers).
@@ -63,15 +63,47 @@ end
 
 -- ─── Effect subtyping  (ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂) ─────────────────────────────
 
-def EffRowNodup (ē : List Effect) : Prop := ∀ e ∈ ē, e.params.Nodup
+def EffSetNodup (ē : List Effect) : Prop := ∀ e ∈ ē, e.params.Nodup
 
-def EffRow.Sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := pnEffRow e2 ⊆ Θ ∧ e1 ⊆ e2 ∧ EffRowNodup e2
+def EffSet.Sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := pnEffSet e2 ⊆ Θ ∧ e1 ⊆ e2 ∧ EffSetNodup e2
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 
 def TyEffNodup : Choreo.Ty → Prop
   | .baseat _ _      => True
-  | .arrow t1 _ ē t2 => EffRowNodup ē ∧ TyEffNodup t1 ∧ TyEffNodup t2
+  | .arrow t1 _ ē t2 => EffSetNodup ē ∧ TyEffNodup t1 ∧ TyEffNodup t2
+
+/-- A well-formed term context: every type in it is well formed (`TyEffNodup`). -/
+abbrev WFTyCtx (Γ : TyCtx) : Prop := ∀ t ∈ Γ, TyEffNodup t
+
+theorem WFTyCtx.nil : WFTyCtx [] := fun _ h => absurd h List.not_mem_nil
+
+@[simp] theorem WFTyCtx.nil_iff : WFTyCtx [] ↔ True := iff_true_intro WFTyCtx.nil
+
+@[simp] theorem WFTyCtx.cons_iff {t : Ty} {Γ : TyCtx} :
+    WFTyCtx (t :: Γ) ↔ TyEffNodup t ∧ WFTyCtx Γ := List.forall_mem_cons
+
+@[simp] theorem WFTyCtx.append_iff {Δ Γ : TyCtx} :
+    WFTyCtx (Δ ++ Γ) ↔ WFTyCtx Δ ∧ WFTyCtx Γ := List.forall_mem_append
+
+theorem WFTyCtx.cons {t : Ty} {Γ : TyCtx} (ht : TyEffNodup t) (hΓ : WFTyCtx Γ) :
+    WFTyCtx (t :: Γ) := by
+  intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [ht, hΓ x hx]
+
+theorem WFTyCtx.head {t : Ty} {Γ : TyCtx} (h : WFTyCtx (t :: Γ)) : TyEffNodup t :=
+  h t List.mem_cons_self
+
+theorem WFTyCtx.tail {t : Ty} {Γ : TyCtx} (h : WFTyCtx (t :: Γ)) : WFTyCtx Γ :=
+  fun x hx => h x (List.mem_cons_of_mem _ hx)
+
+theorem WFTyCtx.append {Δ Γ : TyCtx} (hΔ : WFTyCtx Δ) (hΓ : WFTyCtx Γ) : WFTyCtx (Δ ++ Γ) := by
+  intro x hx; rcases List.mem_append.mp hx with hx | hx; exacts [hΔ x hx, hΓ x hx]
+
+theorem WFTyCtx.of_append_left {Δ Γ : TyCtx} (h : WFTyCtx (Δ ++ Γ)) : WFTyCtx Δ :=
+  fun x hx => h x (List.mem_append_left _ hx)
+
+theorem WFTyCtx.of_append_right {Δ Γ : TyCtx} (h : WFTyCtx (Δ ++ Γ)) : WFTyCtx Γ :=
+  fun x hx => h x (List.mem_append_right _ hx)
 
 inductive TySub (Θ: PCtx): Ty → Ty → Prop where
   | baseat    (α : BaseTy) (p : PName) : p ∈ Θ → TySub Θ (.baseat α p) (.baseat α p)
@@ -79,7 +111,7 @@ inductive TySub (Θ: PCtx): Ty → Ty → Prop where
       TySub Θ t2 t1 → TySub Θ t1' t2' →
       pnTy (.arrow t1 ps e1 t1') ⊆ pnTy (.arrow t2 ps' e2 t2') →
       pnTy (.arrow t2 ps' e2 t2') ⊆ Θ →
-      EffRow.Sub Θ e1 e2 →
+      EffSet.Sub Θ e1 e2 →
       -- pn-tight: subtyping never adds participants (so a value's pn equals its type's)
       pnTy (.arrow t2 ps' e2 t2') ⊆ pnTy (.arrow t1 ps e1 t1') →
       TySub Θ (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
@@ -94,9 +126,9 @@ theorem TyEffNodup.trans (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodu
 theorem TyEffNodup.conv (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup t2 → TyEffNodup t1
   | _, _, .baseat _ _ hP, _ => by simp [TyEffNodup]
   | _, _, .arrow _ _ _ _ _ _ e1 e2 hSub1 hSub2 _ _ hEffSub _, ⟨hEff, hDom', hCodom'⟩ => by
-      have hEff' : EffRowNodup e1 := by
-        simp [EffRow.Sub] at hEffSub
-        simp [EffRowNodup] at *
+      have hEff' : EffSetNodup e1 := by
+        simp [EffSet.Sub] at hEffSub
+        simp [EffSetNodup] at *
         intro e he
         exact hEff e (hEffSub.2.1 he)
       exact ⟨hEff', TyEffNodup.trans Θ hSub1 hDom', TyEffNodup.conv Θ hSub2 hCodom'⟩
@@ -140,7 +172,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TyEffNodup t →
       pnTy (.arrow t ps ē t') ⊆ Θ →
       -- pn-tight: no participant slack in the annotation (neither in p̄ nor in the latent row)
-      ps.toFinset ∪ pnEffRow ē ⊆ pnTy t ∪ pnChoreo (t :: Γ) body →
+      ps.toFinset ∪ pnEffSet ē ⊆ pnTy t ∪ pnChoreo (t :: Γ) body →
       TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') []
 
   -- [TApp]
@@ -163,12 +195,13 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
 
   -- [TLet]
   | letIn (Θ : PCtx) (Γ : TyCtx) (t1 t2 : Ty) (m1 m2 : Choreo) (ē : List Effect) :
-      pnTy t1 ⊆ Θ →
       TypedC F D Θ Γ m1 t1 ē →
       TypedC F D Θ (t1 :: Γ) m2 t2 ē →
       TypedC F D Θ Γ (.letIn t1 m1 m2) t2 ē
 
-  -- [TDef]   (f(q̄):T|ē=M) ∈ D,  |p̄|=|q̄|,  distinct(p̄)
+  -- [TDef]   (f(q̄):T|ē=M) ∈ D,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
+  --          The premise p̄ ⊆ Θ is not in the paper. It makes the rule stricter: every
+  --          process a call names must be in scope, also those its type does not mention.
   | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)
          (ps qs : List PName) (t : Ty) (ē : List Effect) (body : Choreo) :
       ⟨f, qs, t, ē, body⟩ ∈ D →
@@ -177,7 +210,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       ps.toFinset ⊆ Θ →
       TypedC F D Θ Γ (.call f ps)
         (substPNamesTy qs ps t)
-        (substPNamesEffRow qs ps ē)
+        (substPNamesEffSet qs ps ē)
 
   -- [THandle]  (THandler inlined)
   --   (F(q̄):T₁'→T₂') ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
@@ -205,7 +238,12 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
         pnChoreo (h.effVarTy :: h.effVarTy :: Γ) h.effBody ∪ pnChoreo (h.retVarTy :: Γ) h.retBody →
       TypedC F D Θ Γ (.handle m h) t ē
 
-  -- [TRaise]
+  -- [TRaise]  p̄ ⊆ Θ, where the paper requires p̄ = Θ. The weaker premise is what lets Θ grow
+  --   (`TypedC.mono_pctx`), which preservation and substitution use. It types no more
+  --   handleable raises: Θ only shrinks from a term to its subterms ([TAbs], [THandle]),
+  --   and [THandle] types the handled term at Θ = p̄, so a raise of F(p̄) under a handler
+  --   of F(p̄) has p̄ ⊆ Θ ⊆ p̄. A raise typed at a larger Θ can only escape unhandled, and
+  --   the paper's results about whole programs concern programs without unhandled effects.
   -- | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName)
   --         (t1 t2 : Ty) (sig : CEffSig) (eff : Effect) :
   --     sig ∈ F →
@@ -231,7 +269,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : List Effect) :
       TypedC F D Θ Γ m t ē1 →
       TySub Θ t t' →
-      EffRow.Sub Θ ē1 ē2 →
+      EffSet.Sub Θ ē1 ē2 →
       TypedC F D Θ Γ m t' ē2
 
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────
@@ -251,12 +289,12 @@ def WFEffSigs (F : List CEffSig) : Prop :=
 -- Well-formedness of a single procedure definition:
 -- Declared parameters are distinct, the body is closed and well-typed
 -- under the declared parameter list, and all process names in the result
--- type and effect row are among the declared parameters.
+-- type and effect set are among the declared parameters.
 def WFProcDef (F : List CEffSig) (D : List CProcDef) (d : CProcDef) : Prop :=
   ¬d.params.isEmpty ∧
   d.params.Nodup ∧ TypedC F D d.params.toFinset [] d.body d.ty d.effs ∧
-  pnTy d.ty ⊆ d.params.toFinset ∧ pnEffRow d.effs ⊆ d.params.toFinset
-  ∧ TyEffNodup d.ty ∧ EffRowNodup d.effs
+  pnTy d.ty ⊆ d.params.toFinset ∧ pnEffSet d.effs ⊆ d.params.toFinset
+  ∧ TyEffNodup d.ty ∧ EffSetNodup d.effs
 
 -- Well-formedness of all procedure definitions.
 -- Requires distinct procedure names so that lookup by name is unambiguous.

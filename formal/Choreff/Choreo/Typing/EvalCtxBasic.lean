@@ -45,12 +45,12 @@ inductive ChoreoCommuteRed (D : List CProcDef) : TyCtx → Choreo → Choreo →
 inductive TypedEC (F : List CEffSig) (D : List CProcDef)
     : PCtx → TyCtx → EvalCtx → PCtx → Ty → Ty → List Effect → List Effect → Prop where
 
-  -- [EEmpty]  pnTy τ ⊆ Θ     pnEffRow ē ⊆ Θ
+  -- [EEmpty]  pnTy τ ⊆ Θ     pnEffSet ē ⊆ Θ
   --           ─────────────────────────────────────────────────────────────────
   --           Θ ; Γ ⊢ • : Θ ; τ ∣ ē → τ | ē
   | empty (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : List Effect) :
       pnTy τ ⊆ Θ →
-      pnEffRow ē ⊆ Θ →
+      pnEffSet ē ⊆ Θ →
       TypedEC F D Θ Γ .nil Θ τ τ ē ē
 
   -- [EAppL]   Θ ; Γ ⊢ M : τ₂ | ē   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → (τ₂ →_p̄^ē τ₃) | ē
@@ -88,7 +88,6 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --           Θ ; Γ ⊢ let t = ℰ in M₂ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | letL (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
          (m₂ : Choreo) (ps : List PName) (t τ₁ τ₂ : Ty) (ē ē' : List Effect) :
-      pnTy t ⊆ Θ →
       TypedEC F D Θ Γ rest Θ' τ₁ t ē' ē →
       TypedC F D Θ (t :: Γ) m₂ τ₂ ē →
       TypedEC F D Θ Γ (.frame (.letL t m₂) rest) Θ' τ₁ τ₂ ē' ē
@@ -100,7 +99,6 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   -- The hole lives under the let binder, so the recursive premise extends Γ by t.
   | letR (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
          (m : Choreo) (t τ₁ τ₂ : Ty) (ē ē' : List Effect) :
-      pnTy t ⊆ Θ →
       TypedEC F D Θ (t :: Γ) rest Θ' τ₁ τ₂ ē' ē →
       TypedC F D Θ Γ m t ē →
       TypedEC F D Θ Γ (.ans (.letA t m) rest) Θ' τ₁ τ₂ ē' ē
@@ -137,18 +135,18 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
       TypedEC F D Θ Γ (.frame (.handle h) rest) Θ' τ₁ τ₂ ē' ē
 
   -- [ESub]   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē₁' → τ₂ | ē₁
-  --          pnTy τ₁', pnTy τ₂', pnEffRow ē₁', pnEffRow ē₂' ⊆ Θ'
+  --          pnTy τ₁', pnTy τ₂', pnEffSet ē₁', pnEffSet ē₂' ⊆ Θ'
   --          τ₁' <: τ₁   τ₂ <: τ₂'  ē₁' ⊆ ē₁   ē₂ ⊆ ē₂'
   --          ───────────────────────────────────────────────────────────────────────────────
   --          Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē₁' → τ₃ | ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (ℰ : EvalCtx) (Θ' : PCtx)
         (τ₁ τ₂ τ₁' τ₂' : Ty) (ē₁ ē₂ ē₁' ē₂' : List Effect) :
       pnTy τ₁' ⊆ Θ' →
-      pnEffRow ē₁' ⊆ Θ' →
+      pnEffSet ē₁' ⊆ Θ' →
       TySub Θ τ₁' τ₁ →
       TySub Θ τ₂ τ₂' →
-      EffRow.Sub Θ ē₁' ē₁ →
-      EffRow.Sub Θ ē₂ ē₂' →
+      EffSet.Sub Θ ē₁' ē₁ →
+      EffSet.Sub Θ ē₂ ē₂' →
       TypedEC F D Θ Γ ℰ Θ' τ₁ τ₂ ē₁ ē₂ →
       TypedEC F D Θ Γ ℰ Θ' τ₁' τ₂' ē₁' ē₂'
 

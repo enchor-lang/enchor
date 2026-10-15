@@ -7,7 +7,7 @@ import Choreff.Network.Subst
 --   Γ : List Ty      — term context (de Bruijn; index 0 = head)
 --   P : Proc
 --   τ : Ty
---   ē : List Effect  — effect row
+--   ē : List Effect  — effect set
 
 namespace Choreff.Network
 
@@ -24,19 +24,19 @@ def constTy : Const → BaseTy
 def pnEff : Effect → Finset PName
   | e => e.params.toFinset
 
-def pnEffRow (ē : List Effect) : Finset PName :=
+def pnEffSet (ē : List Effect) : Finset PName :=
   ē.foldl (fun acc e => acc ∪ pnEff e) ∅
 
 def pnTy : Ty → Finset PName
-  | .arrow t1 ē t2 => pnTy t1 ∪ pnTy t2 ∪ pnEffRow ē
+  | .arrow t1 ē t2 => pnTy t1 ∪ pnTy t2 ∪ pnEffSet ē
   | .base _        => ∅
   | .bot           => ∅
 
 -- ─── Effect subtyping ─────────────────────────────────────────────────────────
 --
--- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect rows are sets)
+-- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect sets are sets)
 
-def EffRow.Sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffRow e2 ⊆ Θ
+def EffSet.Sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffSet e2 ⊆ Θ
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 --
@@ -55,7 +55,7 @@ inductive TySub (Θ : PCtx) : Ty → Ty → Prop where
   | arrow (t2 t1 t1' t2' : Ty) (e1 e2 : List Effect) :
       TySub Θ t2 t1 →
       TySub Θ t1' t2' →
-      EffRow.Sub Θ e1 e2 →
+      EffSet.Sub Θ e1 e2 →
       TySub Θ (.arrow t1 e1 t1') (.arrow t2 e2 t2')
   | trans (t1 t2 t3 : Ty) :
       TySub Θ t1 t2 →
@@ -71,7 +71,7 @@ theorem TySub.refl (Θ : PCtx) (t : Ty) (h : pnTy t ⊆ Θ) : TySub Θ t t :=
       exact TySub.arrow t1 t1 t2 t2 e e
         (TySub.refl Θ t1 (Finset.Subset.trans Finset.subset_union_left h))
         (TySub.refl Θ t2 (Finset.Subset.trans (.trans Finset.subset_union_left Finset.subset_union_right) h))
-        (by simp [EffRow.Sub]; exact Finset.Subset.trans (.trans Finset.subset_union_right Finset.subset_union_right) h)
+        (by simp [EffSet.Sub]; exact Finset.Subset.trans (.trans Finset.subset_union_right Finset.subset_union_right) h)
 
 -- ─── Typing judgment ──────────────────────────────────────────────────────────
 --
@@ -199,7 +199,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       ps.length = qs.length →
       ps.Nodup →
       (∀ p, p ∈ ps → p ∈ Θ) →
-      TypedN F D Θ Γ (.call f ps) (substPNamesTy qs ps τ) (substPNamesEffRow qs ps ē)
+      TypedN F D Θ Γ (.call f ps) (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē)
 
   -- [NTHandle]
   --   In h.effBody: index 0 = k (continuation), index 1 = x (effect arg)
@@ -244,14 +244,14 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
       TypedN F D Θ Γ P τ₁ ē₁ →
       TySub Θ τ₁ τ₂ →
-      EffRow.Sub Θ ē₁ ē₂ →
+      EffSet.Sub Θ ē₁ ē₂ →
       TypedN F D Θ Γ P τ₂ ē₂
 
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────
 
 -- Well-formedness of a single effect signature:
 -- Declared parameters are distinct, and all process names mentioned in the
--- argument/return types (via nested effect rows) are among the declared params.
+-- argument/return types (via nested effect sets) are among the declared params.
 def WFEffSig (sig : EffSig) : Prop :=
   sig.params.Nodup ∧ pnTy sig.argType ⊆ sig.params.toFinset ∧ pnTy sig.retType ⊆ sig.params.toFinset
 
@@ -263,10 +263,10 @@ def WFEffSigs (F : List EffSig) : Prop :=
 -- Well-formedness of a single procedure definition:
 -- Declared parameters are non-empty and distinct, the body is closed and
 -- well-typed under the declared parameter list, and all process names in the
--- result type and effect row are among the declared parameters.
+-- result type and effect set are among the declared parameters.
 def WFProcDef (F : List EffSig) (D : List ProcDef) (d : ProcDef) : Prop :=
   d.params.Nodup ∧ TypedN F D d.params.toFinset [] d.body d.ty d.effs ∧
-  pnTy d.ty ⊆ d.params.toFinset ∧ pnEffRow d.effs ⊆ d.params.toFinset
+  pnTy d.ty ⊆ d.params.toFinset ∧ pnEffSet d.effs ⊆ d.params.toFinset
 
 -- Well-formedness of all procedure definitions.
 -- Requires distinct procedure names so that lookup by name is unambiguous.

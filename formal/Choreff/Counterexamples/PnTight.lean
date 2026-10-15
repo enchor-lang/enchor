@@ -41,9 +41,9 @@ def Θpq : PCtx := {"p", "q"}
 theorem M₁_typed :
     TypedC Fs [] Θpq [] (.val M₁) (.arrow (unitAt "p") [] [] (unitAt "p")) [] := by
   refine TypedC.abs _ _ _ _ _ _ _ ?_ trivial ?_ ?_
-  · exact TypedC.var _ _ 0 _ rfl (by simp [pnTy, unitAt, pnEffRow])
-  · simp [pnTy, unitAt, pnEffRow, Θpq]
-  · simp [pnEffRow]
+  · exact TypedC.var _ _ 0 _ rfl (by simp [pnTy, unitAt, pnEffSet])
+  · simp [pnTy, unitAt, pnEffSet, Θpq]
+  · simp [pnEffSet]
 
 theorem M₂_typed : TypedC Fs [] Θpq [] M₂ (unitAt "p") [effF] := by
   have h := TypedC.raise (F := Fs) (D := []) Θpq [] sigF effF (.const .unit "p")
@@ -60,8 +60,8 @@ theorem M₂_typed : TypedC Fs [] Θpq [] M₂ (unitAt "p") [effF] := by
 theorem app_example : TypedC Fs [] Θpq [] (.app M₁ M₂) (unitAt "p") [effF] := by
   refine TypedC.app _ _ _ _ (unitAt "p") _ [] [] [effF] ?_ (List.nil_subset _) M₂_typed
   refine TypedC.sub _ _ _ _ _ [] [effF] M₁_typed
-    (TySub.refl _ (by simp [pnTy, unitAt, pnEffRow, Θpq]) ⟨by simp [EffRowNodup], trivial, trivial⟩)
-    ⟨by simp [pnEffRow, pnEff, effF, Θpq], List.nil_subset _, by simp [EffRowNodup, effF]⟩
+    (TySub.refl _ (by simp [pnTy, unitAt, pnEffSet, Θpq]) ⟨by simp [EffSetNodup], trivial, trivial⟩)
+    ⟨by simp [pnEffSet, pnEff, effF, Θpq], List.nil_subset _, by simp [EffSetNodup, effF]⟩
 
 -- The old derivation's widened type for `M₁` is not available any more.
 theorem no_widened_typing (Θ : PCtx) (ē : List Effect) :
@@ -69,7 +69,7 @@ theorem no_widened_typing (Θ : PCtx) (ē : List Effect) :
   intro h
   have := TypedC.pnVal_eq_pnTy wfF wfD h
   have hq : "q" ∈ pnTy (.arrow (unitAt "p") [] [effF] (unitAt "p")) := by
-    simp [pnTy, pnEffRow, pnEff, effF]
+    simp [pnTy, pnEffSet, pnEff, effF]
   rw [← this] at hq
   simp [M₁, pnVal, pnChoreo, unitAt, pnTy] at hq
 
@@ -125,7 +125,7 @@ theorem untypable (F : List CEffSig) (D : List CProcDef) (hWFF : WFEffSigs F)
     ¬ TypedC F D Θ [] M τ ē := by
   intro h
   have := letIn_annotation_tight hWFF hWFD (by simp) h
-  have hp : "p" ∈ pnTy T := by simp [pnTy, pnEffRow, pnEff]
+  have hp : "p" ∈ pnTy T := by simp [pnTy, pnEffSet, pnEff]
   have := this hp
   simp [pnChoreo, pnVal, pnTy] at this
 

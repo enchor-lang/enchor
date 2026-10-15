@@ -24,7 +24,7 @@ def substPName (qs ps : List PName) (p : PName) : PName :=
 def substPNamesEffect (qs ps : List PName) (e : Effect) : Effect :=
   ⟨e.name, e.params.map (substPName qs ps)⟩
 
-def substPNamesEffRow (qs ps : List PName) (ē : List Effect) : List Effect :=
+def substPNamesEffSet (qs ps : List PName) (ē : List Effect) : List Effect :=
   ē.map (substPNamesEffect qs ps)
 
 -- Note: arrow type also has a list of participant process names (the p̄ in T →_p̄^ē T).
@@ -32,7 +32,7 @@ def substPNamesTy (qs ps : List PName) : Ty → Ty
   | .arrow t1 pnames ē t2 =>
       .arrow (substPNamesTy qs ps t1)
              (pnames.map (substPName qs ps))
-             (substPNamesEffRow qs ps ē)
+             (substPNamesEffSet qs ps ē)
              (substPNamesTy qs ps t2)
   | .baseat α p => .baseat α (substPName qs ps p)
 

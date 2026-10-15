@@ -1,0 +1,35 @@
+=== com_wrong_owner.ml
+  line 4, column 2 (in f): Error: Function application: argument type mismatch
+    expected: @P
+    actual:   @Q
+=== error_isolation.ml
+  line 5, column 2 (in bad): Error: Function application: argument type mismatch
+    expected: @P
+    actual:   @Q
+=== handler_missing_process.ml
+  line 6, column 0 (in body): Warning: Choreff: Definition body includes unhandleable effects: Ask(P)
+  line 10, column 0 (in f): Error: Choreff: handler branch for Ask does not cover all processes in the match scrutinee
+    scrutinee involves: P, Q
+    handler declares:   P
+    Hint: every process involved in the scrutinee must also be handled here
+=== local_foreign_var.ml
+  line 4, column 2 (in f): Error: Choreff: local expression at P uses variable(s) whose types involve other processes:
+      'x' has type '@Q' involving process(es) {Q}
+=== missing_process_list.ml
+  line 4, column 0: Warning: Choreff: not a choreographic definition — no process-parameter list, e.g. `let f (A, B) ... =`.  Emitted unchanged, without typechecking or projection.
+=== missing_select.ml
+  line 5, column 2 (in f): Error: Choreff: cannot merge branches.
+    Hint: add explicit select annotations to guide non-owning participants
+=== missing_via.ml
+  line 8, column 2 (in notify): Error: Function application: argument type mismatch
+    expected: (@S -> @S)
+    actual:   (@S -> @S) [@via {C}]
+=== perform_procs_attribute.ml
+  line 9, column 2 (in f): Error: Choreff: write the processes of a performed effect on its constructor, as in perform ((Eff(P, Q)) arg), not in a [@procs] attribute
+=== undeclared_effect.ml
+  line 7, column 0 (in f): Error: Choreff: Definition f raises undeclared effects: [Fail(P)]
+    declared: []
+=== undeclared_process.ml
+  line 3, column 0 (in f): Error: Choreff: Definition f: return type mentions undeclared processes: R
+=== unlocated_constant.ml
+  line 5, column 35 (in f): Error: Choreff: bare constructor (e.g. (), true) — annotate with [@at P]: true
