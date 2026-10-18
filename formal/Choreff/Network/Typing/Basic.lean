@@ -62,15 +62,13 @@ inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
   --             rest : τ2 ∣ ē → τresult | ēresult
   --             ────────────────────────────────────────────────────────────────
   --             (handle h :: rest) : τ2 ∣ (F(p̄) :: ē) → τresult | ēresult
-  | handle (rest : EvalCtx) (h : Handler) (τ2 τresult : Ty) (ē ēresult : List Effect)
-           (qs : List PName) (sig : EffSig) :
+  | handle (rest : EvalCtx) (h : Handler) (τ2 τresult : Ty) (ē ēresult : List Effect) (sig : EffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
-      sig.params = qs →
-      h.eff.params.length = qs.length →
+      h.eff.params.length = sig.params.length →
       h.eff.params.Nodup →
-      h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
-      h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) ē τ2 →
+      h.effVarTy = substPNamesTy sig.params h.eff.params sig.argType →
+      h.contVarTy = .arrow (substPNamesTy sig.params h.eff.params sig.retType) ē τ2 →
       h.eff.params.toFinset ⊆ Θ →
       -- as with `empty`, the hole's type is otherwise unconstrained here (it is
       -- the handled body's type, and the body is the hole)
@@ -102,6 +100,23 @@ inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
       EffSet.Sub Θ ē2 ē2' →
       TypedEC F D Θ Γ ctx τ1 τ2 ē1 ē2 →
       TypedEC F D Θ Γ ctx τ1' τ2' ē1' ē2'
+
+/-- [EHandle] with the signature's parameters named `qs` (as `TypedN.handle_qs`). -/
+theorem TypedEC.handle_qs {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCtx}
+    (rest : EvalCtx) (h : Handler) (τ2 τresult : Ty) (ē ēresult : List Effect)
+    (qs : List PName) (sig : EffSig)
+    (hSig : sig ∈ F) (hName : sig.name = h.eff.name) (hSigPs : sig.params = qs)
+    (hLen : h.eff.params.length = qs.length) (hNodup : h.eff.params.Nodup)
+    (hEffTy : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
+    (hContTy : h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) ē τ2)
+    (hΘ : h.eff.params.toFinset ⊆ Θ) (hPnRet : pnTy h.retVarTy ⊆ Θ)
+    (hEff : TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ2 ē)
+    (hRet : TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ2 ē)
+    (hRest : TypedEC F D Θ Γ rest τ2 τresult ē ēresult) :
+    TypedEC F D Θ Γ (.handle h :: rest) h.retVarTy τresult (h.eff :: ē) ēresult := by
+  subst hSigPs
+  exact .handle rest h τ2 τresult ē ēresult sig hSig hName hLen hNodup hEffTy hContTy hΘ hPnRet
+    hEff hRet hRest
 
 -- ─── Values are effect-free ───────────────────────────────────────────────────
 

@@ -332,9 +332,10 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       exact (ih rfl hA₁ hArgR (fun q l hμ => (hNd q l hμ).frame_inv (.raise eff))).lift
         (.raise eff) (.raise eff)
         (fun X hX => star_raise hWFF hWFD hSig' hName hLen hNodup hPs hX hArgR)
-  | handle Γ' qs Pb Pb' eff tx tk tr eb eb' rb rb' t ē' sig
-      hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hBody _ _ ihBody =>
+  | handle Γ' Pb Pb' eff tx tk tr eb eb' rb rb' t ē' sig hSig hName hLen hNodup hTx hTk hEff hRet hBody _ _ ihBody =>
+      generalize hPs : sig.params = qs at hLen hTx hTk
       subst hΓ
+      have hΘ := Network.TypedN.handle_params_subset hWFF hWFD hBody.typed_left
       intro μ P₁ hStep hP₁ hNd
       rcases ProcStep.handle_decomp hStep with ⟨A₁, rfl, hA₁⟩ | hR
       · obtain ⟨τ0, ē0, qs0, sig0, -, hSubE, -, -, -, -, -, -, -, -, -, -, hBodyR⟩ :=
@@ -351,7 +352,7 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         exact (ihBody rfl hA₁ hBodyR'
             (fun q l hμ => (hNd q l hμ).frame_inv (.handle (.mk eff tx tk eb tr rb)))).lift
           (.handle (.mk eff tx tk eb tr rb)) (.handle (.mk eff tx tk eb' tr rb'))
-          (fun X hX => star_handle hWFF hWFD hSig hName hPs hLen hNodup hTx hTk hΘ
+          (fun X hX => star_handle hWFF hWFD hSig hName hPs hLen hNodup hTx hTk
             hX (hEff.toStar hWFF hWFD) (hRet.toStar hWFF hWFD)
             hBodyR' (hEff.typed_left) (hRet.typed_left))
       · cases hR with
@@ -421,8 +422,8 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                         eb' tr rb'))))) := by
               refine .abs _ _ t ē' _ _ ?_ hPnArrow
               simp only [Network.shiftHandler]
-              refine .handle _ sigR.params _ _ eff _ _ tr _ _ _ _ t ē' sigR
-                hSigR hNameR rfl hLen hNodup rfl rfl hΘ ?_ ?_ (hcont _ hFill)
+              refine .handle_qs _ sigR.params _ _ eff _ _ tr _ _ _ _ t ē' sigR
+                hSigR hNameR rfl hLen hNodup rfl rfl ?_ ?_ (hcont _ hFill)
               · have := ParRed.shift (FSig := FSig) (D := D) (Θ := Θ)
                   (Γ₁ := [.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' t,
                     Network.substPNamesTy sigR.params eff.params sigR.argType])

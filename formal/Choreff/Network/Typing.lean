@@ -202,18 +202,18 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TypedN F D Θ Γ (.call f ps) (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē)
 
   -- [NTHandle]
+  --   There is no premise `p̄ ⊆ Θ`: it follows from the body's typing at `h.eff :: ē`
+  --   (`TypedN.handle_params_subset`).
   --   In h.effBody: index 0 = k (continuation), index 1 = x (effect arg)
   --   In h.retBody: index 0 = x (return value)
-  | handle (Θ : PCtx) (Γ : TyCtx) (qs : List PName) (P : Proc) (h : Handler)
+  | handle (Θ : PCtx) (Γ : TyCtx) (P : Proc) (h : Handler)
            (τ : Ty)(ē : List Effect) (sig : EffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
-      sig.params = qs →
-      h.eff.params.length = qs.length →
+      h.eff.params.length = sig.params.length →
       h.eff.params.Nodup →
-      h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
-      h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) ē τ →
-      h.eff.params.toFinset ⊆ Θ →
+      h.effVarTy = substPNamesTy sig.params h.eff.params sig.argType →
+      h.contVarTy = .arrow (substPNamesTy sig.params h.eff.params sig.retType) ē τ →
       TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ ē →
       TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ ē →
       TypedN F D Θ Γ P h.retVarTy (h.eff :: ē) →
@@ -246,6 +246,20 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TySub Θ τ₁ τ₂ →
       EffSet.Sub Θ ē₁ ē₂ →
       TypedN F D Θ Γ P τ₂ ē₂
+
+/-- [NTHandle] with the signature's parameters named `qs`: the shape most proofs build it
+in. -/
+theorem TypedN.handle_qs {F : List EffSig} {D : List ProcDef} (Θ : PCtx) (Γ : TyCtx)
+    (qs : List PName) (P : Proc) (h : Handler) (τ : Ty) (ē : List Effect) (sig : EffSig)
+    (hSig : sig ∈ F) (hName : sig.name = h.eff.name) (hSigPs : sig.params = qs)
+    (hLen : h.eff.params.length = qs.length) (hNodup : h.eff.params.Nodup)
+    (hEffTy : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
+    (hContTy : h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) ē τ)
+    (hEff : TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ ē)
+    (hRet : TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ ē)
+    (hP : TypedN F D Θ Γ P h.retVarTy (h.eff :: ē)) : TypedN F D Θ Γ (.handle P h) τ ē := by
+  subst hSigPs
+  exact .handle Θ Γ P h τ ē sig hSig hName hLen hNodup hEffTy hContTy hEff hRet hP
 
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────
 

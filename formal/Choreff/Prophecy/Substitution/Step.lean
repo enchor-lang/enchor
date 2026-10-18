@@ -422,22 +422,22 @@ theorem typedDegCtx_subst
         (Network.TypedN.subst_general FSig D Θ Γ₁ Γ P' v _ τ₂ e' ē₂ hP' hv)
         (Network.TypedN.subst_general FSig D Θ Γ₁ Γ P1 v t' τ₂ e' ē₂ hP1 hv)
         (ih rfl)
-  | handleEff Γ' P' eff tx tk tr C P_ret _ t' _ e' qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
+  | handleEff Γ' P' eff tx tk tr C P_ret _ t' _ e' sig hSig hName hLen hNodup hTx hTk _ hRet hP'T ih =>
+      generalize hSigPs : sig.params = qs at hLen hTx hTk
       subst hΓ
-      refine .handleEff _ (substProc Γ₁.length v P') eff tx tk tr _
+      refine .handleEff_qs _ (substProc Γ₁.length v P') eff tx tk tr _
         (substProc (Γ₁.length + 1) v P_ret) _ _ _ _ qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ (ih (Γ₁ := tk :: tx :: Γ₁) rfl) ?_ ?_
+        hSig hName hSigPs hLen hNodup hTx hTk (ih (Γ₁ := tk :: tx :: Γ₁) rfl) ?_ ?_
       · exact Network.TypedN.subst_general FSig D Θ (tr :: Γ₁) Γ P_ret v t' τ₂ e' ē₂
           hRet hv
       · exact Network.TypedN.subst_general FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: e') ē₂
           hP'T hv
-  | handleRet Γ' P' eff tx tk tr P_eff C _ t' _ e' qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
+  | handleRet Γ' P' eff tx tk tr P_eff C _ t' _ e' sig hSig hName hLen hNodup hTx hTk hEff _ hP'T ih =>
+      generalize hSigPs : sig.params = qs at hLen hTx hTk
       subst hΓ
-      refine .handleRet _ (substProc Γ₁.length v P') eff tx tk tr
+      refine .handleRet_qs _ (substProc Γ₁.length v P') eff tx tk tr
         (substProc (Γ₁.length + 2) v P_eff) _ _ _ _ _ qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ ?_ (ih (Γ₁ := tr :: Γ₁) rfl) ?_
+        hSig hName hSigPs hLen hNodup hTx hTk ?_ (ih (Γ₁ := tr :: Γ₁) rfl) ?_
       · exact Network.TypedN.subst_general FSig D Θ (tk :: tx :: Γ₁) Γ P_eff v t' τ₂ e' ē₂
           hEff hv
       · exact Network.TypedN.subst_general FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: e') ē₂

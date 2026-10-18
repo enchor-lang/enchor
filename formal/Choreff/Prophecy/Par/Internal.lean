@@ -126,17 +126,15 @@ inductive ParRedInt (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ 
         (.call f ps) (.call f ps)
 
   -- the handled body is active; the clauses are not
-  | handle (Γ : Network.TyCtx) (qs : List PName) (P P' : Proc)
+  | handle (Γ : Network.TyCtx) (P P' : Proc)
            (eff : Effect) (tx tk tr : Ty) (eb eb' rb rb' : Proc)
            (τ : Ty) (ē : List Effect) (sig : Network.EffSig) :
       sig ∈ FSig →
       sig.name = eff.name →
-      sig.params = qs →
-      eff.params.length = qs.length →
+      eff.params.length = sig.params.length →
       eff.params.Nodup →
-      tx = Network.substPNamesTy qs eff.params sig.argType →
-      tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē τ →
-      eff.params.toFinset ⊆ Θ →
+      tx = Network.substPNamesTy sig.params eff.params sig.argType →
+      tk = .arrow (Network.substPNamesTy sig.params eff.params sig.retType) ē τ →
       ParRed FSig D Θ (tk :: tx :: Γ) τ ē eb eb' →
       ParRed FSig D Θ (tr :: Γ) τ ē rb rb' →
       ParRedInt FSig D Θ Γ tr (eff :: ē) P P' →
@@ -177,6 +175,23 @@ inductive ParRedInt (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ 
       Network.EffSet.Sub Θ ē₁ ē₂ →
       ParRedInt FSig D Θ Γ τ₂ ē₂ P P'
 
+/-- `ParRedInt.handle` with the signature's parameters named `qs`. -/
+theorem ParRedInt.handle_qs {FSig : List Network.EffSig} {D : List Network.ProcDef}
+    {Θ : Network.PCtx} (Γ : Network.TyCtx) (qs : List PName) (P P' : Proc)
+    (eff : Effect) (tx tk tr : Ty) (eb eb' rb rb' : Proc) (τ : Ty) (ē : List Effect)
+    (sig : Network.EffSig) (hSig : sig ∈ FSig) (hName : sig.name = eff.name)
+    (hSigPs : sig.params = qs) (hLen : eff.params.length = qs.length) (hNodup : eff.params.Nodup)
+    (hTx : tx = Network.substPNamesTy qs eff.params sig.argType)
+    (hTk : tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē τ)
+    (hEff : ParRed FSig D Θ (tk :: tx :: Γ) τ ē eb eb')
+    (hRet : ParRed FSig D Θ (tr :: Γ) τ ē rb rb')
+    (hBody : ParRedInt FSig D Θ Γ tr (eff :: ē) P P') :
+    ParRedInt FSig D Θ Γ τ ē
+      (.handle P (.mk eff tx tk eb tr rb)) (.handle P' (.mk eff tx tk eb' tr rb')) := by
+  subst hSigPs
+  exact .handle Γ P P' eff tx tk tr eb eb' rb rb' τ ē sig hSig hName hLen hNodup hTx hTk
+    hEff hRet hBody
+
 theorem ParRedInt.toPar {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
     (h : ParRedInt FSig D Θ Γ τ ē P P') : ParRed FSig D Θ Γ τ ē P P' := by
   induction h with
@@ -193,10 +208,10 @@ theorem ParRedInt.toPar {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' 
       exact .mu _ τk τ ē q brs brs' hk hPn hq hNe hLbl hBrs
   | muBot τk τ ē hk hPn hB => exact .muBot _ τk τ ē hk hPn hB
   | call f ps qs τ ē body hD hLen hNodup hΘ => exact .call _ f ps qs τ ē body hD hLen hNodup hΘ
-  | handle qs P P' eff tx tk tr eb eb' rb rb' τ ē sig
-      hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet _ ih =>
-      exact .handle _ qs _ _ eff tx tk tr _ _ _ _ τ ē sig hSig hName hPs hLen hNodup
-        hTx hTk hΘ hEff hRet ih
+  | handle P P' eff tx tk tr eb eb' rb rb' τ ē sig hSig hName hLen hNodup hTx hTk hEff hRet _ ih =>
+      generalize hPs : sig.params = qs at hLen hTx hTk
+      exact .handle_qs _ qs _ _ eff tx tk tr _ _ _ _ τ ē sig hSig hName hPs hLen hNodup
+        hTx hTk hEff hRet ih
   | raise sig eff P P' hSig hName hLen hNodup hPs _ ih =>
       exact .raise _ sig eff _ _ hSig hName hLen hNodup hPs ih
   | sub P P' τ₁ τ₂ ē₁ ē₂ _ hT hE ih => exact .sub _ _ _ τ₁ τ₂ ē₁ ē₂ ih hT hE
@@ -304,7 +319,8 @@ theorem ParRedInt.isVal_iff {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P
   | call f ps qs τ ē body _ _ _ _ => simp [IsVal]
   | mu τk τ ē q brs brs' _ _ _ _ _ _ => simp [IsVal]
   | muBot τk τ ē _ _ _ => simp [IsVal]
-  | handle qs P P' eff tx tk tr eb eb' rb rb' τ ē sig => simp [IsVal]
+  | handle P P' eff tx tk tr eb eb' rb rb' τ ē sig =>
+      simp [IsVal]
   | raise sig eff P P' _ _ _ _ _ _ _ => simp [IsVal]
   | sub P P' τ₁ τ₂ ē₁ ē₂ _ _ _ ih => exact ih
 
@@ -475,21 +491,20 @@ theorem StrongPar.handle {Γ : Network.TyCtx} {qs : List PName} {P P' : Proc}
     (hLen : eff.params.length = qs.length) (hNodup : eff.params.Nodup)
     (hTx : tx = Network.substPNamesTy qs eff.params sig.argType)
     (hTk : tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē τ)
-    (hΘ : eff.params.toFinset ⊆ Θ)
     (hEff : ParRed FSig D Θ (tk :: tx :: Γ) τ ē eb eb')
     (hRet : ParRed FSig D Θ (tr :: Γ) τ ē rb rb')
     (hBody : StrongPar FSig D Θ Γ tr (eff :: ē) P P') :
     StrongPar FSig D Θ Γ τ ē
       (.handle P (.mk eff tx tk eb tr rb)) (.handle P' (.mk eff tx tk eb' tr rb')) := by
   obtain ⟨hPar, S, hStar, hInt⟩ := hBody
-  refine ⟨.handle Γ qs _ _ eff tx tk tr _ _ _ _ τ ē sig hSig hName hPs hLen hNodup hTx hTk hΘ
+  refine ⟨.handle_qs Γ qs _ _ eff tx tk tr _ _ _ _ τ ē sig hSig hName hPs hLen hNodup hTx hTk
       hEff hRet hPar,
     .handle S (.mk eff tx tk eb tr rb), ?_, ?_⟩
   · simpa [Network.Frame.fill] using
       SilentStar.under_frame (FSig := FSig) (D := D)
         (Network.Frame.handle (.mk eff tx tk eb tr rb)) hStar
-  · exact .handle Γ qs S P' eff tx tk tr eb eb' rb rb' τ ē sig hSig hName hPs hLen hNodup
-      hTx hTk hΘ hEff hRet hInt
+  · exact .handle_qs Γ qs S P' eff tx tk tr eb eb' rb rb' τ ē sig hSig hName hPs hLen hNodup
+      hTx hTk hEff hRet hInt
 
 -- ─── Lemma R: postponing one root rule past a real step ─────────────────────
 --

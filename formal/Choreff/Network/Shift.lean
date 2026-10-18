@@ -58,7 +58,7 @@ lemma TypedN.shift_eq
       simp only [shiftProc]
       simp [ihP (c + 2) n (by simp only [List.length_cons] at *; omega)]
   | call Γ f ps qs τ ē body _ _ _ _ => intro c n _; rfl
-  | handle Γ qs P0 h τ ē sig _ _ _ _ _ _ _ _ hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
+  | handle Γ P0 h τ ē sig _ _ _ _ _ _ hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
       intro c n hc
       cases h with
       | mk eff tx tk body_eff tr body_ret =>

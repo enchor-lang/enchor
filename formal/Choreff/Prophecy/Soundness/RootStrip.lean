@@ -144,8 +144,7 @@ theorem ParRed.mu_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' 
             obtain ⟨rfl, rfl, rfl⟩ := hP
             exact (ihc rest t q brs rfl).frame (.ite P1' P2')
         | _ => simp [Network.Frame.fill] at hP
-  | handle Γ' qs Pb Pb' eff tx tk tr eb eb' rb rb' t' ē' sig
-      _ _ _ _ _ _ _ _ _ _ _ _ _ ihBody =>
+  | handle Γ' Pb Pb' eff tx tk tr eb eb' rb rb' t' ē' sig _ _ _ _ _ _ _ _ _ _ _ ihBody =>
       intro ctx t q brs hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hP

@@ -155,17 +155,17 @@ theorem TypedContext.comp
   | ifElse Γ P' P1 C _ _ _ _ hP' hP1 _ ih =>
       intro h2
       exact .ifElse Γ P' P1 _ _ _ _ _ hP' hP1 (ih (by simpa [Context.tyCtx] using h2))
-  | handleEff Γ P' eff tx tk tr C P_ret _ _ _ _ qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
+  | handleEff Γ P' eff tx tk tr C P_ret _ _ _ _ sig hSig hName hLen hNodup hTx hTk _ hRet hP'T ih =>
+      generalize hSigPs : sig.params = qs at hLen hTx hTk
       intro h2
-      exact .handleEff Γ P' eff tx tk tr _ P_ret _ _ _ _ qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ
+      exact .handleEff_qs Γ P' eff tx tk tr _ P_ret _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk
         (ih (by simpa [Context.tyCtx, HdlContext.tyCtx] using h2)) hRet hP'T
-  | handleRet Γ P' eff tx tk tr P_eff C _ _ _ _ qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
+  | handleRet Γ P' eff tx tk tr P_eff C _ _ _ _ sig hSig hName hLen hNodup hTx hTk hEff _ hP'T ih =>
+      generalize hSigPs : sig.params = qs at hLen hTx hTk
       intro h2
-      exact .handleRet Γ P' eff tx tk tr P_eff _ _ _ _ _ qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff
+      exact .handleRet_qs Γ P' eff tx tk tr P_eff _ _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk hEff
         (ih (by simpa [Context.tyCtx, HdlContext.tyCtx] using h2)) hP'T
   | fix Γ t τ' ē' C _ _ _ hPn ih =>
       intro h2
@@ -252,11 +252,11 @@ theorem TypedContext.fill_typed
   | ifElse Γ P' P1 C _ _ _ _ hP' hP1 _ ih =>
       intro X hX
       exact .ite Θ Γ P' P1 _ _ _ hP' hP1 (ih X (by simpa [Context.tyCtx] using hX))
-  | handleEff Γ P' eff tx tk tr C P_ret _ _ _ _ qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
+  | handleEff Γ P' eff tx tk tr C P_ret _ _ _ _ sig hSig hName hLen hNodup hTx hTk _ hRet hP'T ih =>
+      generalize hSigPs : sig.params = qs at hLen hTx hTk
       intro X hX
-      refine .handle Θ Γ qs P' (Network.Handler.mk eff tx tk (C.fill X) tr P_ret) _ _ sig
-        hSig ?_ hSigPs ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      refine .handle_qs Θ Γ qs P' (Network.Handler.mk eff tx tk (C.fill X) tr P_ret) _ _ sig
+        hSig ?_ hSigPs ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
         simp only [Network.Handler.eff, Network.Handler.effVarTy, Network.Handler.contVarTy,
           Network.Handler.retVarTy, Network.Handler.effBody, Network.Handler.retBody]
       · exact hName
@@ -264,15 +264,14 @@ theorem TypedContext.fill_typed
       · exact hNodup
       · exact hTx
       · exact hTk
-      · exact hΘ
       · exact ih X (by simpa [Context.tyCtx, HdlContext.tyCtx] using hX)
       · exact hRet
       · exact hP'T
-  | handleRet Γ P' eff tx tk tr P_eff C _ _ _ _ qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
+  | handleRet Γ P' eff tx tk tr P_eff C _ _ _ _ sig hSig hName hLen hNodup hTx hTk hEff _ hP'T ih =>
+      generalize hSigPs : sig.params = qs at hLen hTx hTk
       intro X hX
-      refine .handle Θ Γ qs P' (Network.Handler.mk eff tx tk P_eff tr (C.fill X)) _ _ sig
-        hSig ?_ hSigPs ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      refine .handle_qs Θ Γ qs P' (Network.Handler.mk eff tx tk P_eff tr (C.fill X)) _ _ sig
+        hSig ?_ hSigPs ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
         simp only [Network.Handler.eff, Network.Handler.effVarTy, Network.Handler.contVarTy,
           Network.Handler.retVarTy, Network.Handler.effBody, Network.Handler.retBody]
       · exact hName
@@ -280,7 +279,6 @@ theorem TypedContext.fill_typed
       · exact hNodup
       · exact hTx
       · exact hTk
-      · exact hΘ
       · exact hEff
       · exact ih X (by simpa [Context.tyCtx, HdlContext.tyCtx] using hX)
       · exact hP'T

@@ -41,7 +41,8 @@ lemma TypedN.pn_subset_pctx
       have hpsTheta : ps.toFinset ⊆ Θ := fun x hx => hIn x (List.mem_toFinset.mp hx)
       exact ⟨(procsub_in_ty qs ps τ hLen hWF.2.2.1).trans hpsTheta,
              (procsub_in_effrow qs ps ē hLen hWF.2.2.2).trans hpsTheta⟩
-  | handle Γ qs P h τ ē sig hSig hName hSigPs hLen hNodup hEffTy hContTy hSub hEffBody hRetBody hP ihP =>
+  | handle Γ P h τ ē sig hSig hName hLen hNodup hEffTy hContTy hEffBody hRetBody hP ihP =>
+      generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
       exact ihP
   | raise Γ sig eff v hSig hName hLen hNodup hPs hv ihv =>
       have hWFsig := hWFF.2 sig hSig
@@ -51,6 +52,17 @@ lemma TypedN.pn_subset_pctx
       exact hPs
   | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       exact ⟨(TySub.pn_both Θ hTySub).2, hEffSub.2⟩
+
+/-- [NTHandle]'s parameters are in scope: the handled body is typed with `h.eff` among its
+effects, and a typed term's effects only mention processes in scope. -/
+lemma TypedN.handle_params_subset {F : List EffSig} {D : List ProcDef}
+    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {Θ : PCtx} {Γ : TyCtx} {P : Proc} {τ : Ty} {e : Effect} {ē : List Effect}
+    (hP : TypedN F D Θ Γ P τ (e :: ē)) : e.params.toFinset ⊆ Θ := by
+  have h1 := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ P τ _ hP).2
+  have h2 : pnEffSet [e] ⊆ pnEffSet (e :: ē) := pnEffSet_mono (by simp)
+  have h3 : pnEffSet [e] = e.params.toFinset := by simp [pnEffSet, pnEff]
+  exact h3 ▸ h2.trans h1
 
 -- ─── Inversion lemmas ─────────────────────────────────────────────────────────
 --
@@ -288,8 +300,9 @@ lemma TypedN.inv_handle
       TypedN F D Θ Γ P h.retVarTy (h.eff :: ē0) := by
   generalize heq : (Proc.handle P h) = M at hM
   induction hM generalizing P h with
-  | handle Γ qs' P' h' τ0 ē0 sig hSig hName hSigPs hLen hNodup hEffTy hContTy hSub
-      hEffBody hRetBody hP =>
+  | handle Γ P' h' τ0 ē0 sig hSig hName hLen hNodup hEffTy hContTy hEffBody hRetBody hP =>
+      generalize hSigPs : sig.params = qs' at hLen hEffTy hContTy
+      have hSub := TypedN.handle_params_subset hWFF hWFD hP
       simp only [Proc.handle.injEq] at heq
       obtain ⟨rfl, rfl⟩ := heq
       have hPn := TypedN.pn_subset_pctx F D hWFF hWFD Θ _ _ _ _ hEffBody

@@ -106,16 +106,16 @@ lemma TypedN.subst_general
         (ihBody (τ1' :: .arrow τ1' ē' τ2' :: Γ1) Γ hV (by simp [hΓ'])) hPn
   | call Γ' f ps qs τ' ē' body hDef hLen hNodup hIn =>
       exact TypedN.call Θ (Γ1 ++ Γ) f ps qs τ' ē' body hDef hLen hNodup hIn
-  | handle Γ' qs P0 h τ' ē' sig hSig hName hSigPs hLen hNodup hEffTy hContTy hSub
-      hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
+  | handle Γ' P0 h τ' ē' sig hSig hName hLen hNodup hEffTy hContTy hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
+      generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
       simp only [substProc]
       cases h with
       | mk eff tx tk body_eff tr body_ret =>
         simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
-          Handler.effBody, Handler.retBody] at hEffTy hContTy hSub hEffBody hRetBody hP0
-        refine TypedN.handle Θ (Γ1 ++ Γ) qs (substProc Γ1.length V P0)
+          Handler.effBody, Handler.retBody] at hEffTy hContTy hEffBody hRetBody hP0
+        refine TypedN.handle_qs Θ (Γ1 ++ Γ) qs (substProc Γ1.length V P0)
           (substHandler Γ1.length V (.mk eff tx tk body_eff tr body_ret))
-          τ' ē' sig hSig hName hSigPs hLen hNodup ?_ ?_ hSub ?_ ?_ (ihP0 Γ1 Γ hV hΓ')
+          τ' ē' sig hSig hName hSigPs hLen hNodup ?_ ?_ ?_ ?_ (ihP0 Γ1 Γ hV hΓ')
         · simpa [substHandler] using hEffTy
         · simpa [substHandler] using hContTy
         · have := ihEffBody (tk :: tx :: Γ1) Γ hV

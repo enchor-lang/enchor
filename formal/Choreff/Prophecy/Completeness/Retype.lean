@@ -252,7 +252,7 @@ theorem frame_recv_retype (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       have hPnE0 : Network.pnEffSet (hd.eff :: ē0) ⊆ Θ :=
         (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hBodyR).2
       refine .sub Θ [] _ τ0 τm ē0 ēm ?_ hSubT hSubE
-      exact .handle Θ [] qs _ _ τ0 ē0 sig hSig hName hPsq hLen hNodup hTx hTk hΘ hEff hRet
+      exact .handle_qs Θ [] qs _ _ τ0 ē0 sig hSig hName hPsq hLen hNodup hTx hTk hEff hRet
         (.sub Θ [] _ _ _ [] (hd.eff :: ē0) hBodyNil (Network.TySub.refl Θ _ hPnRet)
           ⟨List.nil_subset _, hPnE0⟩)
   | raise e =>
@@ -328,12 +328,13 @@ theorem ParRed.evalCtx (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | ite rest Pt Pe τ2 τres ē ēres hPt hPe _ ih =>
       intro Y Y' h
       exact ih (.ite Γ _ _ _ _ _ _ τ2 ē h (ParRed.refl hPt) (ParRed.refl hPe))
-  | handle rest hd τ2 τres ē ēres qs sig hSig hName hPs hLen hNodup hTx hTk hΘ _ hEff hRet _ ih =>
+  | handle rest hd τ2 τres ē ēres sig hSig hName hLen hNodup hTx hTk hΘ _ hEff hRet _ ih =>
+      generalize hPs : sig.params = qs at hLen hTx hTk
       intro Y Y' hY
       cases hd with
       | mk eff tx tk eb tr rb =>
-          exact ih (.handle Γ qs _ _ eff tx tk tr eb eb rb rb τ2 ē sig hSig hName hPs hLen hNodup
-            hTx hTk hΘ (ParRed.refl hEff) (ParRed.refl hRet) hY)
+          exact ih (.handle_qs Γ qs _ _ eff tx tk tr eb eb rb rb τ2 ē sig hSig hName hPs hLen hNodup
+            hTx hTk (ParRed.refl hEff) (ParRed.refl hRet) hY)
   | raise rest τres ēres sig eff hSig hName hLen hNodup hPs _ ih =>
       intro Y Y' h
       exact ih (.raise Γ sig eff _ _ hSig hName hLen hNodup hPs h)
@@ -429,16 +430,16 @@ theorem ParRed.under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       intro X X' h
       exact .ite Γ _ _ _ _ _ _ τ₂ ē₂ (ParRed.refl hP') (ParRed.refl hP1)
         (ih (by simpa [Network.Context.tyCtx] using h))
-  | handleEff Γ P' eff tx tk tr C P_ret τ₁ τ₂ ē₁ ē₂ qs sig hSig hName hPs hLen hNodup hTx hTk hΘ
-      _ hRet hP' ih =>
+  | handleEff Γ P' eff tx tk tr C P_ret τ₁ τ₂ ē₁ ē₂ sig hSig hName hLen hNodup hTx hTk _ hRet hP' ih =>
+      generalize hPs : sig.params = qs at hLen hTx hTk
       intro X X' h
-      exact .handle Γ qs _ _ eff tx tk tr _ _ _ _ τ₂ ē₂ sig hSig hName hPs hLen hNodup hTx hTk hΘ
+      exact .handle_qs Γ qs _ _ eff tx tk tr _ _ _ _ τ₂ ē₂ sig hSig hName hPs hLen hNodup hTx hTk
         (ih (by simpa [Network.Context.tyCtx, Network.HdlContext.tyCtx, List.append_assoc] using h))
         (ParRed.refl hRet) (ParRed.refl hP')
-  | handleRet Γ P' eff tx tk tr P_eff C τ₁ τ₂ ē₁ ē₂ qs sig hSig hName hPs hLen hNodup hTx hTk hΘ
-      hEff _ hP' ih =>
+  | handleRet Γ P' eff tx tk tr P_eff C τ₁ τ₂ ē₁ ē₂ sig hSig hName hLen hNodup hTx hTk hEff _ hP' ih =>
+      generalize hPs : sig.params = qs at hLen hTx hTk
       intro X X' h
-      exact .handle Γ qs _ _ eff tx tk tr _ _ _ _ τ₂ ē₂ sig hSig hName hPs hLen hNodup hTx hTk hΘ
+      exact .handle_qs Γ qs _ _ eff tx tk tr _ _ _ _ τ₂ ē₂ sig hSig hName hPs hLen hNodup hTx hTk
         (ParRed.refl hEff)
         (ih (by simpa [Network.Context.tyCtx, Network.HdlContext.tyCtx, List.append_assoc] using h))
         (ParRed.refl hP')

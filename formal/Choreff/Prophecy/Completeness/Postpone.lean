@@ -262,7 +262,7 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         · simpa [Network.Frame.fill] using
             Network.ProcStep.under_frame (Network.Frame.handle hd) hQ₁
         · refine .sub Θ [] _ τ0 τ ē0 ē ?_ hτ0 hē0
-          exact .handle Θ [] qs Q₁ hd τ0 ē0 sig hSig hName hSigPs hLen hNodup hTx hTk hΘ
+          exact .handle_qs Θ [] qs Q₁ hd τ0 ē0 sig hSig hName hSigPs hLen hNodup hTx hTk
             hEff hRet (hQ₁t _ _ hRefl hBody)
         · obtain ⟨ē'', hSub'', hNotIn, hQty⟩ := hSide
           exact .handleRet Q₁ hd ⟨ē'', hSub'', hNotIn, hQ₁t _ _ hRefl hQty⟩
@@ -630,8 +630,8 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
   | call f ps qs τ' ē' body hD hLen hNodup hΘ =>
       have hRed := ProcStep.call_decomp hStep
       cases hRed; exact absurd rfl hμ
-  | handle qs A A' eff tx tk tr eb eb' rb rb' τ' ē' sig
-      hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hIntBody ihBody =>
+  | handle A A' eff tx tk tr eb eb' rb rb' τ' ē' sig hSig hName hLen hNodup hTx hTk hEff hRet hIntBody ihBody =>
+      generalize hPs : sig.params = qs at hLen hTx hTk
       rcases ProcStep.handle_decomp hStep with ⟨A₁, rfl, hA₁⟩ | hRed
       · obtain ⟨τ0, ē0, qs0, sig0, -, hSubE, -, -, -, -, -, -, -, -, -, -, hBodyR⟩ :=
           Network.TypedN.inv_handle FSig D hWFF hWFD Θ [] _ _ _ _ hR
@@ -648,8 +648,8 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
         refine ⟨.handle Y (.mk eff tx tk eb tr rb), ?_, ?_⟩
         · simpa [Network.Frame.fill] using
             Network.ProcStep.under_frame (Network.Frame.handle (.mk eff tx tk eb tr rb)) hY
-        · exact .handle [] qs Y A₁ eff tx tk tr eb eb' rb rb' τ' ē' sig
-            hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hParY
+        · exact .handle_qs [] qs Y A₁ eff tx tk tr eb eb' rb rb' τ' ē' sig
+            hSig hName hPs hLen hNodup hTx hTk hEff hRet hParY
       · cases hRed <;> exact absurd rfl hμ
   | raise sig eff A A' hSig hName hLen hNodup hPs hInt ih =>
       obtain ⟨A₁, rfl, hA₁⟩ := ProcStep.raise_decomp hStep

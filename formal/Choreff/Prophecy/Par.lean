@@ -207,8 +207,8 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         exact .ite _ _ _ _ _ _ _ τ' ē' (hcont τret hFill)
           (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hPar1)
           (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD hPar2)
-  | handle qs A' B' eff' tx tk tr eb eb' rb rb' τ' ē' sig' hSig' hName' hPs hLen hNodup
-      hTx hTk hΘ hEff hRet hIntBody ihBody =>
+  | handle A' B' eff' tx tk tr eb eb' rb rb' τ' ē' sig' hSig' hName' hLen hNodup hTx hTk hEff hRet hIntBody ihBody =>
+      generalize hPs : sig'.params = qs at hLen hTx hTk
       intro ctx v hEq hNB
       obtain ⟨ctx₁, rfl, hB'⟩ := Network.EvalCtx.fill_raise_handle_shape hEq.symm
       have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
@@ -226,8 +226,8 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
           Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
         simp only [Network.shiftFrame, Network.Frame.fill, Network.shiftHandler]
-        exact .handle _ qs _ _ eff' tx tk tr _ _ _ _ τ' ē' sig'
-          hSig' hName' hPs hLen hNodup hTx hTk hΘ
+        exact .handle_qs _ qs _ _ eff' tx tk tr _ _ _ _ τ' ē' sig'
+          hSig' hName' hPs hLen hNodup hTx hTk
           (by simpa using ParRed.shift (Γ₁ := [tk, tx]) (Δ := [τret]) hWFD hEff)
           (by simpa using ParRed.shift (Γ₁ := [tr]) (Δ := [τret]) hWFD hRet)
           (hcont τret hFill)
@@ -647,15 +647,16 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       refine ⟨R, hStep, ParRed.refl ?_⟩
       exact Network.ProcStep.preservation FSig D hWFF hWFD Θ [] _ R _ _
         (.call Θ [] f ps qs τ' ē' body hD hLen hNodup hΘ) hStep
-  | handle qs A A' eff tx tk tr eb eb' rb rb' τ' ē' sig
-      hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hIntBody ihBody =>
+  | handle A A' eff tx tk tr eb eb' rb rb' τ' ē' sig hSig hName hLen hNodup hTx hTk hEff hRet hIntBody ihBody =>
+      generalize hPs : sig.params = qs at hLen hTx hTk
+      have hΘ := Network.TypedN.handle_params_subset hWFF hWFD hIntBody.toPar.typed_left
       rcases ProcStep.handle_decomp hStep with ⟨A₁, rfl, hA₁⟩ | hRed
       · obtain ⟨Y, hY, hParY⟩ := ihBody hA₁
         refine ⟨.handle Y (.mk eff tx tk eb tr rb), ?_, ?_⟩
         · simpa [Network.Frame.fill] using
             Network.ProcStep.under_frame (Network.Frame.handle (.mk eff tx tk eb tr rb)) hY
-        · exact .handle [] qs Y A₁ eff tx tk tr eb eb' rb rb' τ' ē' sig
-            hSig hName hPs hLen hNodup hTx hTk hΘ hEff hRet hParY
+        · exact .handle_qs [] qs Y A₁ eff tx tk tr eb eb' rb rb' τ' ē' sig
+            hSig hName hPs hLen hNodup hTx hTk hEff hRet hParY
       · cases hRed with
         | pReturn hd v =>
             -- (p-return): the handled body is a value on both ends
@@ -731,8 +732,8 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                         eb' tr rb'))))) := by
               refine .abs _ _ τ' ē' _ _ ?_ hPnArrow
               simp only [Network.shiftHandler]
-              refine .handle _ sigR.params _ _ eff _ _ tr _ _ _ _ τ' ē' sigR
-                hSigR hNameR rfl hLen hNodup rfl rfl hΘ ?_ ?_ (hcont _ hFill)
+              refine .handle_qs _ sigR.params _ _ eff _ _ tr _ _ _ _ τ' ē' sigR
+                hSigR hNameR rfl hLen hNodup rfl rfl ?_ ?_ (hcont _ hFill)
               · have := ParRed.shift (FSig := FSig) (D := D) (Θ := Θ)
                   (Γ₁ := [.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' τ',
                     Network.substPNamesTy sigR.params eff.params sigR.argType])

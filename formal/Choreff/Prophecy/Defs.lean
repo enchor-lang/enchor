@@ -207,15 +207,13 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
   -- (premises mirror `Network.TypedN.handle` / `TypedEC.handle`)
   | handleEff (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
               (C : Context) (P_ret : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
-              (qs : List PName) (sig : Network.EffSig) :
+              (sig : Network.EffSig) :
       sig ∈ F →
       sig.name = eff.name →
-      sig.params = qs →
-      eff.params.length = qs.length →
+      eff.params.length = sig.params.length →
       eff.params.Nodup →
-      tx = Network.substPNamesTy qs eff.params sig.argType →
-      tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē₂ τ₂ →
-      eff.params.toFinset ⊆ Θ →
+      tx = Network.substPNamesTy sig.params eff.params sig.argType →
+      tk = .arrow (Network.substPNamesTy sig.params eff.params sig.retType) ē₂ τ₂ →
       TypedContext F D Θ (tk :: tx :: Γ) C τ₁ ē₁ τ₂ ē₂ →
       Network.TypedN F D Θ (tr :: Γ) P_ret τ₂ ē₂ →
       Network.TypedN F D Θ Γ P' tr (eff :: ē₂) →
@@ -225,15 +223,13 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
   -- handle P' with { eff ↦ λ(x,k). P_eff, return ↦ λx. • }
   | handleRet (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
               (P_eff : Proc) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
-              (qs : List PName) (sig : Network.EffSig) :
+              (sig : Network.EffSig) :
       sig ∈ F →
       sig.name = eff.name →
-      sig.params = qs →
-      eff.params.length = qs.length →
+      eff.params.length = sig.params.length →
       eff.params.Nodup →
-      tx = Network.substPNamesTy qs eff.params sig.argType →
-      tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē₂ τ₂ →
-      eff.params.toFinset ⊆ Θ →
+      tx = Network.substPNamesTy sig.params eff.params sig.argType →
+      tk = .arrow (Network.substPNamesTy sig.params eff.params sig.retType) ē₂ τ₂ →
       Network.TypedN F D Θ (tk :: tx :: Γ) P_eff τ₂ ē₂ →
       TypedContext F D Θ (tr :: Γ) C τ₁ ē₁ τ₂ ē₂ →
       Network.TypedN F D Θ Γ P' tr (eff :: ē₂) →
@@ -266,6 +262,38 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
       Network.EffSet.Sub Θ ē₂ ē₂' →
       TypedContext F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
       TypedContext F D Θ Γ C τ₁' ē₁' τ₂' ē₂'
+
+/-- `TypedContext.handleEff` with the signature's parameters named `qs`. -/
+theorem TypedContext.handleEff_qs {F : List Network.EffSig} {D : List Network.ProcDef}
+    {Θ : Network.PCtx} (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
+    (C : Context) (P_ret : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) (qs : List PName)
+    (sig : Network.EffSig) (hSig : sig ∈ F) (hName : sig.name = eff.name)
+    (hSigPs : sig.params = qs) (hLen : eff.params.length = qs.length) (hNodup : eff.params.Nodup)
+    (hTx : tx = Network.substPNamesTy qs eff.params sig.argType)
+    (hTk : tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē₂ τ₂)
+    (hC : TypedContext F D Θ (tk :: tx :: Γ) C τ₁ ē₁ τ₂ ē₂)
+    (hRet : Network.TypedN F D Θ (tr :: Γ) P_ret τ₂ ē₂)
+    (hP' : Network.TypedN F D Θ Γ P' tr (eff :: ē₂)) :
+    TypedContext F D Θ Γ (.handle P' (.handler eff tx tk C tr P_ret)) τ₁ ē₁ τ₂ ē₂ := by
+  subst hSigPs
+  exact .handleEff Γ P' eff tx tk tr C P_ret τ₁ τ₂ ē₁ ē₂ sig hSig hName hLen hNodup hTx hTk
+    hC hRet hP'
+
+/-- `TypedContext.handleRet` with the signature's parameters named `qs`. -/
+theorem TypedContext.handleRet_qs {F : List Network.EffSig} {D : List Network.ProcDef}
+    {Θ : Network.PCtx} (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
+    (P_eff : Proc) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) (qs : List PName)
+    (sig : Network.EffSig) (hSig : sig ∈ F) (hName : sig.name = eff.name)
+    (hSigPs : sig.params = qs) (hLen : eff.params.length = qs.length) (hNodup : eff.params.Nodup)
+    (hTx : tx = Network.substPNamesTy qs eff.params sig.argType)
+    (hTk : tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē₂ τ₂)
+    (hEff : Network.TypedN F D Θ (tk :: tx :: Γ) P_eff τ₂ ē₂)
+    (hC : TypedContext F D Θ (tr :: Γ) C τ₁ ē₁ τ₂ ē₂)
+    (hP' : Network.TypedN F D Θ Γ P' tr (eff :: ē₂)) :
+    TypedContext F D Θ Γ (.handle P' (.return_ eff tx tk P_eff tr C)) τ₁ ē₁ τ₂ ē₂ := by
+  subst hSigPs
+  exact .handleRet Γ P' eff tx tk tr P_eff C τ₁ τ₂ ē₁ ē₂ sig hSig hName hLen hNodup hTx hTk
+    hEff hC hP'
 
 end Choreff.Network
 

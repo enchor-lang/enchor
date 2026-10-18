@@ -113,6 +113,12 @@ related only to itself: `TySub.bot_left`/`_right`), `WFEffSigs`, `WFProcDefs`.  
 types `P₁ P₂ : ⊥` from `P₁ : ⊥`, `P₂ : ⊥`; under pn-tight typing a projected application whose
 function is `⊥` always has argument and result `⊥`, so no arrow type has `⊥` as a value.
 `TypedEC`, `Network.TypedContext`, `ParRed` and `ParRedInt` carry matching `…Bot` constructors.
+`TypedN.handle` refers to the signature's parameters as `sig.params` and has no premise
+`p̄ ⊆ Θ`: it follows from the body's typing (`TypedN.handle_params_subset`, needs
+`WFEffSigs`/`WFProcDefs`).  The mirrors `TypedContext.handleEff`/`handleRet`, `ParRed.handle`
+and `ParRedInt.handle` match it; `Network.TypedEC.handle` drops `qs` too but keeps `p̄ ⊆ Θ`,
+since its hole (the handled body) carries no typing to derive it from.  Each has a
+`…_qs` helper constructor taking the parameters as `qs` (with `sig.params = qs`).
 
 **Semantics.lean.**  `EvalCtx := List Frame` (`appL`, `appR`, `ite`, `handle`, `raise`; no
 answering contexts).  `ProcRed D P lbl P'` (labels `PLabel`: `.sendL`, `.recvL`, `.selectL`,

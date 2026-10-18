@@ -84,16 +84,16 @@ lemma TypedN.weaken_general
   | call Γ'' f ps qs τ' ē' body hDef hLen hNodup hIn =>
       simp only [shiftProc]
       exact TypedN.call Θ (Γ' ++ Δ ++ Γ) f ps qs τ' ē' body hDef hLen hNodup hIn
-  | handle Γ'' qs P0 h τ' ē' sig hSig hName hSigPs hLen hNodup hEffTy hContTy hSub
-      hEffBody hRetBody hP ihEffBody ihRetBody ihP =>
+  | handle Γ'' P0 h τ' ē' sig hSig hName hLen hNodup hEffTy hContTy hEffBody hRetBody hP ihEffBody ihRetBody ihP =>
+      generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
       simp only [shiftProc]
       cases h with
       | mk eff tx tk body_eff tr body_ret =>
         simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
-          Handler.effBody, Handler.retBody] at hEffTy hContTy hSub hEffBody hRetBody hP
-        refine TypedN.handle Θ (Γ' ++ Δ ++ Γ) qs (shiftProc Γ'.length Δ.length P0)
+          Handler.effBody, Handler.retBody] at hEffTy hContTy hEffBody hRetBody hP
+        refine TypedN.handle_qs Θ (Γ' ++ Δ ++ Γ) qs (shiftProc Γ'.length Δ.length P0)
           (shiftHandler Γ'.length Δ.length (.mk eff tx tk body_eff tr body_ret))
-          τ' ē' sig hSig hName hSigPs hLen hNodup ?_ ?_ hSub ?_ ?_ (ihP Γ' hΓ)
+          τ' ē' sig hSig hName hSigPs hLen hNodup ?_ ?_ ?_ ?_ (ihP Γ' hΓ)
         · simpa [shiftHandler] using hEffTy
         · simpa [shiftHandler] using hContTy
         · have := ihEffBody (tk :: tx :: Γ')
@@ -148,14 +148,14 @@ lemma TypedEC.weaken
       exact TypedEC.ite _ (shiftProc 0 Δ.length Pt) (shiftProc 0 Δ.length Pe) τ2' τresult ē ēresult
         (TypedN.weaken_general F D Θ Γ Δ [] Pt τ2' ē (by simpa using hPt))
         (TypedN.weaken_general F D Θ Γ Δ [] Pe τ2' ē (by simpa using hPe)) ihRest
-  | handle rest h τ2' τresult ē ēresult qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
-      hSub hPnRet hEffBody hRetBody hRestT ihRest =>
+  | handle rest h τ2' τresult ē ēresult sig hSig hName hLen hNodup hEffTy hContTy hSub hPnRet hEffBody hRetBody hRestT ihRest =>
+      generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
       simp only [List.map_cons, shiftFrame]
       cases h with
       | mk eff tx tk body_eff tr body_ret =>
         simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
           Handler.effBody, Handler.retBody] at hEffTy hContTy hSub hEffBody hRetBody
-        refine TypedEC.handle (rest.map (shiftFrame 0 Δ.length))
+        refine TypedEC.handle_qs (rest.map (shiftFrame 0 Δ.length))
           (.mk eff tx tk (shiftProc 2 Δ.length body_eff) tr (shiftProc 1 Δ.length body_ret))
           τ2' τresult ē ēresult qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy hSub
           (by simpa [Handler.retVarTy] using hPnRet) ?_ ?_ ihRest

@@ -143,8 +143,9 @@ lemma TypedN.substPNames
       rw [substPNamesTy_comm qs ps qs' ps' hLen' τ' hpnTy',
           substPNamesEffSet_comm qs ps qs' ps' hLen' ē' hpnEff']
       exact hCall
-  | handle Γ qs' P0 h τ ē sig hSig hName hSigPs hLen' hNodup' hEffTy hContTy hSubΘ hEffBody
-      hRetBody hP0 ihEffBody ihRetBody ihP0 =>
+  | handle Γ P0 h τ ē sig hSig hName hLen' hNodup' hEffTy hContTy hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
+      generalize hSigPs : sig.params = qs' at hLen' hEffTy hContTy
+      have hSubΘ := TypedN.handle_params_subset hWFF hWFD hP0
       obtain ⟨_, hArgPn, hRetPn⟩ := hWFF.2 sig hSig
       obtain ⟨eff, tx, tk, body_eff, tr, body_ret⟩ := h
       simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.effBody,
@@ -169,9 +170,7 @@ lemma TypedN.substPNames
         rw [hContTy]
         simp only [substPNamesTy]
         rw [substPNamesTy_comm qs ps qs' eff.params hLen' sig.retType (hSigPs ▸ hRetPn)]
-      have hSubΘ' : (eff.params.map (substPName qs ps)).toFinset ⊆ Θ.image (substPName qs ps) := by
-        rw [hmap]; exact Finset.image_subset_image hSubΘ
-      exact TypedN.handle (F := F) (D := D) _ _ qs' (substPNamesProc qs ps P0)
+      exact TypedN.handle_qs (F := F) (D := D) _ _ qs' (substPNamesProc qs ps P0)
         (Handler.mk (substPNamesEffect qs ps eff) (substPNamesTy qs ps tx)
           (substPNamesTy qs ps tk) (substPNamesProc qs ps body_eff) (substPNamesTy qs ps tr)
           (substPNamesProc qs ps body_ret))
@@ -183,7 +182,6 @@ lemma TypedN.substPNames
         (by simpa only [Handler.eff, substPNamesEffect] using hNodup'')
         (by simpa only [Handler.effVarTy] using hEffTy')
         (by simpa only [Handler.contVarTy] using hContTy')
-        (by simpa only [Handler.eff, substPNamesEffect] using hSubΘ')
         (by simpa only [Handler.contVarTy, Handler.effVarTy, Handler.effBody] using ihEffBody)
         (by simpa only [Handler.retVarTy, Handler.retBody] using ihRetBody)
         (by simpa only [Handler.retVarTy] using ihP0)

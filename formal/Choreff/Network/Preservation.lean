@@ -90,11 +90,11 @@ lemma TypedN.pHandle_continuation
     cases h with
     | mk eff tx tk body_eff tr body_ret =>
       simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
-        Handler.effBody, Handler.retBody] at hEffTy hContTy hSubΘ hEffBody hRetBody hHole'
-      refine TypedN.handle Θ (contParamTy :: Γ) sig.params
+        Handler.effBody, Handler.retBody] at hEffTy hContTy hEffBody hRetBody hHole'
+      refine TypedN.handle_qs Θ (contParamTy :: Γ) sig.params
         ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
         (.mk eff tx tk (shiftProc 2 1 body_eff) tr (shiftProc 1 1 body_ret)) τ0 ē0 sig
-        hSigF hSigName rfl hLen' hNodup hEffTy hContTy hSubΘ ?_ ?_ hHole'
+        hSigF hSigName rfl hLen' hNodup hEffTy hContTy ?_ ?_ hHole'
       · simpa using TypedN.weaken_general F D Θ Γ [contParamTy] [tk, tx] body_eff τ0 ē0
           (by simpa using hEffBody)
       · simpa using TypedN.weaken_general F D Θ Γ [contParamTy] [tr] body_ret τ0 ē0

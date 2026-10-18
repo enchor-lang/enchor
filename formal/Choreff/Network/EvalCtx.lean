@@ -60,7 +60,7 @@ lemma TypedEC.effSet {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCt
       rcases ih e he with h1 | h2
       · exact Or.inl h1
       · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
-  | handle rest hd _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
+  | handle rest hd _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
       intro e he
       rcases List.mem_cons.mp he with rfl | he'
       · exact Or.inr (by simp [EvalCtx.boundHandlers])
@@ -113,14 +113,14 @@ lemma TypedEC.weaken_general {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
       exact .ite _ _ _ τ2' τr ē ēr
         (TypedN.weaken_general F D Θ Γ Δ Γ₁ Pt τ2' ē hPt)
         (TypedN.weaken_general F D Θ Γ Δ Γ₁ Pe τ2' ē hPe) (ih Γ₁ rfl)
-  | handle rest hd τ2' τr ē ēr qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
-      hSubΘ hPnRet hEffBody hRetBody hRest ih =>
+  | handle rest hd τ2' τr ē ēr sig hSig hName hLen hNodup hEffTy hContTy hSubΘ hPnRet hEffBody hRetBody hRest ih =>
+      generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
       subst hΓ
       cases hd with
       | mk eff tx tk be tr br =>
         simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
           Handler.effBody, Handler.retBody] at *
-        refine .handle _ (Handler.mk eff tx tk (shiftProc (Γ₁.length + 2) Δ.length be) tr
+        refine .handle_qs _ (Handler.mk eff tx tk (shiftProc (Γ₁.length + 2) Δ.length be) tr
             (shiftProc (Γ₁.length + 1) Δ.length br)) τ2' τr ē ēr qs sig
           hSig hName hSigPs hLen hNodup ?_ ?_ hSubΘ (by simpa [Handler.retVarTy] using hPnRet) ?_ ?_ (ih Γ₁ rfl)
         · simpa [Handler.effVarTy] using hEffTy
@@ -431,14 +431,14 @@ lemma TypedEC.subst {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
       exact .ite _ _ _ τ2' τr ē ēr
         (TypedN.subst_general F D Θ Γ₁ Γ Pt v τ2' τ₂ ē ē₂ hPt hv)
         (TypedN.subst_general F D Θ Γ₁ Γ Pe v τ2' τ₂ ē ē₂ hPe hv) (ih rfl)
-  | handle rest hd τ2' τr ē ēr qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
-      hSubΘ hPnRet hEffBody hRetBody hRest ih =>
+  | handle rest hd τ2' τr ē ēr sig hSig hName hLen hNodup hEffTy hContTy hSubΘ hPnRet hEffBody hRetBody hRest ih =>
+      generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
       subst hΓ
       cases hd with
       | mk eff tx tk be tr br =>
         simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.retVarTy,
           Handler.effBody, Handler.retBody] at *
-        refine .handle _ (Handler.mk eff tx tk (substProc (Γ₁.length + 2) v be) tr
+        refine .handle_qs _ (Handler.mk eff tx tk (substProc (Γ₁.length + 2) v be) tr
             (substProc (Γ₁.length + 1) v br)) τ2' τr ē ēr qs sig
           hSig hName hSigPs hLen hNodup ?_ ?_ hSubΘ (by simpa [Handler.retVarTy] using hPnRet) ?_ ?_ (ih rfl)
         · simpa [Handler.effVarTy] using hEffTy

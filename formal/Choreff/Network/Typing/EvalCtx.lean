@@ -73,7 +73,7 @@ lemma TypedN.decompose_fill
             TypedEC.sub rest τ_mid τ τ0 τ ē_mid ē ē0 ē hSub (TySub.refl Θ τ hPnOrig.1)
               hESub ⟨List.Subset.refl _, hPnOrig.2⟩ hRest
           have hPnRet := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ M h.retVarTy (h.eff :: ē0) hM').1
-          exact ⟨h.retVarTy, h.eff :: ē0, TypedEC.handle rest h τ0 τ ē0 ē qs sig
+          exact ⟨h.retVarTy, h.eff :: ē0, TypedEC.handle_qs rest h τ0 τ ē0 ē qs sig
             hSig hName hSigPs hLen hNodup hEffTy hContTy hSubΘ hPnRet hEffBody hRetBody hRest',
             hM'⟩
 
@@ -114,12 +114,12 @@ lemma TypedEC.fill_typed
       intro M hM
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
       exact ihRest (.ite M Pt Pe) (TypedN.ite Θ Γ M Pt Pe τ2' ē hM hPt hPe)
-  | handle rest h τ2' τresult ē ēresult qs sig hSig hName hSigPs hLen hNodup hEffTy hContTy
-      hSub _ hEffBody hRetBody hRestT ihRest =>
+  | handle rest h τ2' τresult ē ēresult sig hSig hName hLen hNodup hEffTy hContTy hSub _ hEffBody hRetBody hRestT ihRest =>
+      generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
       intro M hM
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
-      exact ihRest (.handle M h) (TypedN.handle Θ Γ qs M h τ2' ē sig hSig hName hSigPs hLen
-        hNodup hEffTy hContTy hSub hEffBody hRetBody hM)
+      exact ihRest (.handle M h) (TypedN.handle_qs Θ Γ qs M h τ2' ē sig hSig hName hSigPs hLen
+        hNodup hEffTy hContTy hEffBody hRetBody hM)
   | raise rest τresult ēresult sig eff hSig hName hLen hNodup hPs hRest ihRest =>
       intro M hM
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
@@ -190,10 +190,10 @@ lemma TypedN.mono_pctx
       exact TypedN.fix _ _ _ _ _ _ (ihBody Θ' hSub) (hPn.trans hSub)
   | call Γ f ps qs τ ē body hDef hLen hNodup hInΘ =>
       exact TypedN.call _ _ f ps qs τ ē body hDef hLen hNodup (fun p hp => hSub (hInΘ p hp))
-  | handle Γ qs P0 h τ ē sig hSig hName hSigPs hLen hNodup hEffTy hContTy hSubΘ hEffBody hRetBody
-      hP0 ihEffBody ihRetBody ihP0 =>
-      exact TypedN.handle _ _ qs P0 h τ ē sig hSig hName hSigPs hLen hNodup hEffTy hContTy
-        (hSubΘ.trans hSub) (ihEffBody Θ' hSub) (ihRetBody Θ' hSub) (ihP0 Θ' hSub)
+  | handle Γ P0 h τ ē sig hSig hName hLen hNodup hEffTy hContTy hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
+      generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
+      exact TypedN.handle_qs _ _ qs P0 h τ ē sig hSig hName hSigPs hLen hNodup hEffTy hContTy
+        (ihEffBody Θ' hSub) (ihRetBody Θ' hSub) (ihP0 Θ' hSub)
   | raise Γ sig eff v hSig hName hLen hNodup hPsΘ hv ihv =>
       exact TypedN.raise _ _ sig eff v hSig hName hLen hNodup (hPsΘ.trans hSub)
         (ihv Θ' hSub)

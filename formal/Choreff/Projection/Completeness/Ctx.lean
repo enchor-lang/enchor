@@ -94,7 +94,7 @@ theorem proj_handle_frame_typedEC
           have hPnRet := Network.TypedN.pn_subset_pctx _ _ hWFFn hWFDn _ _ _ _ _ hRetBody
           have hPnP := Network.TypedN.pn_subset_pctx _ _ hWFFn hWFDn _ _ _ _ _ hP
           have hPnOut := Network.TypedN.pn_subset_pctx _ _ hWFFn hWFDn _ _ _ _ _ hNT
-          have hEC := Network.TypedEC.handle [] (.mk eff' (projTy tx p) (projTy tk p) bodyEff
+          have hEC := Network.TypedEC.handle_qs [] (.mk eff' (projTy tx p) (projTy tk p) bodyEff
               (projTy tr p) bodyRet) (projTy t p) (projTy t p)
             (projEffSet ē₀ p) (projEffSet ē₀ p) qs sig hSig hName hPs hLen hNodup hEffTy
             hContTy

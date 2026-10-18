@@ -91,18 +91,18 @@ theorem typedDegCtx_weaken
       exact .ifElse _ _ _ _ _ _ _ _
         (Network.TypedN.weaken_general FSig D Θ Γ Δ Γ₁ P' _ e' hP')
         (Network.TypedN.weaken_general FSig D Θ Γ Δ Γ₁ P1 t' e' hP1) (ih rfl)
-  | handleEff Γ' P' eff tx tk tr C P_ret _ t' _ e' qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ _ hRet hP'T ih =>
+  | handleEff Γ' P' eff tx tk tr C P_ret _ t' _ e' sig hSig hName hLen hNodup hTx hTk _ hRet hP'T ih =>
+      generalize hSigPs : sig.params = qs at hLen hTx hTk
       subst hΓ
-      refine .handleEff _ _ eff tx tk tr _ _ _ _ _ _ qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ (ih (Γ₁ := tk :: tx :: Γ₁) rfl) ?_ ?_
+      refine .handleEff_qs _ _ eff tx tk tr _ _ _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk (ih (Γ₁ := tk :: tx :: Γ₁) rfl) ?_ ?_
       · exact Network.TypedN.weaken_general FSig D Θ Γ Δ (tr :: Γ₁) P_ret t' e' hRet
       · exact Network.TypedN.weaken_general FSig D Θ Γ Δ Γ₁ P' tr (eff :: e') hP'T
-  | handleRet Γ' P' eff tx tk tr P_eff C _ t' _ e' qs sig
-      hSig hName hSigPs hLen hNodup hTx hTk hΘ hEff _ hP'T ih =>
+  | handleRet Γ' P' eff tx tk tr P_eff C _ t' _ e' sig hSig hName hLen hNodup hTx hTk hEff _ hP'T ih =>
+      generalize hSigPs : sig.params = qs at hLen hTx hTk
       subst hΓ
-      refine .handleRet _ _ eff tx tk tr _ _ _ _ _ _ qs sig
-        hSig hName hSigPs hLen hNodup hTx hTk hΘ ?_ (ih (Γ₁ := tr :: Γ₁) rfl) ?_
+      refine .handleRet_qs _ _ eff tx tk tr _ _ _ _ _ _ qs sig
+        hSig hName hSigPs hLen hNodup hTx hTk ?_ (ih (Γ₁ := tr :: Γ₁) rfl) ?_
       · exact Network.TypedN.weaken_general FSig D Θ Γ Δ (tk :: tx :: Γ₁) P_eff t' e' hEff
       · exact Network.TypedN.weaken_general FSig D Θ Γ Δ Γ₁ P' tr (eff :: e') hP'T
   | fix Γ' t τ' ē' C _ _ _ hPn ih =>
@@ -612,8 +612,9 @@ theorem sub_prophecy_aux
       exact ProphecyProcRedStar.under hWFF hWFD (O := .fix (.arrow ta ēa ta') ta .hole)
         (.fix (Γ₁ ++ Γ) ta ta' ēa .hole ta' ēa (.hole _ ta' ēa) hPn)
         (ih (Γ₁ := ta :: .arrow ta ēa ta' :: Γ₁) rfl).1
-  | handle Γ' qs P0 hd ta ēa sig hSig hName hSigPs hLen hNodup hTx hTk hΘ
-      hEffBody hRetBody hP0 ihEff ihRet ih0 =>
+  | handle Γ' P0 hd ta ēa sig hSig hName hLen hNodup hTx hTk hEffBody hRetBody hP0 ihEff ihRet ih0 =>
+      generalize hSigPs : sig.params = qs at hLen hTx hTk
+      have hΘ := Network.TypedN.handle_params_subset hWFF hWFD hP0
       refine ⟨?_, fun _ _ hEqO => by cases hEqO⟩
       subst hΓ
       cases hd with
@@ -637,7 +638,7 @@ theorem sub_prophecy_aux
             (O := .frame (.handle (Network.Handler.mk eff tx tk
               (substProc (Γ₁.length + 2) v be) tr (substProc (Γ₁.length + 1) v br))) .hole)
             (.frame (Γ₁ ++ Γ) _ .hole _ _ _ _ _ _ (.hole _ tr (eff :: ēa))
-              (.handle [] _ ta ta ēa ēa qs sig hSig (by simpa) hSigPs (by simpa) (by simpa)
+              (.handle_qs [] _ ta ta ēa ēa qs sig hSig (by simpa) hSigPs (by simpa) (by simpa)
                 (by simpa using hTx) (by simpa using hTk) (by simpa)
                 (by simpa [Network.Handler.retVarTy] using hPnTr) (by simpa using hEffv)
                 (by simpa using hRetv) (.empty ta ēa hPnH.1 hPnH.2)))
@@ -646,17 +647,17 @@ theorem sub_prophecy_aux
             (ProphecyProcRedStar.under hWFF hWFD
               (O := .handle (substProc Γ₁.length v' P0)
                 (.handler eff tx tk .hole tr (substProc (Γ₁.length + 1) v br)))
-              (.handleEff (Γ₁ ++ Γ) _ eff tx tk tr .hole _ ta ta ēa ēa qs sig
+              (.handleEff_qs (Γ₁ ++ Γ) _ eff tx tk tr .hole _ ta ta ēa ēa qs sig
                 hSig (by simpa) hSigPs (by simpa) (by simpa) (by simpa using hTx)
-                (by simpa using hTk) (by simpa) (.hole _ ta ēa) (by simpa using hRetv)
+                (by simpa using hTk) (.hole _ ta ēa) (by simpa using hRetv)
                 (by simpa using hP0v'))
               (ihEff (Γ₁ := tk :: tx :: Γ₁) rfl).1)
             (ProphecyProcRedStar.under hWFF hWFD
               (O := .handle (substProc Γ₁.length v' P0)
                 (.return_ eff tx tk (substProc (Γ₁.length + 2) v' be) tr .hole))
-              (.handleRet (Γ₁ ++ Γ) _ eff tx tk tr _ .hole ta ta ēa ēa qs sig
+              (.handleRet_qs (Γ₁ ++ Γ) _ eff tx tk tr _ .hole ta ta ēa ēa qs sig
                 hSig (by simpa) hSigPs (by simpa) (by simpa) (by simpa using hTx)
-                (by simpa using hTk) (by simpa) (by simpa using hEffv') (.hole _ ta ēa)
+                (by simpa using hTk) (by simpa using hEffv') (.hole _ ta ēa)
                 (by simpa using hP0v'))
               (ihRet (Γ₁ := tr :: Γ₁) rfl).1))
   | sub Γ' P0 t1 t2 e1 e2 hInner hTySub hEffSub ih =>

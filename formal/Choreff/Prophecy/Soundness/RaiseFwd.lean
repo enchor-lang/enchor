@@ -280,8 +280,8 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         exact .ite _ _ _ _ _ _ _ τ' ē' (hcont τret hFill)
           (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD h1)
           (by simpa using ParRed.shift (Γ₁ := []) (Δ := [τret]) hWFD h2)
-  | handle Γ' qs Pb Pb' eff' tx tk tr eb eb' rb rb' τ' ē' sig' hSig' hName' hPs hLen hNodup
-      hTx hTk hΘ hEff hRet hBody _ _ ihBody =>
+  | handle Γ' Pb Pb' eff' tx tk tr eb eb' rb rb' τ' ē' sig' hSig' hName' hLen hNodup hTx hTk hEff hRet hBody _ _ ihBody =>
+      generalize hPs : sig'.params = qs at hLen hTx hTk
       subst hΓ
       intro ctx v hEq hNB
       obtain ⟨ctx₁, rfl, hPb⟩ := Network.EvalCtx.fill_raise_handle_shape hEq.symm
@@ -300,8 +300,8 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
           Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
         simp only [Network.shiftFrame, Network.Frame.fill, Network.shiftHandler]
-        exact .handle _ qs _ _ eff' tx tk tr _ _ _ _ τ' ē' sig'
-          hSig' hName' hPs hLen hNodup hTx hTk hΘ
+        exact .handle_qs _ qs _ _ eff' tx tk tr _ _ _ _ τ' ē' sig'
+          hSig' hName' hPs hLen hNodup hTx hTk
           (by simpa using ParRed.shift (Γ₁ := [tk, tx]) (Δ := [τret]) hWFD hEff)
           (by simpa using ParRed.shift (Γ₁ := [tr]) (Δ := [τret]) hWFD hRet)
           (hcont τret hFill)
@@ -658,7 +658,6 @@ theorem star_handle (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (hLen : eff.params.length = qs.length) (hNodup : eff.params.Nodup)
     (hTx : tx = Network.substPNamesTy qs eff.params sig.argType)
     (hTk : tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē t)
-    (hΘ : eff.params.toFinset ⊆ Θ)
     (hB : ProphecyProcRedStar FSig D Θ Γ tr (eff :: ē) Pb Pb')
     (hE : ProphecyProcRedStar FSig D Θ (tk :: tx :: Γ) t ē eb eb')
     (hR : ProphecyProcRedStar FSig D Θ (tr :: Γ) t ē rb rb')
@@ -667,29 +666,30 @@ theorem star_handle (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (hTrb : TypedN FSig D Θ (tr :: Γ) rb t ē) :
     ProphecyProcRedStar FSig D Θ Γ t ē
       (.handle Pb (.mk eff tx tk eb tr rb)) (.handle Pb' (.mk eff tx tk eb' tr rb')) := by
+  have hΘ := Network.TypedN.handle_params_subset hWFF hWFD hTb
   have hTb' := preservation_prophecy_star hWFF hWFD hB hTb
   have hTeb' := preservation_prophecy_star hWFF hWFD hE hTeb
   have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ t ē
-    (Network.TypedN.handle Θ Γ qs Pb (.mk eff tx tk eb tr rb) t ē sig
-      hSig hName hPs hLen hNodup hTx hTk hΘ hTeb hTrb hTb)
+    (Network.TypedN.handle_qs Θ Γ qs Pb (.mk eff tx tk eb tr rb) t ē sig
+      hSig hName hPs hLen hNodup hTx hTk hTeb hTrb hTb)
   have hPnRet : Network.pnTy tr ⊆ Θ :=
     (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ tr (eff :: ē) hTb).1
   have s1 := ProphecyProcRedStar.under hWFF hWFD
     (.frame (.handle (.mk eff tx tk eb tr rb)) .hole)
     (.frame Γ (Network.Frame.handle (.mk eff tx tk eb tr rb)) .hole _ _ _ _ _ _
       (.hole _ _ _)
-      (Network.TypedEC.handle [] (.mk eff tx tk eb tr rb) t t ē ē qs sig
+      (Network.TypedEC.handle_qs [] (.mk eff tx tk eb tr rb) t t ē ē qs sig
         hSig hName hPs hLen hNodup hTx hTk hΘ hPnRet hTeb hTrb (.empty _ _ hPn.1 hPn.2)))
     (by simpa [Network.Context.tyCtx] using hB)
   have s2 := ProphecyProcRedStar.under hWFF hWFD
     (.handle Pb' (.handler eff tx tk .hole tr rb))
-    (.handleEff Γ Pb' eff tx tk tr .hole rb t t ē ē qs sig
-      hSig hName hPs hLen hNodup hTx hTk hΘ (.hole _ _ _) hTrb hTb')
+    (.handleEff_qs Γ Pb' eff tx tk tr .hole rb t t ē ē qs sig
+      hSig hName hPs hLen hNodup hTx hTk (.hole _ _ _) hTrb hTb')
     (by simpa [Network.Context.tyCtx] using hE)
   have s3 := ProphecyProcRedStar.under hWFF hWFD
     (.handle Pb' (.return_ eff tx tk eb' tr .hole))
-    (.handleRet Γ Pb' eff tx tk tr eb' .hole t t ē ē qs sig
-      hSig hName hPs hLen hNodup hTx hTk hΘ hTeb' (.hole _ _ _) hTb')
+    (.handleRet_qs Γ Pb' eff tx tk tr eb' .hole t t ē ē qs sig
+      hSig hName hPs hLen hNodup hTx hTk hTeb' (.hole _ _ _) hTb')
     (by simpa [Network.Context.tyCtx] using hR)
   have s1' : ProphecyProcRedStar FSig D Θ Γ t ē
       (.handle Pb (.mk eff tx tk eb tr rb)) (.handle Pb' (.mk eff tx tk eb tr rb)) := by

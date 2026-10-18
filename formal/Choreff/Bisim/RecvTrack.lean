@@ -190,8 +190,7 @@ theorem ParRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             obtain ⟨ctx', h'⟩ := ihc rest rfl
             exact ⟨ctx' ++ [.ite P1' P2'], by rw [Network.EvalCtx.fill_snoc, h']; rfl⟩
         | _ => simp [Network.Frame.fill] at hP
-  | handle Γ' qs Pb Pb' eff tx tk tr eb eb' rb rb' t ē' sig
-      _ _ _ _ _ _ _ _ _ _ _ _ _ ihBody =>
+  | handle Γ' Pb Pb' eff tx tk tr eb eb' rb rb' t ē' sig _ _ _ _ _ _ _ _ _ _ _ ihBody =>
       intro ctx hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [recvRedex, Network.EvalCtx.fill_nil] at hP

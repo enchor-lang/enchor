@@ -460,15 +460,14 @@ theorem proj_type_preservation
         rw [hProjEffSetCons] at hMMono
         rw [hContVarTyEq, hEffVarTyEq] at hEffBodyMono
         rw [hEffVarTyEq, hContVarTyEq]
-        refine Network.TypedN.handle _ _ (qs.eraseIdx i) _ _ _ _ (projCEffSigAt sig i)
-          (projCEffSigAt_mem_projCEffSigs hSig i hSigLen) ?_ ?_ ?_ ?_ ?_ ?_ ?_ hEffBodyMono hRetBodyMono hMMono
+        refine Network.TypedN.handle_qs _ _ (qs.eraseIdx i) _ _ _ _ (projCEffSigAt sig i)
+          (projCEffSigAt_mem_projCEffSigs hSig i hSigLen) ?_ ?_ ?_ ?_ ?_ ?_ hEffBodyMono hRetBodyMono hMMono
         · simp only [Network.Handler.eff, projCEffSigAt, hName]
         · simp only [projCEffSigAt, hParams]
         · simp only [Network.Handler.eff]; exact hLenErase
         · simp only [Network.Handler.eff]; exact hNodup.eraseIdx i
         · simp only [Network.Handler.eff, Network.Handler.effVarTy]
         · simp only [Network.Handler.eff, Network.Handler.contVarTy]
-        · simp only [Network.Handler.eff]; exact hInΘ
     | handle_handler _ _ _ fixPoint hps _ hpnHandler hHandler =>
       cases hHandler with
       | mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hProjEff hProjRet hMerge =>
