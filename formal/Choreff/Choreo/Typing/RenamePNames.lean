@@ -359,20 +359,24 @@ end
 
 -- ─── pn-tight: the continuation annotation of a handler has no slack ─────────
 --
--- `TkTight Γ h` is `THandle`'s pn-tight premise: every process of `tk` is a parameter
--- or occurs in a clause, the effect clause measured with `k` at `tx` (as in `HSlack`).
--- Being a statement about `pn`, it is stable under renaming, weakening and (tight)
--- substitution, because all three leave `pn` alone (up to the renaming's image).
+-- `TkTight` (defined in `Choreo/Typing.lean`) is stable under renaming.
 
-def TkTight (Γ : TyCtx) (h : CHandler) : Prop :=
-  pnTy h.contVarTy ⊆ h.eff.params.toFinset ∪
-    pnChoreo (h.effVarTy :: h.effVarTy :: Γ) h.effBody ∪ pnChoreo (h.retVarTy :: Γ) h.retBody
+/-- Renaming commutes with taking the continuation stub. -/
+theorem CHandler.contStub_substPNames (qs ps : List PName) (h : CHandler) :
+    (substPNamesCHandler qs ps h).contStub = substPNamesTy qs ps h.contStub := by
+  cases h with
+  | mk eff tx tk be tr br =>
+    cases tk <;>
+      simp [CHandler.contStub, substPNamesCHandler, CHandler.contVarTy, CHandler.eff,
+        substPNamesTy, substPNamesEffSet, substPNamesEffect]
 
 theorem TkTight.rename {Γ : TyCtx} {h : CHandler} (qs ps : List PName) (hT : TkTight Γ h) :
     TkTight (Γ.map (substPNamesTy qs ps)) (substPNamesCHandler qs ps h) := by
+  unfold TkTight at hT ⊢
+  rw [CHandler.contStub_substPNames]
   cases h with
   | mk eff tx tk be tr br =>
-    simp only [TkTight, substPNamesCHandler, CHandler.contVarTy, CHandler.eff, CHandler.effVarTy,
+    simp only [substPNamesCHandler, CHandler.contVarTy, CHandler.eff, CHandler.effVarTy,
       CHandler.effBody, CHandler.retVarTy, CHandler.retBody] at hT ⊢
     rw [← List.map_cons, ← List.map_cons, pnChoreo_substPNames, ← List.map_cons,
       pnChoreo_substPNames, pnTy_substPNames]
@@ -493,7 +497,9 @@ lemma TypedC.substPNames
     exact .call (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       f (List.map (substPName qs ps) ps') qs' t ē body hDef
       (by simp [List.length_map, hLen']) hNodup' hPn'
-  | handle Θ Γ m h t ē qs' rs sig hSig hName hSigPs hLen' hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihEff ihRet ihm =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen' hNodup hT1 hTk hScope hEff hRet hm hTT ihEff ihRet ihm =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs' at hLen' hT1 hTk
     obtain ⟨_, hArgPn, hRetPn⟩ := hWFF.2 sig hSig
     have hTTr := TkTight.rename qs ps hTT
     obtain ⟨eff, var, cont, body, ret, body_ret⟩ := h
@@ -532,7 +538,7 @@ lemma TypedC.substPNames
         (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m)
         (substPNamesTy qs ps ret) (substPNamesEffect qs ps eff :: ē.map (substPNamesEffect qs ps)) :=
       ihm (Finset.Subset.trans hIn (Finset.Subset.trans hTkPn hΘ))
-    exact .handle _ _ _ _ _ _ _ _ sig hSig
+    exact .handle_qs _ _ _ _ _ _ _ _ sig hSig
       (by simp [substPNamesCHandler, substPNamesEffect, CHandler.eff, hName])
       hSigPs
       (by simp [substPNamesCHandler, substPNamesEffect, CHandler.eff, List.length_map, hLen'])

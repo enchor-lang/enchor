@@ -187,7 +187,7 @@ lemma val_baseat
     | baseat => exact ih hmv rfl
   | sel _ _ _ _ _ _ _ _ _ _ _ _ | app _ _ _ _ _ _ _ _ _ _ _ _
   | ite _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | letIn _ _ _ _ _ _ _ _ _ _ _
-  | call _ _ _ _ _ _ _ _ _ _ _ _ | handle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+  | call _ _ _ _ _ _ _ _ _ _ _ _ | handle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     cases hmv
 
 -- ─── Sharp effect erasure: erase from the row only, keeping the type ─────────
@@ -540,8 +540,9 @@ lemma ChoreoRed.preservation
     | _ => simp_all
   -- ── handle case ──────────────────────────────────────────────────────────────
   -- Applicable rules: handle (effect firing), return_ (return), commute (with .handle frame).
-  | handle Θ Γ m h t ē qs rs sig
-      hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihm ihEff ihRet =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm hTT ihm ihEff ihRet =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     generalize hEq : Choreo.handle m h = M_gen
     intro M' lbl hRed
     cases hRed with
@@ -656,7 +657,7 @@ lemma ChoreoRed.preservation
           rw [hSameEffVarTy] at hT1 hEff'
           rw [hSameRetVarTy] at hRet' hm'
           rw [hSameContVarTy] at hTk hEff' hRet'
-          have hHandle := TypedC.handle Θ (t_a :: Γ) m' (shiftCHandler 0 1 h) t ē qs rs sig
+          have hHandle := TypedC.handle_qs Θ (t_a :: Γ) m' (shiftCHandler 0 1 h) t ē qs rs sig
             hSig hName hSigPs hLen hNodup hT1 hTk (by rw [←hSameEff, ←hSameContVarTy]; exact hIn) (by rw [←hSameContVarTy]; exact hTkPn) hEff' hRet' hm' hTT'
             -- (TypedC.weaken_general F D Θ Γ [t'] t_a m2 t1 (h.eff :: ē) hm_a)
           exact TypedC.letIn (F := F) (D := D) Θ Γ t_a t m2_a (.handle m' (shiftCHandler 0 1 h)) ē hm_a' hHandle
@@ -665,7 +666,7 @@ lemma ChoreoRed.preservation
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill, shiftCHandler_zero]
           -- simp [pnChoreo] at hPn
           obtain ⟨hp, hq, hm'⟩ := TypedC.inv_sel hm
-          have hHandle := TypedC.handle Θ Γ m' h t ē qs rs sig
+          have hHandle := TypedC.handle_qs Θ Γ m' h t ē qs rs sig
             hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm' hTT
           exact TypedC.sel Θ Γ _ _ _ _ _ _ ((Finset.Subset.trans hIn hTkPn) hp) ((Finset.Subset.trans hIn hTkPn) hq) hHandle
       | _ => simp_all [Frame.fill]

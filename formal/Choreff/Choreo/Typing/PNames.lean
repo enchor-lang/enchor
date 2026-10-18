@@ -35,7 +35,9 @@ lemma well_typed_tyEffNodup_effSetNodup
     simp [WFProcDef] at hwf
     exact ⟨TyEffNodup.substPNames qs ps _ hNodup hLen hwf.2.2.2.1 hwf.2.2.2.2.2.1,
       effSetNodup_substPNames qs ps _ hNodup hLen hwf.2.2.2.2.1 hwf.2.2.2.2.2.2⟩
-  | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEffBody hRetBody hRest hTT ihEffBody ihRetBody ihm =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEffBody hRetBody hRest hTT ihEffBody ihRetBody ihm =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     have ihm := ihm hΓ
     exact ihRetBody (by simp; exact ⟨ihm.1, hΓ⟩)
   | raise Θ Γ sig eff v hSig hName hLen hNodup hPs hV ihV =>
@@ -99,7 +101,9 @@ lemma TypedC.pn_subset_pctx
       · simp only [pnChoreo]; exact hPn
       · exact Finset.Subset.trans (procsub_in_ty qs ps t hLen hPnT) hPn
       · exact Finset.Subset.trans (procsub_in_effrow qs ps ē hLen hPnE.1) hPn
-    | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEffBody hRetBody hRest hTT ihEffBody ihRetBody ihm =>
+    | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEffBody hRetBody hRest hTT ihEffBody ihRetBody ihm =>
+      obtain ⟨hIn, hTkPn⟩ := hScope
+      generalize hSigPs : sig.params = qs at hLen hT1 hTk
       cases h with
       | mk eff tx tk body_eff tr body_ret =>
         simp [CHandler.eff] at hIn hT1 ihRetBody ihm
@@ -238,7 +242,9 @@ lemma pnTy_sub_pnChoreo
     simp only [WFProcDef] at hwf
     simp only [pnChoreo]
     exact procsub_in_ty qs ps t hLen hwf.2.2.2.1
-  | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihEff ihRet ihm =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm hTT ihEff ihRet ihm =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     cases h with
     | mk eff tx tk be tr br =>
       simp only [pnChoreo, pnCHandler]
@@ -340,11 +346,12 @@ theorem TkTight.shift (F : List CEffSig) (D : List CProcDef) (Θ : PCtx)
     TkTight (Γ' ++ Δ ++ Γ) (shiftCHandler Γ'.length Δ.length h) := by
   cases h with
   | mk eff tx tk be tr br =>
-    have h1 := weakening_pn_choreo F D Θ Γ Δ (tx :: tx :: Γ') be
+    have h1 := weakening_pn_choreo F D Θ Γ Δ
+      ((CHandler.mk eff tx tk be tr br).contStub :: tx :: Γ') be
     have h2 := weakening_pn_choreo F D Θ Γ Δ (tr :: Γ') br
     simp only [List.cons_append, List.length_cons] at h1 h2
-    simp only [TkTight, shiftCHandler, CHandler.contVarTy, CHandler.eff, CHandler.effVarTy,
-      CHandler.effBody, CHandler.retVarTy, CHandler.retBody] at hT ⊢
+    simp only [TkTight, shiftCHandler, CHandler.contStub, CHandler.contVarTy, CHandler.eff,
+      CHandler.effVarTy, CHandler.effBody, CHandler.retVarTy, CHandler.retBody] at hT h1 ⊢
     rw [← h1, ← h2]; exact hT
 
 end Choreff.Choreo

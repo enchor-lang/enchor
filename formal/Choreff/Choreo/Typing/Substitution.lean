@@ -208,11 +208,12 @@ theorem TkTight.subst {Γ₁ Γ : TyCtx} {V : Val} {τ : Ty} (hTV : pnTy τ ⊆ 
     TkTight (Γ₁ ++ Γ) (substCHandler Γ₁.length V h) := by
   cases h with
   | mk eff tx tk be tr br =>
-    have h1 := varSub_pn_choreo_sup Γ V τ hTV (tx :: tx :: Γ₁) be
+    have h1 := varSub_pn_choreo_sup Γ V τ hTV
+      ((CHandler.mk eff tx tk be tr br).contStub :: tx :: Γ₁) be
     have h2 := varSub_pn_choreo_sup Γ V τ hTV (tr :: Γ₁) br
     simp only [List.cons_append, List.length_cons] at h1 h2
-    simp only [TkTight, substCHandler, CHandler.contVarTy, CHandler.eff, CHandler.effVarTy,
-      CHandler.effBody, CHandler.retVarTy, CHandler.retBody] at hT ⊢
+    simp only [TkTight, substCHandler, CHandler.contStub, CHandler.contVarTy, CHandler.eff,
+      CHandler.effVarTy, CHandler.effBody, CHandler.retVarTy, CHandler.retBody] at hT h1 ⊢
     exact hT.trans (Finset.union_subset_union (Finset.union_subset_union (Finset.Subset.refl _) h1) h2)
 
 -- TypedC.subst_general (Generalized Variable Substitution)
@@ -281,7 +282,9 @@ lemma TypedC.subst_general
       exact TypedC.letIn (F := F) (D := D) Θ (Γ₁ ++ Γ) t1 t2 (substChoreo Γ₁.length V m1) (substChoreo (Γ₁.length + 1) V m2) ē (ihm1 Γ₁ Γ hV h') (ihm2 (t1 :: Γ₁) Γ hV hΓ)
     | call Θ _ f ps' qs' t ē body hDef hLen hNodup hPn =>
       exact TypedC.call (F := F) (D := D) Θ (Γ₁ ++ Γ) f ps' qs' t ē body hDef hLen hNodup hPn
-    | handle Θ Γ' m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hT2 hTk hPn hEff hRet hm hTT ihEff ihRet ihm =>
+    | handle Θ Γ' m h t ē rs sig hSig hName hLen hNodup hT1 hT2 hScope hEff hRet hm hTT ihEff ihRet ihm =>
+      obtain ⟨hTk, hPn⟩ := hScope
+      generalize hSigPs : sig.params = qs at hLen hT1 hT2
       have hTT' := TkTight.subst (TypedC.pnVal_eq_pnTy hWFF hWFD hV).symm.subset (h' ▸ hTT)
       let tk := h.contVarTy
       let t' := h.retVarTy
@@ -290,7 +293,7 @@ lemma TypedC.subst_general
       have h2' : t' :: Γ₁ ++ τ₂ :: Γ = t' :: Γ' := by exact congrArg (t' :: ·) h'
       cases h with
       | mk eff tx tk' body_eff tr body_ret =>
-        exact TypedC.handle (F := F) (D := D) Θ (Γ₁ ++ Γ) (substChoreo Γ₁.length V m) (substCHandler Γ₁.length V (.mk eff _ _ _ _ _)) t ē qs rs sig hSig
+        exact TypedC.handle_qs (F := F) (D := D) Θ (Γ₁ ++ Γ) (substChoreo Γ₁.length V m) (substCHandler Γ₁.length V (.mk eff _ _ _ _ _)) t ē qs rs sig hSig
             hName hSigPs hLen hNodup hT1 hT2 hTk hPn
             (ihEff (tk :: t1 :: Γ₁) Γ hV h1') (ihRet (t' :: Γ₁) Γ hV h2')
             (ihm Γ₁ Γ hV h') hTT'

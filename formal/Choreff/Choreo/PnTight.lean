@@ -128,6 +128,40 @@ end
 -- `pnTy_sub_pnChoreo`, handler continuation annotations by `THandle`'s `TkTight`
 -- premise.  So `SpineTight`/`TightC` need never be established by re-tightening.
 
+/-- `THandle`'s tightness premise (`TkTight`, `k` measured at the stub `T₂ →_p̄^∅ T`)
+gives the same bound with `k` measured at `tx`, the form `HSlack` uses: the stub only adds
+`p̄`, `pn(T₂) ⊆ p̄` (well-formed signature), and `pn(T)`, which the return clause, of
+type `T`, already mentions. -/
+lemma TkTight.measured_at_tx (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    {h : CHandler} {sig : CEffSig} {qs rs : List PName} {Θ' : PCtx} {t : Ty} {ē : List Effect}
+    (hSig : sig ∈ F) (hSigPs : sig.params = qs) (hLen : h.eff.params.length = qs.length)
+    (hTk : h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t)
+    (hRet : TypedC F D Θ' (h.retVarTy :: Γ) h.retBody t ē) (hTT : TkTight Γ h) :
+    pnTy h.contVarTy ⊆ h.eff.params.toFinset ∪
+      pnChoreo (h.effVarTy :: h.effVarTy :: Γ) h.effBody ∪ pnChoreo (h.retVarTy :: Γ) h.retBody := by
+  have hStub : h.contStub = .arrow (substPNamesTy qs h.eff.params sig.retType) h.eff.params [] t := by
+    simp only [CHandler.contStub, hTk]
+  have hT2 : pnTy (substPNamesTy qs h.eff.params sig.retType) ⊆ h.eff.params.toFinset :=
+    procsub_in_ty qs h.eff.params sig.retType hLen (hSigPs ▸ (hWFF.2 sig hSig).2.2.1)
+  have hT : pnTy t ⊆ pnChoreo (h.retVarTy :: Γ) h.retBody := pnTy_sub_pnChoreo hWFF hWFD hRet
+  intro x hx
+  have hx' := hTT hx
+  simp only [Finset.mem_union] at hx' ⊢
+  rcases hx' with (hp | he) | hr
+  · exact Or.inl (Or.inl hp)
+  · have := pnChoreo_ctx_repl h.effVarTy h.contStub (h.effVarTy :: Γ) [] h.effBody
+      (by simpa using he)
+    simp only [List.nil_append, Finset.mem_union] at this
+    rcases this with he' | hs
+    · exact Or.inl (Or.inr he')
+    · rw [hStub] at hs
+      simp only [pnTy, pnEffSet, List.foldl, Finset.union_empty, Finset.mem_union] at hs
+      rcases hs with (hp | h2) | ht
+      · exact Or.inl (Or.inl hp)
+      · exact Or.inl (Or.inl (hT2 h2))
+      · exact Or.inr (hT ht)
+  · exact Or.inr hr
+
 lemma TypedC.spineTight (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (hM : TypedC F D Θ Γ M T ē) (r : PName) : SpineTight r Γ M := by
   induction hM with
@@ -137,10 +171,12 @@ lemma TypedC.spineTight (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
   | ite _ _ _ _ _ _ _ _ _ _ _ _ ih _ _ => simpa [SpineTight] using ih
   | letIn _ _ t1 _ m1 _ _ hm1 _ ih1 ih2 =>
       exact ⟨fun hr ht => hr (pnTy_sub_pnChoreo hWFF hWFD hm1 ht), ih1, ih2⟩
-  | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihEff ihRet ihm =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm hTT ihEff ihRet ihm =>
+      obtain ⟨hIn, hTkPn⟩ := hScope
+      generalize hSigPs : sig.params = qs at hLen hT1 hTk
       refine ⟨ihm, fun hs hr => ?_⟩
       obtain ⟨hps, hpe, hpr⟩ := hs
-      have := hTT hr
+      have := TkTight.measured_at_tx hWFF hWFD hSig hSigPs hLen hTk hRet hTT hr
       simp only [Finset.mem_union, List.mem_toFinset] at this
       rcases this with (h1 | h1) | h1
       · exact hps h1
@@ -159,7 +195,9 @@ lemma TypedC.tightC (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
   | ite _ _ _ _ _ _ _ _ _ _ _ _ ih ih1 ih2 => exact ⟨ih, ih1, ih2⟩
   | letIn _ _ t1 _ m1 _ _ hm1 _ ih1 ih2 =>
       exact ⟨fun hr ht => hr (pnTy_sub_pnChoreo hWFF hWFD hm1 ht), ih1, ih2⟩
-  | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihEff ihRet ihm =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm hTT ihEff ihRet ihm =>
+      obtain ⟨hIn, hTkPn⟩ := hScope
+      generalize hSigPs : sig.params = qs at hLen hT1 hTk
       cases h with
       | mk eff tx tk be tr br => exact ⟨ihm, ihEff, ihRet⟩
   | sub _ _ _ _ _ _ _ _ _ _ ih => exact ih

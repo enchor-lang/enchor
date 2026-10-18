@@ -135,6 +135,28 @@ theorem TyEffNodup.conv (Θ : PCtx) : ∀ {t1 t2}, TySub Θ t1 t2 → TyEffNodup
 
 end
 
+-- ─── The continuation stub of a handler ─────────────────────────────────────
+
+/-- The type at which [THandle]'s tightness premise measures the continuation `k` in the
+effect clause: the continuation type `T₂ →_r̄^ē T` with the handler's parameters as its
+participants and no latent effects, `T₂ →_p̄^∅ T`.  Measuring `k` at its own annotation
+would make the premise trivial whenever the clause uses `k`; the stub only contributes
+`p̄` and the return type, both already accounted for (`p̄` directly, `T` by the return
+clause, whose type it is). -/
+def CHandler.contStub (h : CHandler) : Ty :=
+  match h.contVarTy with
+  | .arrow t₂ _ _ t => .arrow t₂ h.eff.params [] t
+  | t => t
+
+/-- [THandle]'s pn-tight premise: every process of the continuation annotation `tk` is a
+parameter or occurs in a clause, the effect clause measured with `k` at the stub
+`T₂ →_p̄^∅ T` (`CHandler.contStub`).  Being a statement about `pn`, it is stable under
+renaming, weakening and (tight) substitution, because all three leave `pn` alone (up to
+the renaming's image). -/
+def TkTight (Γ : TyCtx) (h : CHandler) : Prop :=
+  pnTy h.contVarTy ⊆ h.eff.params.toFinset ∪
+    pnChoreo (h.contStub :: h.effVarTy :: Γ) h.effBody ∪ pnChoreo (h.retVarTy :: Γ) h.retBody
+
 -- ─── Mutually recursive typing judgments ─────────────────────────────────────
 
 -- TypedC F D Θ Γ M T ē  :=  Θ ; Γ ⊢_{F,D}  M : T | ē
@@ -213,29 +235,24 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
         (substPNamesEffSet qs ps ē)
 
   -- [THandle]  (THandler inlined)
-  --   (F(q̄):T₁'→T₂') ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
-  --   t₁ = T₁'[q̄:=p̄],  t₂ = T₂'[q̄:=p̄],  tk = t₂ →_r̄^ē t,  pn(tk) = p̄
+  --   (F(q̄):T₁'→T₂') ∈ 𝔽 (q̄ = sig.params),  |p̄|=|q̄|,  distinct(p̄)
+  --   t₁ = T₁'[q̄:=p̄],  t₂ = T₂'[q̄:=p̄],  tk = t₂ →_r̄^ē t,  p̄ ⊆ pn(tk) ⊆ Θ,  TkTight
   --   In h.effBody: index 0 = k (type tk), index 1 = x (type t₁)
   --   In h.retBody: index 0 = x (type t₂)
   | handle (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler)
-           (t : Ty) (ē : List Effect) (qs rs : List PName) (sig : CEffSig) :
+           (t : Ty) (ē : List Effect) (rs : List PName) (sig : CEffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
-      sig.params = qs →
-      h.eff.params.length = qs.length →
+      h.eff.params.length = sig.params.length →
       h.eff.params.Nodup →
-      h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
-      h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t →
-      h.eff.params.toFinset ⊆ pnTy h.contVarTy →
-      pnTy h.contVarTy ⊆ Θ →
+      h.effVarTy = substPNamesTy sig.params h.eff.params sig.argType →
+      h.contVarTy = .arrow (substPNamesTy sig.params h.eff.params sig.retType) rs ē t →
+      h.eff.params.toFinset ⊆ pnTy h.contVarTy ∧ pnTy h.contVarTy ⊆ Θ →
       TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
       TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē →
       TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē) →
-      -- pn-tight: no slack in the continuation annotation.  Every process `tk` mentions
-      -- is a parameter or occurs in a clause (the effect clause measured with `k` at `tx`,
-      -- as in `HSlack`).
-      pnTy h.contVarTy ⊆ h.eff.params.toFinset ∪
-        pnChoreo (h.effVarTy :: h.effVarTy :: Γ) h.effBody ∪ pnChoreo (h.retVarTy :: Γ) h.retBody →
+      -- pn-tight: no slack in the continuation annotation.
+      TkTight Γ h →
       TypedC F D Θ Γ (.handle m h) t ē
 
   -- [TRaise]  p̄ ⊆ Θ, where the paper requires p̄ = Θ. The weaker premise is what lets Θ grow
@@ -271,6 +288,22 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TySub Θ t t' →
       EffSet.Sub Θ ē1 ē2 →
       TypedC F D Θ Γ m t' ē2
+
+/-- [THandle] with the signature's parameters named `qs` and the two scope premises
+separate: the shape most proofs build it in. -/
+theorem TypedC.handle_qs {F : List CEffSig} {D : List CProcDef} (Θ : PCtx) (Γ : TyCtx)
+    (m : Choreo) (h : CHandler) (t : Ty) (ē : List Effect) (qs rs : List PName)
+    (sig : CEffSig) (hSig : sig ∈ F) (hName : sig.name = h.eff.name) (hSigPs : sig.params = qs)
+    (hLen : h.eff.params.length = qs.length) (hNodup : h.eff.params.Nodup)
+    (hT1 : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
+    (hTk : h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t)
+    (hIn : h.eff.params.toFinset ⊆ pnTy h.contVarTy) (hTkPn : pnTy h.contVarTy ⊆ Θ)
+    (hEff : TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē)
+    (hRet : TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē)
+    (hm : TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē))
+    (hTT : TkTight Γ h) : TypedC F D Θ Γ (.handle m h) t ē := by
+  subst hSigPs
+  exact .handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk ⟨hIn, hTkPn⟩ hEff hRet hm hTT
 
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────
 

@@ -63,12 +63,13 @@ lemma TypedC.weaken_general
   | call Θ Γ'' f ps qs t ē body hDef hLen hNodup hPn =>
     simp only [shiftChoreo]
     exact TypedC.call Θ (Γ' ++ Δ ++ Γ) f ps qs t ē body hDef hLen hNodup hPn
-  | handle Θ Γ'' m h t ē qs rs sig
-      hSig hName hSigPs hLen hNodup hT1 hTk hTkPn hPn hEff hRet hm hTT ihEff ihRet ihm =>
+  | handle Θ Γ'' m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm hTT ihEff ihRet ihm =>
+    obtain ⟨hTkPn, hPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     simp only [shiftChoreo]
     cases h with
     | mk eff tx tk body_eff tr body_ret =>
-      exact TypedC.handle Θ (Γ' ++ Δ ++ Γ) (shiftChoreo Γ'.length Δ.length m)
+      exact TypedC.handle_qs Θ (Γ' ++ Δ ++ Γ) (shiftChoreo Γ'.length Δ.length m)
         (shiftCHandler Γ'.length Δ.length (.mk _ _ _ _ _ _))
         t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hTkPn hPn
         (ihEff (tk :: tx :: Γ') (by simp [hΓ, CHandler.contVarTy, CHandler.effVarTy]))
@@ -122,7 +123,7 @@ lemma TypedC.shift_eq
       simp only [List.length_cons] at ih2
       simp [shiftChoreo, ih1, ih2]
   | call Θ Γ f ps qs t ē body _ _ _ _ => rfl
-  | handle Θ Γ m h t ē qs rs sig _ _ _ _ _ _ _ _ _ _ _ _ _ ihEff ihRet ihm =>
+  | handle Θ Γ m h t ē rs sig _ _ _ _ _ _ _ _ _ _ _ ihEff ihRet ihm =>
       cases h with | mk eff tx tk body_eff tr body_ret =>
         simp only [shiftChoreo, shiftCHandler, CHandler.contVarTy, CHandler.effVarTy,
                    CHandler.effBody, CHandler.retVarTy, CHandler.retBody, List.length_cons] at *
@@ -191,7 +192,9 @@ lemma pnChoreo_nonempty
     have hQsNE : qs ≠ [] := by intro h; simp [h] at hNotEmpty
     have hPsNE : ps ≠ [] := by intro h; simp [h] at hLen; exact hQsNE (List.eq_nil_of_length_eq_zero hLen.symm)
     exact ⟨ps.head hPsNE, List.head_mem hPsNE⟩
-  | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihEff ihRet ihm =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm hTT ihEff ihRet ihm =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     simp [pnChoreo]
     rcases ihm with ⟨p, hp⟩
     exact ⟨p, Or.inl hp⟩
@@ -244,8 +247,10 @@ lemma TypedC.mono_pctx
     exact .letIn (F := F) (D := D) Θ' Γ t1 t2 m1 m2 ē (ihm1 Θ' hSubset) (ihm2 Θ' hSubset)
   | call Θ Γ f ps qs t ē body hDef hLen hNodup hPn =>
     exact .call (F := F) (D := D) Θ' Γ f ps qs t ē body hDef hLen hNodup (Finset.Subset.trans hPn hSubset)
-  | handle Θ Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT ihEff ihRet ihm =>
-    exact .handle (F := F) (D := D) Θ' Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm hTT ihEff ihRet ihm =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
+    exact .handle_qs (F := F) (D := D) Θ' Γ m h t ē qs rs sig hSig hName hSigPs hLen hNodup
       hT1 hTk hIn (Finset.Subset.trans hTkPn hSubset) (ihEff (pnTy h.contVarTy) (Finset.Subset.refl _)) (ihRet (pnTy h.contVarTy) (Finset.Subset.refl _)) (ihm h.eff.params.toFinset (Finset.Subset.refl _)) hTT
   | raise Θ Γ sig eff v hSig hName hLen hNodup hPs hV ihV =>
     exact .raise (F := F) (D := D) Θ' Γ sig eff v hSig hName hLen hNodup

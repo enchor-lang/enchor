@@ -340,11 +340,12 @@ theorem proj_substPNames (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F
           refine .raise_bot _ _ _ (by rw [hproj, he]; rfl) ?_
           rw [pnVal_substPNames, rename_guard hNDqs hNDps hLen hq hr hvq]
           exact hp
-  | handle Θ Γ m h t ē qs0 rs sig hSig hName hSigPs hLen0 hNodup hT1 hTk hIn hTkPn hEff hRet hm
-      hTT ihEff ihRet ihm =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen0 hNodup hT1 hTk hScope hEff hRet hm hTT ihEff ihRet ihm =>
+      obtain ⟨hIn, hTkPn⟩ := hScope
+      generalize hSigPs : sig.params = qs0 at hLen0 hT1 hTk
       intro hΘ hΓ hΓpn P hP
       have hTH : TypedC F D Θ Γ (.handle m h) t ē :=
-        .handle Θ Γ m h t ē qs0 rs sig hSig hName hSigPs hLen0 hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT
+        .handle_qs Θ Γ m h t ē qs0 rs sig hSig hName hSigPs hLen0 hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT
       clear hTT
       obtain ⟨-, -, -, -, -, -, -, hNdx, hNdr, hNdk, -⟩ := Choreo.TypedC.inv_handle hWFF hWFD hΓ hTH
       have hpnAll : pnChoreo Γ (.handle m h) ⊆ qs.toFinset :=

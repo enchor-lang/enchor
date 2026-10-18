@@ -148,8 +148,9 @@ lemma TypedC.inv_handle
       pnCHandler Γ h ⊆ pnTy h.contVarTy ∧ TkTight Γ h := by
   generalize heq : (Choreo.handle m h) = M at hM
   induction hM generalizing m h with
-  | handle Θ _ _ _ t ē qs rs sig
-      hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm hTT =>
+  | handle Θ _ _ _ t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm hTT =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     have hTH := handler_pn_tight hWFF hWFD hSig hSigPs hLen hT1 hIn hEff hRet hm
     simp only [Choreo.handle.injEq] at heq; obtain ⟨rfl, rfl⟩ := heq
     -- Extract pnTy t ⊆ Θ and pnEffSet ē ⊆ Θ from hTkPn and hTk

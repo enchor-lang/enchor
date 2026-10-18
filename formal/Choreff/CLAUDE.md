@@ -35,7 +35,13 @@ type is `Choreo.Choreo`; the `dupNamespace` linter is silenced there.
 from the paper in three rules, so that a value mentions exactly its type's processes:
 `app` is algorithmic (`v : t →^{ps, ē₁} t' | ē`, `ē₁ ⊆ ē`, `m : t | ē`); `abs` requires
 `ps ∪ pn(ē) ⊆ pn(t) ∪ pn(body)`; `handle` has a last premise `TkTight`:
-`pn(tk) ⊆ params ∪ pn(effBody) ∪ pn(retBody)`.  Arrow subtyping keeps `pnTy`.
+`pn(tk) ⊆ params ∪ pn(effBody) ∪ pn(retBody)`, with `k` measured in `effBody` at the stub
+`CHandler.contStub = T₂ →_params^∅ T` (the form the paper states; `TkTight.measured_at_tx`
+converts it to `k` at `tx`, the form `HSlack` uses).  Arrow subtyping keeps `pnTy`.
+`TypedC.handle` (and its mirror `TypedEC.hdl`) refers to the signature's parameters as
+`sig.params` and states its scope premises as one conjunction `p̄ ⊆ pn(tk) ∧ pn(tk) ⊆ Θ`;
+proofs that build it usually go through `TypedC.handle_qs` / `TypedEC.hdl_qs`, which take
+the parameters as `qs` (with `sig.params = qs`) and the two scope premises separately.
 
 **Semantics.lean.**  Left-to-right evaluation with commute rules.  `Frame` (`appL`, `appR`,
 `ite`, `letL`, `handle`; no `raise` frame, since `raise` takes a value), answering contexts

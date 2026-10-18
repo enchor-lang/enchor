@@ -373,9 +373,9 @@ theorem proj_type_preservation
             (List.mem_toFinset.mp (hPnE (mem_pnEffSet_iff.mpr ⟨e0, he0, hq0mem⟩))) hLen))
       rw [hty, heff]
       exact Network.TypedN.bot _ _
-  | handle Θ Γ m h t ē qs rs sig
-      hSig hName hParams hLen hNodup hEffVarTy hContVarTy hSubset hpn
-      hEffBody hRetBody hM hTT ihEffBody ihRetBody ihM =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hEffVarTy hContVarTy hScope hEffBody hRetBody hM hTT ihEffBody ihRetBody ihM =>
+    obtain ⟨hSubset, hpn⟩ := hScope
+    generalize hParams : sig.params = qs at hLen hEffVarTy hContVarTy
     -- ihEffBody : ∀ r ∈ pnTy h.contVarTy, ∃ PE, ProjChoreo ... r (h.contVarTy :: h.effVarTy :: Γ) h.effBody PE
     --              ∧ TypedN ... (projCtx (h.contVarTy :: h.effVarTy :: Γ) r) PE (projTy t r) (projEffSet ē r)
     -- ihRetBody : ∀ r ∈ pnTy h.contVarTy, ∃ PR, ProjChoreo ... r (h.retVarTy :: Γ) h.retBody PR
@@ -393,7 +393,7 @@ theorem proj_type_preservation
     --   not Θ. We need r to also participate in m's participant set, which is a subtlety.
     --   PENDING: this sub-case needs careful analysis.
     intro r PM hProj
-    obtain ⟨_, _, _, _, _, _, _, hWFtx, hWFtr, hWFtk, _⟩ := Choreo.TypedC.inv_handle hWFF hWFD hΓ (Choreo.TypedC.handle _ _ _ _ _ _ _ _ _ hSig hName hParams hLen hNodup hEffVarTy hContVarTy hSubset hpn
+    obtain ⟨_, _, _, _, _, _, _, hWFtx, hWFtr, hWFtk, _⟩ := Choreo.TypedC.inv_handle hWFF hWFD hΓ (Choreo.TypedC.handle_qs _ _ _ _ _ _ _ _ _ hSig hName hParams hLen hNodup hEffVarTy hContVarTy hSubset hpn
           hEffBody hRetBody hM hTT)
     clear hTT
     have hWFret := Choreo.well_typed_tyEffNodup_effSetNodup hWFF hWFD hRetBody (by simp; exact ⟨hWFtr, hΓ⟩)

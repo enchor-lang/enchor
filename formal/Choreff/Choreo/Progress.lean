@@ -51,8 +51,9 @@ lemma steppable_ctx_empty_binders
     simp [SteppableAll] at hSteppable
     cases hSteppable p (List.mem_toFinset.mp (hΘ.symm ▸ hp)) with
     | ans _ _ _ hPn' hRest' => simp [AnsCtx.blk] at hPn'
-  | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' qs rs sig
-        hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hRestPn hEffBody hRetBody hRest hTT ih =>
+  | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk hScope hRestPn hEffBody hRetBody hRest hTT ih =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     simp [EvalCtx.boundVariables]
     have hSteppable' : SteppableAll h.eff.params Γ rest := by
       intro p hp
@@ -235,7 +236,7 @@ lemma TypedC.handle_continuation
     cases h with
     | mk eff tx tk body_eff tr body_ret =>
       simp [shiftCHandler, CHandler.eff]
-      exact TypedC.handle _ _ _ _ _ _ _ _ sig hSig hName hSigPs hLen hNodup
+      exact TypedC.handle_qs _ _ _ _ _ _ _ _ sig hSig hName hSigPs hLen hNodup
         hT1 hTk hIn (by simp [CHandler.contVarTy])
         (by simp [CHandler.effVarTy, CHandler.effBody, CHandler.contVarTy]; simp [CHandler.effVarTy, CHandler.effBody, CHandler.contVarTy] at hEff; exact TypedC.weaken_general F D _ Γ [substPNamesTy qs eff.params sig.retType] [tk, tx] _ _ _ hEff)
         (by simp [CHandler.retVarTy, CHandler.retBody]; simp [CHandler.retVarTy, CHandler.retBody] at hRet; exact TypedC.weaken_general F D _ Γ [substPNamesTy qs eff.params sig.retType] [tr] _ _ _ hRet)
@@ -413,7 +414,7 @@ lemma val_baseat_inv
     | arrow => simp at hτ
   | sel _ _ _ _ _ _ _ _ _ _ _ _ | app _ _ _ _ _ _ _ _ _ _ _ _
   | ite _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | letIn _ _ _ _ _ _ _ _ _ _ _
-  | call _ _ _ _ _ _ _ _ _ _ _ _ | handle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+  | call _ _ _ _ _ _ _ _ _ _ _ _ | handle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     cases hmv
 
 -- A variable value cannot be typed in an empty context.
@@ -613,8 +614,9 @@ lemma TypedC.progress_eff
       exact ⟨ps.head hPsNE, List.head_mem hPsNE⟩
     rcases hP with ⟨p, hp⟩
     exact Or.inr (Or.inl ⟨_, .tau, ChoreoStep.tau p ps.toFinset EvalCtx.nil _ _ (ChoreoRed.def_ f ps qs t ē body hDef hLen hNodup) (List.mem_toFinset.mpr hp) (Steppable.hole p Γ)⟩)
-  | handle Θ Γ m h t ē qs rs sig
-      hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm _ _ _ ihm=>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm _ _ _ ihm =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     match ihm hΓ with
     | Or.inl ⟨v, hVal⟩ =>
       rw [hVal] at hm

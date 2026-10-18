@@ -22,8 +22,9 @@ lemma context_pctx_monotone
   | letL Θ Γ rest Θ' m₂ _ t τ₁ τ₂ ē ē' hRest hm₂ ih => exact ih
   | letR Θ Γ rest Θ' m t τ₁ τ₂ ē ē' hRest hm ih => exact ih
   | selA Θ Γ rest Θ' p q l τ₁ τ₂ ē ē' hp hq hRest ih => exact ih
-  | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' qs rs sig
-        hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hRestPn hEffBody hRetBody hRest hTT ih =>
+  | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk hScope hRestPn hEffBody hRetBody hRest hTT ih =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     exact Finset.Subset.trans ih (Finset.Subset.trans hIn hTkPn)
   | sub Θ Γ ctx Θ' _ _ _ _ _ _ _ _ _ _ _ _ _ _ hInner ih => exact ih
 
@@ -58,8 +59,9 @@ lemma pn_in_pctx_context
     exact ⟨ih.1, ih.2.1, hPnm₂.2.1, ih.2.2.2⟩
   | letR Θ Γ rest Θ' m t τ₁ τ₂ ē ē' hRest hm ih => exact ih
   | selA Θ Γ rest Θ' p q l τ₁ τ₂ ē ē' hp hq hRest ih => exact ih
-  | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' qs rs sig
-        hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hRestPn hEffBody hRetBody hRest hTT ih =>
+  | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk hScope hRestPn hEffBody hRetBody hRest hTT ih =>
+      obtain ⟨hIn, hTkPn⟩ := hScope
+      generalize hSigPs : sig.params = qs at hLen hT1 hTk
       have hPnEffBody := TypedC.pn_subset_pctx hWFF hWFD hEffBody
       exact ⟨ih.1, ih.2.1, Finset.Subset.trans hPnEffBody.2.1 hTkPn, Finset.Subset.trans hPnEffBody.2.2 hTkPn⟩
   | sub Θ Γ ctx Θ' τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂' hPnτ₁' hPnē₁' hτ₁Sub hτ₂Sub hē₁Sub hē₂Sub hInner ih =>
@@ -114,8 +116,9 @@ lemma TypedEC.fill_typed
       -- ctx.bv = rest.bv
       simp [EvalCtx.boundVariables] at hM
       exact TypedC.sel (F := F) (D := D) Θ Γ p q l (rest.fill M) τ₂ ē hp hq (ih hΓ hM)
-  | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' qs rs sig
-        hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hRestPn hEffBody hRetBody hRest hTT ih =>
+  | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk hScope hRestPn hEffBody hRetBody hRest hTT ih =>
+      obtain ⟨hIn, hTkPn⟩ := hScope
+      generalize hSigPs : sig.params = qs at hLen hT1 hTk
       -- ctx = .frame (.handle h) rest
       -- ctx.bv = rest.bv
       -- After simp: hM : TypedC F D Θ' (rest.bv ++ Γ) M τ₁ ē'
@@ -127,7 +130,7 @@ lemma TypedEC.fill_typed
         exact Finset.Subset.trans hPn'
           (Finset.union_subset hRestPn (Finset.Subset.trans hPnM.1 hΘ'))
 
-      exact TypedC.handle (F := F) (D := D) Θ Γ (rest.fill M) h τ₂ ē qs rs sig
+      exact TypedC.handle_qs (F := F) (D := D) Θ Γ (rest.fill M) h τ₂ ē qs rs sig
         hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEffBody hRetBody
         (ih hΓ hM) hTT
   | sub Θ Γ ℰ Θ' τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂' hPnτ₁' hPnē₁' hτ₁Sub hτ₂Sub hē₁Sub hē₂Sub hInner ih =>
@@ -200,7 +203,7 @@ lemma TypedC.decompose_fill
           have hPnRest := TypedC.pn_subset_pctx hWFF hWFD hRest'
           exact Finset.Subset.trans (evalCtx_fill_pn Γ rest M).2.1 hPnRest.1
         have hΘ : Θ' ⊆ h.eff.params.toFinset := context_pctx_monotone F D _ _ _ _ _ _ _ _ hRest
-        have hHdl := TypedEC.hdl Θ Γ rest Θ' h τ' t ē₀ ē' qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hPn' hEffBody hRetBody hRest hTT
+        have hHdl := TypedEC.hdl_qs Θ Γ rest Θ' h τ' t ē₀ ē' qs rs sig hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hPn' hEffBody hRetBody hRest hTT
         have hPnHole := TypedC.pn_subset_pctx hWFF hWFD hHole
         have hPnM := TypedC.pn_subset_pctx hWFF hWFD hM
         have hΘ'Θ : Θ' ⊆ Θ :=
@@ -282,8 +285,9 @@ lemma weakening_ctx_pn
     simp [AnsCtx.pn, EvalCtx.pn, shiftEvalCtx, shiftAnsCtx, hPnChoreo, AnsCtx.binders, AnsCtx.binderCount, ihRest (t :: Γ') (by simp [hΓ])]
   | selA Θ Γ'' rest Θ' p q l τ₁ τ₂ ē ē' hp hq hEC ihRest =>
     simp [AnsCtx.pn, EvalCtx.pn, shiftEvalCtx, shiftAnsCtx, AnsCtx.binders, AnsCtx.binderCount, ihRest Γ' hΓ]
-  | hdl Θ Γ'' rest Θ' h τ₁ τ₂ ē ē' qs rs sig
-      hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hPn hEff hRet hEC hTT ihRest =>
+  | hdl Θ Γ'' rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk hScope hPn hEff hRet hEC hTT ihRest =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     rw [←hΓ] at hEff hRet
     cases h with
     | mk eff tx tk body_eff tr body_ret =>
@@ -332,12 +336,13 @@ lemma TypedEC.weaken_general
       (TypedC.weaken_general F D Θ Γ Δ Γ' m t ē hm)
   | selA Θ Γ'' rest Θ' p q l τ₁ τ₂ ē ē' hp hq hEC ihRest =>
     exact TypedEC.selA Θ (Γ' ++ Δ ++ Γ) _ Θ' p q l τ₁ τ₂ ē ē' hp hq (ihRest Γ' hΓ)
-  | hdl Θ Γ'' rest Θ' h τ₁ τ₂ ē ē' qs rs sig
-      hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hPn hEff hRet hEC hTT ihRest =>
+  | hdl Θ Γ'' rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk hScope hPn hEff hRet hEC hTT ihRest =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     rw [←hΓ] at hEff hRet
     cases h with
     | mk eff tx tk body_eff tr body_ret =>
-      refine TypedEC.hdl Θ (Γ' ++ Δ ++ Γ) _ Θ'
+      refine TypedEC.hdl_qs Θ (Γ' ++ Δ ++ Γ) _ Θ'
         (CHandler.mk eff tx tk (shiftChoreo (Γ'.length + 2) Δ.length body_eff)
           tr (shiftChoreo (Γ'.length + 1) Δ.length body_ret))
         τ₁ τ₂ ē ē' qs rs sig

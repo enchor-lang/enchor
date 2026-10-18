@@ -270,8 +270,9 @@ lemma TypedC.effectErase_strong
     rw [typeEffectErase eff _ ⟨Finset.Subset.trans hPnSubT hPn.1, hNeT⟩,
         (eraseEffSet_id_of_pn_strict eff _ (Finset.Subset.trans hPnSubE hPn.1) hNeE).2]
     exact TypedC.call Θ Γ f ps qs t ē body hDef hLen hNd hPs
-  | handle Θ Γ m h t ē qs rs sig
-      hSig hName hSigPs hLen hNd hT1 hTk hIn hTkPn hEff hRet hm hTT ihm ihEff ihRet =>
+  | handle Θ Γ m h t ē rs sig hSig hName hLen hNd hT1 hTk hScope hEff hRet hm hTT ihm ihEff ihRet =>
+    obtain ⟨hIn, hTkPn⟩ := hScope
+    generalize hSigPs : sig.params = qs at hLen hT1 hTk
     intro hPn;
     simp only [pnChoreo] at hPn
     cases h with
@@ -301,7 +302,7 @@ lemma TypedC.effectErase_strong
       -- Erasure is the identity on t and ē, so the goal reduces to the original typing
       rw [typeEffectErase eff t hPnT,
           (eraseEffSet_id_of_pn_strict eff ē hPnE.1 hPnE.2).2]
-      exact TypedC.handle Θ Γ m (.mk eff' tx tk body_eff tr body_ret) t ē qs rs sig
+      exact TypedC.handle_qs Θ Γ m (.mk eff' tx tk body_eff tr body_ret) t ē qs rs sig
         hSig hName hSigPs hLen hNd hT1 hTk hIn hTkPn hEff hRet hm hTT
 
 -- ─── Preservation ────────────────────────────────────────────────────────────

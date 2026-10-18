@@ -116,22 +116,19 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --             ────────────────────────────────────────────────────────────────────────────
   --             Θ ; Γ ⊢ handle_p̄ ℰ with H : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | hdl (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-        (h : CHandler) (τ₁ τ₂ : Ty) (ē ē': List Effect) (qs rs : List PName) (sig : CEffSig) :
+        (h : CHandler) (τ₁ τ₂ : Ty) (ē ē': List Effect) (rs : List PName) (sig : CEffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
-      sig.params = qs →
-      h.eff.params.length = qs.length →
+      h.eff.params.length = sig.params.length →
       h.eff.params.Nodup →
-      h.effVarTy = substPNamesTy qs h.eff.params sig.argType →
-      h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē τ₂ →
-      h.eff.params.toFinset ⊆ pnTy h.contVarTy →
-      pnTy h.contVarTy ⊆ Θ →
+      h.effVarTy = substPNamesTy sig.params h.eff.params sig.argType →
+      h.contVarTy = .arrow (substPNamesTy sig.params h.eff.params sig.retType) rs ē τ₂ →
+      h.eff.params.toFinset ⊆ pnTy h.contVarTy ∧ pnTy h.contVarTy ⊆ Θ →
       EvalCtx.pn Γ rest ⊆ h.eff.params.toFinset →
       TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ₂ ē →
       TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody τ₂ ē →
       TypedEC F D h.eff.params.toFinset Γ rest Θ' τ₁ h.retVarTy ē' (h.eff :: ē) →
-      pnTy h.contVarTy ⊆ h.eff.params.toFinset ∪   -- pn-tight (as in TypedC.handle)
-        pnChoreo (h.effVarTy :: h.effVarTy :: Γ) h.effBody ∪ pnChoreo (h.retVarTy :: Γ) h.retBody →
+      TkTight Γ h →   -- pn-tight (as in TypedC.handle)
       TypedEC F D Θ Γ (.frame (.handle h) rest) Θ' τ₁ τ₂ ē' ē
 
   -- [ESub]   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē₁' → τ₂ | ē₁
@@ -149,6 +146,25 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
       EffSet.Sub Θ ē₂ ē₂' →
       TypedEC F D Θ Γ ℰ Θ' τ₁ τ₂ ē₁ ē₂ →
       TypedEC F D Θ Γ ℰ Θ' τ₁' τ₂' ē₁' ē₂'
+
+/-- [EHandle] with the signature's parameters named `qs` and the two scope premises
+separate (as `TypedC.handle_qs`). -/
+theorem TypedEC.hdl_qs {F : List CEffSig} {D : List CProcDef} (Θ : PCtx) (Γ : TyCtx)
+    (rest : EvalCtx) (Θ' : PCtx) (h : CHandler) (τ₁ τ₂ : Ty) (ē ē' : List Effect)
+    (qs rs : List PName) (sig : CEffSig) (hSig : sig ∈ F) (hName : sig.name = h.eff.name)
+    (hSigPs : sig.params = qs) (hLen : h.eff.params.length = qs.length)
+    (hNodup : h.eff.params.Nodup)
+    (hT1 : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
+    (hTk : h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē τ₂)
+    (hIn : h.eff.params.toFinset ⊆ pnTy h.contVarTy) (hTkPn : pnTy h.contVarTy ⊆ Θ)
+    (hRestPn : EvalCtx.pn Γ rest ⊆ h.eff.params.toFinset)
+    (hEff : TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ₂ ē)
+    (hRet : TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody τ₂ ē)
+    (hRest : TypedEC F D h.eff.params.toFinset Γ rest Θ' τ₁ h.retVarTy ē' (h.eff :: ē))
+    (hTT : TkTight Γ h) : TypedEC F D Θ Γ (.frame (.handle h) rest) Θ' τ₁ τ₂ ē' ē := by
+  subst hSigPs
+  exact .hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk ⟨hIn, hTkPn⟩
+    hRestPn hEff hRet hRest hTT
 
 -- ─── Section 5.1: Properties of Choreography ─────────────────────────────────
 
