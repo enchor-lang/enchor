@@ -52,17 +52,26 @@ There is no network-level progress theorem; none is planned.
 
 ### Differences from the paper
 
-Besides pn-tight typing (`Choreff/CLAUDE.md`, Typing.lean) and the hypotheses the paper
-leaves implicit (`hWFF`/`hWFD`, projectability as a `ProjChoreo` derivation, `TyEffNodup`):
-- **[TRaise]** requires `p̄ ⊆ Θ` where the paper has `p̄ = Θ`.  `TypedC.mono_pctx` needs it,
-  and it types no more handleable raises (explained at the rule in `Choreo/Typing.lean`).
-- **[TDef]** has an extra premise `p̄ ⊆ Θ`, which makes it stricter than the paper's.
-- **Progress** (`TypedC.progress_eff`, `TypedC.progress`) holds for closed terms only.  The
-  paper states it for any `Γ`, which fails for open terms such as `x V`.
+Checked against the draft of 2026-10-25 (`draft.pdf`).  [TRaise] and [TDef] (`p̄ ⊆ Θ`) and
+Progress (closed terms only) now agree with it.  Besides the hypotheses the paper leaves
+implicit (`hWFF`/`hWFD`, projectability as a `ProjChoreo` derivation, `TyEffNodup`):
 - **Well-formed definitions** (`WFProcDef`): that the type and effects of `f(p̄) : T ∣ ē = M`
   mention only `p̄` is a separate conjunct; it does not follow from typing `M`
   (`f(P) : Int@Q = f(P)` is well typed, since a call does not check that its result is in
-  scope).
+  scope).  The draft does not define well-formed `𝔽`/`𝔻` yet.
+- **Steppability and `commute`** consult only `pn(M₁)` of a `let` (`AnsCtx.blk`), where the
+  paper uses `pn(𝒜) = pn(τ) ∪ pn(M₁)`.  They agree on typed terms (`pnTy_sub_pnChoreo`);
+  Lean is to be changed to the paper's form.
+- **Networks** are finite maps over the choreography's typing context `Θ` (`Projection F D Θ`);
+  the paper composes `⟦M⟧` over `pn(M)`.
+- **Out-of-scope handler projection**: `μk:τk. P` binds both `k` and the effect argument `x`
+  (always `⊥` there), and has the rule `muBot`; the paper's `fix` binds only `k`.
+- **[NTRaise]** requires an effect-free argument; the paper's allows effects.
+- **Prophecy theorems** (`Prophecy.completeness`, `Prophecy.soundness`) are stated for any
+  network, not `⟦M⟧`, with explicit premises: the network after the real step is typed
+  (both), offers have distinct labels and the target is `SelectCoherent` (soundness).
+- **Projection of `handle`** at a non-parameter requires `p ∉ pn(M)` (`handle_handler`);
+  typing makes it vacuous.
 
 ## Directory structure
 

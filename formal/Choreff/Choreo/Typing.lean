@@ -222,8 +222,8 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D Θ Γ (.letIn t1 m1 m2) t2 ē
 
   -- [TDef]   (f(q̄):T|ē=M) ∈ D,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
-  --          The premise p̄ ⊆ Θ is not in the paper. It makes the rule stricter: every
-  --          process a call names must be in scope, also those its type does not mention.
+  --          The premise p̄ ⊆ Θ (also in the paper) requires every process a call names
+  --          to be in scope, also those its type does not mention.
   | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)
          (ps qs : List PName) (t : Ty) (ē : List Effect) (body : Choreo) :
       ⟨f, qs, t, ē, body⟩ ∈ D →
@@ -255,7 +255,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TkTight Γ h →
       TypedC F D Θ Γ (.handle m h) t ē
 
-  -- [TRaise]  p̄ ⊆ Θ, where the paper requires p̄ = Θ. The weaker premise is what lets Θ grow
+  -- [TRaise]  p̄ ⊆ Θ (as in the paper), not p̄ = Θ. The weaker premise is what lets Θ grow
   --   (`TypedC.mono_pctx`), which preservation and substitution use. It types no more
   --   handleable raises: Θ only shrinks from a term to its subterms ([TAbs], [THandle]),
   --   and [THandle] types the handled term at Θ = p̄, so a raise of F(p̄) under a handler
