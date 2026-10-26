@@ -356,6 +356,7 @@ are the choreography's own `M'`.
 | `OfferNe`, `Nodup` | every `offer` in a projection is non-empty (`NeP`, needed by `SelectCoherent`); deep distinct offer labels (`NdP`/`NdV`/`NdH`/`NdB`, preserved by steps: `NdP.procStep`; `ProjChoreo.nd`, `MergeProc.nd`, `NdP.offerNodup`) |
 | `NetRun` | `NStep`, `AllVal`, `NetNd`, `silent_to_value`, `Projection.typed` |
 | `Measure` | `norm_step_measure` |
+| `ProphecyProj` | **`Prophecy.completeness_proj`**, **`Prophecy.soundness_proj`**: the prophecy theorem for `𝒩 ⇝* ⟦M⟧`, premises discharged by `gbisim_step_typed` and `g_selectCoherent` |
 
 Deadlock freedom needs no confluence: soundness along the run, normalization, progress, and
 completeness at a normal form.  `ProcStep.det` replays a typed receive.

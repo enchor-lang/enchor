@@ -11,6 +11,7 @@ def rootShort : List String :=
    "ProjChoreo.modularity", "proj_wfEffSigs",
    "projection_completeness", "projection_completeness_typed", "projection_soundness",
    "Prophecy.completeness", "Prophecy.soundness",
+   "Prophecy.completeness_proj", "Prophecy.soundness_proj",
    "weak_bisim_complete", "weak_bisim_sound", "deadlock_freedom",
    -- stated in the submitted paper draft; under review
    "exists_normalForm", "exists_commuteNF", "NormalForm.unique_decomp"]

@@ -94,6 +94,7 @@ import Choreff.Bisim.Decomp
 import Choreff.Bisim.Measure
 import Choreff.Bisim.NetRun
 import Choreff.Bisim.Nodup
+import Choreff.Bisim.ProphecyProj
 import Choreff.Bisim.OfferNe
 import Choreff.Bisim.RecvTrack
 import Choreff.Bisim.Relation

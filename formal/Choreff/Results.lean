@@ -6,6 +6,7 @@ import Choreff.Prophecy.Soundness
 import Choreff.Projection.Completeness
 import Choreff.Projection.CompletenessTyped
 import Choreff.Bisim.DeadlockFreedom
+import Choreff.Bisim.ProphecyProj
 
 /-!
 # Main results
@@ -49,6 +50,9 @@ namespace Choreff
 #check @Prophecy.completeness
 -- `thm:prophecy-soundness`.
 #check @Prophecy.soundness
+-- The same, for `𝒩₀ = ⟦M⟧` (the paper's form): the premises discharged.
+#check @Prophecy.completeness_proj
+#check @Prophecy.soundness_proj
 
 /-! ## Weak bisimulation and deadlock freedom (with handlers) -/
 
@@ -70,6 +74,8 @@ namespace Choreff
 #print axioms projection_soundness
 #print axioms Prophecy.completeness
 #print axioms Prophecy.soundness
+#print axioms Prophecy.completeness_proj
+#print axioms Prophecy.soundness_proj
 #print axioms weak_bisim_complete
 #print axioms weak_bisim_sound
 #print axioms deadlock_freedom

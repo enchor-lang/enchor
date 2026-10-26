@@ -32,6 +32,7 @@ reduction `⇝` (`Prophecy/`), which lets a network be "behind" `⟦M⟧` by adm
 | Projection soundness (at a normal form) | `projection_soundness` | `Bisim/Soundness.lean` |
 | Prophecy completeness (`thm:prophecy-completeness`) | `Prophecy.completeness` | `Prophecy/Completeness.lean` |
 | Prophecy soundness (`thm:prophecy-soundness`) | `Prophecy.soundness` | `Prophecy/Soundness.lean` |
+| Prophecy completeness / soundness for `𝒩 ⇝* ⟦M⟧` (the paper's form; soundness at a normal form) | `Prophecy.completeness_proj`, `Prophecy.soundness_proj` | `Bisim/ProphecyProj.lean` |
 | Weak bisimulation between a typed `M` and any `𝒩 ⇝* ⟦M⟧` (with handlers) | `weak_bisim_complete`, `weak_bisim_sound` | `Bisim/DeadlockFreedom.lean` |
 | Deadlock freedom of projected networks (with handlers) | `deadlock_freedom` | `Bisim/DeadlockFreedom.lean` |
 
@@ -60,9 +61,12 @@ implicit (`hWFF`/`hWFD`, projectability as a `ProjChoreo` derivation, `TyEffNodu
   mention only `p̄` is a separate conjunct; it does not follow from typing `M`
   (`f(P) : Int@Q = f(P)` is well typed, since a call does not check that its result is in
   scope).  The draft does not define well-formed `𝔽`/`𝔻` yet.
-- **Prophecy theorems** (`Prophecy.completeness`, `Prophecy.soundness`) are stated for any
-  network, not `⟦M⟧`, with explicit premises: the network after the real step is typed
-  (both), offers have distinct labels and the target is `SelectCoherent` (soundness).
+- **Prophecy theorems**: `Prophecy.completeness`/`soundness` are stated for any network,
+  with explicit premises (the network after the real step is typed; for soundness, offers
+  have distinct labels and the target is `SelectCoherent`).  The paper's form, for
+  `𝒩 ⇝* ⟦M⟧`, is `Prophecy.completeness_proj`/`soundness_proj`: `M` closed, typed and
+  effect-free, and for soundness in normal form; distinct offer labels in `𝒩` stay a
+  hypothesis.
 - **Projection of `handle`** at a non-parameter requires `p ∉ pn(M)` (`handle_handler`);
   typing makes it vacuous.
 
@@ -95,7 +99,7 @@ Choreff/
     Soundness (+ Soundness/OfferTrack, Soundness/RootStrip, Soundness/RaiseFwd)
   Bisim/              -- weak bisimulation and deadlock freedom
     Decomp, Relation, Soundness, Bisimulation, Typed, DeadlockFreedom,
-    RecvTrack, OfferNe, Nodup, NetRun, Measure
+    RecvTrack, OfferNe, Nodup, NetRun, Measure, ProphecyProj
   Counterexamples/    -- PnTight
 docs/                 -- design notes (docs/README.md); docs/history/ for experiment logs
 scripts/              -- maintenance tools (below)
