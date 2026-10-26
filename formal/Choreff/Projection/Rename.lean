@@ -385,6 +385,11 @@ theorem proj_substPNames (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F
           q ∈ pnChoreo Γ m ∪ pnCHandler Γ (.mk eff tx tk be tr br) := by
         rw [pnChoreo_substPNames, pnCHandler_substPNames, ← Finset.image_union,
           rename_guard hNDqs hNDps hLen hq hr (by simpa [pnChoreo] using hpnAll)]
+      have hpnGuardH : r ∈ pnCHandler (Γ.map (substPNamesTy qs ps))
+              (substPNamesCHandler qs ps (.mk eff tx tk be tr br)) ↔
+          q ∈ pnCHandler Γ (.mk eff tx tk be tr br) := by
+        rw [pnCHandler_substPNames, rename_guard hNDqs hNDps hLen hq hr
+          (fun x hx => hpnAll (by simp only [pnChoreo, Finset.mem_union]; exact Or.inr hx))]
       cases hP with
       | handle_in _ _ _ PM nh hps h0 hh =>
           cases hh with
@@ -410,7 +415,7 @@ theorem proj_substPNames (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F
               have hM' := MergeProc.substPNames (qs.eraseIdx i) (ps.eraseIdx i) hMerge
               rw [← Network.shift_substPNames_comm] at hM'
               refine .handle_handler _ _ _ _ (fun h => hps (hpsIn.mp h))
-                (fun h => hpm (hpmGuard.mp h)) (hpnGuard.mpr hpn) ?_
+                (fun h => hpm (hpmGuard.mp h)) (hpnGuardH.mpr hpn) ?_
               exact .mk _ _ _ _ _ _ _ _ _ _ (by simpa using ihEff hΘ1 hΓE hΓEpn _ hBe)
                 (by simpa using ihRet hΘ1 hΓR hΓRpn _ hBr) hM'
       | handle_bot _ _ _ hps hpn =>

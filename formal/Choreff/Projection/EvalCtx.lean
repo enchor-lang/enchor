@@ -460,10 +460,8 @@ lemma proj_frame {f : Choreo.Frame}
         exact ProcSilentSteps.step (Network.ProcStep.ofRed hRed) (ProcSilentSteps.refl _)
       | handle_bot _ _ _ hps' hpn' =>
         exfalso
-        simp only [Finset.mem_union, not_or] at hpn hpn'
-        rcases hpn with h1 | h1
-        · exact hpm h1
-        · exact hpn'.2 h1
+        simp only [Finset.mem_union, not_or] at hpn'
+        exact hpn'.2 hpn
     | handle_bot _ _ _ hps hpn =>
       exists .appR .bot
       simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
@@ -480,10 +478,8 @@ lemma proj_frame {f : Choreo.Frame}
       | handle_in _ _ _ PM' nh' hps' hM' hh' => contradiction
       | handle_handler _ _ _ fp' hps' hpm' hpn' hh' =>
         exfalso
-        simp only [Finset.mem_union, not_or] at hpn hpn'
-        rcases hpn' with h1 | h1
-        · exact hpm' h1
-        · exact hpn.2 h1
+        simp only [Finset.mem_union, not_or] at hpn
+        exact hpn.2 hpn'
       | handle_bot _ _ _ hps' hpn' =>
         simp only [Finset.mem_union, not_or] at hpn'
         refine ⟨_, ProjChoreo.bot_of_not_mem hTypedN hWFF hWFD hΓ hpn'.1, fun hIn => absurd hIn hpn'.1, ?_⟩

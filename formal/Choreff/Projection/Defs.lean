@@ -379,7 +379,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       (M : Choreo.Choreo) (h : Choreo.CHandler)
       (P : Network.Proc)
       (hps : p ∉ h.eff.params) (hpm : p ∉ pnChoreo Γ M)
-      (hpn : p ∈ pnChoreo Γ M ∪ pnCHandler Γ h)
+      (hpn : p ∈ pnCHandler Γ h)
       (hh  : ProjHandlerOutOfScope F D p Γ h P) :
       ProjChoreo F D p Γ (.handle M h) P
 

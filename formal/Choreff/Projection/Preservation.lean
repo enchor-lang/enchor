@@ -131,10 +131,8 @@ theorem proj_frame_recompose {Γ : Choreo.TyCtx} (f : Frame) {N N' : Choreo.Chor
       simp only [Frame.fill] at hM ⊢
       cases hM with
       | handle_in _ _ _ _ _ hps _ hh => exact ⟨_, .handle_in _ _ _ _ _ hps hQ hh⟩
-      | handle_handler _ _ _ _ hps hpm _ hh =>
-          by_cases hc : p ∈ pnChoreo Γ N' ∪ pnCHandler Γ H
-          · exact ⟨_, .handle_handler _ _ _ _ hps (fun h => hpm (hpn h)) hc hh⟩
-          · exact ⟨_, .handle_bot _ _ _ hps hc⟩
+      | handle_handler _ _ _ _ hps hpm hpH hh =>
+          exact ⟨_, .handle_handler _ _ _ _ hps (fun h => hpm (hpn h)) hpH hh⟩
       | handle_bot _ _ _ hps hpn' =>
           refine ⟨_, .handle_bot _ _ _ hps ?_⟩
           simp only [Finset.mem_union, not_or] at hpn' ⊢
@@ -517,14 +515,16 @@ theorem proj_handle_red_preserves (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFP
       simp only [List.nil_append, List.length_nil, List.length_singleton] at hhs
       have hps' : p ∉ (Choreo.shiftCHandler 0 1 h).eff.params := by
         rw [Choreo.shiftCHandler_eff]; exact hps
-      by_cases hc : p ∈ pnChoreo (retTy :: Γ) ((Choreo.shiftEvalCtx 0 1 ctx).fill
-          (.val (.var 0))) ∪ pnCHandler (retTy :: Γ) (Choreo.shiftCHandler 0 1 h)
-      · refine ⟨_, .handle_handler _ _ _ _ hps' (fun hx => hpm ?_) hc hhs⟩
+      have hpm' : p ∉ pnChoreo (retTy :: Γ) ((Choreo.shiftEvalCtx 0 1 ctx).fill
+          (.val (.var 0))) := fun hx => hpm (by
         have := hsub hx
         rwa [show retTy :: Γ = [] ++ [retTy] ++ Γ from rfl,
           show (0 : Nat) = ([] : List Choreo.Ty).length from rfl,
-          show (1 : Nat) = [retTy].length from rfl, Choreo.pnChoreo_shift] at this
-      · exact ⟨_, .handle_bot _ _ _ hps' hc⟩
+          show (1 : Nat) = [retTy].length from rfl, Choreo.pnChoreo_shift] at this)
+      by_cases hc : p ∈ pnCHandler (retTy :: Γ) (Choreo.shiftCHandler 0 1 h)
+      · exact ⟨_, .handle_handler _ _ _ _ hps' hpm' hc hhs⟩
+      · exact ⟨_, .handle_bot _ _ _ hps' (by
+          simp only [Finset.mem_union, not_or]; exact ⟨hpm', hc⟩)⟩
   | handle_bot _ _ _ _ hpn' =>
       exact ⟨_, ProjChoreo.bot_of_not_mem hT' hWFF hWFD hΓ (fun hx => hpn' (by
         have := hpn hx; simpa [pnChoreo] using this))⟩

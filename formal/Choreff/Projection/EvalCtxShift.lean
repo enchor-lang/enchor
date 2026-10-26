@@ -271,8 +271,7 @@ lemma proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
             cases hfN with
             | handle_in _ _ _ _ _ hpsIn _ _ => exact absurd hpsIn hps
             | handle_handler _ _ _ _ _ hpm hpn _ =>
-                simp only [Finset.mem_union] at hpn
-                exact absurd (hpn.resolve_left hpm) hpc
+                exact absurd hpn hpc
             | handle_bot _ _ _ _ hpn =>
                 simp only [Finset.mem_union, not_or] at hpn
                 exact ⟨rfl, (ProjChoreo.eq_bot_iff hN).mpr hpn.1, hpn.1⟩
@@ -280,9 +279,8 @@ lemma proj_frame_shift (Δ : List Choreo.Ty) {f : Choreo.Frame}
             cases hfN' with
             | handle_in _ _ _ _ _ hpsB _ _ => rw [hEffShift] at hpsB; exact absurd hpsB hps
             | handle_handler _ _ _ _ _ hpm hpn _ =>
-                simp only [Finset.mem_union] at hpn
                 rw [hPnShift] at hpn
-                exact absurd (hpn.resolve_left hpm) hpc
+                exact absurd hpn hpc
             | handle_bot _ _ _ _ hpn =>
                 simp only [Finset.mem_union, not_or] at hpn
                 exact ⟨rfl, (ProjChoreo.eq_bot_iff hN').mpr hpn.1, hpn.1⟩
@@ -398,8 +396,7 @@ lemma proj_frame_shift_bot (Δ : List Choreo.Ty) {f : Choreo.Frame}
                 ProjHandlerInScope.inj_eq hhb (ProjHandlerInScope.shift_nil Δ hh)
               simp [Network.shiftProc, Network.shiftVal]
       | handle_handler _ _ _ fixProc hps _ hpn hh =>
-          simp only [Finset.mem_union] at hpn
-          have hpc : p ∈ Choreo.pnCHandler Γ h := hpn.resolve_left hpN
+          have hpc : p ∈ Choreo.pnCHandler Γ h := hpn
           cases hfN' with
           | handle_in _ _ _ _ _ hpsb _ _ => rw [hEffShift] at hpsb; exact absurd hpsb hps
           | handle_bot _ _ _ _ hpnb =>
@@ -413,8 +410,7 @@ lemma proj_frame_shift_bot (Δ : List Choreo.Ty) {f : Choreo.Frame}
           | handle_in _ _ _ _ _ hpsb _ _ => rw [hEffShift] at hpsb; exact absurd hpsb hps
           | handle_handler _ _ _ _ _ _ hpnb _ =>
               rw [hPnShift] at hpnb
-              simp only [Finset.mem_union] at hpnb
-              exact absurd (hpnb.resolve_left hpN') hpn.2
+              exact absurd hpnb hpn.2
           | handle_bot _ _ _ _ _ => simp [Network.shiftProc, Network.shiftVal]
 
 -- Choreo.EvalCtx.boundVariables, unfolded generically for an `.ans` layer

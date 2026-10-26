@@ -341,12 +341,12 @@ theorem proj_choreo_subst_total
       simp only [Choreo.substChoreo]
       have hpm' : p ∉ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) := fun hx =>
         hpm (Choreo.varSub_pn_choreo F D hWFF hWFD Θ Δ Γ M0 V T hTV hx)
-      by_cases hc : p ∈ pnChoreo (Δ ++ Γ) (Choreo.substChoreo Δ.length V M0) ∪
-          pnCHandler (Δ ++ Γ) (Choreo.substCHandler Δ.length V h)
+      by_cases hc : p ∈ pnCHandler (Δ ++ Γ) (Choreo.substCHandler Δ.length V h)
       · refine ⟨_, .handle_handler _ _ _ _
           (by rw [Choreo.substCHandler_eff]; exact hps) hpm' hc hfp', ?_⟩
         intro q bs hx; cases hh; simp at hx
-      · refine ⟨_, .handle_bot _ _ _ (by rw [Choreo.substCHandler_eff]; exact hps) hc, ?_⟩
+      · refine ⟨_, .handle_bot _ _ _ (by rw [Choreo.substCHandler_eff]; exact hps)
+          (by simp only [Finset.mem_union, not_or]; exact ⟨hpm', hc⟩), ?_⟩
         intro q bs hx; cases hh; simp at hx
   | .handle_bot _ M0 h hps hpn => by
       simp only [Choreo.substChoreo]

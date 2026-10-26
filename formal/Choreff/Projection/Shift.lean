@@ -211,7 +211,7 @@ theorem ProjChoreo.shift (Δ : List Choreo.Ty) :
       simp only [Choreo.shiftChoreo]
       exact .handle_handler _ _ _ _ (by rw [Choreo.shiftCHandler_eff]; exact hps)
         (by rw [Choreo.pnChoreo_shift Δ Γ M Γ₁]; exact hpm)
-        (by rw [Choreo.pnChoreo_shift Δ Γ M Γ₁, Choreo.pnCHandler_shift Δ Γ h Γ₁]; exact hpn)
+        (by rw [Choreo.pnCHandler_shift Δ Γ h Γ₁]; exact hpn)
         (ProjHandlerOutOfScope.shift Δ Γ₁ hh)
   | Γ₁, _, _, .handle_bot _ M h hps hpn => by
       simp only [Choreo.shiftChoreo, Network.shiftProc, Network.shiftVal]

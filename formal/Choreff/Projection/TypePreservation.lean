@@ -500,7 +500,7 @@ theorem proj_type_preservation
           exact ⟨⟨⟨⟨⟨hSubset, hPnTxSub.trans hSubset⟩, Finset.Subset.refl _⟩, hPnEffBodySub⟩,
                  hPnTrSub.trans hSubset⟩, hPnRetBodySub⟩
         have hRPnTk : r ∈ pnTy tk :=
-          (Finset.mem_union.mp hpnHandler).elim (fun h => hPnMSub h) (fun h => hPnCHandlerSub h)
+          hPnCHandlerSub hpnHandler
         -- So projTy tk r unfolds to an arrow whose domain (tk's own domain, always ⊆
         -- eff.params) is .bot, exactly matching the self-arrow's domain.
         have hTkDomSub : pnTy (Choreo.substPNamesTy qs eff.params sig.retType) ⊆ eff.params.toFinset :=

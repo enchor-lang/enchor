@@ -50,8 +50,7 @@ theorem admin_silent_absurd (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDef
   | handle_in _ _ _ _ _ hps _ _ => exact hpar hps
   | handle_bot _ _ _ _ _ => cases hRed
   | handle_handler _ _ _ _ _ _ hpn hh =>
-      have hin : r ∈ pnCHandler Γ H := by
-        simp only [Finset.mem_union] at hpn; exact hpn.resolve_left hm
+      have hin : r ∈ pnCHandler Γ H := hpn
       have hinv := admin_involved hWFF hWFD hΓ hT hTight hpar hin
       cases hh with
       | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge =>

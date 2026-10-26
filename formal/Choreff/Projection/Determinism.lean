@@ -118,9 +118,9 @@ theorem ProjChoreo.inj_eq {Γ M P1 P2}:
   | .handle_handler _ _ _ _ hps _ _ _, .handle_in _ _ _ _ _ hps' _ _ => absurd hps' hps
   | .handle_handler _ _ _ _ _ _ _ hh, .handle_handler _ _ _ _ _ _ _ hh' =>
       ProjHandlerOutOfScope.inj_eq hh hh'
-  | .handle_handler _ _ _ _ _ _ hpn _, .handle_bot _ _ _ _ hpn' => absurd hpn hpn'
+  | .handle_handler _ _ _ _ _ _ hpn _, .handle_bot _ _ _ _ hpn' => absurd (Finset.mem_union_right _ hpn) hpn'
   | .handle_bot _ _ _ hps _, .handle_in _ _ _ _ _ hps' _ _ => absurd hps' hps
-  | .handle_bot _ _ _ _ hpn, .handle_handler _ _ _ _ _ _ hpn' _ => absurd hpn' hpn
+  | .handle_bot _ _ _ _ hpn, .handle_handler _ _ _ _ _ _ hpn' _ => absurd (Finset.mem_union_right _ hpn') hpn
   | .handle_bot _ _ _ _ _, .handle_bot _ _ _ _ _ => rfl
   -- call
   | .call_in _ _ _ _ h, .call_in _ _ _ _ h' =>

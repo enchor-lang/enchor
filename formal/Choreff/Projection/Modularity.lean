@@ -379,14 +379,14 @@ lemma ProjChoreo.modularity
         exact ProjHandlerOutOfScope.inj_eq hh hh'
       | handle_bot Γ _ _ hps' hpn' =>
         simp [context_fill_pn] at hpn hpn'
-        simp [hpn', h1] at hpn
+        simp [hpn'] at hpn
       | _ => contradiction
      | handle_bot Γ _ h hps hpn =>
       cases hP2 with
       | handle_bot Γ _ _ hps' hpn' => rfl
       | handle_handler Γ _ _ hdlCtx' hps' _ hpn' hh' =>
         simp [context_fill_pn] at hpn hpn'
-        simp [hpn, h2] at hpn'
+        simp [hpn] at hpn'
       | _ => contradiction
   | handler M' hdlCtx =>
     simp [Context.binders] at h1 h2
@@ -409,7 +409,7 @@ lemma ProjChoreo.modularity
           simp [h1] at hpn
           simp [h2] at hpn'
           rw [←not_or, ←not_or, ←not_or, ←not_or, ←not_or, ←not_or] at hpn'
-          contradiction
+          exact absurd (Or.inr hpn) hpn'
     | handle_in Γ M' h PM nh hps hM hh =>
       cases hP2 with
       | handle_handler Γ _ _ fixProc hps' _ hpn' hh' =>
@@ -432,7 +432,7 @@ lemma ProjChoreo.modularity
         | _ =>
           simp [hdlContext_fill_pn, HdlContext.pn, h1, h2] at hpn hpn'
           rw [←not_or, ←not_or, ←not_or, ←not_or, ←not_or, ←not_or] at hpn
-          contradiction
+          exact absurd (Or.inr hpn') hpn
       | handle_in Γ _ _ PM' nh' hps' hM' hh' =>
         cases hdlCtx with
         | _ =>

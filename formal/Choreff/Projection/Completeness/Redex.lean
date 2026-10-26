@@ -503,8 +503,7 @@ theorem proj_handle_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
       obtain ⟨bodyEff, -, hE, -, -, hChain⟩ :=
         outScope_handler_chain hWFF hWFD (Θn := Θ \ {r}) hDn hWFFn hh
       -- the unrolling's continuation is `⟦cont⟧_r`
-      have hrH : r ∈ Choreo.pnCHandler Γ h := by
-        simp only [Finset.mem_union] at hpn; tauto
+      have hrH : r ∈ Choreo.pnCHandler Γ h := hpn
       have hΓ' : Choreo.WFTyCtx (retTy :: Γ) := hΓ.cons hNdRet
       obtain ⟨_, _, _, _, -, -, -, -, hBody⟩ := Choreo.TypedC.inv_lam hk
       obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hXcT, -⟩ :=
@@ -526,7 +525,7 @@ theorem proj_handle_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
           (Network.shiftProc 0 1 Q) :=
         .handle_handler _ _ _ _ (by rw [Choreo.shiftCHandler_eff]; exact hps)
           ((ProjChoreo.eq_bot_iff hXc).mp rfl)
-          (by simp only [Finset.mem_union, hsh]; exact Or.inr hrH) hhs
+          (by rw [hsh]; exact hrH) hhs
       have hkv : ProjVal F D r Γ cont (.lam .bot (Network.shiftProc 0 1 Q)) := by
         have hb2 : projTy retTy r = .bot :=
           projTy_bot_of_not_mem (fun hx => hps (List.mem_toFinset.mp (hPnRet hx)))

@@ -229,16 +229,11 @@ theorem proj_choreo_subst_eq (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDe
       simp only [List.cons_append, List.length_cons] at hE hR
       have hM' := MergeProc.subst_eq hMerge (Δ.length + 1 + 1) v
       rw [Network.subst_shift_comm_zero (Δ.length + 1) v bodyRet 1] at hM'
-      have hpn' := hpn
-      simp only [Finset.mem_union] at hpn'
       simp only [Choreo.substChoreo, Choreo.substCHandler, Network.substProc]
-      refine .handle_handler _ _ _ _ hps
-        (fun hx => hpm (Choreo.varSub_pn_choreo F D hWFF hWFD Θc Δ Γ M0 V T hTV hx)) ?_
+      exact .handle_handler _ _ _ _ hps
+        (fun hx => hpm (Choreo.varSub_pn_choreo F D hWFF hWFD Θc Δ Γ M0 V T hTV hx))
+        (Choreo.varSub_pn_handler_sup Γ V T hT Δ (.mk eff tx tk effBody tr retBody) hpn)
         (.mk _ eff tx tk tr _ _ _ _ _ hE hR hM')
-      rcases hpn' with hx | hx
-      · exact Finset.mem_union_left _ (Choreo.varSub_pn_choreo_sup Γ V T hT Δ M0 hx)
-      · exact Finset.mem_union_right _
-          (Choreo.varSub_pn_handler_sup Γ V T hT Δ (.mk eff tx tk effBody tr retBody) hx)
   | .handle_bot _ M0 h hps hpn => by
       have hPn := Choreo.varSub_pn_choreo F D hWFF hWFD Θc Δ Γ (.handle M0 h) V T hTV
       simp only [Choreo.substChoreo, pnChoreo] at hPn
