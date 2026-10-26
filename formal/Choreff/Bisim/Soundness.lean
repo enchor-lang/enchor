@@ -55,7 +55,10 @@ theorem admin_silent_absurd (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDef
       | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge hNe =>
       simp only [Choreo.CHandler.contVarTy, Choreo.CHandler.effVarTy, Choreo.CHandler.effBody,
         Choreo.CHandler.retVarTy, Choreo.CHandler.retBody] at hinv
-      cases hRed with
+      generalize hB : Network.shiftProc 0 1 bodyRet = B at hMerge
+      cases hMerge with
+      | merge_bot => exact absurd rfl hNe
+      | merge_offer => simp only [Network.substProc] at hRed; cases hRed
 
 /-- **`g_redex_label` with handlers.**  As before, except that an offer may come from an
 outside observer's recursive offer (`AdminAt`, with the partner in the handler), and the

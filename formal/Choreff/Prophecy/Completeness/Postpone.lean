@@ -203,11 +203,7 @@ theorem ncStep_postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       cases hRed
       rename_i l hmem
       rw [Network.substBrs_eq_map, List.mem_map] at hmem
-      obtain ⟨⟨l1, b1⟩, hb1, hEq1⟩ := hmem
-      simp only [Prod.mk.injEq] at hEq1
-      obtain ⟨rfl, rfl⟩ := hEq1
-      rw [Network.substBrs_eq_map, List.mem_map] at hb1
-      obtain ⟨⟨l0, b0⟩, hb0, hEq0⟩ := hb1
+      obtain ⟨⟨l0, b0⟩, hb0, hEq0⟩ := hmem
       simp only [Prod.mk.injEq] at hEq0
       obtain ⟨rfl, rfl⟩ := hEq0
       exact ⟨_, .step _ _ [] _ (.muOffer t q l0 brs b0 hb0), hY₁, Or.inl rfl⟩
@@ -415,14 +411,10 @@ theorem ParRed.mu_unfold (hWFD : WFProcDefs FSig D)
     {brs brs' : List (BrLabel × Proc)} {b b' : Proc}
     (hMu : ParRed FSig D Θ Γ τ ē (.mu τk (.offer q brs)) (.mu τk (.offer q brs')))
     (hk : τk = .arrow .bot ē τ) (hPn : Network.pnTy τk ⊆ Θ)
-    (hb : ParRed FSig D Θ (τk :: .bot :: Γ) τ ē b b') :
+    (hb : ParRed FSig D Θ (τk :: Γ) τ ē b b') :
     ParRed FSig D Θ Γ τ ē
-      (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs))))
-        (Network.substProc 1 .bot b))
-      (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs'))))
-        (Network.substProc 1 .bot b')) := by
-  -- x := ⊥
-  have h1 := ParRed.subst (Γ₁ := [τk]) (Γ := Γ) hWFD (.bot Θ Γ) (.bot Γ) hb
+      (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs)))) b)
+      (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs')))) b') := by
   -- k := λ_:⊥. μ…, one parallel step
   have hK : ParRed FSig D Θ Γ τk []
       (.val (.lam .bot (Network.shiftProc 0 1 (.mu τk (.offer q brs)))))
@@ -432,7 +424,7 @@ theorem ParRed.mu_unfold (hWFD : WFProcDefs FSig D)
       (by simpa using hS) (by rw [← hk]; exact hPn)
     rwa [← hk] at hA
   have h2 := ParRed.subst (Γ₁ := []) (Γ := Γ) hWFD (hK.typed_left) hK
-    (by simpa using h1)
+    (by simpa using hb)
   simpa using h2
 
 theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)

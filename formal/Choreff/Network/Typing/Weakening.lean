@@ -74,9 +74,9 @@ lemma TypedN.weaken_general
         exact ihBrs l P0' hmem' Γ' hΓ
   | mu Γ'' τk τ' ē' P hk hPn hB hP ihP =>
       simp only [shiftProc]
-      exact TypedN.mu Θ (Γ' ++ Δ ++ Γ) τk τ' ē' (shiftProc (Γ'.length + 2) Δ.length P) hk hPn
+      exact TypedN.mu Θ (Γ' ++ Δ ++ Γ) τk τ' ē' (shiftProc (Γ'.length + 1) Δ.length P) hk hPn
         (hB.shift _ _)
-        (ihP (τk :: .bot :: Γ') (by simp [hΓ]))
+        (ihP (τk :: Γ') (by simp [hΓ]))
   | fix Γ'' τ1 τ2 ē' body hBody hPn ihBody =>
       simp only [shiftProc, shiftVal]
       exact TypedN.fix Θ (Γ' ++ Δ ++ Γ) τ1 τ2 ē' (shiftProc (Γ'.length + 2) Δ.length body)

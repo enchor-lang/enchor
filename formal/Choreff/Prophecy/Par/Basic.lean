@@ -146,7 +146,7 @@ inductive ParRed (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : N
       (∀ i : Nat, (brs[i]?).map Prod.fst = (brs'[i]?).map Prod.fst) →
       (∀ (i : Nat) (l : BrLabel) (P P' : Proc),
         brs[i]? = some (l, P) → brs'[i]? = some (l, P') →
-          ParRed FSig D Θ (τk :: .bot :: Γ) τ ē P P') →
+          ParRed FSig D Θ (τk :: Γ) τ ē P P') →
       ParRed FSig D Θ Γ τ ē (.mu τk (.offer q brs)) (.mu τk (.offer q brs'))
 
   | sub (Γ : Network.TyCtx) (P P' : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
@@ -440,11 +440,11 @@ private theorem toStar_brs_mu (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {p : PName} (hp : p ∈ Θ)
     {τk : Ty} (hk : τk = .arrow .bot ē τ) (hPnk : Network.pnTy τk ⊆ Θ) :
     ∀ (brs before brs' : List (BrLabel × Proc)),
-      (∀ l P, (l, P) ∈ before → Network.TypedN FSig D Θ (τk :: .bot :: Γ) P τ ē) →
+      (∀ l P, (l, P) ∈ before → Network.TypedN FSig D Θ (τk :: Γ) P τ ē) →
       (∀ i : Nat, (brs[i]?).map Prod.fst = (brs'[i]?).map Prod.fst) →
       (∀ (i : Nat) (l : BrLabel) (P P' : Proc),
         brs[i]? = some (l, P) → brs'[i]? = some (l, P') →
-        ProphecyProcRedStar FSig D Θ (τk :: .bot :: Γ) τ ē P P' ∧ Network.TypedN FSig D Θ (τk :: .bot :: Γ) P τ ē) →
+        ProphecyProcRedStar FSig D Θ (τk :: Γ) τ ē P P' ∧ Network.TypedN FSig D Θ (τk :: Γ) P τ ē) →
       ProphecyProcRedStar FSig D Θ Γ τ ē
         (.mu τk (.offer p (before ++ brs))) (.mu τk (.offer p (before ++ brs')))
   | [], before, brs', _, hLbl, _ => by
@@ -467,7 +467,7 @@ private theorem toStar_brs_mu (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           have hb'1 : b'p.1 = l := (Option.some.inj hlbl0).symm
           -- typing of the branches that stay put in this step
           have hTyRest : ∀ l' P', (l', P') ∈ rest →
-              Network.TypedN FSig D Θ (τk :: .bot :: Γ) P' τ ē := by
+              Network.TypedN FSig D Θ (τk :: Γ) P' τ ē := by
             intro l' P' hMem
             obtain ⟨i, hi⟩ := List.getElem?_of_mem hMem
             have hLbl' := hLbl (i + 1)
@@ -494,7 +494,7 @@ private theorem toStar_brs_mu (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 · exact hTyRest l' P' h2)
               (.hole _ _ _))
             (by simpa [Network.Context.tyCtx] using hHead.1)
-          have hHeadTy' : Network.TypedN FSig D Θ (τk :: .bot :: Γ) b'p.2 τ ē :=
+          have hHeadTy' : Network.TypedN FSig D Θ (τk :: Γ) b'p.2 τ ē :=
             preservation_prophecy_star hWFF hWFD hHead.1 hHead.2
           have tail := toStar_brs_mu hWFF hWFD hp hk hPnk rest (before ++ [(l, b'p.2)]) rest'
             (by
@@ -811,13 +811,13 @@ theorem ParRed.shift (hWFD : WFProcDefs FSig D)
         obtain ⟨b', hb', hbEq'⟩ := hP'
         have hbl : b.1 = l := by simpa using congrArg Prod.fst hbEq
         have hbl' : b'.1 = l := by simpa using congrArg Prod.fst hbEq'
-        have hP2 : (Network.shiftProc (Γ₁.length + 2) Δ.length b.2) = P := by
+        have hP2 : (Network.shiftProc (Γ₁.length + 1) Δ.length b.2) = P := by
           simpa using congrArg Prod.snd hbEq
-        have hP2' : (Network.shiftProc (Γ₁.length + 2) Δ.length b'.2) = P' := by
+        have hP2' : (Network.shiftProc (Γ₁.length + 1) Δ.length b'.2) = P' := by
           simpa using congrArg Prod.snd hbEq'
         rw [← hP2, ← hP2']
         simpa using ih i l b.2 b'.2 (by rw [hb, ← hbl]) (by rw [hb', ← hbl'])
-          (Γ₁ := τk :: .bot :: Γ₁) rfl
+          (Γ₁ := τk :: Γ₁) rfl
   | step Γ' t ē P P₁ P' hP hStep _ ih =>
       subst hΓ
       refine .step _ t ē _ _ _ ?_ ?_ (ih rfl)
@@ -972,13 +972,13 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
           simpa using congrArg Prod.fst hbEq
         have hbl' : b'.1 = l := by
           simpa using congrArg Prod.fst hbEq'
-        have hP2 : (Network.substProc (Γ₁.length + 2) v b.2) = P := by
+        have hP2 : (Network.substProc (Γ₁.length + 1) v b.2) = P := by
           simpa using congrArg Prod.snd hbEq
-        have hP2' : (Network.substProc (Γ₁.length + 2) v' b'.2) = P' := by
+        have hP2' : (Network.substProc (Γ₁.length + 1) v' b'.2) = P' := by
           simpa using congrArg Prod.snd hbEq'
         rw [← hP2, ← hP2']
         simpa using ih i l b.2 b'.2 (by rw [hb, ← hbl]) (by rw [hb', ← hbl'])
-          (Γ₁ := τk :: .bot :: Γ₁) rfl
+          (Γ₁ := τk :: Γ₁) rfl
   | step Γ' t ē P P₁ P' hP hStep _ ih =>
       subst hΓ
       -- `botVar` on the substituted slot collapses to an identity (`v = ⊥`)

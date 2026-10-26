@@ -292,7 +292,7 @@ mutual
     | .handle body h   => FreeInNProc j body ∨ FreeInNHandler j h
     | .raise _ P       => FreeInNProc j P
     | .call _ _        => False
-    | .mu _ P          => FreeInNProc (j + 2) P
+    | .mu _ P          => FreeInNProc (j + 1) P
   def FreeInNHandler (j : Nat) : Network.Handler → Prop
     | .mk _ _ _ bodyEff _ bodyRet =>
         FreeInNProc (j + 2) bodyEff ∨ FreeInNProc (j + 1) bodyRet
@@ -384,7 +384,7 @@ mutual
     | .mu t body, hF => by
         simp only [FreeInNProc] at hF
         simp only [Network.shiftProc, Network.substProc,
-                   shift_subst_recover_proc (c + 2) w body hF]
+                   shift_subst_recover_proc (c + 1) w body hF]
   private theorem shift_subst_recover_handler (c : Nat) (w : Network.Val) :
       ∀ h : Network.Handler, ¬ FreeInNHandler c h →
       Network.shiftHandler c 1 (Network.substHandler c w h) = h

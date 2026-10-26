@@ -416,6 +416,7 @@ theorem proj_substPNames (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F
               rw [← Network.shift_substPNames_comm] at hM'
               refine .handle_handler _ _ _ _ (fun h => hps (hpsIn.mp h))
                 (fun h => hpm (hpmGuard.mp h)) (hpnGuardH.mpr hpn) ?_
+              rw [← Network.substBot_substPNames_comm_proc]
               exact .mk _ _ _ _ _ _ _ _ _ _ (by simpa using ihEff hΘ1 hΓE hΓEpn _ hBe)
                 (by simpa using ihRet hΘ1 hΓR hΓRpn _ hBr) hM' (fun h => hNe (Network.substPNamesProc_eq_bot_iff.mp h))
       | handle_bot _ _ _ hps hpn =>

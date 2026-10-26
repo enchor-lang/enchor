@@ -215,11 +215,11 @@ theorem substProc_comp (j n : Nat) (v w : Val) : ∀ P : Proc,
       simp [substProc, substProc_comp j n v w body, substHandler_comp j n v w h]
   | .call _ _ => rfl
   | .mu t body => by
-      show Proc.mu t (substProc (j + n + 2) v (substProc (j + 2) w body))
-         = Proc.mu t (substProc (j + 2) (substVal n v w) (substProc (j + n + 1 + 2) v body))
-      have := substProc_comp (j + 2) n v w body
-      rw [show j + 2 + n = j + n + 2 from by omega,
-          show j + n + 2 + 1 = j + n + 1 + 2 from by omega] at this
+      show Proc.mu t (substProc (j + n + 1) v (substProc (j + 1) w body))
+         = Proc.mu t (substProc (j + 1) (substVal n v w) (substProc (j + n + 1 + 1) v body))
+      have := substProc_comp (j + 1) n v w body
+      rw [show j + 1 + n = j + n + 1 from by omega,
+          show j + n + 1 + 1 = j + n + 1 + 1 from by omega] at this
       exact congrArg (Proc.mu t) this
 
 theorem substHandler_comp (j n : Nat) (v w : Val) : ∀ h : Handler,

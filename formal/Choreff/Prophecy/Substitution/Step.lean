@@ -59,34 +59,31 @@ theorem shiftBrs_eq_map (c d : Nat) :
 -- ─── Unrolling a `μ` commutes with substitution and shifting ──────────────────
 
 theorem substProc_mu_unfold (i : Nat) (v : Val) (X B : Proc) :
-    substProc i v (substProc 0 (.lam .bot (shiftProc 0 1 X)) (substProc 1 .bot B))
+    substProc i v (substProc 0 (.lam .bot (shiftProc 0 1 X)) B)
       = substProc 0 (.lam .bot (shiftProc 0 1 (substProc i v X)))
-          (substProc 1 .bot (substProc (i + 2) v B)) := by
-  have hOuter := substProc_comp 0 i v (.lam .bot (shiftProc 0 1 X)) (substProc 1 .bot B)
+          (substProc (i + 1) v B) := by
+  have hOuter := substProc_comp 0 i v (.lam .bot (shiftProc 0 1 X)) B
   simp only [Nat.zero_add] at hOuter
-  have hInner := substProc_comp 1 i v .bot B
-  rw [show 1 + i = i + 1 from by omega, show i + 1 + 1 = i + 2 from by omega] at hInner
-  rw [hOuter, hInner]
+  rw [hOuter]
   simp only [substVal]
   rw [subst_shift_comm 0 i (Nat.zero_le i) v]
 
 theorem shiftProc_mu_unfold (c d : Nat) (X B : Proc) :
-    shiftProc c d (substProc 0 (.lam .bot (shiftProc 0 1 X)) (substProc 1 .bot B))
+    shiftProc c d (substProc 0 (.lam .bot (shiftProc 0 1 X)) B)
       = substProc 0 (.lam .bot (shiftProc 0 1 (shiftProc c d X)))
-          (substProc 1 .bot (shiftProc (c + 2) d B)) := by
-  have h1 := subst_shift_comm2_proc 0 c d (.lam .bot (shiftProc 0 1 X)) (substProc 1 .bot B)
-  have h2 := subst_shift_comm2_proc 1 c d .bot B
+          (shiftProc (c + 1) d B) := by
+  have h1 := subst_shift_comm2_proc 0 c d (.lam .bot (shiftProc 0 1 X)) B
   have h3 := shift_comm_proc c d 1 0 X
-  simp only [Nat.add_zero] at h1 h2 h3
-  rw [← h1, ← h2]
+  simp only [Nat.add_zero] at h1 h3
+  rw [← h1]
   simp only [shiftVal]
-  rw [← h3, show c + 1 + 1 = c + 2 from by omega]
+  rw [← h3]
 
 theorem substProc_mu (i : Nat) (v : Val) (t : Ty) (P : Proc) :
-    substProc i v (.mu t P) = .mu t (substProc (i + 2) v P) := by simp only [substProc]
+    substProc i v (.mu t P) = .mu t (substProc (i + 1) v P) := by simp only [substProc]
 
 theorem shiftProc_mu (c d : Nat) (t : Ty) (P : Proc) :
-    shiftProc c d (.mu t P) = .mu t (shiftProc (c + 2) d P) := by simp only [shiftProc]
+    shiftProc c d (.mu t P) = .mu t (shiftProc (c + 1) d P) := by simp only [shiftProc]
 
 -- ─── ProcRed is preserved under substProc ─────────────────────────────────────
 --
@@ -446,13 +443,13 @@ theorem typedDegCtx_subst
       exact .fix _ t τ' ē' _ _ _ (ih (Γ₁ := t :: .arrow t ē' τ' :: Γ₁) rfl) hPn
   | mu Γ' t p bs as l C _ t' _ e' ht hPn hp hBrs _ ih =>
       subst hΓ
-      refine .mu _ t p _ _ l _ _ _ _ _ ht hPn hp ?_ (ih (Γ₁ := t :: .bot :: Γ₁) rfl)
+      refine .mu _ t p _ _ l _ _ _ _ _ ht hPn hp ?_ (ih (Γ₁ := t :: Γ₁) rfl)
       intro l' P' hmem
       rw [Network.substBrs_eq_map, Network.substBrs_eq_map, ← List.map_append,
         List.mem_map] at hmem
       obtain ⟨b, hb, hEq⟩ := hmem
       obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. ▸ hEq
-      simpa using Network.TypedN.subst_general FSig D Θ (t :: .bot :: Γ₁) Γ b.2 v t' τ₂
+      simpa using Network.TypedN.subst_general FSig D Θ (t :: Γ₁) Γ b.2 v t' τ₂
         e' ē₂ (hBrs b.1 b.2 hb) hv
   | sub Γ' C _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
       exact .sub _ _ _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 (ih hΓ)

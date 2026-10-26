@@ -63,7 +63,7 @@ private theorem subst_shift_cancel_proc (c : Nat) (v : Val) : ∀ P : Proc,
                  subst_shift_cancel_handler c v h]
   | .call f ps => by simp [shiftProc, substProc]
   | .mu t body => by
-      simp only [shiftProc, substProc, subst_shift_cancel_proc (c + 2) v body]
+      simp only [shiftProc, substProc, subst_shift_cancel_proc (c + 1) v body]
 
 private theorem subst_shift_cancel_handler (c : Nat) (v : Val) : ∀ h : Handler,
     substHandler c v (shiftHandler c 1 h) = h := fun h =>
@@ -135,8 +135,8 @@ theorem shift_shift_proc (k n d : Nat) (hnd : n ≤ d) : ∀ P : Proc,
   | .call _ _ => rfl
   | .mu t body => by
       simp only [shiftProc]
-      have : k + n + 2 = (k + 2) + n := by omega
-      rw [this, shift_shift_proc (k + 2) n d hnd body]
+      have : k + n + 1 = (k + 1) + n := by omega
+      rw [this, shift_shift_proc (k + 1) n d hnd body]
 
 theorem shift_shift_handler (k n d : Nat) (hnd : n ≤ d) : ∀ h : Handler,
     shiftHandler (k + n) 1 (shiftHandler k d h) = shiftHandler k (d + 1) h := fun h =>
@@ -236,7 +236,7 @@ private theorem subst_shift_comm_proc (n d : Nat) (hnd : n ≤ d) (v' : Val) :
   | .call _ _ => rfl
   | .mu t body => by
       simp only [shiftProc, substProc,
-        subst_shift_comm_proc (n + 2) (d + 2) (by omega) v' body]
+        subst_shift_comm_proc (n + 1) (d + 1) (by omega) v' body]
 
 theorem subst_shift_comm_handler (n d : Nat) (hnd : n ≤ d) (v' : Val) :
     ∀ h : Handler, substHandler (d + 1) v' (shiftHandler n 1 h) = shiftHandler n 1 (substHandler d v' h) :=
@@ -308,9 +308,9 @@ theorem shift_comm_proc (p q e : Nat) : ∀ (a : Nat) (P : Proc),
   | _, .call _ _ => rfl
   | a, .mu t body => by
       simp only [shiftProc]
-      have h1 : p + a + 2 = p + (a + 2) := by omega
-      have h2 : p + a + e + 2 = p + (a + 2) + e := by omega
-      rw [h1, h2, shift_comm_proc p q e (a + 2) body]
+      have h1 : p + a + 1 = p + (a + 1) := by omega
+      have h2 : p + a + e + 1 = p + (a + 1) + e := by omega
+      rw [h1, h2, shift_comm_proc p q e (a + 1) body]
 
 theorem shift_comm_handler (p q e : Nat) : ∀ (a : Nat) (h : Handler),
     shiftHandler a e (shiftHandler (p + a) q h) = shiftHandler (p + a + e) q (shiftHandler a e h)
@@ -431,9 +431,9 @@ theorem subst_shift_comm2_proc (idx c d : Nat) (v : Val) : ∀ P : Proc,
   | .call f ps => rfl
   | .mu t body => by
       simp only [shiftProc, substProc]
-      have h1 : c + idx + 1 + 2 = c + (idx + 2) + 1 := by omega
-      have h2 : c + idx + 2 = c + (idx + 2) := by omega
-      rw [h1, h2, subst_shift_comm2_proc (idx + 2) c d v body]
+      have h1 : c + idx + 1 + 1 = c + (idx + 1) + 1 := by omega
+      have h2 : c + idx + 1 = c + (idx + 1) := by omega
+      rw [h1, h2, subst_shift_comm2_proc (idx + 1) c d v body]
 
 theorem subst_shift_comm2_handler (idx c d : Nat) (v : Val) : ∀ h : Handler,
     substHandler idx (shiftVal c d v) (shiftHandler (c + idx + 1) d h)
@@ -496,7 +496,7 @@ theorem shift_substPNames_comm_proc (qs ps : List PName) (c d : Nat) : ∀ P : P
                  shift_substPNames_comm_handler qs ps c d h]
   | .call _ _ => by simp [shiftProc, substPNamesProc]
   | .mu t body => by
-      simp only [shiftProc, substPNamesProc, shift_substPNames_comm_proc qs ps (c + 2) d body]
+      simp only [shiftProc, substPNamesProc, shift_substPNames_comm_proc qs ps (c + 1) d body]
 
 private theorem shift_substPNames_comm_handler (qs ps : List PName) (c d : Nat) : ∀ h : Handler,
     shiftHandler c d (substPNamesHandler qs ps h) = substPNamesHandler qs ps (shiftHandler c d h)
@@ -521,6 +521,61 @@ end
 lemma shift_substPNames_comm (qs ps : List PName) (c d : Nat) (P : Proc) :
     shiftProc c d (substPNamesProc qs ps P) = substPNamesProc qs ps (shiftProc c d P) :=
   shift_substPNames_comm_proc qs ps c d P
+
+-- Substituting `⊥` and renaming process names also touch disjoint parts of a term.
+mutual
+
+private theorem substBot_substPNames_comm_val (qs ps : List PName) (i : Nat) : ∀ v : Val,
+    substVal i .bot (substPNamesVal qs ps v) = substPNamesVal qs ps (substVal i .bot v)
+  | .var _ => by simp only [substVal, substPNamesVal]; split_ifs <;> simp [shiftVal, substPNamesVal]
+  | .lam ty body => by
+      simp only [substVal, substPNamesVal, substBot_substPNames_comm_proc qs ps (i + 1) body]
+  | .fix tf ty body => by
+      simp only [substVal, substPNamesVal, substBot_substPNames_comm_proc qs ps (i + 2) body]
+  | .send _ => by simp [substVal, substPNamesVal]
+  | .recv _ => by simp [substVal, substPNamesVal]
+  | .const _ => by simp [substVal, substPNamesVal]
+  | .bot => by simp [substVal, substPNamesVal]
+
+theorem substBot_substPNames_comm_proc (qs ps : List PName) (i : Nat) : ∀ P : Proc,
+    substProc i .bot (substPNamesProc qs ps P) = substPNamesProc qs ps (substProc i .bot P)
+  | .val v => by simp only [substProc, substPNamesProc, substBot_substPNames_comm_val qs ps i v]
+  | .raise _ P => by
+      simp only [substProc, substPNamesProc, substBot_substPNames_comm_proc qs ps i P]
+  | .app p1 p2 => by
+      simp only [substProc, substPNamesProc, substBot_substPNames_comm_proc qs ps i p1,
+                 substBot_substPNames_comm_proc qs ps i p2]
+  | .ite p1 p2 p3 => by
+      simp only [substProc, substPNamesProc, substBot_substPNames_comm_proc qs ps i p1,
+                 substBot_substPNames_comm_proc qs ps i p2,
+                 substBot_substPNames_comm_proc qs ps i p3]
+  | .select _ _ body => by
+      simp only [substProc, substPNamesProc, substBot_substPNames_comm_proc qs ps i body]
+  | .offer _ brs => by
+      simp only [substProc, substPNamesProc, substBot_substPNames_comm_brs qs ps i brs]
+  | .handle body h => by
+      simp only [substProc, substPNamesProc, substBot_substPNames_comm_proc qs ps i body,
+                 substBot_substPNames_comm_handler qs ps i h]
+  | .call _ _ => by simp [substProc, substPNamesProc]
+  | .mu t body => by
+      simp only [substProc, substPNamesProc, substBot_substPNames_comm_proc qs ps (i + 1) body]
+
+private theorem substBot_substPNames_comm_handler (qs ps : List PName) (i : Nat) : ∀ h : Handler,
+    substHandler i .bot (substPNamesHandler qs ps h) = substPNamesHandler qs ps (substHandler i .bot h)
+  | .mk eff tx tk body_eff tr body_ret => by
+      simp only [substHandler, substPNamesHandler,
+                 substBot_substPNames_comm_proc qs ps (i + 2) body_eff,
+                 substBot_substPNames_comm_proc qs ps (i + 1) body_ret]
+
+private theorem substBot_substPNames_comm_brs (qs ps : List PName) (i : Nat) :
+    ∀ brs : List (BrLabel × Proc),
+    substBrs i .bot (substPNamesBrs qs ps brs) = substPNamesBrs qs ps (substBrs i .bot brs)
+  | [] => by simp [substBrs, substPNamesBrs]
+  | (_, b) :: rest => by
+      simp only [substBrs, substPNamesBrs, substBot_substPNames_comm_proc qs ps i b,
+                 substBot_substPNames_comm_brs qs ps i rest]
+
+end
 
 theorem shiftProc_frame_fill (c d : Nat) (f : Frame) (P : Proc) :
     shiftProc c d (f.fill P) = (shiftFrame c d f).fill (shiftProc c d P) := by

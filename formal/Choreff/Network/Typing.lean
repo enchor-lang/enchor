@@ -173,14 +173,14 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TypedN F D Θ Γ (.offer p branches) τ ē
 
   -- [NTMu]   μk:τk. P  :  τ | ē   where τk = ⊥ →^ē τ   (branch `handler-muoffer`)
-  --   P is typed under two binders: idx 0 = k : τk, idx 1 = x : ⊥
+  --   P is typed under one binder: idx 0 = k : τk
   --   P is an offer (`MuBody`): `μ`'s own rules read its head, and nothing else
   --   rewrites it (the prophecy congruence under `μ` only reaches into branches).
   | mu (Θ : PCtx) (Γ : TyCtx) (τk τ : Ty) (ē : List Effect) (P : Proc) :
       τk = .arrow .bot ē τ →
       pnTy τk ⊆ Θ →
       MuBody P →
-      TypedN F D Θ (τk :: .bot :: Γ) P τ ē →
+      TypedN F D Θ (τk :: Γ) P τ ē →
       TypedN F D Θ Γ (.mu τk P) τ ē
 
   -- [NTFix]   μ f. λ x:τ. body  :  τ →^ē τ'

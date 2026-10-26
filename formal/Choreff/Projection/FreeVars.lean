@@ -62,7 +62,7 @@ mutual
     | call _ _ => simp [Network.shiftProc, FreeInNProc]
     | mu t body =>
         simp only [Network.shiftProc, FreeInNProc]
-        exact fv_shift_proc (c + 2) (j + 2) body (by omega)
+        exact fv_shift_proc (c + 1) (j + 1) body (by omega)
 
   private theorem fv_shift_handler (c j : Nat) (h : Network.Handler) (hjc : c ≤ j) :
       (FreeInNHandler (j + 1) (Network.shiftHandler c 1 h) ↔ FreeInNHandler j h) := by
@@ -79,6 +79,69 @@ mutual
     | (l, b) :: rest =>
         simp only [Network.shiftBrs, FreeInNBrs]
         exact or_congr (fv_shift_proc c j b hjc) (fv_shift_brs c j rest hjc)
+end
+
+-- ─── FreeInNProc j (substProc c ⊥ P) → FreeInNProc (j+1) P  (when c ≤ j) ───
+mutual
+  private theorem fv_substBot_val (c j : Nat) (v : Network.Val) (hjc : c ≤ j)
+      (h : FreeInNVal j (Network.substVal c .bot v)) : FreeInNVal (j + 1) v := by
+    cases v with
+    | var i =>
+        simp only [Network.substVal] at h
+        split_ifs at h with h1 h2
+        · simp [Network.shiftVal, FreeInNVal] at h
+        · simp only [FreeInNVal] at h ⊢; omega
+        · simp only [FreeInNVal] at h ⊢
+          simp only [beq_iff_eq] at h1; omega
+    | lam ty body =>
+        simp only [Network.substVal, FreeInNVal] at h ⊢
+        exact fv_substBot_proc (c + 1) (j + 1) body (by omega) h
+    | fix tf ty body =>
+        simp only [Network.substVal, FreeInNVal] at h ⊢
+        exact fv_substBot_proc (c + 2) (j + 2) body (by omega) h
+    | send _ | recv _ | const _ | bot => simp [Network.substVal, FreeInNVal] at h
+
+  private theorem fv_substBot_proc (c j : Nat) (P : Network.Proc) (hjc : c ≤ j)
+      (h : FreeInNProc j (Network.substProc c .bot P)) : FreeInNProc (j + 1) P := by
+    cases P with
+    | val v =>
+        simp only [Network.substProc, FreeInNProc] at h ⊢; exact fv_substBot_val c j v hjc h
+    | raise _ P =>
+        simp only [Network.substProc, FreeInNProc] at h ⊢; exact fv_substBot_proc c j P hjc h
+    | app P1 P2 =>
+        simp only [Network.substProc, FreeInNProc] at h ⊢
+        exact h.imp (fv_substBot_proc c j P1 hjc) (fv_substBot_proc c j P2 hjc)
+    | ite P1 P2 P3 =>
+        simp only [Network.substProc, FreeInNProc] at h ⊢
+        exact h.imp (fv_substBot_proc c j P1 hjc)
+          (Or.imp (fv_substBot_proc c j P2 hjc) (fv_substBot_proc c j P3 hjc))
+    | select p l body =>
+        simp only [Network.substProc, FreeInNProc] at h ⊢; exact fv_substBot_proc c j body hjc h
+    | offer p brs =>
+        simp only [Network.substProc, FreeInNProc] at h ⊢; exact fv_substBot_brs c j brs hjc h
+    | handle body hd =>
+        simp only [Network.substProc, FreeInNProc] at h ⊢
+        exact h.imp (fv_substBot_proc c j body hjc) (fv_substBot_handler c j hd hjc)
+    | call _ _ => simp [Network.substProc, FreeInNProc] at h
+    | mu t body =>
+        simp only [Network.substProc, FreeInNProc] at h ⊢
+        exact fv_substBot_proc (c + 1) (j + 1) body (by omega) h
+
+  private theorem fv_substBot_handler (c j : Nat) (hd : Network.Handler) (hjc : c ≤ j)
+      (h : FreeInNHandler j (Network.substHandler c .bot hd)) : FreeInNHandler (j + 1) hd := by
+    cases hd with
+    | mk eff tx tk bodyEff tr bodyRet =>
+        simp only [Network.substHandler, FreeInNHandler] at h ⊢
+        exact h.imp (fv_substBot_proc (c + 2) (j + 2) bodyEff (by omega))
+          (fv_substBot_proc (c + 1) (j + 1) bodyRet (by omega))
+
+  private theorem fv_substBot_brs (c j : Nat) (brs : List (BrLabel × Network.Proc)) (hjc : c ≤ j)
+      (h : FreeInNBrs j (Network.substBrs c .bot brs)) : FreeInNBrs (j + 1) brs := by
+    match brs with
+    | [] => simp [Network.substBrs, FreeInNBrs] at h
+    | (l, b) :: rest =>
+        simp only [Network.substBrs, FreeInNBrs] at h ⊢
+        exact h.imp (fv_substBot_proc c j b hjc) (fv_substBot_brs c j rest hjc)
 end
 
 -- ─── Free variable implies participant membership ─────────────────────────────
@@ -274,6 +337,7 @@ mutual
         cases hh with
         | mk Γ' eff tx tk tr effBody retBody bodyEff bodyRet merged hEffBody hRetBody hMerge =>
             simp only [FreeInNProc] at hF
+            have hF := fv_substBot_proc 1 (j + 1) merged (by omega) hF
             simp [Choreo.CHandler.eff, pnCHandler, Choreo.pnEff] at *
             simp [FreeInCChoreo, FreeInCCHandler]
             have hMerge' := fv_merge hMerge hF

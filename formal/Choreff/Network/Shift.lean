@@ -56,7 +56,7 @@ lemma TypedN.shift_eq
   | mu Γ τk τ ē P _ _ _ _ ihP =>
       intro c n hc
       simp only [shiftProc]
-      simp [ihP (c + 2) n (by simp only [List.length_cons] at *; omega)]
+      simp [ihP (c + 1) n (by simp only [List.length_cons] at *; omega)]
   | call Γ f ps qs τ ē body _ _ _ _ => intro c n _; rfl
   | handle Γ P0 h τ ē sig _ _ _ _ _ _ hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
       intro c n hc
@@ -199,5 +199,14 @@ theorem substPNamesProc_eq_bot_iff {qs ps : List PName} {P : Proc} :
 theorem shiftProc_eq_bot_iff {c d : Nat} {P : Proc} :
     shiftProc c d P = .val .bot ↔ P = .val .bot := by
   cases P <;> simp [shiftProc, shiftVal_eq_bot_iff]
+
+theorem mem_substBrs_of_mem {i : Nat} {v : Val} {l : BrLabel} {b : Proc} :
+    ∀ {brs : List (BrLabel × Proc)}, (l, b) ∈ brs → (l, substProc i v b) ∈ substBrs i v brs
+  | [], h => absurd h List.not_mem_nil
+  | (l', b') :: rest, h => by
+      simp only [substBrs, List.mem_cons] at h ⊢
+      rcases h with h | h
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h; exact Or.inl rfl
+      · exact Or.inr (mem_substBrs_of_mem h)
 
 end Choreff.Network

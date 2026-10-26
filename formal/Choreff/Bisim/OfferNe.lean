@@ -74,7 +74,7 @@ mutual
         simp only [Network.shiftProc, NeP]; rw [NeP.shift c d b, NeH.shift c d h]
     | c, d, .raise _ b => by simp only [Network.shiftProc, NeP]; exact NeP.shift c d b
     | _, _, .call _ _ => by simp [Network.shiftProc, NeP]
-    | c, d, .mu _ b => by simp only [Network.shiftProc, NeP]; exact NeP.shift (c + 2) d b
+    | c, d, .mu _ b => by simp only [Network.shiftProc, NeP]; exact NeP.shift (c + 1) d b
 
   theorem NeH.shift : ∀ (c d : Nat) (h : Handler), NeH (Network.shiftHandler c d h) ↔ NeH h
     | c, d, .mk _ _ _ be _ br => by
@@ -86,6 +86,45 @@ mutual
     | _, _, [] => by simp [Network.shiftBrs, NeB]
     | c, d, (_, b) :: rest => by
         simp only [Network.shiftBrs, NeB]; rw [NeP.shift c d b, NeB.shift c d rest]
+end
+
+mutual
+  theorem NeV.subst : ∀ (i : Nat) (u v : Val), NeV u → NeV v → NeV (Network.substVal i u v)
+    | i, u, .var j, hu, _ => by
+        simp only [Network.substVal]
+        split
+        · exact (NeV.shift 0 i u).mpr hu
+        · split <;> simp [NeV]
+    | i, u, .lam t b, hu, h => NeP.subst (i + 1) u b hu h
+    | i, u, .fix t1 t2 b, hu, h => NeP.subst (i + 2) u b hu h
+    | _, _, .send _, _, _ => trivial
+    | _, _, .recv _, _, _ => trivial
+    | _, _, .const _, _, _ => trivial
+    | _, _, .bot, _, _ => trivial
+
+  theorem NeP.subst : ∀ (i : Nat) (u : Val) (P : Proc), NeV u → NeP P →
+      NeP (Network.substProc i u P)
+    | i, u, .val v, hu, h => NeV.subst i u v hu h
+    | i, u, .app a b, hu, ⟨h1, h2⟩ => ⟨NeP.subst i u a hu h1, NeP.subst i u b hu h2⟩
+    | i, u, .ite a b e, hu, ⟨h1, h2, h3⟩ =>
+        ⟨NeP.subst i u a hu h1, NeP.subst i u b hu h2, NeP.subst i u e hu h3⟩
+    | i, u, .select _ _ b, hu, h => NeP.subst i u b hu h
+    | i, u, .offer _ brs, hu, ⟨h1, h2⟩ =>
+        ⟨by cases brs <;> simp_all [Network.substBrs], NeB.subst i u brs hu h2⟩
+    | i, u, .handle b h, hu, ⟨h1, h2⟩ => ⟨NeP.subst i u b hu h1, NeH.subst i u h hu h2⟩
+    | i, u, .raise _ b, hu, h => NeP.subst i u b hu h
+    | _, _, .call _ _, _, _ => trivial
+    | i, u, .mu _ b, hu, h => NeP.subst (i + 1) u b hu h
+
+  theorem NeH.subst : ∀ (i : Nat) (u : Val) (h : Handler), NeV u → NeH h →
+      NeH (Network.substHandler i u h)
+    | i, u, .mk _ _ _ be _ br, hu, ⟨h1, h2⟩ =>
+        ⟨NeP.subst (i + 2) u be hu h1, NeP.subst (i + 1) u br hu h2⟩
+
+  theorem NeB.subst : ∀ (i : Nat) (u : Val) (brs : List (BrLabel × Proc)), NeV u → NeB brs →
+      NeB (Network.substBrs i u brs)
+    | _, _, [], _, _ => trivial
+    | i, u, (_, b) :: rest, hu, ⟨h1, h2⟩ => ⟨NeP.subst i u b hu h1, NeB.subst i u rest hu h2⟩
 end
 
 -- ─── frames and evaluation contexts ─────────────────────────────────────────
@@ -174,7 +213,7 @@ mutual
   theorem ProjHandlerOutOfScope.ne {Γ : List Choreo.Ty} {h : Choreo.CHandler} {P : Proc} :
       ProjHandlerOutOfScope F Dc p Γ h P → NeP P
     | .mk _ _ _ _ _ _ _ _ _ merged hEffBody hRetBody hMerge hNe =>
-        (MergeProc.ne hMerge (ProjChoreo.ne hEffBody)
+        NeP.subst 1 .bot merged trivial (MergeProc.ne hMerge (ProjChoreo.ne hEffBody)
           ((NeP.shift 0 1 _).mpr (ProjChoreo.ne hRetBody)) : NeP merged)
 end
 

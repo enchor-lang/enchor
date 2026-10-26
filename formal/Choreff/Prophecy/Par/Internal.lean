@@ -37,7 +37,7 @@ inductive ProphecyRedNC (FSig : List Network.EffSig) (D : List Network.ProcDef)
   | muUnfold (t : Ty) (q : PName) (brs : List (BrLabel × Proc)) :
       ProphecyRedNC FSig D Θ Γ ē (.mu t (.offer q brs))
         (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 (.mu t (.offer q brs))))
-          (Network.substProc 1 .bot (.offer q brs)))
+          (.offer q brs))
 
 theorem ProphecyRedNC.toRed {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc}
     (h : ProphecyRedNC FSig D Θ Γ ē P P') : ProphecyRed FSig D Θ Γ ē P P' := by
@@ -160,7 +160,7 @@ inductive ParRedInt (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ 
       (∀ i : Nat, (brs[i]?).map Prod.fst = (brs'[i]?).map Prod.fst) →
       (∀ (i : Nat) (l : BrLabel) (P P' : Proc),
         brs[i]? = some (l, P) → brs'[i]? = some (l, P') →
-          ParRed FSig D Θ (τk :: .bot :: Γ) τ ē P P') →
+          ParRed FSig D Θ (τk :: Γ) τ ē P P') →
       ParRedInt FSig D Θ Γ τ ē (.mu τk (.offer q brs)) (.mu τk (.offer q brs'))
 
   | sub (Γ : Network.TyCtx) (P P' : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :

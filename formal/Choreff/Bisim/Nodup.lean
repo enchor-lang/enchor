@@ -88,7 +88,7 @@ mutual
         simp only [Network.shiftProc, NdP]; rw [NdP.shift c d b, NdH.shift c d h]
     | c, d, .raise _ b => by simp only [Network.shiftProc, NdP]; exact NdP.shift c d b
     | _, _, .call _ _ => by simp [Network.shiftProc, NdP]
-    | c, d, .mu _ b => by simp only [Network.shiftProc, NdP]; exact NdP.shift (c + 2) d b
+    | c, d, .mu _ b => by simp only [Network.shiftProc, NdP]; exact NdP.shift (c + 1) d b
 
   theorem NdH.shift : ∀ (c d : Nat) (h : Handler), NdH (Network.shiftHandler c d h) ↔ NdH h
     | c, d, .mk _ _ _ be _ br => by
@@ -129,7 +129,7 @@ mutual
     | i, u, .handle b h, hu, ⟨h1, h2⟩ => ⟨NdP.subst i u b hu h1, NdH.subst i u h hu h2⟩
     | i, u, .raise _ b, hu, h => NdP.subst i u b hu h
     | _, _, .call _ _, _, _ => trivial
-    | i, u, .mu _ b, hu, h => NdP.subst (i + 2) u b hu h
+    | i, u, .mu _ b, hu, h => NdP.subst (i + 1) u b hu h
 
   theorem NdH.subst : ∀ (i : Nat) (u : Val) (h : Handler), NdV u → NdH h →
       NdH (Network.substHandler i u h)
@@ -238,8 +238,8 @@ theorem NdP.procRed (hD : ∀ d ∈ D, NdP d.body) {P P' : Proc} {l : Network.PL
   | pIfFalse => exact h.2.2
   | pBot => trivial
   | muOffer t p l brs body hmem =>
-      refine NdP.subst 0 _ _ ((NdP.shift 0 1 (.mu t (.offer p brs))).mpr h) ?_
-      exact NdP.subst 1 .bot body trivial ((NdB.iff brs).mp h.2 _ hmem)
+      exact NdP.subst 0 _ _ ((NdP.shift 0 1 (.mu t (.offer p brs))).mpr h)
+        ((NdB.iff brs).mp h.2 _ hmem)
   | pFix tf t body v => exact NdP.subst 0 v _ h.2 (NdP.subst 1 _ body h.1 h.1)
   | pDef f ps qs ty ē body hmem _ => exact NdP.pn qs ps body (hD _ hmem)
   | pHandle ctx hd v sig _ _ _ =>
@@ -338,7 +338,7 @@ mutual
   theorem ProjHandlerOutOfScope.nd {Γ : List Choreo.Ty} {h : Choreo.CHandler} {P : Proc} :
       ProjHandlerOutOfScope F Dc p Γ h P → NdP P
     | .mk _ _ _ _ _ _ _ _ _ merged hEffBody hRetBody hMerge hNe =>
-        (MergeProc.nd hMerge (ProjChoreo.nd hEffBody)
+        NdP.subst 1 .bot merged trivial (MergeProc.nd hMerge (ProjChoreo.nd hEffBody)
           ((NdP.shift 0 1 _).mpr (ProjChoreo.nd hRetBody)) : NdP merged)
 end
 

@@ -94,8 +94,8 @@ def Context.tyCtx : Context → Network.TyCtx
   | .handle _ hc     => hc.tyCtx
   -- μ f. λ x. •  — idx 0 = x : t, idx 1 = f : tf
   | .fix tf t C      => C.tyCtx ++ [t, tf]
-  -- μk:t. …  — idx 0 = k : t, idx 1 = x : ⊥
-  | .mu t _ _ _ C _  => C.tyCtx ++ [t, .bot]
+  -- μk:t. …  — idx 0 = k : t
+  | .mu t _ _ _ C _  => C.tyCtx ++ [t]
 
 def HdlContext.tyCtx : HdlContext → Network.TyCtx
   -- effect clause binds k : tk (idx 0) and x : tx (idx 1)
@@ -250,8 +250,8 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
       Network.pnTy t ⊆ Θ →
       p ∈ Θ →
       (∀ l' P', (l', P') ∈ before ++ after →
-        Network.TypedN F D Θ (t :: .bot :: Γ) P' τ₂ ē₂) →
-      TypedContext F D Θ (t :: .bot :: Γ) C τ₁ ē₁ τ₂ ē₂ →
+        Network.TypedN F D Θ (t :: Γ) P' τ₂ ē₂) →
+      TypedContext F D Θ (t :: Γ) C τ₁ ē₁ τ₂ ē₂ →
       TypedContext F D Θ Γ (.mu t p before l C after) τ₁ ē₁ τ₂ ē₂
 
   | sub (Γ : Network.TyCtx) (C : Context) (τ₁ τ₂ τ₁' τ₂' : Ty)
@@ -396,7 +396,7 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
   | muUnfold (t : Ty) (q : PName) (brs : List (BrLabel × Proc)) :
       ProphecyRed FSig D Θ Γ ē (.mu t (.offer q brs))
         (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 (.mu t (.offer q brs))))
-          (Network.substProc 1 .bot (.offer q brs)))
+          (.offer q brs))
 
 -- A prophecy step under a well-typed network context.  The context typing
 -- fixes the type and effect set at the hole, which is what the `commute` side

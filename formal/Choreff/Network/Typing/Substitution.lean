@@ -97,9 +97,9 @@ lemma TypedN.subst_general
         exact ihBrs l P0' hmem' Γ1 Γ hV hΓ'
   | mu Γ' τk τ' ē' P hk hPn hB hP ihP =>
       simp only [substProc]
-      exact TypedN.mu Θ (Γ1 ++ Γ) τk τ' ē' (substProc (Γ1.length + 2) V P) hk hPn
+      exact TypedN.mu Θ (Γ1 ++ Γ) τk τ' ē' (substProc (Γ1.length + 1) V P) hk hPn
         (hB.subst _ _)
-        (ihP (τk :: .bot :: Γ1) Γ hV (by simp [hΓ']))
+        (ihP (τk :: Γ1) Γ hV (by simp [hΓ']))
   | fix Γ' τ1' τ2' ē' body hBody hPn ihBody =>
       simp only [substProc, substVal]
       exact TypedN.fix Θ (Γ1 ++ Γ) τ1' τ2' ē' (substProc (Γ1.length + 2) V body)

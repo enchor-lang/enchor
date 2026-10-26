@@ -237,6 +237,12 @@ theorem proj_choreo_subst_eq (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDe
       have hM' := MergeProc.subst_eq hMerge (Δ.length + 1 + 1) v
       rw [Network.subst_shift_comm_zero (Δ.length + 1) v bodyRet 1] at hM'
       simp only [Choreo.substChoreo, Choreo.substCHandler, Network.substProc]
+      -- substituting `v` commutes with the effect argument's `x := ⊥`
+      have hc := Network.substProc_comp 1 Δ.length v .bot merged
+      simp only [Network.substVal] at hc
+      rw [show 1 + Δ.length = Δ.length + 1 from by omega,
+        show Δ.length + 1 + 1 = Δ.length + 1 + 1 from rfl] at hc
+      rw [hc]
       exact .handle_handler _ _ _ _ hps
         (fun hx => hpm (Choreo.varSub_pn_choreo F D hWFF hWFD Θc Δ Γ M0 V T hTV hx))
         (Choreo.varSub_pn_handler_sup Γ V T hT Δ (.mk eff tx tk effBody tr retBody) hpn)

@@ -47,9 +47,9 @@ theorem ProphecyRed.mu_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : Pro
       · simp only [Network.EvalCtx.fill_nil, Proc.mu.injEq, Proc.offer.injEq] at hP
         obtain ⟨rfl, rfl, rfl⟩ := hP
         refine Or.inr ⟨[], Network.substBrs 0
-          (.lam .bot (Network.shiftProc 0 1 (.mu t' (.offer q' b)))) (Network.substBrs 1 .bot b),
+          (.lam .bot (Network.shiftProc 0 1 (.mu t' (.offer q' b)))) b,
           by simp [Network.substProc, Network.EvalCtx.fill_nil], ?_⟩
-        rw [substBrs_labels, substBrs_labels]
+        rw [substBrs_labels]
       · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
   | botVar _ _ => exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_mu_not_isVal
   | bottom P0 =>
@@ -302,7 +302,7 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       cases hR with
       | muOffer _ _ l _ b hmem =>
           refine Or.inr (Or.inl ⟨_, .step _ _ [] _ (.offer q l _ _ ?_), Or.inl rfl⟩)
-          simp only [Network.substBrs_eq_map, List.map_map]
+          simp only [Network.substBrs_eq_map]
           exact List.mem_map.mpr ⟨(l, b), hmem, rfl⟩
   | prune q brs brs' hSub hNe =>
       have hR := ProcStep.offer_red hStep

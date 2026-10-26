@@ -451,7 +451,7 @@ theorem ParRed.under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       intro X X' h
       have hC := ih (by simpa [Network.Context.tyCtx, List.append_assoc] using h)
       obtain ⟨hL, hB⟩ := brs_update (before := before) (after := after) (l := l)
-        (ParRed FSig D Θ (t :: .bot :: Γ) τ₂ ē₂) hC (fun l' P hm => ParRed.refl (hBrs l' P hm))
+        (ParRed FSig D Θ (t :: Γ) τ₂ ē₂) hC (fun l' P hm => ParRed.refl (hBrs l' P hm))
       simp only [Network.Context.fill, List.append_assoc, List.singleton_append]
       exact .mu Γ t τ₂ ē₂ p _ _ ht hPn hp (by simp) hL hB
   | sub Γ C τ₁ τ₂ τ₁' τ₂' ē₁ ē₂ ē₁' ē₂' hT1 hT2 hE1 hE2 _ ih =>

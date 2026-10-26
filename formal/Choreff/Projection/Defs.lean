@@ -438,6 +438,12 @@ inductive ProjHandlerInScope (F : List Choreo.CEffSig) (D : List Choreo.CProcDef
                    (projTy retVarTy p) bodyRet)
 
 -- ─── Out-of-scope handler projection ──────────────────────────────────────────
+--
+-- `μk:⟦τk⟧. (⟦M₁⟧ ⊔ ⟦M₂⟧)[x := ⊥]`.  The clauses are merged under the effect clause's
+-- binders `k` (index 0) and `x` (index 1; the return clause's `y` is shifted into it), and
+-- `x := ⊥` removes the second, so `μ` binds only `k`.  At a typed outside observer `x` and
+-- `y` already project to `⊥` (their types mention only parameters), so the substitution
+-- only renumbers.
 
 inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (p : PName) :
@@ -455,7 +461,7 @@ inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProc
        (hNe      : merged ≠ .val .bot) :
        ProjHandlerOutOfScope F D p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
-         (.mu (projTy contVarTy p) merged)
+         (.mu (projTy contVarTy p) (Network.substProc 1 .bot merged))
 end
 
 -- ─── Global effect-signature projection ──────────────────────────────────────

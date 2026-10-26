@@ -50,9 +50,9 @@ mutual
     | raise  : Effect → Proc → Proc                     -- raise e P
     | call   : ProcName → List PName → Proc             -- f(p̄)
     -- μk:τk. P — a recursive *offer* (branch `handler-muoffer`): an outside observer's
-    -- handler loop.  Binds idx 0 = k (continuation, τk) and idx 1 = x (the effect's
-    -- argument, always ⊥ at an outside observer).  It moves only together with an offer
-    -- in `P`, unfolding `k := λ_:⊥. μk:τk. P` and `x := ⊥`.
+    -- handler loop.  Binds idx 0 = k (continuation, τk); the effect's argument, `⊥` at an
+    -- outside observer, is substituted at projection time.  It moves only together with
+    -- an offer in `P`, unfolding `k := λ_:⊥. μk:τk. P`.
     | mu     : Ty → Proc → Proc
 
   -- h = { F(p̄) ↦ λ(τ_x, τ_k). P_eff,  return ↦ λ τ_r. P_ret }

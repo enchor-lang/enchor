@@ -544,7 +544,12 @@ theorem proj_type_preservation
         have hSelfPn : Network.pnTy (projTy tk r) ⊆ Θ \ {r} := by
           rw [hTkEq]
           exact Finset.union_subset (Finset.union_subset (by simp [Network.pnTy]) hTPn) hEffSetPn
-        exact Network.TypedN.mu _ _ _ _ _ _ hTkEq hSelfPn (MergeProc.muBody hMerge hNe) hMergedTyped
+        -- the effect argument `x : ⊥` is substituted away
+        have hMergedSubst := Network.TypedN.subst_general (projCEffSigs F) D_n (Θ \ {r})
+          [projTy tk r] (projCtx Γ r) merged .bot (projTy t r) .bot (projEffSet ē r) []
+          (by simpa using hMergedTyped) (.bot _ _)
+        exact Network.TypedN.mu _ _ _ _ _ _ hTkEq hSelfPn ((MergeProc.muBody hMerge hNe).subst 1 .bot)
+          (by simpa using hMergedSubst)
     | handle_bot _ _ _ hps hpnBot =>
       cases h with
       | mk eff tx tk effBody tr retBody =>

@@ -99,7 +99,7 @@ exposing a redex shared by two participants is unique.
 has no part in).  Terms (mutual) `Val` (`var`, `lam`, `fix τ body` — index 0 the argument,
 1 the function —, `send p`, `recv p`, `const c`, `bot`), `Proc` (`val`, `app`, `ite`,
 `select p l`, `offer p branches`, `handle`, `raise eff P` — an arbitrary `Proc`, evaluated
-under a `raise` frame —, `call f ps`, `mu τk P`: a recursive offer, `P` an offer,
+under a `raise` frame —, `call f ps`, `mu τk P`: a recursive offer binding only `k`, `P` an offer,
 see `MuBody`) and `Handler`.  `Network := Finmap (fun _ : PName => Proc)`.
 
 **Subst.lean** (`substProc`, `shiftProc`, `substPNamesProc`, …) and **Subst/**: `Shift`

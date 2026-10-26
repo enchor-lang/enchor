@@ -239,7 +239,7 @@ lemma TypedN.inv_mu (F : List EffSig) (D : List ProcDef)
     {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P : Proc} {τ : Ty} {ē : List Effect}
     (hM : TypedN F D Θ Γ (.mu t P) τ ē) :
     ∃ ē0 τ0, t = .arrow .bot ē0 τ0 ∧ pnTy t ⊆ Θ ∧ TySub Θ τ0 τ ∧ EffSet.Sub Θ ē0 ē ∧
-      MuBody P ∧ TypedN F D Θ (t :: .bot :: Γ) P τ0 ē0 := by
+      MuBody P ∧ TypedN F D Θ (t :: Γ) P τ0 ē0 := by
   generalize hS : Proc.mu t P = S at hM
   induction hM with
   | mu Γ₀ τk τ₀ ē₀ P₀ hk hpn hB hP _ =>
@@ -252,17 +252,17 @@ lemma TypedN.inv_mu (F : List EffSig) (D : List ProcDef)
       exact ⟨ē0, τ0, hk, hpn, TySub.trans _ _ _ hτ hT, ⟨hē.1.trans hE.1, hE.2⟩, hB, hP⟩
   | _ => cases hS
 
-/-- Unrolling a `μ` keeps its type: a term `B` typed like the body, with `x := ⊥` and
+/-- Unrolling a `μ` keeps its type: a term `B` typed like the body, with
 `k := λ_:⊥. μk:t. P`.  `B = P` is the `muUnfold` prophecy rule; `B` a branch of the offer
 is the `muOffer` step. -/
 lemma mu_unfold_body_typed (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P B : Proc} {τ : Ty} {ē : List Effect}
     (hM : TypedN F D Θ Γ (.mu t P) τ ē)
-    (hPB : ∀ τ0 ē0, TypedN F D Θ (t :: .bot :: Γ) P τ0 ē0 →
-      TypedN F D Θ (t :: .bot :: Γ) B τ0 ē0) :
+    (hPB : ∀ τ0 ē0, TypedN F D Θ (t :: Γ) P τ0 ē0 →
+      TypedN F D Θ (t :: Γ) B τ0 ē0) :
     TypedN F D Θ Γ
-      (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t P))) (substProc 1 .bot B)) τ ē := by
+      (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t P))) B) τ ē := by
   obtain ⟨ē0, τ0, rfl, hpn, hτ, hē, hMB, hP⟩ := TypedN.inv_mu F D hWFF hWFD hM
   have hMu : TypedN F D Θ Γ (.mu (.arrow .bot ē0 τ0) P) τ0 ē0 :=
     .mu Θ Γ _ τ0 ē0 P rfl hpn hMB hP
@@ -271,9 +271,7 @@ lemma mu_unfold_body_typed (F : List EffSig) (D : List ProcDef)
     List.singleton_append] at hW
   have hK : TypedN F D Θ Γ (.val (.lam .bot (shiftProc 0 1 (.mu (.arrow .bot ē0 τ0) P))))
       (.arrow .bot ē0 τ0) [] := .abs Θ Γ .bot τ0 ē0 _ hW hpn
-  have h1 := TypedN.subst_general F D Θ [.arrow .bot ē0 τ0] Γ B .bot τ0 .bot ē0 []
-    (by simpa using hPB τ0 ē0 hP) (.bot Θ Γ)
-  have h2 := TypedN.subst_general F D Θ [] Γ _ _ τ0 _ ē0 [] (by simpa using h1) hK
+  have h2 := TypedN.subst_general F D Θ [] Γ _ _ τ0 _ ē0 [] (by simpa using hPB τ0 ē0 hP) hK
   exact .sub _ _ _ _ _ _ _ (by simpa using h2) hτ hē
 
 lemma mu_unfold_typed (F : List EffSig) (D : List ProcDef)
@@ -281,7 +279,7 @@ lemma mu_unfold_typed (F : List EffSig) (D : List ProcDef)
     {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P : Proc} {τ : Ty} {ē : List Effect}
     (hM : TypedN F D Θ Γ (.mu t P) τ ē) :
     TypedN F D Θ Γ
-      (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t P))) (substProc 1 .bot P)) τ ē :=
+      (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t P))) P) τ ē :=
   mu_unfold_body_typed F D hWFF hWFD hM (fun _ _ h => h)
 
 /-- The `muOffer` step keeps the type (the chosen branch, unrolled). -/
@@ -291,7 +289,7 @@ lemma muOffer_typed (F : List EffSig) (D : List ProcDef)
     {l : BrLabel} {B : Proc} {τ : Ty} {ē : List Effect}
     (hM : TypedN F D Θ Γ (.mu t (.offer q brs)) τ ē) (hmem : (l, B) ∈ brs) :
     TypedN F D Θ Γ
-      (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t (.offer q brs)))) (substProc 1 .bot B)) τ ē :=
+      (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t (.offer q brs)))) B) τ ē :=
   mu_unfold_body_typed F D hWFF hWFD hM
     (fun τ0 ē0 h => (TypedN.inv_offer F D Θ _ q brs τ0 ē0 h).2.2 l B hmem)
 

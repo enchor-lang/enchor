@@ -166,11 +166,11 @@ theorem outScope_handler_chain (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProc
   | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEff hRet hMerge hNe =>
     refine ⟨bodyEff, bodyRet, hEff, hRet, ?_⟩
     have hWFDn := proj_wfProcDefs hWFF hWFD hDn
-    -- the unrolling substitutes `x := ⊥` and `k := λ_:⊥. μ…`
+    -- the projection substitutes `x := ⊥`, the unrolling `k := λ_:⊥. μ…`
     let S : Proc → Proc := fun X => Network.substProc 0
-      (.lam .bot (Network.shiftProc 0 1 (.mu (projTy tk r) merged))) (Network.substProc 1 .bot X)
+      (.lam .bot (Network.shiftProc 0 1 (.mu (projTy tk r) (Network.substProc 1 .bot merged)))) (Network.substProc 1 .bot X)
     have hSeff : ∀ X, S X = Network.substProc 0
-        (.lam .bot (Network.shiftProc 0 1 (.mu (projTy tk r) merged)))
+        (.lam .bot (Network.shiftProc 0 1 (.mu (projTy tk r) (Network.substProc 1 .bot merged))))
         (Network.substProc 1 .bot X) := fun _ => rfl
     have hSret : ∀ X, S (Network.shiftProc 0 1 X) = Network.substProc 0 .bot X := by
       intro X
@@ -185,11 +185,12 @@ theorem outScope_handler_chain (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProc
     cases hMerge with
     | merge_bot => exact absurd rfl hNe
     | merge_offer bs1 bs2 q h1 h2 _ =>
-        have hUnroll : RedStarAt (projCEffSigs F) D_n Θn (.mu (projTy tk r) (.offer q (bs1 ++ bs2)))
+        have hUnroll : RedStarAt (projCEffSigs F) D_n Θn (.mu (projTy tk r) (Network.substProc 1 .bot (.offer q (bs1 ++ bs2))))
             (S (.offer q (bs1 ++ bs2))) :=
-          RedStarAt.ofRed fun _ _ _ _ => .muUnfold _ _ _
+          RedStarAt.ofRed fun _ _ _ _ => by
+            simp only [S, Network.substProc]; exact .muUnfold _ _ _
         have hPrune : ∀ bs, bs ≠ [] → bs.Sublist (bs1 ++ bs2) →
-            RedStarAt (projCEffSigs F) D_n Θn (.mu (projTy tk r) (.offer q (bs1 ++ bs2)))
+            RedStarAt (projCEffSigs F) D_n Θn (.mu (projTy tk r) (Network.substProc 1 .bot (.offer q (bs1 ++ bs2))))
               (S (.offer q bs)) := by
           intro bs hne hsub
           refine RedStarAt.trans hWFFn hWFDn hUnroll (RedStarAt.ofRed fun _ _ _ _ => ?_)

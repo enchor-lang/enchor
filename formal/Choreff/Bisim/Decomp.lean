@@ -521,15 +521,17 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
             | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge hNe =>
             have hAd : AdminAt Γ r (.handle m (.mk eff tx tk eb tr rb)) :=
               ⟨m, _, rfl, hpar, hp.2⟩
+            generalize hB : Network.shiftProc 0 1 bodyRet = B at hMerge
+            cases hMerge with
+            | merge_bot => exact absurd rfl hNe
+            | merge_offer bs1 bs2 q' _ _ _ =>
+            simp only [Network.substProc] at hRed
             cases hRed with
-            | muOffer _ q' l₀ brs body _ =>
+            | muOffer _ _ l₀ brs body _ =>
                 have hq' : q' ∈ Choreff.Choreo.pnCore (.handle m (.mk eff tx tk eb tr rb)) := by
-                  generalize hB : Network.shiftProc 0 1 bodyRet = B at hMerge
-                  cases hMerge with
-                  | merge_offer bs1 bs2 _ _ _ _ =>
-                      have := proj_offer_partner hEb rfl
-                      simp only [Choreff.Choreo.pnCore, Choreff.Choreo.pnCoreH, Finset.mem_union]
-                      tauto
+                  have := proj_offer_partner hEb rfl
+                  simp only [Choreff.Choreo.pnCore, Choreff.Choreo.pnCoreH, Finset.mem_union]
+                  tauto
                 refine ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), ?_, (by rintro ⟨⟩)⟩
                 rintro q'' l'' ⟨⟩
                 exact Or.inr (Or.inr ⟨hAd, hq'⟩)

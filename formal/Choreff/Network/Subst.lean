@@ -64,7 +64,7 @@ mutual
     | .handle body h     => .handle (shiftProc c d body) (shiftHandler c d h)
     | .raise e P         => .raise e (shiftProc c d P)
     | .call f ps         => .call f ps
-    | .mu t P            => .mu t (shiftProc (c + 2) d P)
+    | .mu t P            => .mu t (shiftProc (c + 1) d P)
 
   -- P_eff is under 2 extra binders; P_ret is under 1 extra binder.
   def shiftHandler (c d : Nat) : Handler → Handler
@@ -105,7 +105,7 @@ theorem shiftProc_zero : ∀ (c : Nat) (m : Proc), shiftProc c 0 m = m
       simp [shiftProc, shiftProc_zero c body, shiftHandler_zero c h]
   | c, .raise _ P      => by simp [shiftProc, shiftProc_zero c P]
   | _, .call _ _       => rfl
-  | c, .mu t P         => by simp [shiftProc, shiftProc_zero (c + 2) P]
+  | c, .mu t P         => by simp [shiftProc, shiftProc_zero (c + 1) P]
 
 theorem shiftHandler_zero : ∀ (c : Nat) (h : Handler), shiftHandler c 0 h = h
   | c, .mk _ _ _ be _ br => by
@@ -157,7 +157,7 @@ theorem shiftProc_add : ∀ (c d1 d2 : Nat) (m : Proc),
       simp [shiftProc, shiftProc_add c d1 d2 body, shiftHandler_add c d1 d2 h]
   | c, d1, d2, .raise _ P => by simp [shiftProc, shiftProc_add c d1 d2 P]
   | _, _, _, .call _ _ => rfl
-  | c, d1, d2, .mu t P => by simp [shiftProc, shiftProc_add (c + 2) d1 d2 P]
+  | c, d1, d2, .mu t P => by simp [shiftProc, shiftProc_add (c + 1) d1 d2 P]
 
 theorem shiftHandler_add : ∀ (c d1 d2 : Nat) (h : Handler),
     shiftHandler c d1 (shiftHandler c d2 h) = shiftHandler c (d1 + d2) h
@@ -201,7 +201,7 @@ mutual
     | .handle body h     => .handle (substProc i v body) (substHandler i v h)
     | .raise e P         => .raise e (substProc i v P)
     | .call f ps         => .call f ps
-    | .mu t P            => .mu t (substProc (i + 2) v P)
+    | .mu t P            => .mu t (substProc (i + 1) v P)
 
   def substHandler (i : Nat) (v : Val) : Handler → Handler
     | .mk eff tx tk body_eff tr body_ret =>

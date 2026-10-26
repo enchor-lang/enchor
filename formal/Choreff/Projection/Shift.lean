@@ -249,7 +249,7 @@ theorem ProjHandlerOutOfScope.shift (Δ : List Choreo.Ty) :
       have hBr' := ProjChoreo.shift Δ (tr :: Γ₁) hBr
       simp only [List.length_cons, List.cons_append] at hBe' hBr'
       rw [show Γ₁.length + 1 + 1 = Γ₁.length + 2 from by omega] at hBe'
-      -- the merge lives two binders in (the μ's `k` and `x`)
+      -- the merge lives two binders in (the effect clause's `k` and `x`)
       have e2 : ∀ X : Network.Proc,
           Network.shiftProc (Γ₁.length + 2) Δ.length (Network.shiftProc 0 1 X)
             = Network.shiftProc 0 1 (Network.shiftProc (Γ₁.length + 1) Δ.length X) := by
@@ -260,7 +260,11 @@ theorem ProjHandlerOutOfScope.shift (Δ : List Choreo.Ty) :
         exact h.symm
       have hM' := MergeProc.shift (Γ₁.length + 2) Δ.length hM
       rw [e2] at hM'
+      -- `x := ⊥` (at index 1) commutes with the shift
+      have e3 := Network.subst_shift_comm2_proc 1 Γ₁.length Δ.length .bot merged
+      simp only [Network.shiftVal, show Γ₁.length + 1 + 1 = Γ₁.length + 2 from by omega] at e3
       simp only [Choreo.shiftCHandler, Network.shiftProc]
+      rw [← e3]
       exact .mk _ eff tx tk tr _ _ _ _ _ hBe' hBr' hM'
         (fun h => hNe (Network.shiftProc_eq_bot_iff.mp h))
 

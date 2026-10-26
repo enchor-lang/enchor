@@ -471,7 +471,9 @@ lemma proj_redex_to_redex
                 | _ => simp [Network.shiftProc] at hB
             | merge_offer bs1 bs2 q hne1 _ _ =>
               obtain ⟨⟨l, b⟩, hmem⟩ := List.exists_mem_of_ne_nil bs1 hne1
-              exact ⟨_, _, Network.ProcRed.muOffer _ q l _ b (List.mem_append_left _ hmem)⟩
+              simp only [Network.substProc]
+              exact ⟨_, _, Network.ProcRed.muOffer _ q l _ (Network.substProc 1 .bot b)
+                (Network.mem_substBrs_of_mem (List.mem_append_left _ hmem))⟩
 
 -- ─── Auxiliary lemmas for NormalForm.unique_decomp ──────────────────────
 

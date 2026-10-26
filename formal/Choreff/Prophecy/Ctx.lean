@@ -323,7 +323,7 @@ def Context.depth : Context → Nat
   | .ifElse _ _ C    => C.depth
   | .handle _ hc     => hc.depth
   | .fix _ _ C       => 2 + C.depth                   -- μ f. λ x. •
-  | .mu _ _ _ _ C _  => 2 + C.depth                   -- μk. (k, x) &{…}
+  | .mu _ _ _ _ C _  => 1 + C.depth                   -- μk. &{…}
 
 def HdlContext.depth : HdlContext → Nat
   | .handler _ _ _ C _ _ => 2 + C.depth               -- effect clause binds x, k
@@ -389,7 +389,7 @@ def Context.subst (i : Nat) (v : Val) : Context → Context
   | .handle P' hc    => .handle (substProc i v P') (hc.subst i v)
   | .fix tf t C      => .fix tf t (C.subst (i + 2) v)
   | .mu t p bs l C as =>
-      .mu t p (substBrs (i + 2) v bs) l (C.subst (i + 2) v) (substBrs (i + 2) v as)
+      .mu t p (substBrs (i + 1) v bs) l (C.subst (i + 1) v) (substBrs (i + 1) v as)
 
 def HdlContext.subst (i : Nat) (v : Val) : HdlContext → HdlContext
   | .handler e tx tk C tr Pr => .handler e tx tk (C.subst (i + 2) v) tr (substProc (i + 1) v Pr)
@@ -442,7 +442,7 @@ theorem Context.subst_fill : ∀ (i : Nat) (v : Val) (C : Context) (P : Proc),
   | i, v, .mu t p bs l C as, P => by
       simp only [Context.fill, Context.subst, Context.depth,
         substProc, Network.substBrs_append, substBrs, ← Nat.add_assoc]
-      rw [Context.subst_fill (i + 2) v C P]
+      rw [Context.subst_fill (i + 1) v C P]
 
 theorem HdlContext.subst_fill : ∀ (i : Nat) (v : Val) (H : HdlContext) (P : Proc),
     Network.substHandler i v (H.fill P) = (H.subst i v).fill (substProc (i + H.depth) v P)
@@ -482,7 +482,7 @@ def Context.shift (c d : Nat) : Context → Context
   | .handle P' hc    => .handle (shiftProc c d P') (hc.shift c d)
   | .fix tf t C      => .fix tf t (C.shift (c + 2) d)
   | .mu t p bs l C as =>
-      .mu t p (shiftBrs (c + 2) d bs) l (C.shift (c + 2) d) (shiftBrs (c + 2) d as)
+      .mu t p (shiftBrs (c + 1) d bs) l (C.shift (c + 1) d) (shiftBrs (c + 1) d as)
 
 def HdlContext.shift (c d : Nat) : HdlContext → HdlContext
   | .handler e tx tk C tr Pr => .handler e tx tk (C.shift (c + 2) d) tr (shiftProc (c + 1) d Pr)
@@ -535,7 +535,7 @@ theorem Context.shift_fill : ∀ (c d : Nat) (C : Context) (P : Proc),
   | c, d, .mu t p bs l C as, P => by
       simp only [Context.fill, Context.shift, Context.depth,
         shiftProc, Network.shiftBrs_append, shiftBrs, ← Nat.add_assoc]
-      rw [Context.shift_fill (c + 2) d C P]
+      rw [Context.shift_fill (c + 1) d C P]
 
 theorem HdlContext.shift_fill : ∀ (c d : Nat) (H : HdlContext) (P : Proc),
     shiftHandler c d (H.fill P) = (H.shift c d).fill (shiftProc (c + H.depth) d P)
@@ -577,7 +577,7 @@ theorem Context.tyCtx_subst (i : Nat) (v : Val) :
   | .fix _ _ C       => by simp [Context.subst, Context.tyCtx,
                                  Context.tyCtx_subst (i + 2) v C]
   | .mu _ _ _ _ C _  => by simp [Context.subst, Context.tyCtx,
-                                 Context.tyCtx_subst (i + 2) v C]
+                                 Context.tyCtx_subst (i + 1) v C]
 
 theorem HdlContext.tyCtx_subst (i : Nat) (v : Val) :
     ∀ H : HdlContext, (H.subst i v).tyCtx = H.tyCtx
@@ -614,7 +614,7 @@ theorem Context.tyCtx_shift (c d : Nat) :
   | .fix _ _ C       => by simp [Context.shift, Context.tyCtx,
                                  Context.tyCtx_shift (c + 2) d C]
   | .mu _ _ _ _ C _  => by simp [Context.shift, Context.tyCtx,
-                                 Context.tyCtx_shift (c + 2) d C]
+                                 Context.tyCtx_shift (c + 1) d C]
 
 theorem HdlContext.tyCtx_shift (c d : Nat) :
     ∀ H : HdlContext, (H.shift c d).tyCtx = H.tyCtx
