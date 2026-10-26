@@ -59,9 +59,6 @@ implicit (`hWFF`/`hWFD`, projectability as a `ProjChoreo` derivation, `TyEffNodu
   mention only `p̄` is a separate conjunct; it does not follow from typing `M`
   (`f(P) : Int@Q = f(P)` is well typed, since a call does not check that its result is in
   scope).  The draft does not define well-formed `𝔽`/`𝔻` yet.
-- **Steppability and `commute`** consult only `pn(M₁)` of a `let` (`AnsCtx.blk`), where the
-  paper uses `pn(𝒜) = pn(τ) ∪ pn(M₁)`.  They agree on typed terms (`pnTy_sub_pnChoreo`);
-  Lean is to be changed to the paper's form.
 - **Networks** are finite maps over the choreography's typing context `Θ` (`Projection F D Θ`);
   the paper composes `⟦M⟧` over `pn(M)`.
 - **Prophecy theorems** (`Prophecy.completeness`, `Prophecy.soundness`) are stated for any

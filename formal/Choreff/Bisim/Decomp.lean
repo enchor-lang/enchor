@@ -268,16 +268,16 @@ theorem decomp_shared : ∀ (ctx1 ctx2 : EvalCtx) {Γ : Choreo.TyCtx} {Δ1 Δ2 :
       cases hs2 with | ans _ _ _ hb2 _ =>
       refine hb2 ?_
       simp only [AnsCtx.blk]
-      exact (Choreo.evalCtx_fill_pn Γ rest1 Δ1).2.2
-        (by simpa [EvalCtx.boundVariables] using hq1)
+      exact Finset.mem_union_right _ ((Choreo.evalCtx_fill_pn Γ rest1 Δ1).2.2
+        (by simpa [EvalCtx.boundVariables] using hq1))
   | .ans a1 rest1, .frame f2 rest2, Γ, Δ1, Δ2, p, q, hEq, hs1, hs2, hq1, hp2 => by
       exfalso
       obtain ⟨t, rfl, rfl⟩ := Choreo.frame_ans_fill (by simpa [EvalCtx.fill] using hEq.symm)
       cases hs1 with | ans _ _ _ hb1 _ =>
       refine hb1 ?_
       simp only [AnsCtx.blk]
-      exact (Choreo.evalCtx_fill_pn Γ rest2 Δ2).2.2
-        (by simpa [EvalCtx.boundVariables] using hp2)
+      exact Finset.mem_union_right _ ((Choreo.evalCtx_fill_pn Γ rest2 Δ2).2.2
+        (by simpa [EvalCtx.boundVariables] using hp2))
 
 -- ─── the partner of an offer really occurs in the choreography ──────────────
 

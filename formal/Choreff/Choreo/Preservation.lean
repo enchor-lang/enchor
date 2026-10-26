@@ -630,7 +630,8 @@ lemma ChoreoRed.preservation
           have hm_a' : TypedC F D Θ Γ m2_a t_a ē := by
             have hM2aPn := TypedC.pn_subset_pctx hWFF hWFD hm_a
             have hM2aNeq : pnChoreo Γ m2_a ≠ h.eff.params.toFinset := by
-              intro heq; exact hPnCommute ⟨h, rfl, heq ▸ Finset.Subset.refl _⟩
+              intro heq
+              exact hPnCommute ⟨h, rfl, fun x hx => Finset.mem_union_right _ (heq ▸ hx)⟩
             -- sharp erasure: only the row loses `h.eff`, the type is kept
             have hErased := TypedC.effectErase_row hWFF hWFD hΓ hm_a ⟨hM2aPn.1, hM2aNeq⟩
             have hEffPn : pnEffSet ē ⊆ h.eff.params.toFinset := by

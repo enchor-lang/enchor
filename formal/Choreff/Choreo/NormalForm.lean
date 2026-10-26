@@ -39,8 +39,8 @@ inductive RedexAt (F: List CEffSig) (D: List CProcDef) (Γ : TyCtx) (p : PName) 
   -- | recv (q : PName) (M: Choreo) (hpq: p ≠ q)
   --   : RedexAt F D Γ p (.app (.val (.com q p)) M)
   -- (No `letIn` case any more: it was the *slack* β of a `let` whose annotation
-  --  mentions `p` while `M₁` does not.  With annotation-free blocking and views tight
-  --  at `p` (`Choreo.TightC`), that β does not exist.)
+  --  mentions `p` while `M₁` does not.  On views tight at `p` (`Choreo.TightC`) that
+  --  β does not exist.)
   | ite (p' : PName) (M M1 M2: Choreo) (hp : p ∈ (pnChoreo Γ M1 ∪ pnChoreo Γ M2) \ pnChoreo Γ M)
     : RedexAt F D Γ p (.ite p' M M1 M2)
   | handle (M: Choreo) (H: CHandler) (hp : p ∈ pnCHandler Γ H \ pnChoreo Γ M)

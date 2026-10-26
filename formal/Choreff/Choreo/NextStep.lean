@@ -273,7 +273,7 @@ lemma Choreo.TypedC.next_step_eff
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         -- simp [EvalCtx.boundVariables] at hSteppable
         exact Or.inl ⟨EvalCtx.ans (AnsCtx.letA t m1) ctx, Δ,
-          Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpm1]) hSteppable,
+          Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpm1, hpt]) hSteppable,
           by simp [EvalCtx.boundVariables]; exact hRedex,
           by simp [EvalCtx.fill, hDecomp]⟩
       | .inr (.inl ⟨ansCtxs, v, hPn, hDecomp⟩) =>
@@ -286,7 +286,7 @@ lemma Choreo.TypedC.next_step_eff
         -- m2 = ctx.fill (raise eff v); wrap with (.ans (.letA t m1) ctx)
         -- p ∉ pnTy t ✓ and p ∉ pnChoreo Γ m1 ✓ → p ∉ (letA t m1).pn Γ → Steppable.ans OK
         exact Or.inr (Or.inr (Or.inl ⟨.ans (.letA t m1) ctx, eff, v,
-          Steppable.ans _ _ _ _ (by simp only [AnsCtx.blk]; exact hpm1)
+          Steppable.ans _ _ _ _ (by simp only [AnsCtx.blk, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩)
             hStep,
           hEff,
           by simp only [EvalCtx.boundHandlers]; exact hBH,
@@ -309,7 +309,7 @@ lemma Choreo.TypedC.next_step_eff
                        List.append_assoc, List.length_append, List.length_singleton]
             rwa [show ctx.boundVariables.length + 1 + j' = ctx.boundVariables.length + (j' + 1) from by omega]
           exact Or.inr (Or.inr (Or.inr ⟨.ans (.letA t m1) ctx, j',
-            Steppable.ans _ _ _ _ (by simp only [AnsCtx.blk]; exact hpm1)
+            Steppable.ans _ _ _ _ (by simp only [AnsCtx.blk, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩)
               hStep,
             hj', hPnVal',
             by simp only [EvalCtx.fill, AnsCtx.fill, EvalCtx.boundVariables,

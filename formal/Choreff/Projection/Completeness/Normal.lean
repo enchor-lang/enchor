@@ -384,7 +384,7 @@ theorem projection_normal_step (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProc
                       refine commute_side_letA hWFF hWFD hΓ hDn hTyped ?_ hEffH h1
                       simp only [not_exists, not_and, Choreo.Frame.handle.injEq] at hNotHandle
                       exact fun hc => hNotHandle H rfl
-                        (hc)
+                        (hc.trans Finset.subset_union_right)
       · -- `m` projects to ⊥, so `proj_frame_shift` only gives silent steps:
         -- commute first, then replay those steps under the degenerate frame.
         obtain ⟨Θ', T', ē', -, hTypedInner, -⟩ :=
@@ -520,7 +520,7 @@ theorem projection_normal_step (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProc
                       refine commute_side_letA hWFF hWFD hΓ hDn hTyped ?_ hEffH h1
                       simp only [not_exists, not_and, Choreo.Frame.handle.injEq] at hNotHandle
                       exact fun hc => hNotHandle H rfl
-                        (hc)
+                        (hc.trans Finset.subset_union_right)
                     have hc := ProphecyRed.commute (FSig := projCEffSigs F) (D := D_n)
                       (Θ := Θ \ {p}) (Γ := projCtx Γ p) (ē := projEffSet ē p)
                       nf₀ (Network.DegenerateFrame.lamapp (projTy t p) P1') Pm hSide

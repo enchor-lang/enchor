@@ -47,11 +47,11 @@ def AnsCtx.pn (Γ : TyCtx): AnsCtx → Finset PName
   | .letA t m   => pnTy t ∪ pnChoreo Γ m
   | .selA p q _ => {p, q}
 
--- Who is *blocked* by an answering context: the participants of `M₁` only.  The
--- `let` annotation is not consulted (it may carry slack; see `Counterexamples/PnTight`).
--- `AnsCtx.pn` (with the annotation) is still what the `commute` side condition uses.
+-- Who is *blocked* by an answering context: its mentioned processes `pn(𝒜)`, the
+-- `let` annotation included (as in the paper).  On typed terms the annotation adds
+-- nothing (`pnTy_sub_pnChoreo`).
 def AnsCtx.blk (Γ : TyCtx) : AnsCtx → Finset PName
-  | .letA _ m   => pnChoreo Γ m
+  | .letA t m   => pnTy t ∪ pnChoreo Γ m
   | .selA p q _ => {p, q}
 
 -- Number of term binders introduced between the frame and the hole.
@@ -172,10 +172,11 @@ inductive Steppable : PName → TyCtx → EvalCtx → Prop where
       Steppable p (a.binders ++ Γ) rest →
       Steppable p Γ (.ans a rest)
 
-/-- The annotation-*sensitive* steppability of the original semantics: a `let` also
-blocks the processes of its annotation.  No longer the semantics; it is what the
-projection-structure lemmas need (for a process whose view is tight, the two agree,
-`Steppable.toA`). -/
+/-- Steppability with the blocking set written as `AnsCtx.pn`.  Since `AnsCtx.blk` is now
+`pn(𝒜)` too (the paper's steppability), the two coincide (`Steppable.toA`,
+`SteppableA.toSteppable`); kept because the projection-structure lemmas are stated with
+it.  (An annotation-free `blk`, consulting only `pn(M₁)`, was the semantics until
+2026-10-25.) -/
 inductive SteppableA : PName → TyCtx → EvalCtx → Prop where
   | hole  : ∀ p Γ, SteppableA p Γ .nil
   | frame : ∀ p Γ f rest,
@@ -299,17 +300,14 @@ theorem TightC.fill (r : PName) : ∀ (ctx : EvalCtx) (Γ : TyCtx) (m : Choreo),
       obtain ⟨h1, h2⟩ := TightC.fill r rest Γ m h
       exact ⟨h1, by simpa [EvalCtx.boundVariables] using h2⟩
 
-/-- On a view tight at `r`, the new (annotation-free) steppability of `r` is the
-old one. -/
+/-- `Steppable` gives `SteppableA` (the two coincide; the tightness hypothesis is no longer
+needed and kept only for the callers). -/
 theorem Steppable.toA {r : PName} : ∀ {Γ : TyCtx} {ctx : EvalCtx},
     Steppable r Γ ctx → TightCtx r Γ ctx → SteppableA r Γ ctx
   | _, .nil, _, _ => .hole _ _
   | _, .frame f rest, .frame _ _ _ _ h, ht => .frame _ _ _ _ (Steppable.toA h ht)
   | Γ, .ans (.letA t m) rest, .ans _ _ _ _ hb h, ht =>
-      .ans _ _ _ _ (by
-          simp only [AnsCtx.pn, Finset.mem_union, not_or]
-          exact ⟨ht.1 hb, hb⟩)
-        (Steppable.toA h ht.2)
+      .ans _ _ _ _ (by simpa [AnsCtx.pn, AnsCtx.blk] using hb) (Steppable.toA h ht.2)
   | Γ, .ans (.selA p q l) rest, .ans _ _ _ _ hb h, ht =>
       .ans _ _ _ _ (by simpa [AnsCtx.pn, AnsCtx.blk] using hb) (Steppable.toA h ht)
 

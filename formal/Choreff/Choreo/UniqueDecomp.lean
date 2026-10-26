@@ -368,7 +368,7 @@ private lemma raise_vs_raise_absurd
           cases hSteppableAll' p (List.mem_toFinset.mp hpMem') with
           | ans _ _ _ hPn _ =>
             simp only [AnsCtx.blk] at hPn
-            exact hPn hpInM'
+            exact hPn (Finset.mem_union_right _ hpInM')
         | selA _ _ _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
       | _ =>
         cases a' with
@@ -407,7 +407,7 @@ private lemma raise_vs_raise_absurd
           cases hSteppableAll p (List.mem_toFinset.mp hpMem) with
           | ans _ _ _ hPn _ =>
             simp only [AnsCtx.blk] at hPn
-            exact hPn hpInM
+            exact hPn (Finset.mem_union_right _ hpInM)
         | _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
       | ans a' ctx0'_smaller =>
         cases a' with
@@ -629,7 +629,7 @@ private lemma raise_vs_ctx0_absurd
           cases hSteppable2 with
           | ans _ _ _ hPn _ =>
             simp only [AnsCtx.blk] at hPn
-            exact hPn (by rw [h2]; exact pn_raise_sub_pnChoreo Γ ctx0' H.eff varg hqMem)
+            exact hPn (Finset.mem_union_right _ (by rw [h2]; exact pn_raise_sub_pnChoreo Γ ctx0' H.eff varg hqMem))
         | selA _ _ _ => simp [EvalCtx.fill, Frame.fill, AnsCtx.fill] at hEq
       | _ =>
         cases a' with
@@ -682,9 +682,9 @@ private lemma raise_vs_ctx0_absurd
       have hpqNotInM : p ∉ pnChoreo Γ m ∧ q ∉ pnChoreo Γ m := by
         refine ⟨?_, ?_⟩
         · cases hSteppableAll p (List.mem_toFinset.mp hpMem) with
-          | ans _ _ _ hPn _ => simpa [AnsCtx.blk] using hPn
+          | ans _ _ _ hPn _ => exact fun h => hPn (by simp [AnsCtx.blk, h])
         · cases hSteppableAll q (List.mem_toFinset.mp hqMem) with
-          | ans _ _ _ hPn _ => simpa [AnsCtx.blk] using hPn
+          | ans _ _ _ hPn _ => exact fun h => hPn (by simp [AnsCtx.blk, h])
       cases rest2 with
       | nil =>
         simp only [EvalCtx.fill, AnsCtx.fill] at hEq
@@ -832,7 +832,7 @@ lemma NormalForm.unique_decomp
                   obtain ⟨_, _, _⟩ := hEq'
                   simp [pnLbl] at hpLbl'
                   simp only [pnChoreo] at hPn
-                  exact hPn hpLbl'
+                  exact hPn.2 hpLbl'
                 | commute f a m _ => simp [pnLbl] at hpLbl'
                 | _ => contradiction
               | commute f a m _ => simp [pnLbl] at hpLbl
@@ -1132,8 +1132,8 @@ lemma NormalForm.unique_decomp
             simp only [AnsCtx.blk] at hPn
             -- Δ1 is a redex at q inside M2' = rest1.fill Δ1, but Steppable q forces
             -- q ∉ pn(M2') (the let's bound expression is frozen for q).
-            exact absurd (hEq ▸ redexAt_mem_fill
-              (normalForm_frame_sub (f := Frame.letL T (rest2.fill Δ2)) hNorm) hRed1q) hPn
+            exact absurd (Finset.mem_union_right _ (hEq ▸ redexAt_mem_fill
+              (normalForm_frame_sub (f := Frame.letL T (rest2.fill Δ2)) hNorm) hRed1q)) hPn
         | selA r s l => simp [EvalCtx.fill, AnsCtx.fill] at hM2
     | handle H =>
       simp [EvalCtx.fill, Frame.fill] at hM1
@@ -1213,7 +1213,7 @@ lemma NormalForm.unique_decomp
               obtain ⟨rfl⟩ := hΔ
               simp [pnLbl] at hpLbl
               simp [pnChoreo] at hPn
-              absurd hpLbl; exact hPn
+              absurd hpLbl; exact hPn.2
             | _ => contradiction
         | frame f rest2 =>
           cases f with
@@ -1225,7 +1225,7 @@ lemma NormalForm.unique_decomp
             simp [Choreo.evalCtx_fill_pnChoreo]
             rcases redexAt_mem_or_norm hRed2p with hMem | ⟨Δ2', hRedNorm⟩
             · simp [EvalCtx.boundVariables] at hMem
-              exact Or.inl hMem
+              exact fun _ h => absurd hMem h
             · absurd hNorm
               simp [NormalForm]
               exists (EvalCtx.frame (Frame.letL T (rest.fill Δ1)) rest2), Δ2
