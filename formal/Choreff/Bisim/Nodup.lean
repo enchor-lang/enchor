@@ -237,7 +237,6 @@ theorem NdP.procRed (hD : ∀ d ∈ D, NdP d.body) {P P' : Proc} {l : Network.PL
   | pIfTrue => exact h.2.1
   | pIfFalse => exact h.2.2
   | pBot => trivial
-  | muBot => trivial
   | muOffer t p l brs body hmem =>
       refine NdP.subst 0 _ _ ((NdP.shift 0 1 (.mu t (.offer p brs))).mpr h) ?_
       exact NdP.subst 1 .bot body trivial ((NdB.iff brs).mp h.2 _ hmem)
@@ -338,7 +337,7 @@ mutual
 
   theorem ProjHandlerOutOfScope.nd {Γ : List Choreo.Ty} {h : Choreo.CHandler} {P : Proc} :
       ProjHandlerOutOfScope F Dc p Γ h P → NdP P
-    | .mk _ _ _ _ _ _ _ _ _ merged hEffBody hRetBody hMerge =>
+    | .mk _ _ _ _ _ _ _ _ _ merged hEffBody hRetBody hMerge hNe =>
         (MergeProc.nd hMerge (ProjChoreo.nd hEffBody)
           ((NdP.shift 0 1 _).mpr (ProjChoreo.nd hRetBody)) : NdP merged)
 end

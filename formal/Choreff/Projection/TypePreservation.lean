@@ -470,7 +470,7 @@ theorem proj_type_preservation
         · simp only [Network.Handler.eff, Network.Handler.contVarTy]
     | handle_handler _ _ _ fixPoint hps _ hpnHandler hHandler =>
       cases hHandler with
-      | mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hProjEff hProjRet hMerge =>
+      | mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hProjEff hProjRet hMerge hNe =>
         simp only [Choreo.CHandler.eff, Choreo.CHandler.effVarTy, Choreo.CHandler.contVarTy,
           Choreo.CHandler.retVarTy, Choreo.CHandler.retBody, Choreo.CHandler.effBody] at *
         -- WF facts about the effect signature (mirrors handle_in).
@@ -544,7 +544,7 @@ theorem proj_type_preservation
         have hSelfPn : Network.pnTy (projTy tk r) ⊆ Θ \ {r} := by
           rw [hTkEq]
           exact Finset.union_subset (Finset.union_subset (by simp [Network.pnTy]) hTPn) hEffSetPn
-        exact Network.TypedN.mu _ _ _ _ _ _ hTkEq hSelfPn (MergeProc.muBody hMerge) hMergedTyped
+        exact Network.TypedN.mu _ _ _ _ _ _ hTkEq hSelfPn (MergeProc.muBody hMerge hNe) hMergedTyped
     | handle_bot _ _ _ hps hpnBot =>
       cases h with
       | mk eff tx tk effBody tr retBody =>

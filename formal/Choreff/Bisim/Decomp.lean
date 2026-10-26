@@ -509,22 +509,19 @@ theorem redex_label {Γ : Choreo.TyCtx} {r : PName} {Δ : Choreo} {Q Q₀ : Proc
           fun hs => hp.2 (hs (List.mem_toFinset.mpr hpar))
         exact handleCase rfl hpar (.retEarly H m hCond)
           (Finset.mem_sdiff.mpr ⟨List.mem_toFinset.mpr hpar, hp.2⟩)
-      · -- an outside observer: its recursive offer moves on its own (`muBot`) or on an
-        -- offer (`muOffer`) from a partner in one of the clauses, neither matched by this
-        -- redex (branch `handler-muoffer`)
+      · -- an outside observer: its recursive offer moves only on an offer (`muOffer`)
+        -- from a partner in one of the clauses, not matched by this redex
+        -- (branch `handler-muoffer`)
         cases hQ with
         | handle_in _ _ _ _ _ hps _ _ => exact absurd hps hpar
         | handle_bot _ _ _ _ hn =>
             exact absurd (Finset.mem_union.mpr (Or.inr hp.1)) hn
         | handle_handler _ _ _ _ _ _ _ hh =>
             cases hh with
-            | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge =>
+            | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge hNe =>
             have hAd : AdminAt Γ r (.handle m (.mk eff tx tk eb tr rb)) :=
               ⟨m, _, rfl, hpar, hp.2⟩
             cases hRed with
-            | muBot _ =>
-                exact ⟨(by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩), (by rintro _ _ ⟨⟩),
-                  (by rintro _ _ ⟨⟩), fun _ => Or.inr hAd⟩
             | muOffer _ q' l₀ brs body _ =>
                 have hq' : q' ∈ Choreff.Choreo.pnCore (.handle m (.mk eff tx tk eb tr rb)) := by
                   generalize hB : Network.shiftProc 0 1 bodyRet = B at hMerge

@@ -173,7 +173,7 @@ mutual
 
   theorem ProjHandlerOutOfScope.ne {Γ : List Choreo.Ty} {h : Choreo.CHandler} {P : Proc} :
       ProjHandlerOutOfScope F Dc p Γ h P → NeP P
-    | .mk _ _ _ _ _ _ _ _ _ merged hEffBody hRetBody hMerge =>
+    | .mk _ _ _ _ _ _ _ _ _ merged hEffBody hRetBody hMerge hNe =>
         (MergeProc.ne hMerge (ProjChoreo.ne hEffBody)
           ((NeP.shift 0 1 _).mpr (ProjChoreo.ne hRetBody)) : NeP merged)
 end

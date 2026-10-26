@@ -124,13 +124,6 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 (.muOffer τk q l brs' b'.2 (List.mem_of_getElem? hbi)), ?_⟩)
               exact (ParRed.mu_unfold hWFD (.mu [] τk t' ē' q brs brs' hk hPn hq hNe hLbl hBrs)
                 hk hPn (hBrs i l b b'.2 hi hbi)).toStar hWFF hWFD
-  | muBot Γ' τk t' ē' hk hPn hB =>
-      -- `μk. ⊥ ↦ ⊥` on both sides
-      subst hΓ
-      intro μ P₁ hStep _ _
-      have hRed := ProcStep.mu_red hStep
-      cases hRed with
-      | muBot _ => exact Or.inr (Or.inl ⟨_, .step _ _ [] _ (.muBot τk), .refl _⟩)
   | sub Γ' A A' τ₁ τ₂ ē₁ ē₂ hPar hT hE ih =>
       subst hΓ
       intro μ P₁ hStep hP₁ hNd

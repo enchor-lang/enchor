@@ -149,12 +149,6 @@ inductive ParRed (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : N
           ParRed FSig D Θ (τk :: .bot :: Γ) τ ē P P') →
       ParRed FSig D Θ Γ τ ē (.mu τk (.offer q brs)) (.mu τk (.offer q brs'))
 
-  -- μk:τk. ⊥ relates only to itself
-  | muBot (Γ : Network.TyCtx) (τk τ : Ty) (ē : List Effect) :
-      τk = .arrow .bot ē τ → Network.pnTy τk ⊆ Θ →
-      Network.TypedN FSig D Θ (τk :: .bot :: Γ) (.val .bot) τ ē →
-      ParRed FSig D Θ Γ τ ē (.mu τk (.val .bot)) (.mu τk (.val .bot))
-
   | sub (Γ : Network.TyCtx) (P P' : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
       ParRed FSig D Θ Γ τ₁ ē₁ P P' →
       Network.TySub Θ τ₁ τ₂ →
@@ -235,7 +229,6 @@ private theorem ParRed.refl_aux {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect
   | mu Γ τk τ ē P hk hPn hMB hB ih =>
       refine ⟨?_, fun _ _ h => by cases h⟩
       match P, hMB with
-      | .val .bot, _ => exact .muBot Γ τk τ ē hk hPn hB
       | .offer q brs, _ =>
           obtain ⟨hq, hNe, -⟩ := Network.TypedN.inv_offer FSig D Θ _ q brs τ ē hB
           refine .mu Γ τk τ ē q brs brs hk hPn hq hNe (fun _ => rfl) ?_
@@ -302,7 +295,6 @@ theorem ParRed.typed_left
           rw [hb'] at hlbl
           have : b'.1 = l := by simpa using hlbl.symm
           exact ih i l P b'.2 hi (by rw [hb', ← this])
-  | muBot Γ τk t ē hk hPn hB => exact .mu _ _ τk t ē _ hk hPn (by simp [Network.MuBody]) hB
   | step Γ t ē P P₁ P' hP _ _ _ => exact hP
 
 theorem ParRed.typed_right
@@ -365,7 +357,6 @@ theorem ParRed.typed_right
             rw [hb] at hlbl
             have : b.1 = l := by simpa using hlbl
             exact ih i l b.2 P' (by rw [hb, ← this]) hi
-  | muBot Γ τk t ē hk hPn hB => exact .mu _ _ τk t ē _ hk hPn (by simp [Network.MuBody]) hB
   | step Γ t ē P P₁ P' _ _ _ ih => exact ih
 
 -- The `offer` congruence, branch by branch: `before` holds the branches already
@@ -675,7 +666,6 @@ theorem ParRed.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         hLbl
         (fun i l P P' h1 h2 => ⟨ih i l P P' h1 h2, (hBrs i l P P' h1 h2).typed_left⟩)
       simpa using hWalk
-  | muBot Γ τk t ē hk hPn hB => exact .refl _
   | step Γ t ē P P₁ P' hP hStep _ ih =>
       exact .trans _ _ _
         (.step P P₁ .hole t ē (.hole _ _ _)
@@ -828,12 +818,6 @@ theorem ParRed.shift (hWFD : WFProcDefs FSig D)
         rw [← hP2, ← hP2']
         simpa using ih i l b.2 b'.2 (by rw [hb, ← hbl]) (by rw [hb', ← hbl'])
           (Γ₁ := τk :: .bot :: Γ₁) rfl
-  | muBot Γ' τk t ē hk hPn hB =>
-      subst hΓ
-      simp only [Network.shiftProc, Network.shiftVal]
-      exact .muBot _ τk t ē hk hPn (by
-        simpa [Network.shiftProc, Network.shiftVal] using
-          Network.TypedN.weaken_general FSig D Θ Γ Δ (τk :: .bot :: Γ₁) _ t ē hB)
   | step Γ' t ē P P₁ P' hP hStep _ ih =>
       subst hΓ
       refine .step _ t ē _ _ _ ?_ ?_ (ih rfl)
@@ -995,12 +979,6 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
         rw [← hP2, ← hP2']
         simpa using ih i l b.2 b'.2 (by rw [hb, ← hbl]) (by rw [hb', ← hbl'])
           (Γ₁ := τk :: .bot :: Γ₁) rfl
-  | muBot Γ' τk t ē hk hPn hB =>
-      subst hΓ
-      simp only [Network.substProc, Network.substVal]
-      exact .muBot _ τk t ē hk hPn (by
-        simpa [Network.substProc, Network.substVal] using
-          Network.TypedN.subst_general FSig D Θ (τk :: .bot :: Γ₁) Γ _ v t τ₂ ē [] hB hv)
   | step Γ' t ē P P₁ P' hP hStep _ ih =>
       subst hΓ
       -- `botVar` on the substituted slot collapses to an identity (`v = ⊥`)

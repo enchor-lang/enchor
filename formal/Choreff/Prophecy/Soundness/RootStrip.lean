@@ -94,7 +94,7 @@ theorem ParRed.mu_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' 
   | bot | var | const | send | recv | abs | fix =>
       intro ctx t q brs hP
       exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_mu_not_isVal
-  | call | choose | offer | muBot =>
+  | call | choose | offer =>
       intro ctx t q brs hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hP

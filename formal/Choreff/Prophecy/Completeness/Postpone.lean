@@ -624,9 +624,6 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
               refine ⟨_, .step _ _ [] _ (.muOffer τk q l brs b.2 (List.mem_of_getElem? hbi)), ?_⟩
               exact ParRed.mu_unfold hWFD (.mu [] τk τ' ē' q brs brs' hk hPn hq hNe hLbl hBrs)
                 hk hPn (hBrs i l b.2 b' hbi hi)
-  | muBot τk τ' ē' _ _ _ =>
-      have hRed := ProcStep.mu_red hStep
-      cases hRed; exact absurd rfl hμ
   | call f ps qs τ' ē' body hD hLen hNodup hΘ =>
       have hRed := ProcStep.call_decomp hStep
       cases hRed; exact absurd rfl hμ

@@ -77,27 +77,25 @@ theorem TySub.refl (Θ : PCtx) (t : Ty) (h : pnTy t ⊆ Θ) : TySub Θ t t :=
 --
 -- TypedN F D Θ Γ P τ ē  :=  Θ ; Γ ⊢_F,D  P : τ | ē
 
-/-- The body of a `μ` (branch `handler-muoffer`): an offer, or `⊥`. -/
+/-- The body of a `μ` (branch `handler-muoffer`): an offer.  (A merge of two `⊥` clauses
+cannot arise: at an outside observer of a typed handler, at least one clause mentions
+it, by [THandle]'s tightness premise.) -/
 def MuBody : Proc → Prop
-  | .val .bot   => True
   | .offer _ _  => True
   | _           => False
 
 theorem MuBody.shift {P : Proc} (c d : Nat) (h : MuBody P) : MuBody (shiftProc c d P) := by
   match P, h with
-  | .val .bot, _ => simp [shiftProc, shiftVal, MuBody]
   | .offer _ _, _ => simp [shiftProc, MuBody]
 
 theorem MuBody.subst {P : Proc} (i : Nat) (v : Val) (h : MuBody P) :
     MuBody (substProc i v P) := by
   match P, h with
-  | .val .bot, _ => simp [substProc, substVal, MuBody]
   | .offer _ _, _ => simp [substProc, MuBody]
 
 theorem MuBody.substPNames {P : Proc} (qs ps : List PName) (h : MuBody P) :
     MuBody (substPNamesProc qs ps P) := by
   match P, h with
-  | .val .bot, _ => simp [substPNamesProc, substPNamesVal, MuBody]
   | .offer _ _, _ => simp [substPNamesProc, MuBody]
 
 inductive TypedN (F : List EffSig) (D : List ProcDef)
@@ -176,7 +174,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
 
   -- [NTMu]   μk:τk. P  :  τ | ē   where τk = ⊥ →^ē τ   (branch `handler-muoffer`)
   --   P is typed under two binders: idx 0 = k : τk, idx 1 = x : ⊥
-  --   P is an offer or ⊥ (`MuBody`): `μ`'s own rules read its head, and nothing else
+  --   P is an offer (`MuBody`): `μ`'s own rules read its head, and nothing else
   --   rewrites it (the prophecy congruence under `μ` only reaches into branches).
   | mu (Θ : PCtx) (Γ : TyCtx) (τk τ : Ty) (ē : List Effect) (P : Proc) :
       τk = .arrow .bot ē τ →

@@ -165,7 +165,7 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | offer =>
       intro ctx v hEq _
       exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_offer
-  | mu | muBot =>
+  | mu =>
       intro ctx v hEq _
       exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_mu
   | call =>

@@ -135,20 +135,6 @@ theorem ProcRed.preservation
   | pIfFalse _ =>
       rename_i pThen
       exact (TypedN.inv_ite F D Θ Γ (.val (.const (.bool false))) pThen P' τ ē hP).2.2
-  | muBot t =>
-      have hGen : ∀ {Γ' : TyCtx} {M : Proc} {τ' : Ty} {ē' : List Effect},
-          TypedN F D Θ Γ' M τ' ē' → M = .mu t (.val .bot) → TypedN F D Θ Γ' (.val .bot) τ' ē' := by
-        intro Γ' M τ' ē' hM
-        induction hM with
-        | mu Γ₀ _ τ₀ ē₀ _ _ _ _ hB _ =>
-            intro hEq; cases hEq
-            have hPn := (TypedN.pn_subset_pctx F D hWFF hWFD _ _ _ _ _ hB).2
-            exact TypedN.sub Θ Γ₀ (.val .bot) .bot τ₀ [] ē₀ (TypedN.bot Θ Γ₀)
-              (TypedN.inv_bot F D _ _ τ₀ ē₀ hB) ⟨List.nil_subset _, hPn⟩
-        | sub _ _ _ _ _ _ _ hS hE ih =>
-            intro hEq; exact TypedN.sub _ _ _ _ _ _ _ (ih hEq) hS hE
-        | _ => intro hEq; cases hEq
-      exact hGen hP rfl
   | pBot =>
       rcases TypedN.inv_app F D hWFF hWFD Θ Γ (.val .bot) (.val .bot) τ ē hP with
         ⟨t, hFun, -⟩ | ⟨rfl, -, -⟩

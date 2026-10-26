@@ -99,7 +99,7 @@ exposing a redex shared by two participants is unique.
 has no part in).  Terms (mutual) `Val` (`var`, `lam`, `fix τ body` — index 0 the argument,
 1 the function —, `send p`, `recv p`, `const c`, `bot`), `Proc` (`val`, `app`, `ite`,
 `select p l`, `offer p branches`, `handle`, `raise eff P` — an arbitrary `Proc`, evaluated
-under a `raise` frame —, `call f ps`, `mu τk P`: a recursive offer, `P` an offer or `⊥`,
+under a `raise` frame —, `call f ps`, `mu τk P`: a recursive offer, `P` an offer,
 see `MuBody`) and `Handler`.  `Network := Finmap (fun _ : PName => Proc)`.
 
 **Subst.lean** (`substProc`, `shiftProc`, `substPNamesProc`, …) and **Subst/**: `Shift`
@@ -122,7 +122,7 @@ since its hole (the handled body) carries no typing to derive it from.  Each has
 
 **Semantics.lean.**  `EvalCtx := List Frame` (`appL`, `appR`, `ite`, `handle`, `raise`; no
 answering contexts).  `ProcRed D P lbl P'` (labels `PLabel`: `.sendL`, `.recvL`, `.selectL`,
-`.offerL`, `.silent`; `muOffer` unrolls a recursive offer, `muBot` is `μk.⊥ ↦ ⊥`),
+`.offerL`, `.silent`; `muOffer` unrolls a recursive offer),
 `ProcStep` (under an `EvalCtx`), `NetStep` (labels `NLabel`: `.tau`, `.com`, `.sel`),
 `NetStepSilentStar`.
 
@@ -206,7 +206,9 @@ is needed.  `IsProjProcDefs`, `Projection` (a whole network).
   `proj_retEarly_redex`, dispatched by `proj_parts_redex`; `proj_com_redex`, `proj_sel_redex`.
   Every substitution of a value into a projection is an equation (`proj_choreo_subst_redAt`,
   i.e. `proj_subst_eq`).  `outScope_handler_chain`: an out-of-scope handler projection
-  `μk. (⟦eff⟧ ⊔ ⟦ret⟧)` unrolls and prunes to either clause, or `muBot`s to `⊥`.
+  `μk. (⟦eff⟧ ⊔ ⟦ret⟧)` unrolls and prunes to either clause.  The merge is never
+  `⊥ ⊔ ⊥` (`ProjHandlerOutOfScope` requires `merged ≠ ⊥`; `MergeProc.observer_ne_bot`
+  shows typed handlers satisfy it, by `TypedC.handle_observer_clause`).
   `proj_handle_cont_in` closes the gap between the network continuation
   `λτ. handle (shift ℰ)[#0] (shift h)` and the projected Choreo continuation when the
   participant is absent from the resumed type: `botVar` rewrites `#0`, then

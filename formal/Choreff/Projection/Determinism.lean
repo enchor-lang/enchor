@@ -20,9 +20,12 @@ namespace Choreff
 open Choreo (pnTy pnChoreo pnCHandler pnVal TypedC PCtx)
 open Network  (ProcRed PLabel Proc)
 
-/-- A merge is an offer or `⊥`, i.e. a legal `μ` body. -/
-theorem MergeProc.muBody {P1 P2 P : Network.Proc} (h : MergeProc P1 P2 P) : Network.MuBody P := by
-  cases h <;> trivial
+/-- A merge other than `⊥` is an offer, i.e. a legal `μ` body. -/
+theorem MergeProc.muBody {P1 P2 P : Network.Proc} (h : MergeProc P1 P2 P)
+    (hNe : P ≠ .val .bot) : Network.MuBody P := by
+  cases h
+  · exact absurd rfl hNe
+  · trivial
 
 theorem MergeProc.inj_eq:
   MergeProc P1 P2 merged → MergeProc P1 P2 merged' → merged = merged' := by
@@ -173,8 +176,8 @@ theorem ProjHandlerOutOfScope.inj_eq {Γ h fp1 fp2}
     (hd : ProjHandlerOutOfScope F D Γ p h fp1) (hd' : ProjHandlerOutOfScope F D Γ p h fp2) :
     fp1 = fp2 :=
   match hd, hd' with
-  | .mk _ _ _ _ _ _ _ bodyEff bodyRet merged hEffBody hRetBody hMerge,
-    .mk _ _ _ _ _ _ _ bodyEff' bodyRet' merged' hEffBody' hRetBody' hMerge' => by
+  | .mk _ _ _ _ _ _ _ bodyEff bodyRet merged hEffBody hRetBody hMerge hNe,
+    .mk _ _ _ _ _ _ _ bodyEff' bodyRet' merged' hEffBody' hRetBody' hMerge' hNe' => by
       have hbody := ProjChoreo.inj_eq hEffBody hEffBody'
       have hret  := ProjChoreo.inj_eq hRetBody hRetBody'
       rw [←hbody, ←hret] at hMerge'

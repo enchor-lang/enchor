@@ -9,10 +9,9 @@ import Choreff.Prophecy.Soundness
 # The soundness half with handlers, plain `GRel` (branch `handler-muoffer`)
 
 With the recursive offer `μk.P` an outside observer of a handler never moves on its own:
-its projection is `μk.(⟦eff⟧ ⊔ ⟦ret⟧)`, which steps only together with an offer (`muOffer`),
-or, when neither clause mentions it, `μk.⊥ ↦ ⊥` (`muBot`).  On a spine-tight official term
-the second is impossible (`admin_silent_absurd`: spine tightness keeps a slack observer out of
-the handler), and the first cannot meet a selection (`sel_vs_admin`).  So every network step
+its projection is `μk.(⟦eff⟧ ⊔ ⟦ret⟧)`, which steps only together with an offer (`muOffer`)
+(the merge is never `⊥ ⊔ ⊥`: `MergeProc.observer_ne_bot`), and that offer cannot meet a
+selection (`sel_vs_admin`).  So every network step
 of the official term's projection is matched by one step of the official term, as in the
 handler-free `GlobalSound.lean` — no network-ahead relation (compare the superseded
 `HandlerSound.lean`, from which `g_redex_label`, `tight_successor_at`, the `com`/`sel` cases
@@ -53,18 +52,10 @@ theorem admin_silent_absurd (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDef
       have hin : r ∈ pnCHandler Γ H := hpn
       have hinv := admin_involved hWFF hWFD hΓ hT hTight hpar hin
       cases hh with
-      | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge =>
+      | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEb hRb hMerge hNe =>
       simp only [Choreo.CHandler.contVarTy, Choreo.CHandler.effVarTy, Choreo.CHandler.effBody,
         Choreo.CHandler.retVarTy, Choreo.CHandler.retBody] at hinv
       cases hRed with
-      | muBot _ =>
-          generalize hB : Network.shiftProc 0 1 bodyRet = B at hMerge
-          cases hMerge with
-          | merge_bot =>
-              have hR : bodyRet = .val .bot := Network.shiftProc_eq_bot_iff.mp hB
-              rcases hinv with h | h
-              · exact (ProjChoreo.eq_bot_iff hEb).mp rfl h
-              · exact (ProjChoreo.eq_bot_iff hRb).mp hR h
 
 /-- **`g_redex_label` with handlers.**  As before, except that an offer may come from an
 outside observer's recursive offer (`AdminAt`, with the partner in the handler), and the

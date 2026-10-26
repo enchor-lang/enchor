@@ -126,7 +126,7 @@ theorem ParRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | bot | var | const | send | recv | abs | fix =>
       intro ctx hP
       exact absurd (by rw [← hP]; simp [IsVal]) EvalCtx.fill_recv_not_isVal
-  | call | choose | offer | mu | muBot =>
+  | call | choose | offer | mu =>
       intro ctx hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [recvRedex, Network.EvalCtx.fill_nil] at hP

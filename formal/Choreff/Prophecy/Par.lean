@@ -50,9 +50,6 @@ theorem ParRedInt.raise_inv (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | mu τk τ' ē' q brs brs' _ _ _ _ _ _ =>
       intro ctx v hEq _
       exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_mu
-  | muBot τk τ' ē' _ _ _ =>
-      intro ctx v hEq _
-      exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_mu
   | call f ps qs τ' ē' body hD hLen hNodup hΘ =>
       intro ctx v hEq _
       exact absurd hEq.symm Network.EvalCtx.fill_raise_ne_call
@@ -638,11 +635,6 @@ theorem ParRedInt.postpone (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       exact absurd hStep (fun hs => ProcStep.offer_silent_absurd hs)
   | mu τk τ' ē' q brs brs' _ _ _ _ _ _ =>
       exact absurd hStep (fun hs => ProcStep.mu_offer_silent_absurd hs)
-  | muBot τk τ' ē' hk hPn hB =>
-      -- `μk. ⊥ ↦ ⊥` is the same real step on both sides
-      refine ⟨R, hStep, ParRed.refl ?_⟩
-      exact Network.ProcStep.preservation FSig D hWFF hWFD Θ [] _ R _ _
-        (.mu Θ [] τk τ' ē' _ hk hPn (by simp [Network.MuBody]) hB) hStep
   | call f ps qs τ' ē' body hD hLen hNodup hΘ =>
       refine ⟨R, hStep, ParRed.refl ?_⟩
       exact Network.ProcStep.preservation FSig D hWFF hWFD Θ [] _ R _ _

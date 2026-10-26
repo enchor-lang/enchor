@@ -115,7 +115,6 @@ theorem ProcRed.subst {F : List EffSig} {D : List ProcDef} (hWFD : WFProcDefs F 
   | pIfTrue pt pe => simp only [substProc, substVal]; exact ProcRed.pIfTrue _ _
   | pIfFalse pt pe => simp only [substProc, substVal]; exact ProcRed.pIfFalse _ _
   | pBot => simp only [substProc, substVal]; exact ProcRed.pBot
-  | muBot t => simp only [substProc, substVal]; exact ProcRed.muBot _
   | muOffer t p l brs body hmem =>
       rw [substProc_mu_unfold, substProc_mu]
       simp only [substProc]

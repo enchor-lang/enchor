@@ -162,6 +162,52 @@ lemma TkTight.measured_at_tx (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
       · exact Or.inr (hT ht)
   · exact Or.inr hr
 
+/-- At an outside observer `p` of a typed handler (`p` is not a parameter but occurs in
+the handler), at least one clause mentions `p`.  So the observer's projection
+`⟦M₁⟧_p ⊔ ⟦M₂⟧_p` is an offer, never `⊥ ⊔ ⊥`: `p` cannot occur only in the annotations
+`tx` and `tr` (both within `p̄`), and if it occurs in `tk` then [THandle]'s tightness
+premise puts it in a clause. -/
+lemma TypedC.handle_observer_clause (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
+    (hΓ : WFTyCtx Γ) {m : Choreo} {h : CHandler} {τ : Ty} {ē : List Effect} {p : PName}
+    (hT : TypedC F D Θ Γ (.handle m h) τ ē) (hps : p ∉ h.eff.params)
+    (hpH : p ∈ pnCHandler Γ h) :
+    p ∈ pnChoreo (h.contVarTy :: h.effVarTy :: Γ) h.effBody ∨
+      p ∈ pnChoreo (h.retVarTy :: Γ) h.retBody := by
+  obtain ⟨t, ē₀, qs, rs, sig, -, -, -, -, -, hSig, -, hSigPs, hLen, -, hT1, hTk, -, -, -, hRet, hm,
+    -, hTT⟩ := TypedC.inv_handle hWFF hWFD hΓ hT
+  have hTx : pnTy h.effVarTy ⊆ h.eff.params.toFinset := by
+    rw [hT1]; exact procsub_in_ty qs h.eff.params sig.argType hLen
+      (hSigPs ▸ (hWFF.2 sig hSig).2.1)
+  have hTr : pnTy h.retVarTy ⊆ h.eff.params.toFinset :=
+    (pnTy_sub_pnChoreo hWFF hWFD hm).trans (TypedC.pn_subset_pctx hWFF hWFD hm).1
+  have hTk' := TkTight.measured_at_tx hWFF hWFD hSig hSigPs hLen hTk hRet hTT
+  have hpp : p ∉ h.eff.params.toFinset := fun hx => hps (List.mem_toFinset.mp hx)
+  -- `k` measured at `tx` instead of `tk` adds at most `pn(tx) ⊆ p̄`
+  have hEb : p ∈ pnChoreo (h.effVarTy :: h.effVarTy :: Γ) h.effBody →
+      p ∈ pnChoreo (h.contVarTy :: h.effVarTy :: Γ) h.effBody := by
+    intro hx
+    have := pnChoreo_ctx_repl h.contVarTy h.effVarTy (h.effVarTy :: Γ) [] h.effBody
+      (by simpa using hx)
+    simp only [List.nil_append, Finset.mem_union] at this
+    exact this.resolve_right (fun hx' => hpp (hTx hx'))
+  cases h with
+  | mk eff tx tk eb tr rb =>
+    simp only [CHandler.eff, CHandler.effVarTy, CHandler.contVarTy, CHandler.effBody,
+      CHandler.retVarTy, CHandler.retBody] at *
+    simp only [pnCHandler, pnEff, Finset.mem_union] at hpH
+    rcases hpH with ((((hE | hX) | hK) | hB) | hR) | hB'
+    · exact absurd hE hpp
+    · exact absurd (hTx hX) hpp
+    · have := hTk' hK
+      simp only [Finset.mem_union] at this
+      rcases this with (hP | hB) | hB'
+      · exact absurd hP hpp
+      · exact Or.inl (hEb hB)
+      · exact Or.inr hB'
+    · exact Or.inl hB
+    · exact absurd (hTr hR) hpp
+    · exact Or.inr hB'
+
 lemma TypedC.spineTight (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (hM : TypedC F D Θ Γ M T ē) (r : PName) : SpineTight r Γ M := by
   induction hM with

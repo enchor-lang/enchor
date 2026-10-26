@@ -122,9 +122,6 @@ theorem ProcStep.root_silent_det (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
   | pBot =>
       have h := ProcStep.app_val_val hStep
       cases h; exact ⟨rfl, rfl⟩
-  | muBot t =>
-      have h := ProcStep.mu_red hStep
-      cases h; exact ⟨rfl, rfl⟩
   | pFix tf ty body v =>
       have h := ProcStep.app_val_val hStep
       cases h; exact ⟨rfl, rfl⟩
@@ -246,10 +243,6 @@ theorem ProcRed.silent_ne_offer_fill {R R' : Proc} {ctx : Network.EvalCtx} {q : 
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq; cases g <;> simp [Network.Frame.fill] at hEq
-  | muBot =>
-      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
-      · simp [Network.EvalCtx.fill_nil] at hEq
-      · rw [Network.EvalCtx.fill_snoc] at hEq; cases g <;> simp [Network.Frame.fill] at hEq
   | pReturn hd v =>
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hEq
@@ -342,10 +335,6 @@ theorem ProcRed.silent_ne_mu_fill {R R' : Proc} {ctx : Network.EvalCtx} {t : Ty}
   | pIfTrue => exact EvalCtx.fill_mu_ne_ite_val hEq.symm
   | pIfFalse => exact EvalCtx.fill_mu_ne_ite_val hEq.symm
   | pDef =>
-      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
-      · simp [Network.EvalCtx.fill_nil] at hEq
-      · rw [Network.EvalCtx.fill_snoc] at hEq; cases g <;> simp [Network.Frame.fill] at hEq
-  | muBot =>
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hEq
       · rw [Network.EvalCtx.fill_snoc] at hEq; cases g <;> simp [Network.Frame.fill] at hEq
@@ -512,11 +501,6 @@ theorem ParRed.offer_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P 
       · simp [Network.EvalCtx.fill_nil] at hP
       · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
   | mu =>
-      intro ctx q brs hP
-      rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
-      · simp [Network.EvalCtx.fill_nil] at hP
-      · rw [Network.EvalCtx.fill_snoc] at hP; cases g <;> simp [Network.Frame.fill] at hP
-  | muBot =>
       intro ctx q brs hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hP

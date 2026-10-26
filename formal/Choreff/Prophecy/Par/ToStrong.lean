@@ -38,8 +38,6 @@ theorem ParRed.toStrong (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | mu Γ' τk t ē' q brs brs' hk hPn hq hNe hLbl hBrs _ =>
       exact ⟨.mu _ τk t ē' q brs brs' hk hPn hq hNe hLbl hBrs, _, .refl,
         .mu _ τk t ē' q brs brs' hk hPn hq hNe hLbl hBrs⟩
-  | muBot Γ' τk t ē' hk hPn hB =>
-      exact ⟨.muBot _ τk t ē' hk hPn hB, _, .refl, .muBot _ τk t ē' hk hPn hB⟩
   | app Γ' P1 P1' P2 P2' t τ' ē' _ _ ih1 ih2 => exact (ih1 hΓ).app (ih2 hΓ)
   | appBot Γ' P1 P1' P2 P2' ē' _ _ ih1 ih2 => exact (ih1 hΓ).appBot (ih2 hΓ)
   | ite Γ' Pc Pc' P1 P1' P2 P2' t ē' _ h1 h2 ihc _ _ => exact (ihc hΓ).ite h1 h2

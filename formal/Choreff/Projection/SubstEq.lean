@@ -23,6 +23,13 @@ namespace Choreff
 
 open Choreo (pnTy pnChoreo pnCHandler pnVal)
 
+/-- A merge other than `⊥` is an offer, and substitution keeps it one. -/
+theorem MergeProc.subst_ne_bot {A B C : Network.Proc} (h : MergeProc A B C)
+    (hNe : C ≠ .val .bot) (i : Nat) (w : Network.Val) : Network.substProc i w C ≠ .val .bot := by
+  cases h with
+  | merge_bot => exact absurd rfl hNe
+  | merge_offer => simp [Network.substProc]
+
 theorem MergeProc.subst_eq {A B C : Network.Proc} (h : MergeProc A B C) (i : Nat)
     (w : Network.Val) :
     MergeProc (Network.substProc i w A) (Network.substProc i w B) (Network.substProc i w C) := by
@@ -222,7 +229,7 @@ theorem proj_choreo_subst_eq (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDe
         (.mk _ eff tx tk tr _ _ eff' _ _ hEff' hE hR)
   | .handle_handler _ M0 h muProc hps hpm hpn hh => by
       cases hh with
-      | mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hEffBody hRetBody hMerge =>
+      | mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hEffBody hRetBody hMerge hNe =>
       have hE := proj_choreo_subst_eq hWFF hWFD Θc Γ T V p hTV hT v hPV (tk :: tx :: Δ) effBody bodyEff
         hEffBody
       have hR := proj_choreo_subst_eq hWFF hWFD Θc Γ T V p hTV hT v hPV (tr :: Δ) retBody bodyRet hRetBody
@@ -233,7 +240,7 @@ theorem proj_choreo_subst_eq (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDe
       exact .handle_handler _ _ _ _ hps
         (fun hx => hpm (Choreo.varSub_pn_choreo F D hWFF hWFD Θc Δ Γ M0 V T hTV hx))
         (Choreo.varSub_pn_handler_sup Γ V T hT Δ (.mk eff tx tk effBody tr retBody) hpn)
-        (.mk _ eff tx tk tr _ _ _ _ _ hE hR hM')
+        (.mk _ eff tx tk tr _ _ _ _ _ hE hR hM' (hMerge.subst_ne_bot hNe _ _))
   | .handle_bot _ M0 h hps hpn => by
       have hPn := Choreo.varSub_pn_choreo F D hWFF hWFD Θc Δ Γ (.handle M0 h) V T hTV
       simp only [Choreo.substChoreo, pnChoreo] at hPn

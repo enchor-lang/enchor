@@ -75,7 +75,6 @@ theorem root_det (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig
           refine ⟨rfl, fun hl => ?_⟩
           cases hl
           rw [branch_unique (hN.2 [] t p brs rfl) hmem' hmem]
-  | muBot => exact silent rfl
   | pApp => exact silent rfl
   | pIfTrue => exact silent rfl
   | pIfFalse => exact silent rfl

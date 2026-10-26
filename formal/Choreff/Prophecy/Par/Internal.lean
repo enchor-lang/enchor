@@ -163,12 +163,6 @@ inductive ParRedInt (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ 
           ParRed FSig D Θ (τk :: .bot :: Γ) τ ē P P') →
       ParRedInt FSig D Θ Γ τ ē (.mu τk (.offer q brs)) (.mu τk (.offer q brs'))
 
-  -- μk:τk. ⊥ relates only to itself
-  | muBot (Γ : Network.TyCtx) (τk τ : Ty) (ē : List Effect) :
-      τk = .arrow .bot ē τ → Network.pnTy τk ⊆ Θ →
-      Network.TypedN FSig D Θ (τk :: .bot :: Γ) (.val .bot) τ ē →
-      ParRedInt FSig D Θ Γ τ ē (.mu τk (.val .bot)) (.mu τk (.val .bot))
-
   | sub (Γ : Network.TyCtx) (P P' : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
       ParRedInt FSig D Θ Γ τ₁ ē₁ P P' →
       Network.TySub Θ τ₁ τ₂ →
@@ -206,7 +200,6 @@ theorem ParRedInt.toPar {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' 
   | offer p brs brs' τ ē hp hNe hLbl hBrs => exact .offer _ p brs brs' τ ē hp hNe hLbl hBrs
   | mu τk τ ē q brs brs' hk hPn hq hNe hLbl hBrs =>
       exact .mu _ τk τ ē q brs brs' hk hPn hq hNe hLbl hBrs
-  | muBot τk τ ē hk hPn hB => exact .muBot _ τk τ ē hk hPn hB
   | call f ps qs τ ē body hD hLen hNodup hΘ => exact .call _ f ps qs τ ē body hD hLen hNodup hΘ
   | handle P P' eff tx tk tr eb eb' rb rb' τ ē sig hSig hName hLen hNodup hTx hTk hEff hRet _ ih =>
       generalize hPs : sig.params = qs at hLen hTx hTk
@@ -318,7 +311,6 @@ theorem ParRedInt.isVal_iff {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P
   | offer p brs brs' τ ē _ _ _ _ => simp [IsVal]
   | call f ps qs τ ē body _ _ _ _ => simp [IsVal]
   | mu τk τ ē q brs brs' _ _ _ _ _ _ => simp [IsVal]
-  | muBot τk τ ē _ _ _ => simp [IsVal]
   | handle P P' eff tx tk tr eb eb' rb rb' τ ē sig =>
       simp [IsVal]
   | raise sig eff P P' _ _ _ _ _ _ _ => simp [IsVal]

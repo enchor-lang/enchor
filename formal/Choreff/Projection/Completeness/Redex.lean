@@ -150,7 +150,7 @@ theorem proj_def_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D
 handler projects to a recursive offer `μk. (⟦eff⟧ ⊔ ⟦ret⟧)`; `muUnfold` and `prune`
 reach either clause — the return clause at `x := ⊥`, or the effect clause at `x := ⊥`,
 `k := λ_:⊥. μk. …`, which is exactly the observer's projection of the choreography's
-continuation.  If neither clause mentions the observer, `μk. ⊥ ↦ ⊥` (`muBot`). -/
+continuation. -/
 theorem outScope_handler_chain (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) {Γ : Choreo.TyCtx} {r : PName}
     {h : Choreo.CHandler} {muP : Proc} {Θn : Network.PCtx}
@@ -163,7 +163,7 @@ theorem outScope_handler_chain (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProc
         (Network.substProc 0 (.lam .bot (Network.shiftProc 0 1 muP))
           (Network.substProc 1 .bot bodyEff)) := by
   cases hh with
-  | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEff hRet hMerge =>
+  | mk _ eff tx tk tr eb rb bodyEff bodyRet merged hEff hRet hMerge hNe =>
     refine ⟨bodyEff, bodyRet, hEff, hRet, ?_⟩
     have hWFDn := proj_wfProcDefs hWFF hWFD hDn
     -- the unrolling substitutes `x := ⊥` and `k := λ_:⊥. μ…`
@@ -183,12 +183,7 @@ theorem outScope_handler_chain (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProc
       rfl
     generalize hB : Network.shiftProc 0 1 bodyRet = B at hMerge
     cases hMerge with
-    | merge_bot =>
-        have hR : bodyRet = .val .bot := Network.shiftProc_eq_bot_iff.mp hB
-        subst hR
-        have hBot : RedStarAt (projCEffSigs F) D_n Θn (.mu (projTy tk r) (.val .bot)) (.val .bot) :=
-          RedStarAt.ofRed fun _ _ _ _ => .compute _ _ (.muBot _)
-        refine ⟨?_, ?_⟩ <;> simpa [Network.substProc, Network.substVal] using hBot
+    | merge_bot => exact absurd rfl hNe
     | merge_offer bs1 bs2 q h1 h2 _ =>
         have hUnroll : RedStarAt (projCEffSigs F) D_n Θn (.mu (projTy tk r) (.offer q (bs1 ++ bs2)))
             (S (.offer q (bs1 ++ bs2))) :=

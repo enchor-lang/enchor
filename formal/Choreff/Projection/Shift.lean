@@ -244,7 +244,7 @@ theorem ProjHandlerOutOfScope.shift (Δ : List Choreo.Ty) :
       ProjHandlerOutOfScope F D p (Γ₁ ++ Γ) h fp →
       ProjHandlerOutOfScope F D p (Γ₁ ++ Δ ++ Γ)
         (Choreo.shiftCHandler Γ₁.length Δ.length h) (Network.shiftProc Γ₁.length Δ.length fp)
-  | Γ₁, _, _, .mk _ eff tx tk tr be br bodyEff bodyRet merged hBe hBr hM => by
+  | Γ₁, _, _, .mk _ eff tx tk tr be br bodyEff bodyRet merged hBe hBr hM hNe => by
       have hBe' := ProjChoreo.shift Δ (tk :: tx :: Γ₁) hBe
       have hBr' := ProjChoreo.shift Δ (tr :: Γ₁) hBr
       simp only [List.length_cons, List.cons_append] at hBe' hBr'
@@ -262,6 +262,7 @@ theorem ProjHandlerOutOfScope.shift (Δ : List Choreo.Ty) :
       rw [e2] at hM'
       simp only [Choreo.shiftCHandler, Network.shiftProc]
       exact .mk _ eff tx tk tr _ _ _ _ _ hBe' hBr' hM'
+        (fun h => hNe (Network.shiftProc_eq_bot_iff.mp h))
 
 end
 

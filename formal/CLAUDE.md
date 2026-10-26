@@ -65,7 +65,7 @@ implicit (`hWFF`/`hWFD`, projectability as a `ProjChoreo` derivation, `TyEffNodu
 - **Networks** are finite maps over the choreography's typing context `Θ` (`Projection F D Θ`);
   the paper composes `⟦M⟧` over `pn(M)`.
 - **Out-of-scope handler projection**: `μk:τk. P` binds both `k` and the effect argument `x`
-  (always `⊥` there), and has the rule `muBot`; the paper's `fix` binds only `k`.
+  (always `⊥` there); the paper's `fix` binds only `k`.
 - **[NTRaise]** requires an effect-free argument; the paper's allows effects.
 - **Prophecy theorems** (`Prophecy.completeness`, `Prophecy.soundness`) are stated for any
   network, not `⟦M⟧`, with explicit premises: the network after the real step is typed

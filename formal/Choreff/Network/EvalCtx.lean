@@ -380,7 +380,6 @@ theorem raise_not_redex {F : List EffSig} {D : List ProcDef}
   cases h with
   | pApp ty body v0 => exact EvalCtx.fill_raise_ne_app_val hS
   | pBot => exact EvalCtx.fill_raise_ne_app_val hS
-  | muBot t => exact EvalCtx.fill_raise_ne_mu hS
   | pFix tf ty body v0 => exact EvalCtx.fill_raise_ne_app_val hS
   | pIfTrue pt pe => exact EvalCtx.fill_raise_ne_ite hS
   | pIfFalse pt pe => exact EvalCtx.fill_raise_ne_ite hS

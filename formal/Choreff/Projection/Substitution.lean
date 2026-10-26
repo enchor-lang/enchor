@@ -67,6 +67,15 @@ theorem SameOffer.unshift (c d : Nat) {P Q : Network.Proc}
   exact ⟨bs0, rfl, by rw [← Network.shiftBrs_map_fst c d bs, hL,
     Network.shiftBrs_map_fst]⟩
 
+/-- A merge other than `⊥` is an offer, so whatever keeps its offer head is not `⊥`. -/
+theorem SameOffer.ne_bot {A B C C' : Network.Proc} (hS : SameOffer C C') (hM : MergeProc A B C)
+    (hNe : C ≠ .val .bot) : C' ≠ .val .bot := by
+  cases hM with
+  | merge_bot => exact absurd rfl hNe
+  | merge_offer bs1 bs2 q _ _ _ =>
+      obtain ⟨bs', rfl, -⟩ := hS q _ rfl
+      simp
+
 /-- Rebuilding an `ite`-observer merge after a substitution.  `MergeProc` only
 ever looks at "both `⊥`" or "both `offer`s at the same peer with disjoint
 labels", and both of those are preserved. -/
@@ -134,14 +143,6 @@ theorem proj_subst_bot_clause (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcD
 theorem Choreo.substCHandler_eff (i : Nat) (V : Choreo.Val) (h : Choreo.CHandler) :
     (Choreo.substCHandler i V h).eff = h.eff := by
   cases h; rfl
-
-theorem Network.shiftVal_eq_bot_iff {c d : Nat} {w : Network.Val} :
-    Network.shiftVal c d w = .bot ↔ w = .bot := by
-  cases w <;> simp [Network.shiftVal]
-
-theorem Network.shiftProc_eq_bot_iff {c d : Nat} {P : Network.Proc} :
-    Network.shiftProc c d P = .val .bot ↔ P = .val .bot := by
-  cases P <;> simp [Network.shiftProc, Network.shiftVal_eq_bot_iff]
 
 /-- The variable case of the substitution lemma, which is the only place the
 substituted value actually appears.  Existence is all that is needed, so the
@@ -402,7 +403,7 @@ theorem proj_handler_out_subst_total
     ∃ fp', ProjHandlerOutOfScope F D p (Δ ++ Γ)
       (Choreo.substCHandler Δ.length V h) fp' :=
   match hh with
-  | .mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hEffBody hRetBody hMerge => by
+  | .mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hEffBody hRetBody hMerge hNe => by
       obtain ⟨QE, hQE, hSE⟩ := proj_choreo_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV
         (tk :: tx :: Δ) effBody bodyEff hEffBody
       obtain ⟨QR, hQR, hSR⟩ := proj_choreo_subst_total F D hWFF hWFD Θ Γ T V p hTV v hPV
@@ -410,10 +411,10 @@ theorem proj_handler_out_subst_total
       have hbE := proj_subst_bot_clause hWFF hWFD hTV hEffBody hQE
       have hbR := proj_subst_bot_clause hWFF hWFD hTV hRetBody hQR
       simp only [List.cons_append, List.length_cons] at hQE hQR
-      obtain ⟨merged', hMerge', -, -⟩ := MergeProc.subst_lift hMerge hbE
+      obtain ⟨merged', hMerge', -, hSame⟩ := MergeProc.subst_lift hMerge hbE
         (fun hx => Network.shiftProc_eq_bot_iff.mpr (hbR (Network.shiftProc_eq_bot_iff.mp hx)))
         hSE (SameOffer.shift 0 1 hSR)
-      exact ⟨_, .mk _ eff tx tk tr _ _ _ _ _ hQE hQR hMerge'⟩
+      exact ⟨_, .mk _ eff tx tk tr _ _ _ _ _ hQE hQR hMerge' (hSame.ne_bot hMerge hNe)⟩
 
 end
 

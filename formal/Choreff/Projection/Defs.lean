@@ -451,7 +451,8 @@ inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProc
        (bodyEff bodyRet merged : Network.Proc)
        (hEffBody : ProjChoreo F D p (contVarTy :: effVarTy :: Γ) effBody bodyEff)
        (hRetBody : ProjChoreo F D p (retVarTy :: Γ) retBody bodyRet)
-       (hMerge   : MergeProc bodyEff (Network.shiftProc 0 1 bodyRet) merged) :
+       (hMerge   : MergeProc bodyEff (Network.shiftProc 0 1 bodyRet) merged)
+       (hNe      : merged ≠ .val .bot) :
        ProjHandlerOutOfScope F D p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
          (.mu (projTy contVarTy p) merged)

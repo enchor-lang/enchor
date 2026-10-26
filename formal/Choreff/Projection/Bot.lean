@@ -1,5 +1,6 @@
-import Choreff.Choreo.Typing.Inversion
+import Choreff.Choreo.PnTight
 import Choreff.Network.Subst.Shift
+import Choreff.Network.Shift
 import Choreff.Projection.Defs
 
 /-!
@@ -402,5 +403,27 @@ mutual
                    shift_subst_recover_proc c w b hF.1,
                    shift_subst_recover_brs c w rest hF.2]
 end
+
+
+/-- At an outside observer of a typed handler, the merge of the projected clauses is
+never `⊥ ⊔ ⊥` (`TypedC.handle_observer_clause`): it is an offer, a legal `μ` body.  So
+requiring `merged ≠ ⊥` in `ProjHandlerOutOfScope` loses no typed choreography. -/
+theorem MergeProc.observer_ne_bot (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    {Θ : PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ) {m : Choreo.Choreo} {h : Choreo.CHandler}
+    {τ : Choreo.Ty} {ē : List Effect} {p : PName} {E R merged : Proc}
+    (hT : TypedC F D Θ Γ (.handle m h) τ ē) (hps : p ∉ h.eff.params)
+    (hpH : p ∈ pnCHandler Γ h)
+    (hE : ProjChoreo F D p (h.contVarTy :: h.effVarTy :: Γ) h.effBody E)
+    (hR : ProjChoreo F D p (h.retVarTy :: Γ) h.retBody R)
+    (hM : MergeProc E (Network.shiftProc 0 1 R) merged) : merged ≠ .val .bot := by
+  intro hBot
+  generalize hB : Network.shiftProc 0 1 R = B at hM
+  cases hM with
+  | merge_bot =>
+      have hR' : R = .val .bot := Network.shiftProc_eq_bot_iff.mp hB
+      rcases TypedC.handle_observer_clause hWFF hWFD hΓ hT hps hpH with hx | hx
+      · exact (ProjChoreo.eq_bot_iff hE).mp rfl hx
+      · exact (ProjChoreo.eq_bot_iff hR).mp hR' hx
+  | merge_offer => cases hBot
 
 end Choreff

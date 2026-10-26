@@ -456,7 +456,7 @@ lemma proj_redex_to_redex
           simp only [Finset.mem_sdiff] at hp
           have hcl := admin_involved hWFF hWFD hΓ hTypedΔ hTight hps hp.1
           cases hh with
-          | mk _ eff tx tk tr effBody retBody PeffBody PretBody merged hEff hRet hMerge =>
+          | mk _ eff tx tk tr effBody retBody PeffBody PretBody merged hEff hRet hMerge hNe =>
             simp only [CHandler.contVarTy, CHandler.effVarTy, CHandler.effBody, CHandler.retVarTy,
               CHandler.retBody] at hcl
             generalize hB : Network.shiftProc 0 1 PretBody = B at hMerge

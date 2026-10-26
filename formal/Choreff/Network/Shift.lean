@@ -94,9 +94,6 @@ theorem ProcRed.shift {F : List EffSig} {D : List ProcDef} (hWFD : WFProcDefs F 
   | pBot =>
       simp only [shiftProc, shiftVal]
       exact ProcRed.pBot
-  | muBot t =>
-      simp only [shiftProc, shiftVal]
-      exact ProcRed.muBot _
   | pFix tf ty body v =>
       simp only [shiftProc, shiftVal]
       have step1 := subst_shift_comm2_proc 1 c d (Val.fix tf ty body) body
@@ -188,5 +185,19 @@ theorem ProcStep.shift {F : List EffSig} {D : List ProcDef} (hWFD : WFProcDefs F
 -- outermost). Each constructor below reflects that: the *premise* about `f` is a
 -- direct typing fact (not a further `TypedEC`), while `rest` carries the recursive
 -- `TypedEC` from the intermediate type/effects (after applying `f`) to the result.
+
+theorem shiftVal_eq_bot_iff {c d : Nat} {w : Val} :
+    shiftVal c d w = .bot ↔ w = .bot := by
+  cases w <;> simp [shiftVal]
+
+theorem substPNamesProc_eq_bot_iff {qs ps : List PName} {P : Proc} :
+    substPNamesProc qs ps P = .val .bot ↔ P = .val .bot := by
+  cases P with
+  | val v => cases v <;> simp [substPNamesProc, substPNamesVal]
+  | _ => simp [substPNamesProc]
+
+theorem shiftProc_eq_bot_iff {c d : Nat} {P : Proc} :
+    shiftProc c d P = .val .bot ↔ P = .val .bot := by
+  cases P <;> simp [shiftProc, shiftVal_eq_bot_iff]
 
 end Choreff.Network
