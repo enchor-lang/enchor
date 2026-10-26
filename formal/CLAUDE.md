@@ -64,7 +64,6 @@ implicit (`hWFF`/`hWFD`, projectability as a `ProjChoreo` derivation, `TyEffNodu
   Lean is to be changed to the paper's form.
 - **Networks** are finite maps over the choreography's typing context `Θ` (`Projection F D Θ`);
   the paper composes `⟦M⟧` over `pn(M)`.
-- **[NTRaise]** requires an effect-free argument; the paper's allows effects.
 - **Prophecy theorems** (`Prophecy.completeness`, `Prophecy.soundness`) are stated for any
   network, not `⟦M⟧`, with explicit premises: the network after the real step is typed
   (both), offers have distinct labels and the target is `SelectCoherent` (soundness).

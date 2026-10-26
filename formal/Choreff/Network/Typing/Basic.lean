@@ -79,8 +79,8 @@ inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
       TypedEC F D Θ Γ (.handle h :: rest) h.retVarTy τresult (h.eff :: ē) ēresult
 
   -- [ERaise]   the hole is the raise's argument, typed at the effect's argument
-  --            type with an empty row; the frame *adds* `eff` going outward.
-  | raise (rest : EvalCtx) (τresult : Ty) (ēresult : List Effect)
+  --            type; the frame *adds* `eff` going outward.
+  | raise (rest : EvalCtx) (τresult : Ty) (ē ēresult : List Effect)
           (sig : EffSig) (eff : Effect) :
       sig ∈ F →
       sig.name = eff.name →
@@ -88,9 +88,9 @@ inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
       eff.params.Nodup →
       eff.params.toFinset ⊆ Θ →
       TypedEC F D Θ Γ rest (substPNamesTy sig.params eff.params sig.retType)
-        τresult [eff] ēresult →
+        τresult (eff :: ē) ēresult →
       TypedEC F D Θ Γ (.raise eff :: rest)
-        (substPNamesTy sig.params eff.params sig.argType) τresult [] ēresult
+        (substPNamesTy sig.params eff.params sig.argType) τresult ē ēresult
 
   -- [ESub]
   | sub (ctx : EvalCtx) (τ1 τ2 τ1' τ2' : Ty) (ē1 ē2 ē1' ē2' : List Effect) :
@@ -177,6 +177,18 @@ private lemma pnEffSet_mem_iff (ē : List Effect) (p : PName) :
   unfold pnEffSet
   rw [foldl_union_mem]
   simp
+
+lemma pnEffSet_cons (e : Effect) (ē : List Effect) :
+    pnEffSet (e :: ē) = pnEff e ∪ pnEffSet ē := by
+  ext p
+  simp only [pnEffSet_mem_iff, Finset.mem_union, List.mem_cons]
+  constructor
+  · rintro ⟨e', rfl | he', hp⟩
+    · exact Or.inl hp
+    · exact Or.inr ⟨e', he', hp⟩
+  · rintro (hp | ⟨e', he', hp⟩)
+    · exact ⟨e, Or.inl rfl, hp⟩
+    · exact ⟨e', Or.inr he', hp⟩
 
 lemma pnEffSet_mono {ē1 ē2 : List Effect} (h : ē1 ⊆ ē2) :
     pnEffSet ē1 ⊆ pnEffSet ē2 := by

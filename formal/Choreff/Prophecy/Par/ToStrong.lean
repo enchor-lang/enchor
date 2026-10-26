@@ -41,7 +41,7 @@ theorem ParRed.toStrong (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   | app Γ' P1 P1' P2 P2' t τ' ē' _ _ ih1 ih2 => exact (ih1 hΓ).app (ih2 hΓ)
   | appBot Γ' P1 P1' P2 P2' ē' _ _ ih1 ih2 => exact (ih1 hΓ).appBot (ih2 hΓ)
   | ite Γ' Pc Pc' P1 P1' P2 P2' t ē' _ h1 h2 ihc _ _ => exact (ihc hΓ).ite h1 h2
-  | raise Γ' sig eff Q Q' hSig hName hLen hNodup hPs _ ih =>
+  | raise Γ' sig eff Q Q' ē0 hSig hName hLen hNodup hPs _ ih =>
       exact StrongPar.raise hSig hName hLen hNodup hPs (ih hΓ)
   | handle Γ' Q Q' eff tx tk tr eb eb' rb rb' t ē' sig hSig hName hLen hNodup hTx hTk hEff hRet _ _ _ ihBody =>
       generalize hPs : sig.params = qs at hLen hTx hTk

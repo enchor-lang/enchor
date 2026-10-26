@@ -49,7 +49,7 @@ lemma TypedN.pHandle_continuation
     TypedN.decompose_fill F D hWFF hWFD Θ Γ ctx h.retVarTy (h.eff :: ē0)
       (.raise h.eff (.val v)) hM0
   obtain ⟨sig_r, hSigR, hNameR, hLenR, hNodupR, hPsΘ, hEffMem, hV, hT2Sub⟩ :=
-    TypedN.inv_raise F D hWFF Θ Γ h.eff (.val v) τ1 ē1 hHole
+    TypedN.inv_raise_val F D hWFF Θ Γ h.eff v τ1 ē1 hHole
   have hSigREq : sig_r = sig :=
     List.inj_on_of_nodup_map hWFF.1 hSigR hSigF (hNameR.trans hSigName.symm)
   rw [hSigREq] at hV hT2Sub

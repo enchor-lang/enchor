@@ -640,14 +640,25 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
         · exact .handle_qs [] qs Y A₁ eff tx tk tr eb eb' rb rb' τ' ē' sig
             hSig hName hPs hLen hNodup hTx hTk hEff hRet hParY
       · cases hRed <;> exact absurd rfl hμ
-  | raise sig eff A A' hSig hName hLen hNodup hPs hInt ih =>
+  | raise sig eff A A' ē0 hSig hName hLen hNodup hPs hInt ih =>
       obtain ⟨A₁, rfl, hA₁⟩ := ProcStep.raise_decomp hStep
-      obtain ⟨sig', hSig', hName', -, -, -, -, hArgR, -⟩ :=
+      obtain ⟨sig', hSig', hName', -, -, -, -, ⟨ēa, -, hArgR⟩, -⟩ :=
         Network.TypedN.inv_raise FSig D hWFF Θ [] eff _ _ _ hR
       have hsig : sig' = sig := effSig_unique hWFF hSig' hSig (hName'.trans hName.symm)
       subst hsig
-      obtain ⟨Y, hY, hParY⟩ := ih hA₁ hArgR
-      refine ⟨.raise eff Y, ?_, .raise [] sig' eff Y A₁ hSig hName hLen hNodup hPs hParY⟩
+      -- the argument's result keeps the argument's row (a received constant is a value)
+      have hA₁T : TypedN FSig D Θ [] A₁
+          (Network.substPNamesTy sig'.params eff.params sig'.argType) ē0 := by
+        rcases step_result_typed hWFF hWFD hInt.toPar.typed_right hA₁ hArgR with
+          hOk | ⟨q, c, -, rfl⟩
+        · exact hOk
+        · have hPnA := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hArgR
+          have hPn0 := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _
+            hInt.toPar.typed_right
+          exact .sub _ _ _ _ _ [] _ (Network.TypedN.val_effectFree _ _ _ _ _ _ _ hArgR)
+            (Network.TySub.refl Θ _ hPnA.1) ⟨List.nil_subset _, hPn0.2⟩
+      obtain ⟨Y, hY, hParY⟩ := ih hA₁ hA₁T
+      refine ⟨.raise eff Y, ?_, .raise [] sig' eff Y A₁ _ hSig hName hLen hNodup hPs hParY⟩
       simpa [Network.Frame.fill] using
         Network.ProcStep.under_frame (Network.Frame.raise eff) hY
   | sub A A' τ₁ τ₂ ē₁ ē₂ hInt hT hE ih =>

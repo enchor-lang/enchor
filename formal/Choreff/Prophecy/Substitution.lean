@@ -481,7 +481,7 @@ theorem sub_prophecy_aux
   | const Γ' c => refine ⟨?_, fun _ _ hEqO => by cases hEqO⟩; simp only [substProc, substVal]; exact .refl _
   | send Γ' q t hq hPn => refine ⟨?_, fun _ _ hEqO => by cases hEqO⟩; simp only [substProc, substVal]; exact .refl _
   | recv Γ' q t hq hPn => refine ⟨?_, fun _ _ hEqO => by cases hEqO⟩; simp only [substProc, substVal]; exact .refl _
-  | raise Γ' sig eff P0 hSig hName hLen hNodup hPs hP0 ihP0 =>
+  | raise Γ' sig eff P0 ē0 hSig hName hLen hNodup hPs hP0 ihP0 =>
       refine ⟨?_, fun _ _ hEqO => by cases hEqO⟩
       subst hΓ
       simp only [substProc]
@@ -489,12 +489,13 @@ theorem sub_prophecy_aux
       have hPnRet : Network.pnTy (Network.substPNamesTy sig.params eff.params sig.retType) ⊆ Θ :=
         (Network.procsub_in_ty sig.params eff.params sig.retType hLen.symm
           hWFsig.2.2).trans hPs
-      have hPnEff : Network.pnEffSet [eff] ⊆ Θ := by
-        simpa [Network.pnEffSet, Network.pnEff] using hPs
+      have hPnEff : Network.pnEffSet (eff :: ē0) ⊆ Θ := by
+        rw [Network.pnEffSet_cons]
+        exact Finset.union_subset hPs (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD _ _ _ _ _ hP0).2
       exact ProphecyProcRedStar.under hWFF hWFD (O := .frame (Network.Frame.raise eff) .hole)
         (.frame (Γ₁ ++ Γ) (Network.Frame.raise eff) .hole _ _ _ _ _ _
           (.hole _ _ _)
-          (Network.TypedEC.raise [] _ _ sig eff hSig hName hLen hNodup hPs
+          (Network.TypedEC.raise [] _ _ _ sig eff hSig hName hLen hNodup hPs
             (Network.TypedEC.empty _ _ hPnRet hPnEff)))
         (ihP0 rfl).1
   | call Γ' f ps qs t ē' body _ _ _ _ => refine ⟨?_, fun _ _ hEqO => by cases hEqO⟩; simp only [substProc]; exact .refl _

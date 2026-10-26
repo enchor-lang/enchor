@@ -67,10 +67,12 @@ lemma TypedEC.effSet {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCt
       · rcases ih e he' with h1 | h2
         · exact Or.inl h1
         · exact Or.inr (by simp [EvalCtx.boundHandlers]; exact Or.inr h2)
-  | raise rest _ _ _ eff _ _ _ _ _ _ ih =>
-      -- the hole's row is empty, so there is nothing to place
+  | raise rest _ _ _ _ eff _ _ _ _ _ _ ih =>
+      -- the frame only adds `eff` going outward
       intro e he
-      exact absurd he (by simp)
+      rcases ih e (List.mem_cons_of_mem _ he) with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
   | sub ctx' _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
       intro e he
       rcases ih e (hE1.1 he) with h1 | h2
@@ -91,9 +93,9 @@ lemma TypedEC.weaken_general {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
       subst hΓ
       exact .appL _ _ τ2' τ3 τr ē ēr
         (TypedN.weaken_general F D Θ Γ Δ Γ₁ P2 τ2' ē hP2) (ih Γ₁ rfl)
-  | raise rest τr ēr sig eff hSig hName hLen hNodup hPs hRest ih =>
+  | raise rest τr ē0 ēr sig eff hSig hName hLen hNodup hPs hRest ih =>
       subst hΓ
-      exact .raise _ τr ēr sig eff hSig hName hLen hNodup hPs (ih Γ₁ rfl)
+      exact .raise _ τr ē0 ēr sig eff hSig hName hLen hNodup hPs (ih Γ₁ rfl)
   | appR rest w τ2' τ3 τr ē ēr hV hRest ih =>
       subst hΓ
       refine .appR _ _ τ2' τ3 τr ē ēr ?_ (ih Γ₁ rfl)
@@ -408,9 +410,9 @@ lemma TypedEC.subst {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
       subst hΓ
       exact .appL _ _ τ2' τ3 τr ē ēr
         (TypedN.subst_general F D Θ Γ₁ Γ P2 v τ2' τ₂ ē ē₂ hP2 hv) (ih rfl)
-  | raise rest τr ēr sig eff hSig hName hLen hNodup hPs hRest ih =>
+  | raise rest τr ē0 ēr sig eff hSig hName hLen hNodup hPs hRest ih =>
       subst hΓ
-      exact .raise _ τr ēr sig eff hSig hName hLen hNodup hPs (ih rfl)
+      exact .raise _ τr ē0 ēr sig eff hSig hName hLen hNodup hPs (ih rfl)
   | appR rest w τ2' τ3 τr ē ēr hV hRest ih =>
       subst hΓ
       refine .appR _ _ τ2' τ3 τr ē ēr ?_ (ih rfl)

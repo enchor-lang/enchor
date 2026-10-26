@@ -314,17 +314,26 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               exact Or.inr (Or.inl ⟨b.2,
                 .step _ _ [] _ (.offer p l brs' b.2 (List.mem_of_getElem? hbi)),
                 (hBrs i l P₁ b.2 hi hbi).toStar hWFF hWFD⟩)
-  | raise Γ' sig eff A A' hSig hName hLen hNodup hPs hA ih =>
+  | raise Γ' sig eff A A' ē0 hSig hName hLen hNodup hPs hA ih =>
       subst hΓ
       intro μ P₁ hStep hP₁ hNd
       obtain ⟨A₁, rfl, hA₁⟩ := ProcStep.raise_decomp hStep
-      obtain ⟨sig', hSig', hName', -, -, -, -, hArgR, -⟩ :=
+      obtain ⟨sig', hSig', hName', -, -, -, -, ⟨ēa, -, hArgR⟩, -⟩ :=
         Network.TypedN.inv_raise FSig D hWFF Θ [] eff _ _ _ hP₁
       have hsig : sig' = sig := effSig_unique hWFF hSig' hSig (hName'.trans hName.symm)
       subst hsig
-      exact (ih rfl hA₁ hArgR (fun q l hμ => (hNd q l hμ).frame_inv (.raise eff))).lift
+      -- the argument's result keeps the argument's row (a received constant is a value)
+      have hA₁T : TypedN FSig D Θ [] A₁
+          (Network.substPNamesTy sig'.params eff.params sig'.argType) ē0 := by
+        rcases step_result_typed hWFF hWFD hA.typed_left hA₁ hArgR with hOk | ⟨q, c, -, rfl⟩
+        · exact hOk
+        · have hPnA := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hArgR
+          have hPn0 := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hA.typed_left
+          exact .sub _ _ _ _ _ [] _ (Network.TypedN.val_effectFree _ _ _ _ _ _ _ hArgR)
+            (Network.TySub.refl Θ _ hPnA.1) ⟨List.nil_subset _, hPn0.2⟩
+      exact (ih rfl hA₁ hA₁T (fun q l hμ => (hNd q l hμ).frame_inv (.raise eff))).lift
         (.raise eff) (.raise eff)
-        (fun X hX => star_raise hWFF hWFD hSig' hName hLen hNodup hPs hX hArgR)
+        (fun X hX => star_raise hWFF hWFD hSig' hName hLen hNodup hPs hX hA₁T)
   | handle Γ' Pb Pb' eff tx tk tr eb eb' rb rb' t ē' sig hSig hName hLen hNodup hTx hTk hEff hRet hBody _ _ ihBody =>
       generalize hPs : sig.params = qs at hLen hTx hTk
       subst hΓ
@@ -370,7 +379,7 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                   (.val (.var 0)) τh [] := by
               intro τh ēh hTy
               obtain ⟨sig'', hSig'', hName'', hLen'', hNodup'', hPs'', -, -, hSubRet⟩ :=
-                Network.TypedN.inv_raise FSig D hWFF Θ [] eff _ τh ēh hTy
+                Network.TypedN.inv_raise_val FSig D hWFF Θ [] eff v τh ēh hTy
               have hsig'' : sig'' = sigR :=
                 effSig_unique hWFF hSig'' hSigR (hName''.trans hNameR.symm)
               rw [hsig''] at hSubRet hLen''

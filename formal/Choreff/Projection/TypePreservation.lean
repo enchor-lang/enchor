@@ -603,7 +603,7 @@ theorem proj_type_preservation
       rw [projTy_substPNames hqsNodup hNodup hLen.symm hq0 hr hArgSub hArgNodup] at hArg
       have hmain := Network.TypedN.raise (F := projCEffSigs F) (D := D_n) (Θ \ {r}) (projCtx Γ r)
         (projCEffSigAt sig i)
-        { name := mangle eff.name i, params := eff.params.eraseIdx i } (.val v)
+        { name := mangle eff.name i, params := eff.params.eraseIdx i } (.val v) []
         (projCEffSigAt_mem_projCEffSigs hSig i hiltq)
         (by simp only [projCEffSigAt, hName])
         (by simp only [projCEffSigAt]

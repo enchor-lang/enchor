@@ -141,14 +141,15 @@ inductive ParRedInt (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ 
       ParRedInt FSig D Θ Γ τ ē
         (.handle P (.mk eff tx tk eb tr rb)) (.handle P' (.mk eff tx tk eb' tr rb'))
 
-  | raise (Γ : Network.TyCtx) (sig : Network.EffSig) (eff : Effect) (P P' : Proc) :
+  | raise (Γ : Network.TyCtx) (sig : Network.EffSig) (eff : Effect) (P P' : Proc)
+      (ē : List Effect) :
       sig ∈ FSig →
       sig.name = eff.name →
       sig.params.length = eff.params.length →
       eff.params.Nodup →
       eff.params.toFinset ⊆ Θ →
-      ParRedInt FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.argType) [] P P' →
-      ParRedInt FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.retType) [eff]
+      ParRedInt FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.argType) ē P P' →
+      ParRedInt FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.retType) (eff :: ē)
         (.raise eff P) (.raise eff P')
 
   -- μk:τk. &_q{…} (branch `handler-muoffer`): the offer at the head is fixed (the μ's own
@@ -205,8 +206,8 @@ theorem ParRedInt.toPar {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' 
       generalize hPs : sig.params = qs at hLen hTx hTk
       exact .handle_qs _ qs _ _ eff tx tk tr _ _ _ _ τ ē sig hSig hName hPs hLen hNodup
         hTx hTk hEff hRet ih
-  | raise sig eff P P' hSig hName hLen hNodup hPs _ ih =>
-      exact .raise _ sig eff _ _ hSig hName hLen hNodup hPs ih
+  | raise sig eff P P' ē0 hSig hName hLen hNodup hPs _ ih =>
+      exact .raise _ sig eff _ _ _ hSig hName hLen hNodup hPs ih
   | sub P P' τ₁ τ₂ ē₁ ē₂ _ hT hE ih => exact .sub _ _ _ τ₁ τ₂ ē₁ ē₂ ih hT hE
 
 -- ═══ Strong parallel reduction ═══════════════════════════════════════════════
@@ -313,7 +314,7 @@ theorem ParRedInt.isVal_iff {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P
   | mu τk τ ē q brs brs' _ _ _ _ _ _ => simp [IsVal]
   | handle P P' eff tx tk tr eb eb' rb rb' τ ē sig =>
       simp [IsVal]
-  | raise sig eff P P' _ _ _ _ _ _ _ => simp [IsVal]
+  | raise sig eff P P' _ _ _ _ _ _ _ _ => simp [IsVal]
   | sub P P' τ₁ τ₂ ē₁ ē₂ _ _ _ ih => exact ih
 
 /-- `select` and `offer` only step with a label, never silently. -/
@@ -464,17 +465,18 @@ theorem StrongPar.ite {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
   · exact .ite Γ S Pc' P1 P1' P2 P2' τ ē hInt h1 h2
 
 theorem StrongPar.raise {Γ : Network.TyCtx} {sig : Network.EffSig} {eff : Effect} {P P' : Proc}
+    {ē : List Effect}
     (hSig : sig ∈ FSig) (hName : sig.name = eff.name)
     (hLen : sig.params.length = eff.params.length) (hNodup : eff.params.Nodup)
     (hPs : eff.params.toFinset ⊆ Θ)
-    (h : StrongPar FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.argType) [] P P') :
-    StrongPar FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.retType) [eff]
+    (h : StrongPar FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.argType) ē P P') :
+    StrongPar FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.retType) (eff :: ē)
       (.raise eff P) (.raise eff P') := by
   obtain ⟨hPar, S, hStar, hInt⟩ := h
-  refine ⟨.raise Γ sig eff _ _ hSig hName hLen hNodup hPs hPar, .raise eff S, ?_, ?_⟩
+  refine ⟨.raise Γ sig eff _ _ _ hSig hName hLen hNodup hPs hPar, .raise eff S, ?_, ?_⟩
   · simpa [Network.Frame.fill] using
       SilentStar.under_frame (FSig := FSig) (D := D) (Network.Frame.raise eff) hStar
-  · exact .raise Γ sig eff S P' hSig hName hLen hNodup hPs hInt
+  · exact .raise Γ sig eff S P' _ hSig hName hLen hNodup hPs hInt
 
 theorem StrongPar.handle {Γ : Network.TyCtx} {qs : List PName} {P P' : Proc}
     {eff : Effect} {tx tk tr : Ty} {eb eb' rb rb' : Proc} {τ : Ty} {ē : List Effect}

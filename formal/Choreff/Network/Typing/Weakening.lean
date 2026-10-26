@@ -101,9 +101,9 @@ lemma TypedN.weaken_general
           simpa [shiftHandler] using this
         · have := ihRetBody (tr :: Γ') (by simp [hΓ, Handler.retVarTy])
           simpa [shiftHandler] using this
-  | raise Γ'' sig eff P0 hSig hName hLen hNodup hPs hP0 ihP0 =>
+  | raise Γ'' sig eff P0 ē0 hSig hName hLen hNodup hPs hP0 ihP0 =>
       simp only [shiftProc]
-      exact TypedN.raise Θ (Γ' ++ Δ ++ Γ) sig eff (shiftProc Γ'.length Δ.length P0)
+      exact TypedN.raise Θ (Γ' ++ Δ ++ Γ) sig eff (shiftProc Γ'.length Δ.length P0) _
         hSig hName hLen hNodup hPs (ihP0 Γ' hΓ)
   | sub Γ'' P0 τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       exact TypedN.sub Θ (Γ' ++ Δ ++ Γ) _ τ1 τ2 ē1 ē2 (ihInner Γ' hΓ) hTySub hEffSub
@@ -161,9 +161,9 @@ lemma TypedEC.weaken
           (by simpa [Handler.retVarTy] using hPnRet) ?_ ?_ ihRest
         · simpa using TypedN.weaken_general F D Θ Γ Δ [tk, tx] body_eff τ2' ē (by simpa using hEffBody)
         · simpa using TypedN.weaken_general F D Θ Γ Δ [tr] body_ret τ2' ē (by simpa using hRetBody)
-  | raise rest τresult ēresult sig eff hSig hName hLen hNodup hPs hRest ihRest =>
+  | raise rest τresult ē0 ēresult sig eff hSig hName hLen hNodup hPs hRest ihRest =>
       simp only [List.map_cons, shiftFrame]
-      exact TypedEC.raise _ τresult ēresult sig eff hSig hName hLen hNodup hPs ihRest
+      exact TypedEC.raise _ τresult _ ēresult sig eff hSig hName hLen hNodup hPs ihRest
   | sub ctx' τ1' τ2'' τ1'' τ2''' ē1' ē2' ē1'' ē2'' hTySub1 hTySub2 hEffSub1 hEffSub2 hInner ihInner =>
       exact TypedEC.sub _ τ1' τ2'' τ1'' τ2''' ē1' ē2' ē1'' ē2'' hTySub1 hTySub2 hEffSub1 hEffSub2
         ihInner

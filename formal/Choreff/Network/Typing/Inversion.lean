@@ -44,12 +44,12 @@ lemma TypedN.pn_subset_pctx
   | handle Γ P h τ ē sig hSig hName hLen hNodup hEffTy hContTy hEffBody hRetBody hP ihP =>
       generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
       exact ihP
-  | raise Γ sig eff v hSig hName hLen hNodup hPs hv ihv =>
+  | raise Γ sig eff v ē0 hSig hName hLen hNodup hPs hv ihv =>
       have hWFsig := hWFF.2 sig hSig
       refine ⟨(procsub_in_ty sig.params eff.params sig.retType hLen.symm
         hWFsig.2.2).trans hPs, ?_⟩
-      simp only [pnEffSet, List.foldl_cons, List.foldl_nil, Finset.empty_union, pnEff]
-      exact hPs
+      rw [pnEffSet_cons]
+      exact Finset.union_subset hPs ihv.2
   | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       exact ⟨(TySub.pn_both Θ hTySub).2, hEffSub.2⟩
 
@@ -267,22 +267,42 @@ lemma TypedN.inv_raise
       eff.params.Nodup ∧
       eff.params.toFinset ⊆ Θ ∧
       eff ∈ ē_outer ∧
-      TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) [] ∧
+      (∃ ē' : List Effect, ē' ⊆ ē_outer ∧
+        TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) ē') ∧
       TySub Θ (substPNamesTy sig.params eff.params sig.retType) τ := by
   generalize h : (Proc.raise eff P) = M at hM
   induction hM with
-  | raise Γ sig eff0 P0 hSig hName hLen hNodup hPs hv ihv =>
+  | raise Γ sig eff0 P0 ē0 hSig hName hLen hNodup hPs hv ihv =>
       simp only [Proc.raise.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       have hWFsig := hWFF.2 sig hSig
       have hRetPn : pnTy (substPNamesTy sig.params eff.params sig.retType) ⊆ Θ :=
         (procsub_in_ty sig.params eff.params sig.retType hLen.symm hWFsig.2.2).trans hPs
-      exact ⟨sig, hSig, hName, hLen, hNodup, hPs, by simp, hv, TySub.refl Θ _ hRetPn⟩
+      exact ⟨sig, hSig, hName, hLen, hNodup, hPs, by simp, ⟨ē0, by simp, hv⟩,
+        TySub.refl Θ _ hRetPn⟩
   | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
-      obtain ⟨sig, hSig, hName, hLen, hNodup, hPs, hEffMem, hv, hT2Sub⟩ := ihInner h
-      exact ⟨sig, hSig, hName, hLen, hNodup, hPs, hEffSub.1 hEffMem, hv,
-        TySub.trans _ _ _ hT2Sub hTySub⟩
+      obtain ⟨sig, hSig, hName, hLen, hNodup, hPs, hEffMem, ⟨ē', hē', hv⟩, hT2Sub⟩ := ihInner h
+      exact ⟨sig, hSig, hName, hLen, hNodup, hPs, hEffSub.1 hEffMem,
+        ⟨ē', hē'.trans hEffSub.1, hv⟩, TySub.trans _ _ _ hT2Sub hTySub⟩
   | _ => simp at h
+
+/-- `TypedN.inv_raise` for a raised value: the value is typed with no effects. -/
+lemma TypedN.inv_raise_val
+    (F : List EffSig) (D : List ProcDef) (hWFF : WFEffSigs F)
+    (Θ : PCtx) (Γ : TyCtx) (eff : Effect) (v : Val) (τ : Ty) (ē_outer : List Effect)
+    (hM : TypedN F D Θ Γ (.raise eff (.val v)) τ ē_outer) :
+    ∃ sig : EffSig,
+      sig ∈ F ∧
+      sig.name = eff.name ∧
+      sig.params.length = eff.params.length ∧
+      eff.params.Nodup ∧
+      eff.params.toFinset ⊆ Θ ∧
+      eff ∈ ē_outer ∧
+      TypedN F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) [] ∧
+      TySub Θ (substPNamesTy sig.params eff.params sig.retType) τ := by
+  obtain ⟨sig, hSig, hName, hLen, hNodup, hPs, hMem, ⟨ē', -, hv⟩, hT⟩ :=
+    TypedN.inv_raise F D hWFF Θ Γ eff (.val v) τ ē_outer hM
+  exact ⟨sig, hSig, hName, hLen, hNodup, hPs, hMem, TypedN.val_effectFree F D _ _ _ _ _ hv, hT⟩
 
 lemma TypedN.inv_handle
     (F : List EffSig) (D : List ProcDef) (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)

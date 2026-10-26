@@ -32,16 +32,14 @@ lemma TypedN.decompose_fill
       cases f with
       | raise e =>
           simp only [Frame.fill] at hFillM
-          obtain ⟨sig, hSig, hName, hLen, hNodup, hPs, hEffMem, hArg, hRetSub⟩ :=
+          obtain ⟨sig, hSig, hName, hLen, hNodup, hPs, hEffMem, ⟨ē', hē', hArg⟩, hRetSub⟩ :=
             TypedN.inv_raise F D hWFF Θ Γ e M τ_mid ē_mid hFillM
           have hPnMid := TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ τ_mid ē_mid hFillM
           have hPnτ := TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ τ ē hM
-          refine ⟨substPNamesTy sig.params e.params sig.argType, [],
-            TypedEC.raise rest τ ē sig e hSig hName hLen hNodup hPs ?_, hArg⟩
-          exact TypedEC.sub rest τ_mid τ _ τ ē_mid ē [e] ē hRetSub
-            (TySub.refl Θ τ hPnτ.1) ⟨fun x hx => by
-              simpa using (List.mem_singleton.mp (by simpa using hx)) ▸ hEffMem,
-             hPnMid.2⟩
+          refine ⟨substPNamesTy sig.params e.params sig.argType, ē',
+            TypedEC.raise rest τ ē' ē sig e hSig hName hLen hNodup hPs ?_, hArg⟩
+          exact TypedEC.sub rest τ_mid τ _ τ ē_mid ē (e :: ē') ē hRetSub
+            (TySub.refl Θ τ hPnτ.1) ⟨List.cons_subset.mpr ⟨hEffMem, hē'⟩, hPnMid.2⟩
             ⟨List.Subset.refl _, hPnτ.2⟩ hRest
       | appL P2 =>
           simp only [Frame.fill] at hFillM
@@ -120,10 +118,10 @@ lemma TypedEC.fill_typed
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
       exact ihRest (.handle M h) (TypedN.handle_qs Θ Γ qs M h τ2' ē sig hSig hName hSigPs hLen
         hNodup hEffTy hContTy hEffBody hRetBody hM)
-  | raise rest τresult ēresult sig eff hSig hName hLen hNodup hPs hRest ihRest =>
+  | raise rest τresult ē0 ēresult sig eff hSig hName hLen hNodup hPs hRest ihRest =>
       intro M hM
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
-      exact ihRest (.raise eff M) (TypedN.raise Θ Γ sig eff M hSig hName hLen hNodup hPs hM)
+      exact ihRest (.raise eff M) (TypedN.raise Θ Γ sig eff M _ hSig hName hLen hNodup hPs hM)
   | sub ctx' τ1' τ2' τ1'' τ2'' ē1' ē2' ē1'' ē2'' hTySub1 hTySub2 hEffSub1 hEffSub2 hInner ihInner =>
       intro M hM
       exact TypedN.sub Θ Γ (ctx'.fill M) τ2' τ2'' ē2' ē2''
@@ -194,8 +192,8 @@ lemma TypedN.mono_pctx
       generalize hSigPs : sig.params = qs at hLen hEffTy hContTy
       exact TypedN.handle_qs _ _ qs P0 h τ ē sig hSig hName hSigPs hLen hNodup hEffTy hContTy
         (ihEffBody Θ' hSub) (ihRetBody Θ' hSub) (ihP0 Θ' hSub)
-  | raise Γ sig eff v hSig hName hLen hNodup hPsΘ hv ihv =>
-      exact TypedN.raise _ _ sig eff v hSig hName hLen hNodup (hPsΘ.trans hSub)
+  | raise Γ sig eff v ēv hSig hName hLen hNodup hPsΘ hv ihv =>
+      exact TypedN.raise _ _ sig eff v _ hSig hName hLen hNodup (hPsΘ.trans hSub)
         (ihv Θ' hSub)
   | sub Γ P0 τ1 τ2 ē1 ē2 hInner hTySub hEffSub ih =>
       exact TypedN.sub _ _ _ _ _ _ _ (ih Θ' hSub) (TySub.mono hSub hTySub) (EffSet.Sub.mono hSub hEffSub)

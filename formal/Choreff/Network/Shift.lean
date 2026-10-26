@@ -67,7 +67,7 @@ lemma TypedN.shift_eq
         refine ⟨ihP0 c n hc, ?_, ihRetBody (c + 1) n (by simp only [List.length_cons] at *; omega)⟩
         have := ihEffBody (c + 2) n (by simp only [List.length_cons] at *; omega)
         rwa [show c + 1 + 1 = c + 2 from by omega]
-  | raise Γ sig eff P0 _ _ _ _ _ _ ihP0 =>
+  | raise Γ sig eff P0 _ _ _ _ _ _ _ ihP0 =>
       intro c n hc
       simp only [shiftProc, ihP0 c n hc]
   | sub Γ P0 τ1 τ2 ē1 ē2 _ _ _ ih => intro c n hc; exact ih c n hc

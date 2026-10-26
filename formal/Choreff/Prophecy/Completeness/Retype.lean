@@ -260,10 +260,10 @@ theorem frame_recv_retype (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       obtain ⟨sig, hSig, hName, hLen, hNodup, hPs, hMem, -, hSubRet⟩ :=
         Network.TypedN.inv_raise FSig D hWFF Θ [] e _ _ _ hRecv
       obtain ⟨sig', hSig', hName', -, -, -, -, hArg', -⟩ :=
-        Network.TypedN.inv_raise FSig D hWFF Θ [] e _ _ _ hConst
+        Network.TypedN.inv_raise_val FSig D hWFF Θ [] e _ _ _ hConst
       have hsig : sig' = sig := effSig_unique hWFF hSig' hSig (hName'.trans hName.symm)
       subst hsig
-      refine .sub Θ [] _ _ τm [e] ēm (.raise Θ [] sig' e _ hSig' hName' hLen hNodup hPs hArg')
+      refine .sub Θ [] _ _ τm [e] ēm (.raise Θ [] sig' e _ [] hSig' hName' hLen hNodup hPs hArg')
         hSubRet ⟨?_, hPnOuter.2⟩
       intro x hx
       simpa using (List.mem_singleton.mp hx) ▸ hMem
@@ -335,9 +335,9 @@ theorem ParRed.evalCtx (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       | mk eff tx tk eb tr rb =>
           exact ih (.handle_qs Γ qs _ _ eff tx tk tr eb eb rb rb τ2 ē sig hSig hName hPs hLen hNodup
             hTx hTk (ParRed.refl hEff) (ParRed.refl hRet) hY)
-  | raise rest τres ēres sig eff hSig hName hLen hNodup hPs _ ih =>
+  | raise rest τres ē0 ēres sig eff hSig hName hLen hNodup hPs _ ih =>
       intro Y Y' h
-      exact ih (.raise Γ sig eff _ _ hSig hName hLen hNodup hPs h)
+      exact ih (.raise Γ sig eff _ _ _ hSig hName hLen hNodup hPs h)
   | sub ctx τ1 τ2 τ1' τ2' ē1 ē2 ē1' ē2' hT1 hT2 hE1 hE2 _ ih =>
       intro Y Y' h
       exact .sub Γ _ _ _ _ _ _ (ih (.sub Γ _ _ _ _ _ _ h hT1 hE1)) hT2 hE2

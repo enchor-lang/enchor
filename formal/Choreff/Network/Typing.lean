@@ -229,14 +229,15 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   --     τ₁ = substPNamesTy qs ps sig.argType →
   --     τ₂ = substPNamesTy qs ps sig.retType →
   --     TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) []
-  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (P : Proc) :
+  --   The argument may itself have effects: `P : τ₁ | ē` gives `raise eff P : τ₂ | eff :: ē`.
+  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (P : Proc) (ē : List Effect) :
       sig ∈ F →
       sig.name = eff.name →
       sig.params.length = eff.params.length →
       eff.params.Nodup →
       eff.params.toFinset ⊆ Θ →
-      TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) [] →
-      TypedN F D Θ Γ (.raise eff P) (substPNamesTy sig.params eff.params sig.retType) [eff]
+      TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) ē →
+      TypedN F D Θ Γ (.raise eff P) (substPNamesTy sig.params eff.params sig.retType) (eff :: ē)
 
   -- [Sub]   T₁ ≤ T₂,  ē₁ ≤ ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :

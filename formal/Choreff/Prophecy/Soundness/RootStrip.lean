@@ -155,7 +155,7 @@ theorem ParRed.mu_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' 
             obtain ⟨rfl, rfl⟩ := hP
             exact (ihBody rest t q brs rfl).frame (.handle (.mk eff tx tk eb' tr rb'))
         | _ => simp [Network.Frame.fill] at hP
-  | raise Γ' sig eff A A' _ _ _ _ _ _ ih =>
+  | raise Γ' sig eff A A' _ _ _ _ _ _ _ ih =>
       intro ctx t q brs hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hP

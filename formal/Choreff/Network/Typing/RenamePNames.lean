@@ -185,7 +185,7 @@ lemma TypedN.substPNames
         (by simpa only [Handler.contVarTy, Handler.effVarTy, Handler.effBody] using ihEffBody)
         (by simpa only [Handler.retVarTy, Handler.retBody] using ihRetBody)
         (by simpa only [Handler.retVarTy] using ihP0)
-  | raise Γ sig eff v hSig hName hLen' hNodup' hPsΘ hv ihv =>
+  | raise Γ sig eff v ēv hSig hName hLen' hNodup' hPsΘ hv ihv =>
       obtain ⟨_, hArgPn, hRetPn⟩ := hWFF.2 sig hSig
       have hSubQs : ∀ p ∈ eff.params, p ∈ qs.toFinset :=
         fun p hp => hΘ (hPsΘ (List.mem_toFinset.mpr hp))
@@ -206,10 +206,10 @@ lemma TypedN.substPNames
           substPNamesTy sig.params (eff.params.map (substPName qs ps)) sig.retType :=
         substPNamesTy_comm qs ps sig.params eff.params hLen'.symm sig.retType hRetPn
       have hv' := ihv
-      simp only [substPNamesEffSet, List.map_nil, hT1'] at hv'
-      simp only [substPNamesProc, substPNamesEffSet, List.map_cons, List.map_nil, hT2']
+      simp only [substPNamesEffSet, hT1'] at hv'
+      simp only [substPNamesProc, substPNamesEffSet, List.map_cons, hT2']
       exact TypedN.raise (F := F) (D := D) _ _ sig (substPNamesEffect qs ps eff)
-        (substPNamesProc qs ps v) hSig
+        (substPNamesProc qs ps v) _ hSig
         (by simp [substPNamesEffect, hName])
         (by simp [substPNamesEffect, hLen'])
         (by simpa [substPNamesEffect] using hNodup'')

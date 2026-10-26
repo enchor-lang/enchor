@@ -305,7 +305,7 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           (by simpa using ParRed.shift (Γ₁ := [tk, tx]) (Δ := [τret]) hWFD hEff)
           (by simpa using ParRed.shift (Γ₁ := [tr]) (Δ := [τret]) hWFD hRet)
           (hcont τret hFill)
-  | raise Γ' sig' eff' P P' hSig' hName' hLen hNodup hPs hP ih =>
+  | raise Γ' sig' eff' P P' ē0 hSig' hName' hLen hNodup hPs hP ih =>
       subst hΓ
       intro ctx v hEq hNB
       rcases Network.EvalCtx.fill_raise_raise_shape hEq.symm with ⟨rfl, rfl, rfl⟩ | ⟨ctx₁, rfl, hP1⟩
@@ -313,16 +313,19 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         obtain ⟨v', rfl⟩ := ParRed.val_to_val hP
         have hsig : sig' = sig := effSig_unique hWFF hSig' hSig (hName'.trans hName.symm)
         subst hsig
-        refine ⟨[], v', rfl, by simp [Network.EvalCtx.boundHandlers], hP, ?_⟩
+        refine ⟨[], v', rfl, by simp [Network.EvalCtx.boundHandlers],
+          ParRed.effSet_nil_of_isVal hP (by simp [IsVal]), ?_⟩
         intro τret hFill
         have hParA := ParRed.raise (FSig := FSig) (D := D) (Θ := Θ) []
-          sig' _ (.val v) (.val v') hSig' hName' hLen hNodup hPs hP
+          sig' _ (.val v) (.val v') _ hSig' hName' hLen hNodup hPs hP
         have hVar := hFill _ _ (hParA.typed_left)
         simp only [Network.shiftEvalCtx, List.map_nil, Network.EvalCtx.fill_nil]
         refine .sub _ _ _ _ _ [] _ (ParRed.refl hVar)
           (Network.TySub.refl Θ _ ?_) ⟨List.nil_subset _, ?_⟩
         · exact (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ _ _ _ _ hVar).1
-        · simpa [Network.pnEffSet, Network.pnEff] using hPs
+        · rw [Network.pnEffSet_cons]
+          exact Finset.union_subset hPs
+            (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ _ _ _ _ hP.typed_left).2
       · have hNB₁ : eff ∉ ctx₁.boundHandlers := fun hm =>
           hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
         obtain ⟨ctx', v', hB, hNB', hval, hcont⟩ := ih rfl hP1 hNB₁
@@ -336,7 +339,7 @@ theorem ParRed.raise_fwd (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           rw [Network.shiftEvalCtx_snoc, Network.shiftEvalCtx_snoc,
             Network.EvalCtx.fill_snoc, Network.EvalCtx.fill_snoc]
           simp only [Network.shiftFrame, Network.Frame.fill]
-          exact .raise _ sig' eff' _ _ hSig' hName' hLen hNodup hPs (hcont τret hFill)
+          exact .raise _ sig' eff' _ _ _ hSig' hName' hLen hNodup hPs (hcont τret hFill)
   | step Γ' τ' ē' X X₁ X' hX hRed hRest ih =>
       subst hΓ
       intro ctx v hEq hNB
@@ -636,16 +639,17 @@ theorem star_raise (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (hSig : sig ∈ FSig) (hName : sig.name = eff.name)
     (hLen : sig.params.length = eff.params.length) (hNodup : eff.params.Nodup)
     (hPs : eff.params.toFinset ⊆ Θ)
+    {ē : List Effect}
     (hA : ProphecyProcRedStar FSig D Θ Γ
-      (Network.substPNamesTy sig.params eff.params sig.argType) [] A A')
-    (hT : TypedN FSig D Θ Γ A (Network.substPNamesTy sig.params eff.params sig.argType) []) :
+      (Network.substPNamesTy sig.params eff.params sig.argType) ē A A')
+    (hT : TypedN FSig D Θ Γ A (Network.substPNamesTy sig.params eff.params sig.argType) ē) :
     ProphecyProcRedStar FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.retType)
-      [eff] (.raise eff A) (.raise eff A') := by
+      (eff :: ē) (.raise eff A) (.raise eff A') := by
   have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ _ _
-    (Network.TypedN.raise Θ Γ sig eff A hSig hName hLen hNodup hPs hT)
+    (Network.TypedN.raise Θ Γ sig eff A _ hSig hName hLen hNodup hPs hT)
   have hU := ProphecyProcRedStar.under hWFF hWFD (.frame (.raise eff) .hole)
     (.frame Γ (Network.Frame.raise eff) .hole _ _ _ _ _ _ (.hole _ _ _)
-      (Network.TypedEC.raise [] _ _ sig eff hSig hName hLen hNodup hPs
+      (Network.TypedEC.raise [] _ _ _ sig eff hSig hName hLen hNodup hPs
         (.empty _ _ hPn.1 hPn.2)))
     (by simpa [Network.Context.tyCtx] using hA)
   simpa [Network.Context.fill, Network.Frame.fill] using hU

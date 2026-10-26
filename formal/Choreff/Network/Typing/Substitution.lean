@@ -123,8 +123,8 @@ lemma TypedN.subst_general
           simpa [substHandler] using this
         · have := ihRetBody (tr :: Γ1) Γ hV (by simp [hΓ', Handler.retVarTy])
           simpa [substHandler] using this
-  | raise Γ' sig eff P0 hSig hName hLen hNodup hPs hP0 ihP0 =>
-      exact TypedN.raise Θ (Γ1 ++ Γ) sig eff (substProc Γ1.length V P0)
+  | raise Γ' sig eff P0 ē0 hSig hName hLen hNodup hPs hP0 ihP0 =>
+      exact TypedN.raise Θ (Γ1 ++ Γ) sig eff (substProc Γ1.length V P0) _
         hSig hName hLen hNodup hPs (ihP0 Γ1 Γ hV hΓ')
   | sub Γ' P0 τ1' τ2' ē1' ē2' hInner hTySub hEffSub ihInner =>
       exact TypedN.sub Θ (Γ1 ++ Γ) _ τ1' τ2' ē1' ē2' (ihInner Γ1 Γ hV hΓ') hTySub hEffSub

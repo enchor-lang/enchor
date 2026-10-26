@@ -562,7 +562,7 @@ theorem ParRed.offer_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P 
             exact ⟨ctx' ++ [.handle (.mk eff tx tk eb' tr rb')], brs',
               by rw [Network.EvalCtx.fill_snoc, h']; rfl, hs⟩
         | _ => simp [Network.Frame.fill] at hP
-  | raise Γ' sig eff A A' _ _ _ _ _ _ ih =>
+  | raise Γ' sig eff A A' _ _ _ _ _ _ _ ih =>
       intro ctx q brs hP
       rcases Network.EvalCtx.eq_nil_or_snoc ctx with rfl | ⟨rest, g, rfl⟩
       · simp [Network.EvalCtx.fill_nil] at hP
