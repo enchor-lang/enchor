@@ -33,29 +33,6 @@ open Choreo (Choreo)
 open Network (Proc Ty TypedN ProcDef)
 open Prophecy (ProphecyProcRedStar)
 
-theorem Network.NetStep.lookup_none_iff {FSig : List Network.EffSig} {D : List ProcDef}
-    {N N' : Network.Network} {lbl : Network.NLabel} (h : Network.NetStep FSig D N lbl N')
-    (r : PName) : N'.lookup r = none ↔ N.lookup r = none := by
-  cases h with
-  | tau p _ _ _ _ hp _ =>
-      by_cases hrp : r = p
-      · subst hrp; simp [hp]
-      · rw [Finmap.lookup_insert_of_ne _ hrp]
-  | com p q _ _ _ _ _ _ _ _ hp hq _ _ =>
-      by_cases hrq : r = q
-      · subst hrq; simp [hq]
-      · rw [Finmap.lookup_insert_of_ne _ hrq]
-        by_cases hrp : r = p
-        · subst hrp; simp [hp]
-        · rw [Finmap.lookup_insert_of_ne _ hrp]
-  | select p q _ _ _ _ _ _ _ _ hp hq _ _ =>
-      by_cases hrq : r = q
-      · subst hrq; simp [hq]
-      · rw [Finmap.lookup_insert_of_ne _ hrq]
-        by_cases hrp : r = p
-        · subst hrp; simp [hp]
-        · rw [Finmap.lookup_insert_of_ne _ hrp]
-
 namespace Choreo
 
 -- Participants that occur *syntactically*, ignoring type annotations.

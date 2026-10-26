@@ -193,48 +193,10 @@ section ProjectionNet
 
 variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
 
-theorem Projection.lookup_some {ps : Finset PName} {M : Choreo} {N : Network.Network}
-    (h : Projection F D ps M N) {r : PName} {P : Proc}
-    (hr : N.lookup r = some P) : r ∈ ps ∧ ProjChoreo F D r [] M P := by
-  induction h with
-  | nil M => simp at hr
-  | cons p ps M Pp N hProj _ ih =>
-      by_cases hrp : r = p
-      · subst hrp
-        rw [Finmap.lookup_insert] at hr
-        cases hr
-        exact ⟨by simp, hProj⟩
-      · rw [Finmap.lookup_insert_of_ne _ hrp] at hr
-        obtain ⟨hmem, hP⟩ := ih hr
-        exact ⟨by simp [hmem], hP⟩
-
-theorem Projection.lookup_none_iff {ps : Finset PName} {M : Choreo} {N : Network.Network}
-    (h : Projection F D ps M N) (r : PName) : N.lookup r = none ↔ r ∉ ps := by
-  induction h with
-  | nil M => simp
-  | cons p ps M Pp N _ _ ih =>
-      by_cases hrp : r = p
-      · subst hrp; simp [Finmap.lookup_insert]
-      · rw [Finmap.lookup_insert_of_ne _ hrp, ih]; simp [hrp]
-
-theorem Projection.exists_lookup {ps : Finset PName} {M : Choreo} {N : Network.Network}
-    (h : Projection F D ps M N) {r : PName} (hr : r ∈ ps) :
-    ∃ P, N.lookup r = some P := by
-  cases hN : N.lookup r with
-  | none => exact absurd ((h.lookup_none_iff r).mp hN) (not_not.mpr hr)
-  | some P => exact ⟨P, rfl⟩
-
-/-- A choreography projectable at every process of `ps` has a projected network. -/
-theorem Projection.exists {M : Choreo} (ps : Finset PName)
-    (hAll : ∀ r ∈ ps, ∃ P, ProjChoreo F D r [] M P) :
-    ∃ N, Projection F D ps M N := by
-  induction ps using Finset.induction_on with
-  | empty => exact ⟨_, .nil M⟩
-  | insert a s _ ih =>
-      obtain ⟨N, hN⟩ := ih (fun r hr => hAll r (Finset.mem_insert_of_mem hr))
-      obtain ⟨Pa, hPa⟩ := hAll a (Finset.mem_insert_self a s)
-      rw [Finset.insert_eq]
-      exact ⟨_, .cons a s M Pa N hPa hN⟩
+/-- A choreography projectable at every process has a projected network. -/
+theorem Projection.exists {M : Choreo} (hAll : ∀ r, ∃ P, ProjChoreo F D r [] M P) :
+    ∃ N, Projection F D M N :=
+  ⟨fun r => (hAll r).choose, fun r => (hAll r).choose_spec⟩
 
 end ProjectionNet
 

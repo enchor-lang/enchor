@@ -23,33 +23,33 @@ open Prophecy (IsVal NetProphecyStar ProphecyProcRedStar SilentStar)
 def NStep (FSig : List Network.EffSig) (D : List Network.ProcDef) (A B : Network) : Prop :=
   ∃ l, Network.NetStep FSig D A l B
 
-def AllVal (N : Network) : Prop := ∀ p P, N.lookup p = some P → IsVal P
+def AllVal (N : Network) : Prop := ∀ p, IsVal (N p)
 
-def NetNd (N : Network) : Prop := ∀ p P, N.lookup p = some P → NdP P
+def NetNd (N : Network) : Prop := ∀ p, NdP (N p)
 
 section Net
 
 variable {FSig : List Network.EffSig} {D : List Network.ProcDef}
 
 theorem NetNd.insert {N : Network} (h : NetNd N) {p : PName} {X : Proc} (hX : NdP X) :
-    NetNd (N.insert p X) := by
-  intro q Q hq
+    NetNd (Function.update N p X) := by
+  intro q
   by_cases hqp : q = p
-  · subst hqp; rw [Finmap.lookup_insert] at hq; cases hq; exact hX
-  · rw [Finmap.lookup_insert_of_ne _ hqp] at hq; exact h q Q hq
+  · subst hqp; simpa using hX
+  · rw [Function.update_of_ne hqp]; exact h q
 
 theorem NetNd.step (hD : ∀ d ∈ D, NdP d.body) {N N' : Network} (h : NetNd N)
     (hs : NStep FSig D N N') : NetNd N' := by
   obtain ⟨l, hs⟩ := hs
   cases hs with
   | tau p ctx P P' _ hLk hRed =>
-      exact h.insert (NdP.procStep hD (.step P P' ctx _ hRed) (h p _ hLk))
+      exact h.insert (NdP.procStep hD (.step P P' ctx _ hRed) (hLk ▸ h p))
   | com p q ctx1 ctx2 P1 P1' P2 P2' _ c h1 h2 hR1 hR2 =>
-      exact (h.insert (NdP.procStep hD (.step _ _ ctx1 _ hR1) (h p _ h1))).insert
-        (NdP.procStep hD (.step _ _ ctx2 _ hR2) (h q _ h2))
+      exact (h.insert (NdP.procStep hD (.step _ _ ctx1 _ hR1) (h1 ▸ h p))).insert
+        (NdP.procStep hD (.step _ _ ctx2 _ hR2) (h2 ▸ h q))
   | select p q ctx1 ctx2 P1 P1' P2 P2' _ l h1 h2 hR1 hR2 =>
-      exact (h.insert (NdP.procStep hD (.step _ _ ctx1 _ hR1) (h p _ h1))).insert
-        (NdP.procStep hD (.step _ _ ctx2 _ hR2) (h q _ h2))
+      exact (h.insert (NdP.procStep hD (.step _ _ ctx1 _ hR1) (h1 ▸ h p))).insert
+        (NdP.procStep hD (.step _ _ ctx2 _ hR2) (h2 ▸ h q))
 
 /-- A process related by `⇝*` to a value silently reaches a value. -/
 theorem silent_to_value (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
@@ -73,12 +73,11 @@ variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List Networ
 
 theorem Projection.typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo} {N : Network}
-    (hT : Choreo.TypedC F D Θ [] M T ē) (h : Projection F D Θ M N) :
-    ∀ p P, N.lookup p = some P →
-      Network.TypedN (projCEffSigs F) D_n ((fun r => Θ \ {r}) p) []
-        P ((fun r => (projTy T r, projEffSet ē r)) p).1 ((fun r => (projTy T r, projEffSet ē r)) p).2 := by
-  intro p P hP
-  exact proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT p P (h.lookup_some hP).2
+    (hT : Choreo.TypedC F D Θ [] M T ē) (h : Projection F D M N) :
+    ∀ p, Network.TypedN (projCEffSigs F) D_n ((fun r => Θ \ {r}) p) []
+        (N p) ((fun r => (projTy T r, projEffSet ē r)) p).1
+        ((fun r => (projTy T r, projEffSet ē r)) p).2 :=
+  fun p => proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT p _ (h p)
 
 end Main
 

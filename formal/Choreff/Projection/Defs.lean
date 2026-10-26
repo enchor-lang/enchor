@@ -574,14 +574,10 @@ def IsProjProcDefs (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
 -- participant list ps: each p ∈ ps is mapped in N to the Proc obtained by
 -- projecting M at p (with empty term context []).
 
-inductive Projection (F : List Choreo.CEffSig) (D : List Choreo.CProcDef) :
-    Finset PName → Choreo.Choreo → Network.Network → Prop where
-  | nil (M : Choreo.Choreo) :
-      Projection F D ∅ M (∅ : Network.Network)
-  | cons (p : PName) (ps : Finset PName) (M : Choreo.Choreo)
-         (Pp : Network.Proc) (N : Network.Network)
-      (hProj : ProjChoreo F D p [] M Pp)
-      (hRest : Projection F D ps M N) :
-      Projection F D ({p} ∪ ps) M (Finmap.insert p Pp N)
+/-- `N` is the projection `⟦M⟧` of a closed choreography: every process is its projection,
+`⊥` at a process that takes no part (`ProjChoreo.eq_bot_iff`). -/
+def Projection (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+    (M : Choreo.Choreo) (N : Network.Network) : Prop :=
+  ∀ p, ProjChoreo F D p [] M (N p)
 
 end Choreff

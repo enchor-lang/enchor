@@ -7,7 +7,8 @@ Design notes: `docs/` (index in `docs/README.md`).
 ## Two-Language Design
 
 - **Choreo** — the *choreography* language: a global, bird's-eye-view program over named processes.
-- **Network** — the *network* language: a collection of per-process programs (a `Finmap PName Proc`).
+- **Network** — the *network* language: a process for every name (`PName → Proc`), `⊥` at
+  every process that takes no part.
 
 **EPP** (endpoint projection) maps a choreography to a network by projecting each
 participant's local behavior.  It is a relation (`ProjChoreo`), and it is deterministic.
@@ -59,8 +60,6 @@ implicit (`hWFF`/`hWFD`, projectability as a `ProjChoreo` derivation, `TyEffNodu
   mention only `p̄` is a separate conjunct; it does not follow from typing `M`
   (`f(P) : Int@Q = f(P)` is well typed, since a call does not check that its result is in
   scope).  The draft does not define well-formed `𝔽`/`𝔻` yet.
-- **Networks** are finite maps over the choreography's typing context `Θ` (`Projection F D Θ`);
-  the paper composes `⟦M⟧` over `pn(M)`.
 - **Prophecy theorems** (`Prophecy.completeness`, `Prophecy.soundness`) are stated for any
   network, not `⟦M⟧`, with explicit premises: the network after the real step is typed
   (both), offers have distinct labels and the target is `SelectCoherent` (soundness).

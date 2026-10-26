@@ -26,25 +26,16 @@ variable (F D D_n) in
 /-- **One** term for every process: each process `⇝*`-reaches its projection of `M`. -/
 def GRel (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : List Effect) (M : Choreo.Choreo)
     (N : Network.Network) : Prop :=
-  (∀ r, N.lookup r = none ↔ r ∉ Θ) ∧
-  ∀ r P, N.lookup r = some P → ∃ Q, ProjChoreo F D r [] M Q ∧
-    ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffSet ē r) P Q
+  ∀ r, ∃ Q, ProjChoreo F D r [] M Q ∧
+    ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffSet ē r) (N r) Q
 
 theorem GRel.pre {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo}
     {N N' : Network.Network}
     (hS : Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
       (fun r => (projTy T r, projEffSet ē r)) N N')
-    (h : GRel F D D_n Θ T ē M N') : GRel F D D_n Θ T ē M N := by
-  refine ⟨fun r => ?_, fun r P hP => ?_⟩
-  · rw [← h.1 r]
-    rcases hS r with ⟨hn, hn'⟩ | ⟨P, X, hP, hX, -⟩
-    · rw [hn, hn']
-    · rw [hP, hX]; simp
-  · rcases hS r with ⟨hn, -⟩ | ⟨P₀, X, hP₀, hX, hc⟩
-    · rw [hP] at hn; cases hn
-    · rw [hP] at hP₀; cases hP₀
-      obtain ⟨Q, hQ, hc'⟩ := h.2 r X hX
-      exact ⟨Q, hQ, hc.append hc'⟩
+    (h : GRel F D D_n Θ T ē M N') : GRel F D D_n Θ T ē M N := fun r => by
+  obtain ⟨Q, hQ, hc'⟩ := h r
+  exact ⟨Q, hQ, (hS r).append hc'⟩
 
 /-- pn-tight: a typed choreography is official. -/
 theorem GOfficial.of_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
@@ -54,40 +45,31 @@ theorem GOfficial.of_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs
 
 /-- The projection network is related to its choreography. -/
 theorem GRel.ofProjection {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo}
-    {N₁ : Network.Network} (hV : Projection F D Θ M N₁) :
+    {N₁ : Network.Network} (hV : Projection F D M N₁) :
     GRel F D D_n Θ T ē M N₁ :=
-  ⟨hV.lookup_none_iff, fun _ P hP => ⟨P, (hV.lookup_some hP).2, .refl _⟩⟩
+  fun r => ⟨N₁ r, hV r, .refl _⟩
 
 /-- A related network `⇝*`-reaches the projection network, pointwise. -/
 theorem GRel.toStar {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo}
     {N N₁ : Network.Network} (hR : GRel F D D_n Θ T ē M N)
-    (hV : Projection F D Θ M N₁) :
+    (hV : Projection F D M N₁) :
     Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
       (fun r => (projTy T r, projEffSet ē r)) N N₁ := by
   intro r
-  cases hN : N.lookup r with
-  | none => exact Or.inl ⟨rfl, (hV.lookup_none_iff r).mpr ((hR.1 r).mp hN)⟩
-  | some P =>
-      obtain ⟨Q, hQ, hc⟩ := hR.2 r P hN
-      have hr : r ∈ Θ := by
-        by_contra h; rw [(hR.1 r).mpr h] at hN; cases hN
-      obtain ⟨Q₁, hQ₁⟩ := hV.exists_lookup hr
-      obtain rfl := ProjChoreo.inj_eq hQ (hV.lookup_some hQ₁).2
-      exact Or.inr ⟨P, Q, rfl, hQ₁, hc⟩
+  obtain ⟨Q, hQ, hc⟩ := hR r
+  obtain rfl := ProjChoreo.inj_eq hQ (hV r)
+  exact hc
 
 /-- A related official term has a projection network. -/
 theorem GRel.projection {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo}
     {N : Network.Network} (hR : GRel F D D_n Θ T ē M N) :
-    ∃ N₁, Projection F D Θ M N₁ :=
-  Projection.exists Θ (fun r hr => by
-    cases hN : N.lookup r with
-    | none => exact absurd ((hR.1 r).mp hN) (not_not.mpr hr)
-    | some P => obtain ⟨Q, hQ, -⟩ := hR.2 r P hN; exact ⟨Q, hQ⟩)
+    ∃ N₁, Projection F D M N₁ :=
+  Projection.exists (fun r => by obtain ⟨Q, hQ, -⟩ := hR r; exact ⟨Q, hQ⟩)
 
 /-- **Start**: the projection of a typed choreography is related to it. -/
 theorem GRel.init (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo} {N : Network.Network}
-    (hT : TypedC F D Θ [] M T ē) (hN : Projection F D Θ M N) :
+    (hT : TypedC F D Θ [] M T ē) (hN : Projection F D M N) :
     GOfficial F D Θ T ē M ∧ GRel F D D_n Θ T ē M N :=
   ⟨GOfficial.of_typed hWFF hWFD hT, GRel.ofProjection hN⟩
 
@@ -101,8 +83,8 @@ theorem GRel.norm (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hD
     (hR : GRel F D D_n Θ T [] (ctx.fill m) N)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m .norm m') :
     GRel F D D_n Θ T [] (ctx.fill m') N := by
-  refine ⟨hR.1, fun r P hP => ?_⟩
-  obtain ⟨Q, hQ, hc⟩ := hR.2 r P hP
+  intro r
+  obtain ⟨Q, hQ, hc⟩ := hR r
   obtain ⟨Q', hQ'⟩ := proj_succ_exists hWFF hWFD hDn hT hRed hQ
   exact ⟨Q', hQ', hc.append (projection_normal hWFF hWFD (by simp) hT
     (.step [] ctx m m' _ hRed (.base _ _)) hQ hQ' hDn hWFFn)⟩
@@ -120,18 +102,14 @@ theorem gfinish (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn 
     ∃ N₂ N', Network.NetStepSilentStar (projCEffSigs F) D_n N N₂ ∧
       Network.NetStep (projCEffSigs F) D_n N₂ lbl N' ∧ GRel F D D_n Θ T ē M' N' := by
   have hWFDn := proj_wfProcDefs hWFF hWFD hDn
-  have hTy : ∀ r X, Ñ.lookup r = some X → Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) [] X
+  have hTy : ∀ r, Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (Ñ r)
       (projTy T r) (projEffSet ē r) := by
-    intro r X hX
-    obtain ⟨Q, hQ, hc⟩ := hPost.2 r X hX
+    intro r
+    obtain ⟨Q, hQ, hc⟩ := hPost r
     exact hc.source_typed hWFFn hWFDn (by
       simpa [projCtx] using proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT' r Q hQ)
   obtain ⟨N₂, N', h1, h2, h3⟩ := Prophecy.completeness hWFFn hWFDn hRel hStep hTy
-  refine ⟨N₂, N', h1, h2, GRel.pre (N' := Ñ) ?_ hPost⟩
-  intro r
-  rcases h3 r with ⟨hn, hn'⟩ | ⟨P, X, hP, hX, hc⟩
-  · exact Or.inl ⟨hn, hn'⟩
-  · exact Or.inr ⟨P, X, hP, hX, hc⟩
+  exact ⟨N₂, N', h1, h2, GRel.pre (N' := Ñ) h3 hPost⟩
 
 /-- **Weak simulation with one official term, handlers included.**  A step of the
 official choreography is matched by `→τ* →μ` of the network (or by nothing, for a
@@ -152,32 +130,16 @@ theorem global_simulation (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
   have hO'' := GOfficial.of_typed hWFF hWFD hT'
   refine ⟨hO'', ?_⟩
   -- the projections of `M` and of `M'`
-  have hProjM : ∀ r ∈ Θ, ∃ Q, ProjChoreo F D r [] M Q := by
-    intro r hr
-    cases hN : N.lookup r with
-    | none => exact absurd ((hR.1 r).mp hN) (not_not.mpr hr)
-    | some P => obtain ⟨Q, hQ, -⟩ := hR.2 r P hN; exact ⟨Q, hQ⟩
-  obtain ⟨N₁, hN₁⟩ := Projection.exists Θ hProjM
-  obtain ⟨N₂', hN₂'⟩ := Projection.exists (M := M') Θ (fun r hr => by
-    obtain ⟨Q, hQ⟩ := hProjM r hr
+  have hProjM : ∀ r, ∃ Q, ProjChoreo F D r [] M Q := fun r => by
+    obtain ⟨Q, hQ, -⟩ := hR r; exact ⟨Q, hQ⟩
+  obtain ⟨N₁, hN₁⟩ := Projection.exists hProjM
+  obtain ⟨N₂', hN₂'⟩ := Projection.exists (M := M') (fun r => by
+    obtain ⟨Q, hQ⟩ := hProjM r
     exact proj_step_preserves hWFF hWFD (by simp) hDn.2.1 hM.1 hStep hQ)
-  have hps : pnChoreo [] M ⊆ Θ := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hM.1).1
   -- the network is related to `⟦M⟧`
-  have hRel : Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-      (fun r => (projTy T r, projEffSet ē r)) N N₁ := by
-    intro r
-    cases hN : N.lookup r with
-    | none =>
-        exact Or.inl ⟨rfl, (hN₁.lookup_none_iff r).mpr ((hR.1 r).mp hN)⟩
-    | some P =>
-        obtain ⟨Q, hQ, hc⟩ := hR.2 r P hN
-        have hr : r ∈ Θ := by
-          by_contra h; rw [(hR.1 r).mpr h] at hN; cases hN
-        obtain ⟨Q₁, hQ₁⟩ := hN₁.exists_lookup hr
-        obtain rfl := ProjChoreo.inj_eq hQ (hN₁.lookup_some hQ₁).2
-        exact Or.inr ⟨P, Q, rfl, hQ₁, hc⟩
+  have hRel := hR.toStar hN₁
   have hPost : GRel F D D_n Θ T ē M' N₂' := GRel.ofProjection hN₂'
-  rcases projection_completeness_typed hWFF hWFD hDn hWFFn hM.1 hStep hN₁ hN₂' hps with
+  rcases projection_completeness_typed hWFF hWFD hDn hWFFn hM.1 hStep hN₁ hN₂' with
     ⟨Ñ, hNS, hStar⟩ | ⟨hτ, -, hStar⟩
   · exact Or.inl (gfinish hWFF hWFD hDn hWFFn hO''.1 hRel hNS (GRel.pre hStar hPost))
   · exact Or.inr ⟨hτ, GRel.pre hRel (GRel.pre hStar hPost)⟩

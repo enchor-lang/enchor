@@ -171,25 +171,25 @@ inductive NLabel : Type where
 inductive NetStep (F : List EffSig) (D : List ProcDef) : Network → NLabel → Network → Prop where
 
   | tau (p : PName) (ctx : EvalCtx) (P P' : Proc) (N : Network) :
-      Finmap.lookup p N = some (ctx.fill P) →
+      N p = ctx.fill P →
       ProcRed F D P .silent P' →
-      NetStep F D N .silent (Finmap.insert p (ctx.fill P') N)
+      NetStep F D N .silent (Function.update N p (ctx.fill P'))
 
   | com (p q : PName) (ctx1 ctx2 : EvalCtx) (P1 P1' P2 P2' : Proc) (N : Network) (c : Const) :
-      Finmap.lookup p N = some (ctx1.fill P1) →
-      Finmap.lookup q N = some (ctx2.fill P2) →
+      N p = ctx1.fill P1 →
+      N q = ctx2.fill P2 →
       ProcRed F D P1 (.sendL q c) P1' →
       ProcRed F D P2 (.recvL p c) P2' →
       NetStep F D N (.com p q)
-        (Finmap.insert q (ctx2.fill P2') (Finmap.insert p (ctx1.fill P1') N))
+        (Function.update (Function.update N p (ctx1.fill P1')) q (ctx2.fill P2'))
 
   | select (p q : PName) (ctx1 ctx2 : EvalCtx) (P1 P1' P2 P2' : Proc) (N : Network) (l : BrLabel) :
-      Finmap.lookup p N = some (ctx1.fill P1) →
-      Finmap.lookup q N = some (ctx2.fill P2) →
+      N p = ctx1.fill P1 →
+      N q = ctx2.fill P2 →
       ProcRed F D P1 (.selectL q l) P1' →
       ProcRed F D P2 (.offerL  p l) P2' →
       NetStep F D N (.sel p q l)
-        (Finmap.insert q (ctx2.fill P2') (Finmap.insert p (ctx1.fill P1') N))
+        (Function.update (Function.update N p (ctx1.fill P1')) q (ctx2.fill P2'))
 
 inductive NetStepSilentStar (F : List EffSig) (D : List ProcDef) : Network → Network → Prop where
   | refl (N : Network) : NetStepSilentStar F D N N

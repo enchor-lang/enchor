@@ -62,66 +62,30 @@ theorem projection_completeness_parts_at (hWFF : Choreo.WFEffSigs F) (hWFD : Cho
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect}
     {ctx : Choreo.EvalCtx} {m m' : Choreo} {qs : Finset PName} {p : PName}
-    {ps : Finset PName} {N₁ N₂ : Network.Network}
+    {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] (ctx.fill m) T ē)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m (.parts qs) m')
     (hRT : RetTightHole (ctx.boundVariables ++ []) m (.parts qs) m')
     (hp : p ∈ qs) (hStp : Choreo.SteppableA p [] ctx)
-    (hN₁ : Projection F D ps (ctx.fill m) N₁)
-    (hN₂ : Projection F D ps (ctx.fill m') N₂)
-    (hps : pnChoreo [] (ctx.fill m) ⊆ ps) :
-    ∃ P Y, N₁.lookup p = some P ∧ Network.ProcStep (projCEffSigs F) D_n P .silent Y ∧
+    (hN₁ : Projection F D (ctx.fill m) N₁)
+    (hN₂ : Projection F D (ctx.fill m') N₂) :
+    ∃ Y, Network.ProcStep (projCEffSigs F) D_n (N₁ p) .silent Y ∧
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-        (fun r => (projTy T r, projEffSet ē r)) (N₁.insert p Y) N₂ := by
+        (fun r => (projTy T r, projEffSet ē r)) (Function.update N₁ p Y) N₂ := by
   have hΓ : Choreo.WFTyCtx [] := by simp
   have hOK : True := trivial
-  have proj₁ : ∀ {r P}, N₁.lookup r = some P → ProjChoreo F D r [] (ctx.fill m) P :=
-    fun h => (hN₁.lookup_some h).2
-  have proj₂ : ∀ {r P}, N₂.lookup r = some P → ProjChoreo F D r [] (ctx.fill m') P :=
-    fun h => (hN₂.lookup_some h).2
-  -- a process of the redex has a projection on both sides
-  have lookupOf : ∀ {r}, r ∈ pnChoreo (ctx.boundVariables ++ []) m →
-      ∃ P₁ P₂, N₁.lookup r = some P₁ ∧ N₂.lookup r = some P₂ := by
-    intro r hr
-    have hmem : r ∈ ps := hps ((Choreo.evalCtx_fill_pn [] ctx m).2.2 hr)
-    obtain ⟨P₁, h1⟩ := hN₁.exists_lookup hmem
-    obtain ⟨P₂, h2⟩ := hN₂.exists_lookup hmem
-    exact ⟨P₁, P₂, h1, h2⟩
-  -- a process that does not act
-  have passive : ∀ r, (r ∈ pnChoreo (ctx.boundVariables ++ []) m →
-      ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
-        (Choreo.WFTyCtx (ctx.boundVariables ++ [])) →
-        Choreo.TypedC F D Θ' (ctx.boundVariables ++ []) m T' ē' →
-        ProjChoreo F D r (ctx.boundVariables ++ []) m Q →
-        ProjChoreo F D r (ctx.boundVariables ++ []) m' Q' →
-        ProphecyProcRedStar (projCEffSigs F) D_n (Θ' \ {r})
-          (projCtx (ctx.boundVariables ++ []) r) (projTy T' r) (projEffSet ē' r) Q Q') →
-      (N₁.lookup r = none ∧ N₂.lookup r = none) ∨
-        ∃ P P', N₁.lookup r = some P ∧ N₂.lookup r = some P' ∧
-          ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffSet ē r)
-            P P' := by
-    intro r hHole
-    cases h1 : N₁.lookup r with
-    | none =>
-        refine Or.inl ⟨rfl, ?_⟩
-        rw [hN₂.lookup_none_iff]; exact (hN₁.lookup_none_iff r).mp h1
-    | some P₁ =>
-        obtain ⟨P₂, h2⟩ := hN₂.exists_lookup (hN₁.lookup_some h1).1
-        exact Or.inr ⟨P₁, P₂, rfl, h2,
-          proj_proc_passive hWFF hWFD hDn hWFFn hΓ hT hRed hOK hHole (proj₁ h1) (proj₂ h2)⟩
-
   have hpm : p ∈ pnChoreo (ctx.boundVariables ++ []) m := hRed.parts_sub_pn hp
-  obtain ⟨P₁, P₂, h1, h2⟩ := lookupOf hpm
   obtain ⟨Y, hY, hYs⟩ := proj_ctx_lift_step hWFF hWFD hDn hWFFn ctx hΓ hT hRed hOK hStp hpm
     (fun {_ _ _ _ _} hΓ' hT' hQ hQ' => (proj_parts_redex hWFF hWFD hDn hWFFn hΓ' hT' hRed hRT hpm hQ hQ').1 hp)
-    (proj₁ h1) (proj₂ h2)
-  refine ⟨P₁, Y, h1, hY, ?_⟩
+    (hN₁ p) (hN₂ p)
+  refine ⟨Y, hY, ?_⟩
   intro r
   by_cases hrp : r = p
-  · subst hrp; exact Or.inr ⟨_, _, Finmap.lookup_insert _, h2, hYs⟩
-  · rw [Finmap.lookup_insert_of_ne _ hrp]
-    exact passive r (fun hrm {_ _ _ _ _} hΓ' hT' hQ hQ' =>
-      (proj_parts_redex hWFF hWFD hDn hWFFn hΓ' hT' hRed hRT hrm hQ hQ').2)
+  · subst hrp; simpa using hYs
+  · rw [Function.update_of_ne hrp]
+    exact proj_proc_passive hWFF hWFD hDn hWFFn hΓ hT hRed hOK
+      (fun hrm {_ _ _ _ _} hΓ' hT' hQ hQ' =>
+        (proj_parts_redex hWFF hWFD hDn hWFFn hΓ' hT' hRed hRT hrm hQ hQ').2) (hN₁ r) (hN₂ r)
 
 /-- **`thm:projection-completeness`**, for the non-`.norm` steps.  If a closed
 choreography steps by a notion of reduction `lbl ≠ .norm` at the hole of `ctx`,
@@ -136,31 +100,18 @@ theorem projection_completeness_red (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.W
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect}
     {ctx : Choreo.EvalCtx} {m m' : Choreo} {lbl : Choreo.CLabel}
-    {ps : Finset PName} {N₁ N₂ : Network.Network}
+    {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] (ctx.fill m) T ē)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m lbl m')
     (hRT : RetTightHole (ctx.boundVariables ++ []) m lbl m')
     (hOKA : Choreo.StepOKA [] lbl ctx) (hNorm : lbl ≠ .norm)
-    (hN₁ : Projection F D ps (ctx.fill m) N₁)
-    (hN₂ : Projection F D ps (ctx.fill m') N₂)
-    (hps : pnChoreo [] (ctx.fill m) ⊆ ps) :
+    (hN₁ : Projection F D (ctx.fill m) N₁)
+    (hN₂ : Projection F D (ctx.fill m') N₂) :
     ∃ N', Network.NetStep (projCEffSigs F) D_n N₁ lbl.toNLabel N' ∧
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
         (fun r => (projTy T r, projEffSet ē r)) N' N₂ := by
   have hΓ : Choreo.WFTyCtx [] := by simp
   have hOK : True := trivial
-  have proj₁ : ∀ {r P}, N₁.lookup r = some P → ProjChoreo F D r [] (ctx.fill m) P :=
-    fun h => (hN₁.lookup_some h).2
-  have proj₂ : ∀ {r P}, N₂.lookup r = some P → ProjChoreo F D r [] (ctx.fill m') P :=
-    fun h => (hN₂.lookup_some h).2
-  -- a process of the redex has a projection on both sides
-  have lookupOf : ∀ {r}, r ∈ pnChoreo (ctx.boundVariables ++ []) m →
-      ∃ P₁ P₂, N₁.lookup r = some P₁ ∧ N₂.lookup r = some P₂ := by
-    intro r hr
-    have hmem : r ∈ ps := hps ((Choreo.evalCtx_fill_pn [] ctx m).2.2 hr)
-    obtain ⟨P₁, h1⟩ := hN₁.exists_lookup hmem
-    obtain ⟨P₂, h2⟩ := hN₂.exists_lookup hmem
-    exact ⟨P₁, P₂, h1, h2⟩
   -- a process that does not act
   have passive : ∀ r, (r ∈ pnChoreo (ctx.boundVariables ++ []) m →
       ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
@@ -170,37 +121,19 @@ theorem projection_completeness_red (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.W
         ProjChoreo F D r (ctx.boundVariables ++ []) m' Q' →
         ProphecyProcRedStar (projCEffSigs F) D_n (Θ' \ {r})
           (projCtx (ctx.boundVariables ++ []) r) (projTy T' r) (projEffSet ē' r) Q Q') →
-      (N₁.lookup r = none ∧ N₂.lookup r = none) ∨
-        ∃ P P', N₁.lookup r = some P ∧ N₂.lookup r = some P' ∧
-          ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffSet ē r)
-            P P' := by
-    intro r hHole
-    cases h1 : N₁.lookup r with
-    | none =>
-        refine Or.inl ⟨rfl, ?_⟩
-        rw [hN₂.lookup_none_iff]; exact (hN₁.lookup_none_iff r).mp h1
-    | some P₁ =>
-        obtain ⟨P₂, h2⟩ := hN₂.exists_lookup (hN₁.lookup_some h1).1
-        exact Or.inr ⟨P₁, P₂, rfl, h2,
-          proj_proc_passive hWFF hWFD hDn hWFFn hΓ hT hRed hOK hHole (proj₁ h1) (proj₂ h2)⟩
+      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffSet ē r)
+        (N₁ r) (N₂ r) :=
+    fun r hHole => proj_proc_passive hWFF hWFD hDn hWFFn hΓ hT hRed hOK hHole (hN₁ r) (hN₂ r)
   cases lbl with
   | norm => exact absurd rfl hNorm
   | parts qs =>
       obtain ⟨p, hp, hStp⟩ := id hOKA
-      have hpm : p ∈ pnChoreo (ctx.boundVariables ++ []) m := hRed.parts_sub_pn hp
-      obtain ⟨P₁, P₂, h1, h2⟩ := lookupOf hpm
-      obtain ⟨Y, hY, hYs⟩ := proj_ctx_lift_step hWFF hWFD hDn hWFFn ctx hΓ hT hRed hOK hStp hpm
-        (fun {_ _ _ _ _} hΓ' hT' hQ hQ' => (proj_parts_redex hWFF hWFD hDn hWFFn hΓ' hT' hRed hRT hpm hQ hQ').1 hp)
-        (proj₁ h1) (proj₂ h2)
+      obtain ⟨Y, hY, hRel⟩ :=
+        projection_completeness_parts_at hWFF hWFD hDn hWFFn hT hRed hRT hp hStp hN₁ hN₂
+      generalize hP₁ : N₁ p = P₁ at hY
       cases hY with
       | step R R' ectx _ hR =>
-          refine ⟨_, .tau p ectx R R' N₁ h1 hR, ?_⟩
-          intro r
-          by_cases hrp : r = p
-          · subst hrp; exact Or.inr ⟨_, _, Finmap.lookup_insert _, h2, hYs⟩
-          · rw [Finmap.lookup_insert_of_ne _ hrp]
-            exact passive r (fun hrm {_ _ _ _ _} hΓ' hT' hQ hQ' =>
-              (proj_parts_redex hWFF hWFD hDn hWFFn hΓ' hT' hRed hRT hrm hQ hQ').2)
+          exact ⟨_, .tau p ectx R R' N₁ hP₁ hR, hRel⟩
   | com p q =>
       obtain ⟨hStpP, hStpQ⟩ := hOKA
       have hOK' : True := trivial
@@ -211,20 +144,20 @@ theorem projection_completeness_red (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.W
         simp [pnChoreo, pnVal]
       have hqm : q ∈ pnChoreo (ctx.boundVariables ++ []) (.app (.com p q) (.val (.const c p))) := by
         simp [pnChoreo, pnVal]
-      obtain ⟨P₁, P₂, h1, h2⟩ := lookupOf hpm
-      obtain ⟨R₁, R₂, g1, g2⟩ := lookupOf hqm
       -- `p ≠ q`, read off `p`'s projection of the redex
-      obtain ⟨Qp, hQp⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT (proj₁ h1)
-      obtain ⟨Qp', hQp'⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT' (proj₂ h2)
+      obtain ⟨Qp, hQp⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT (hN₁ p)
+      obtain ⟨Qp', hQp'⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT' (hN₂ p)
       have hpq := ((proj_com_redex (D_n := D_n) hQp hQp').1 rfl).1
       obtain ⟨Y, hY, hYs⟩ := proj_ctx_lift_step hWFF hWFD (μ := .sendL q c) hDn hWFFn ctx hΓ hT (.com p q c)
         hOK' hStpP hpm
         (fun {_ _ _ _ _} _ _ hQ hQ' => ⟨_, .step _ _ [] _ ((proj_com_redex hQ hQ').1 rfl).2, .refl _⟩)
-        (proj₁ h1) (proj₂ h2)
+        (hN₁ p) (hN₂ p)
       obtain ⟨Z, hZ, hZs⟩ := proj_ctx_lift_step hWFF hWFD (μ := .recvL p c) hDn hWFFn ctx hΓ hT (.com p q c)
         hOK' hStpQ hqm
         (fun {_ _ _ _ _} _ _ hQ hQ' => ⟨_, .step _ _ [] _ ((proj_com_redex hQ hQ').2.1 rfl), .refl _⟩)
-        (proj₁ g1) (proj₂ g2)
+        (hN₁ q) (hN₂ q)
+      generalize h1 : N₁ p = P₁ at hY
+      generalize g1 : N₁ q = R₁ at hZ
       cases hY with
       | step A A' c1 _ hA =>
       cases hZ with
@@ -232,11 +165,11 @@ theorem projection_completeness_red (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.W
       refine ⟨_, .com p q c1 c2 A A' B B' N₁ c h1 g1 hA hB, ?_⟩
       intro r
       by_cases hrq : r = q
-      · subst hrq; exact Or.inr ⟨_, _, Finmap.lookup_insert _, g2, hZs⟩
-      · rw [Finmap.lookup_insert_of_ne _ hrq]
+      · subst hrq; simpa using hZs
+      · rw [Function.update_of_ne hrq]
         by_cases hrp : r = p
-        · subst hrp; exact Or.inr ⟨_, _, Finmap.lookup_insert _, h2, hYs⟩
-        · rw [Finmap.lookup_insert_of_ne _ hrp]
+        · subst hrp; simpa using hYs
+        · rw [Function.update_of_ne hrp]
           exact passive r (fun _ {_ _ _ _ _} _ _ hQ hQ' => by
             rw [(proj_com_redex (D_n := D_n) hQ hQ').2.2 hrp hrq]; exact .refl _)
   | sel p q l =>
@@ -249,32 +182,32 @@ theorem projection_completeness_red (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.W
         simp [pnChoreo]
       have hqm : q ∈ pnChoreo (ctx.boundVariables ++ []) (.select p q l m') := by
         simp [pnChoreo]
-      obtain ⟨P₁, P₂, h1, h2⟩ := lookupOf hpm
-      obtain ⟨R₁, R₂, g1, g2⟩ := lookupOf hqm
       obtain ⟨Y, hY, hYs⟩ := proj_ctx_lift_step hWFF hWFD (μ := .selectL q l) hDn hWFFn ctx hΓ hT
         (.select p q l m') hOK' hStpP hpm
         (fun {_ _ _ _ _} _ _ hQ hQ' => ⟨_, .step _ _ [] _ ((proj_sel_redex hQ hQ').1 rfl).2, .refl _⟩)
-        (proj₁ h1) (proj₂ h2)
+        (hN₁ p) (hN₂ p)
       obtain ⟨Z, hZ, hZs⟩ := proj_ctx_lift_step hWFF hWFD (μ := .offerL p l) hDn hWFFn ctx hΓ hT
         (.select p q l m') hOK' hStpQ hqm
         (fun {_ _ _ _ _} _ _ hQ hQ' => ⟨_, .step _ _ [] _ ((proj_sel_redex hQ hQ').2.1 rfl), .refl _⟩)
-        (proj₁ g1) (proj₂ g2)
+        (hN₁ q) (hN₂ q)
+      -- `p ≠ q`, read off `p`'s projection of the redex
+      obtain ⟨Qp, hQp⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT (hN₁ p)
+      obtain ⟨Qp', hQp'⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT' (hN₂ p)
+      have hpq := ((proj_sel_redex (D_n := D_n) hQp hQp').1 rfl).1
+      generalize h1 : N₁ p = P₁ at hY
+      generalize g1 : N₁ q = R₁ at hZ
       cases hY with
       | step A A' c1 _ hA =>
       cases hZ with
       | step B B' c2 _ hB =>
       refine ⟨_, .select p q c1 c2 A A' B B' N₁ l h1 g1 hA hB, ?_⟩
-      -- `p ≠ q`, read off `p`'s projection of the redex
-      obtain ⟨Qp, hQp⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT (proj₁ h1)
-      obtain ⟨Qp', hQp'⟩ := proj_evalCtx_hole hWFF hWFD ctx hΓ hT' (proj₂ h2)
-      have hpq := ((proj_sel_redex (D_n := D_n) hQp hQp').1 rfl).1
       intro r
       by_cases hrq : r = q
-      · subst hrq; exact Or.inr ⟨_, _, Finmap.lookup_insert _, g2, hZs⟩
-      · rw [Finmap.lookup_insert_of_ne _ hrq]
+      · subst hrq; simpa using hZs
+      · rw [Function.update_of_ne hrq]
         by_cases hrp : r = p
-        · subst hrp; exact Or.inr ⟨_, _, Finmap.lookup_insert _, h2, hYs⟩
-        · rw [Finmap.lookup_insert_of_ne _ hrp]
+        · subst hrp; simpa using hYs
+        · rw [Function.update_of_ne hrp]
           exact passive r (fun _ {_ _ _ _ _} _ _ hQ hQ' => by
             rw [(proj_sel_redex (D_n := D_n) hQ hQ').2.2 hrp hrq]; exact .refl _)
 
@@ -292,10 +225,9 @@ cases are what the completeness half of the bisimulation needs. -/
 theorem projection_completeness (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M₁ M₂ : Choreo}
-    {μ : Choreo.EvalLabel} {ps : Finset PName} {N₁ N₂ : Network.Network}
+    {μ : Choreo.EvalLabel} {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] M₁ T ē) (hStep : Choreo.ChoreoStep F D [] M₁ μ M₂)
-    (hN₁ : Projection F D ps M₁ N₁) (hN₂ : Projection F D ps M₂ N₂)
-    (hps : pnChoreo [] M₁ ⊆ ps)
+    (hN₁ : Projection F D M₁ N₁) (hN₂ : Projection F D M₂ N₂)
     -- the annotated view is tight at every process (see `docs/history/DERIVATION_BISIM.md`)
     (hTight : ∀ r, Choreo.TightC r [] M₁) (hRT : StepRetTight M₁ M₂) :
     (∃ N', Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel N' ∧
@@ -310,29 +242,22 @@ theorem projection_completeness (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFPro
   | tau p qs ctx m m' hRed hp hStp =>
       have tc := fun r => (Choreo.TightC.fill r ctx [] m (hTight r)).1
       exact Or.inl (projection_completeness_red hWFF hWFD hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl) ⟨p, hp, hStp.toA (tc p)⟩ (by simp)
-        hN₁ hN₂ hps)
+        hN₁ hN₂)
   | com p q ctx m m' hRed hSp hSq =>
       have tc := fun r => (Choreo.TightC.fill r ctx [] m (hTight r)).1
       exact Or.inl (projection_completeness_red hWFF hWFD hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl)
         ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp)
-        hN₁ hN₂ hps)
+        hN₁ hN₂)
   | sel p q l ctx m m' hRed hSp hSq =>
       have tc := fun r => (Choreo.TightC.fill r ctx [] m (hTight r)).1
       exact Or.inl (projection_completeness_red hWFF hWFD hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl)
         ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp)
-        hN₁ hN₂ hps)
+        hN₁ hN₂)
   | tau_norm p ctx m m' hRed =>
       refine Or.inr ⟨rfl, ⟨ctx, m, m', rfl, hRed⟩, ?_⟩
       intro r
-      cases h1 : N₁.lookup r with
-      | none =>
-          refine Or.inl ⟨rfl, ?_⟩
-          rw [hN₂.lookup_none_iff]; exact (hN₁.lookup_none_iff r).mp h1
-      | some P₁ =>
-          obtain ⟨P₂, h2⟩ := hN₂.exists_lookup (hN₁.lookup_some h1).1
-          exact Or.inr ⟨P₁, P₂, rfl, h2, projection_normal hWFF hWFD (by simp) hT
-            (.step [] ctx m m' _ hRed (.base _ _)) (hN₁.lookup_some h1).2
-            (hN₂.lookup_some h2).2 hDn hWFFn⟩
+      exact projection_normal hWFF hWFD (by simp) hT
+        (.step [] ctx m m' _ hRed (.base _ _)) (hN₁ r) (hN₂ r) hDn hWFFn
 
 end NetLevel
 

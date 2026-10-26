@@ -100,7 +100,7 @@ has no part in).  Terms (mutual) `Val` (`var`, `lam`, `fix τ body` — index 0 
 1 the function —, `send p`, `recv p`, `const c`, `bot`), `Proc` (`val`, `app`, `ite`,
 `select p l`, `offer p branches`, `handle`, `raise eff P` — an arbitrary `Proc`, evaluated
 under a `raise` frame —, `call f ps`, `mu τk P`: a recursive offer binding only `k`, `P` an offer,
-see `MuBody`) and `Handler`.  `Network := Finmap (fun _ : PName => Proc)`.
+see `MuBody`) and `Handler`.  `Network := PName → Proc` (total: `⊥` at a process that takes no part).
 
 **Subst.lean** (`substProc`, `shiftProc`, `substPNamesProc`, …) and **Subst/**: `Shift`
 (the shift/substitution commutation algebra) and `Comp` (`Frame.subst`, `substEvalCtx`, and
@@ -161,7 +161,8 @@ The projection relation (mutual) `ProjVal`, `ProjChoreo`, `ProjHandlerInScope`,
 does not: `⊥`) form.  The relation is purely syntactic: no typing premises and no
 well-formedness witnesses.  Lemmas that need well-formedness take `hWFF`/`hWFD` as explicit
 hypotheses (first among the explicit arguments); `scripts/NeededWF.lean` checks that each one
-is needed.  `IsProjProcDefs`, `Projection` (a whole network).
+is needed.  `IsProjProcDefs`, `Projection M N` (a whole network: `N p` is `p`'s projection
+for every `p`).
 
 | File | Contents |
 |---|---|
@@ -200,7 +201,7 @@ is needed.  `IsProjProcDefs`, `Projection` (a whole network).
   `projection_normal`.
 - **`Lift.lean`** — `proj_ctx_lift_step` (a real step through a context the acting process is
   steppable in; a dropped `let` is undone by substituting `⊥` into the step), `proj_proc_passive`,
-  network lookups (`Projection.lookup_some`, …), `prophecy_of_rootRed_under`, `RedStarAt.lam_of`.
+  `Projection.exists`, `prophecy_of_rootRed_under`, `RedStarAt.lam_of`.
 - **`Redex.lean`, `Parts.lean`** — the redex level: `proj_letVal_redex`, `proj_ite_redex`
   (observers `prune` the merge), `proj_def_redex`, `proj_return_redex`, `proj_handle_redex`,
   `proj_retEarly_redex`, dispatched by `proj_parts_redex`; `proj_com_redex`, `proj_sel_redex`.

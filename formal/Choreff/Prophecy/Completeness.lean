@@ -67,18 +67,7 @@ theorem proc_completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 def NetProphecyStar (FSig : List Network.EffSig) (D : List Network.ProcDef)
     (Θn : PName → Network.PCtx)
     (T : PName → Ty × List Effect) (N N' : Network.Network) : Prop :=
-  ∀ p, (N.lookup p = none ∧ N'.lookup p = none) ∨
-    ∃ P P', N.lookup p = some P ∧ N'.lookup p = some P' ∧
-      ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 P P'
-
-theorem NetProphecyStar.source {Θn : PName → Network.PCtx}
-    {T : PName → Ty × List Effect} {N N₁ : Network.Network}
-    (h : NetProphecyStar FSig D Θn T N N₁) {p : PName} {X : Proc}
-    (hX : N₁.lookup p = some X) :
-    ∃ P, N.lookup p = some P ∧ ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 P X := by
-  rcases h p with ⟨-, hn⟩ | ⟨P, P', hP, hP', hc⟩
-  · rw [hX] at hn; cases hn
-  · rw [hX] at hP'; cases hP'; exact ⟨P, hP, hc⟩
+  ∀ p, ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 (N p) (N' p)
 
 theorem NetStepSilent_Star.trans {N₁ N₂ N₃ : Network.Network}
     (h1 : Network.NetStepSilentStar FSig D N₁ N₂) (h2 : Network.NetStepSilentStar FSig D N₂ N₃) :
@@ -88,20 +77,20 @@ theorem NetStepSilent_Star.trans {N₁ N₂ N₃ : Network.Network}
   | step A B C hAB _ ih => exact .step A B N₃ hAB (ih h2)
 
 /-- A process's silent steps are network steps, touching only that process. -/
-theorem silentStar_net {N : Network.Network} {p : PName} {P S : Proc}
-    (hStar : SilentStar FSig D P S) (hLk : N.lookup p = some P) :
-    ∃ N', Network.NetStepSilentStar FSig D N N' ∧ N'.lookup p = some S ∧
-      ∀ q, q ≠ p → N'.lookup q = N.lookup q := by
+theorem silentStar_net {N : Network.Network} {p : PName} {S : Proc}
+    (hStar : SilentStar FSig D (N p) S) :
+    ∃ N', Network.NetStepSilentStar FSig D N N' ∧ N' p = S ∧ ∀ q, q ≠ p → N' q = N q := by
+  generalize hP : N p = P at hStar
   induction hStar using Relation.ReflTransGen.head_induction_on generalizing N with
-  | refl => exact ⟨N, .refl N, hLk, fun _ _ => rfl⟩
+  | refl => exact ⟨N, .refl N, hP, fun _ _ => rfl⟩
   | head hstep _ ih =>
       cases hstep with
       | step R R' ctx l hRed =>
           obtain ⟨N', hStar', hN'p, hN'q⟩ :=
-            ih (N := N.insert p (ctx.fill R')) (Finmap.lookup_insert _)
-          refine ⟨N', .step _ _ _ (.tau p ctx R R' N hLk hRed) hStar', hN'p, ?_⟩
+            ih (N := Function.update N p (ctx.fill R')) (by simp)
+          refine ⟨N', .step _ _ _ (.tau p ctx R R' N hP hRed) hStar', hN'p, ?_⟩
           intro q hq
-          rw [hN'q q hq, Finmap.lookup_insert_of_ne _ hq]
+          rw [hN'q q hq, Function.update_of_ne hq]
 
 /-- Two evaluation contexts cannot expose two different "leaf" redexes of the
 same term (leaves: nothing but values at an evaluation position inside).  Used
@@ -150,46 +139,46 @@ theorem completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {T : PName → Ty × List Effect} {N N₁ Ñ : Network.Network} {lbl : Network.NLabel}
     (hRel : NetProphecyStar FSig D Θn T N N₁)
     (hStep : Network.NetStep FSig D N₁ lbl Ñ)
-    (hTy : ∀ p P, Ñ.lookup p = some P → TypedN FSig D (Θn p) [] P (T p).1 (T p).2) :
+    (hTy : ∀ p, TypedN FSig D (Θn p) [] (Ñ p) (T p).1 (T p).2) :
     ∃ N₂ N', Network.NetStepSilentStar FSig D N N₂ ∧ Network.NetStep FSig D N₂ lbl N' ∧
       NetProphecyStar FSig D Θn T N' Ñ := by
   cases hStep with
   | tau p ctx P P' _ hLk hRed =>
-      obtain ⟨Pn, hPn, hChain⟩ := hRel.source hLk
+      have hChain := hRel p
+      rw [hLk] at hChain
       obtain ⟨S, P₃, hPS, hS₃, hP₃⟩ := proc_completeness hWFF hWFD hChain
-        (.step P P' ctx .silent hRed) (hTy p _ (Finmap.lookup_insert _))
-      obtain ⟨N₂, hN₂, hN₂p, hN₂q⟩ := silentStar_net hPS hPn
+        (.step P P' ctx .silent hRed) (by simpa using hTy p)
+      obtain ⟨N₂, hN₂, hN₂p, hN₂q⟩ := silentStar_net hPS
       cases hS₃ with
       | step R R' ctx' _ hRed' =>
           refine ⟨N₂, _, hN₂, .tau p ctx' R R' N₂ hN₂p hRed', ?_⟩
           intro q
           by_cases hq : q = p
-          · subst hq
-            exact Or.inr ⟨_, _, Finmap.lookup_insert _, Finmap.lookup_insert _, hP₃⟩
-          · rw [Finmap.lookup_insert_of_ne _ hq, hN₂q q hq, Finmap.lookup_insert_of_ne _ hq]
+          · subst hq; simpa using hP₃
+          · rw [Function.update_of_ne hq, hN₂q q hq, Function.update_of_ne hq]
             exact hRel q
   | com p q ctx1 ctx2 P1 P1' P2 P2' _ c h1 h2 hRed1 hRed2 =>
       by_cases hpq : p = q
       · -- a process cannot expose both a `send` and a `recv` redex
         subst hpq
-        have heq : ctx1.fill P1 = ctx2.fill P2 := by
-          rw [h1] at h2; exact Option.some.inj h2
+        have heq : ctx1.fill P1 = ctx2.fill P2 := by rw [← h1, ← h2]
         obtain ⟨hL1, hNV1⟩ := ProcRed.labelled_leaf (by simp) hRed1
         obtain ⟨hL2, hNV2⟩ := ProcRed.labelled_leaf (by simp) hRed2
         have hP := EvalCtx.leaf_unique hL1 hL2 hNV1 hNV2 ctx1 heq
         subst hP
         cases hRed1; cases hRed2
-      · obtain ⟨Pp, hPp, hChainP⟩ := hRel.source h1
-        obtain ⟨Pq, hPq, hChainQ⟩ := hRel.source h2
+      · have hChainP := hRel p
+        have hChainQ := hRel q
+        rw [h1] at hChainP; rw [h2] at hChainQ
         obtain ⟨Sp, P3p, hPSp, hSp3, hP3p⟩ := proc_completeness hWFF hWFD hChainP
           (.step P1 P1' ctx1 _ hRed1)
-          (hTy p _ (by rw [Finmap.lookup_insert_of_ne _ hpq, Finmap.lookup_insert]))
+          (by simpa [Function.update_of_ne hpq] using hTy p)
         obtain ⟨Sq, P3q, hPSq, hSq3, hP3q⟩ := proc_completeness hWFF hWFD hChainQ
-          (.step P2 P2' ctx2 _ hRed2) (hTy q _ (Finmap.lookup_insert _))
-        obtain ⟨Na, hNa, hNap, hNaq⟩ := silentStar_net hPSp hPp
+          (.step P2 P2' ctx2 _ hRed2) (by simpa using hTy q)
+        obtain ⟨Na, hNa, hNap, hNaq⟩ := silentStar_net hPSp
         obtain ⟨N₂, hNb, hNbq, hNbo⟩ :=
-          silentStar_net hPSq (by rw [hNaq q (Ne.symm hpq)]; exact hPq)
-        have hNbp : N₂.lookup p = some Sp := by rw [hNbo p hpq]; exact hNap
+          silentStar_net (N := Na) (p := q) (S := Sq) (by rw [hNaq q (Ne.symm hpq)]; exact hPSq)
+        have hNbp : N₂ p = Sp := by rw [hNbo p hpq]; exact hNap
         cases hSp3 with
         | step R1 R1' c1 _ hR1 =>
         cases hSq3 with
@@ -198,36 +187,33 @@ theorem completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             .com p q c1 c2 R1 R1' R2 R2' N₂ c hNbp hNbq hR1 hR2, ?_⟩
           intro r
           by_cases hrq : r = q
-          · subst hrq
-            exact Or.inr ⟨_, _, Finmap.lookup_insert _, Finmap.lookup_insert _, hP3q⟩
-          · rw [Finmap.lookup_insert_of_ne _ hrq, Finmap.lookup_insert_of_ne _ hrq]
+          · subst hrq; simpa using hP3q
+          · rw [Function.update_of_ne hrq, Function.update_of_ne hrq]
             by_cases hrp : r = p
-            · subst hrp
-              exact Or.inr ⟨_, _, Finmap.lookup_insert _, Finmap.lookup_insert _, hP3p⟩
-            · rw [Finmap.lookup_insert_of_ne _ hrp, Finmap.lookup_insert_of_ne _ hrp,
-                hNbo r hrq, hNaq r hrp]
+            · subst hrp; simpa using hP3p
+            · rw [Function.update_of_ne hrp, Function.update_of_ne hrp, hNbo r hrq, hNaq r hrp]
               exact hRel r
   | select p q ctx1 ctx2 P1 P1' P2 P2' _ l h1 h2 hRed1 hRed2 =>
       by_cases hpq : p = q
       · subst hpq
-        have heq : ctx1.fill P1 = ctx2.fill P2 := by
-          rw [h1] at h2; exact Option.some.inj h2
+        have heq : ctx1.fill P1 = ctx2.fill P2 := by rw [← h1, ← h2]
         obtain ⟨hL1, hNV1⟩ := ProcRed.labelled_leaf (by simp) hRed1
         obtain ⟨hL2, hNV2⟩ := ProcRed.labelled_leaf (by simp) hRed2
         have hP := EvalCtx.leaf_unique hL1 hL2 hNV1 hNV2 ctx1 heq
         subst hP
         cases hRed1; cases hRed2
-      · obtain ⟨Pp, hPp, hChainP⟩ := hRel.source h1
-        obtain ⟨Pq, hPq, hChainQ⟩ := hRel.source h2
+      · have hChainP := hRel p
+        have hChainQ := hRel q
+        rw [h1] at hChainP; rw [h2] at hChainQ
         obtain ⟨Sp, P3p, hPSp, hSp3, hP3p⟩ := proc_completeness hWFF hWFD hChainP
           (.step P1 P1' ctx1 _ hRed1)
-          (hTy p _ (by rw [Finmap.lookup_insert_of_ne _ hpq, Finmap.lookup_insert]))
+          (by simpa [Function.update_of_ne hpq] using hTy p)
         obtain ⟨Sq, P3q, hPSq, hSq3, hP3q⟩ := proc_completeness hWFF hWFD hChainQ
-          (.step P2 P2' ctx2 _ hRed2) (hTy q _ (Finmap.lookup_insert _))
-        obtain ⟨Na, hNa, hNap, hNaq⟩ := silentStar_net hPSp hPp
+          (.step P2 P2' ctx2 _ hRed2) (by simpa using hTy q)
+        obtain ⟨Na, hNa, hNap, hNaq⟩ := silentStar_net hPSp
         obtain ⟨N₂, hNb, hNbq, hNbo⟩ :=
-          silentStar_net hPSq (by rw [hNaq q (Ne.symm hpq)]; exact hPq)
-        have hNbp : N₂.lookup p = some Sp := by rw [hNbo p hpq]; exact hNap
+          silentStar_net (N := Na) (p := q) (S := Sq) (by rw [hNaq q (Ne.symm hpq)]; exact hPSq)
+        have hNbp : N₂ p = Sp := by rw [hNbo p hpq]; exact hNap
         cases hSp3 with
         | step R1 R1' c1 _ hR1 =>
         cases hSq3 with
@@ -236,14 +222,11 @@ theorem completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             .select p q c1 c2 R1 R1' R2 R2' N₂ l hNbp hNbq hR1 hR2, ?_⟩
           intro r
           by_cases hrq : r = q
-          · subst hrq
-            exact Or.inr ⟨_, _, Finmap.lookup_insert _, Finmap.lookup_insert _, hP3q⟩
-          · rw [Finmap.lookup_insert_of_ne _ hrq, Finmap.lookup_insert_of_ne _ hrq]
+          · subst hrq; simpa using hP3q
+          · rw [Function.update_of_ne hrq, Function.update_of_ne hrq]
             by_cases hrp : r = p
-            · subst hrp
-              exact Or.inr ⟨_, _, Finmap.lookup_insert _, Finmap.lookup_insert _, hP3p⟩
-            · rw [Finmap.lookup_insert_of_ne _ hrp, Finmap.lookup_insert_of_ne _ hrp,
-                hNbo r hrq, hNaq r hrp]
+            · subst hrp; simpa using hP3p
+            · rw [Function.update_of_ne hrp, Function.update_of_ne hrp, hNbo r hrq, hNaq r hrp]
               exact hRel r
 
 -- ─── Discharging the typing premise downstream ──────────────────────────────
@@ -266,13 +249,9 @@ theorem ProphecyProcRedStar.source_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcD
 theorem NetProphecyStar.typed_of_target (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Θn : PName → Network.PCtx} {T : PName → Ty × List Effect} {N N' : Network.Network}
     (h : NetProphecyStar FSig D Θn T N N')
-    (hTy : ∀ p P, N'.lookup p = some P → TypedN FSig D (Θn p) [] P (T p).1 (T p).2) :
-    ∀ p P, N.lookup p = some P → TypedN FSig D (Θn p) [] P (T p).1 (T p).2 := by
-  intro p P hP
-  rcases h p with ⟨hn, -⟩ | ⟨P₀, P', hP₀, hP', hc⟩
-  · rw [hP] at hn; cases hn
-  · rw [hP] at hP₀; cases hP₀
-    exact hc.source_typed hWFF hWFD (hTy p P' hP')
+    (hTy : ∀ p, TypedN FSig D (Θn p) [] (N' p) (T p).1 (T p).2) :
+    ∀ p, TypedN FSig D (Θn p) [] (N p) (T p).1 (T p).2 :=
+  fun p => (h p).source_typed hWFF hWFD (hTy p)
 
 end Prophecy
 

@@ -43,13 +43,12 @@ theorem successor_nf (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) 
     {μ : Choreo.EvalLabel}
     (hM : GOfficial F D Θ T ē M) (hNF : NormalForm F D [] M)
     (hStep : Choreo.ChoreoStep F D [] M μ M') :
-    ∀ N₁ N₂, Projection F D Θ M N₁ → Projection F D Θ M' N₂ →
+    ∀ N₁ N₂, Projection F D M N₁ → Projection F D M' N₂ →
       ∃ N', Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel N' ∧
         Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
           (fun r => (projTy T r, projEffSet ē r)) N' N₂ := by
   intro N₁ N₂ h1 h2
-  have hps : pnChoreo [] M ⊆ Θ := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hM.1).1
-  rcases projection_completeness_typed hWFF hWFD hDn hWFFn hM.1 hStep h1 h2 hps with
+  rcases projection_completeness_typed hWFF hWFD hDn hWFFn hM.1 hStep h1 h2 with
     h | ⟨-, ⟨ctx, m, m', hMeq, hRed⟩, -⟩
   · exact h
   · exact (hNF ctx m hMeq ⟨m', hRed⟩).elim
@@ -123,16 +122,16 @@ theorem weak_bisim_sound (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F
   refine ⟨M₀, hτ, ?_⟩
   rcases gbisim_sound hWFF hWFD hDn hWFFn hR₀.bisim hNF hStep
       (gbisim_step_typed hWFF hWFD hDn hWFFn hR₀.bisim hNF hStep)
-      (fun r P hP => (hR.nd r P hP).offerNodup) with
+      (fun r => (hR.nd r).offerNodup) with
     ⟨hμ, hB⟩ | ⟨μc, M'', hl, hO, hB⟩
   · exact Or.inl ⟨hμ, hB, hNd'⟩
   · exact Or.inr ⟨μc, M'', hl, hO, hB, hNd'⟩
 
 /-- **Start**: the projection of a typed choreography is related to it. -/
 theorem grelNd_init (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo.Choreo} {N : Network.Network}
-    (hT : TypedC F D Θ [] M T []) (hN : Projection F D Θ M N) :
+    (hT : TypedC F D Θ [] M T []) (hN : Projection F D M N) :
     GRelNd F D D_n Θ T M N :=
-  ⟨gbisim_init hWFF hWFD hT hN, fun _ _ hP => Bisim.ProjChoreo.nd (hN.lookup_some hP).2⟩
+  ⟨gbisim_init hWFF hWFD hT hN, fun r => Bisim.ProjChoreo.nd (hN r)⟩
 
 /-- A network step keeps some choreography related. -/
 theorem grelNd_step (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
@@ -153,7 +152,7 @@ steps too: `successor_nf` and prophecy completeness). -/
 theorem deadlock_freedom (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M₀ : Choreo.Choreo} {N₀ N : Network.Network}
-    (hT : TypedC F D Θ [] M₀ T []) (hN₀ : Projection F D Θ M₀ N₀)
+    (hT : TypedC F D Θ [] M₀ T []) (hN₀ : Projection F D M₀ N₀)
     (hReach : Relation.ReflTransGen (Bisim.NStep (projCEffSigs F) D_n) N₀ N)
     (hStuck : ∀ N', ¬ Bisim.NStep (projCEffSigs F) D_n N N') : Bisim.AllVal N := by
   have hWFDn := proj_wfProcDefs hWFF hWFD hDn
@@ -170,16 +169,14 @@ theorem deadlock_freedom (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F
   obtain ⟨M₁, -, hNF, hR₁⟩ := grelNd_normalize hWFF hWFD hDn hWFFn hR
   have hT₁ := hR₁.bisim.official.1
   -- `N` is related pointwise to the projection of `M₁`
-  have hProjM : ∀ r ∈ Θ, ∃ Q, ProjChoreo F D r [] M₁ Q := by
-    intro r hr
-    cases hN : N.lookup r with
-    | none => exact absurd ((hR₁.bisim.rel.1 r).mp hN) (not_not.mpr hr)
-    | some P => obtain ⟨Q, hQ, -⟩ := hR₁.bisim.rel.2 r P hN; exact ⟨Q, hQ⟩
-  obtain ⟨N₁, hN₁⟩ := Projection.exists Θ hProjM
+  have hProjM : ∀ r, ∃ Q, ProjChoreo F D r [] M₁ Q := fun r => by
+    obtain ⟨Q, hQ, -⟩ := hR₁.bisim.rel r; exact ⟨Q, hQ⟩
+  obtain ⟨N₁, hN₁⟩ := Projection.exists hProjM
   rcases Choreo.TypedC.progress F D hWFF hWFD M₁ T Θ hT₁ with ⟨V, rfl⟩ | ⟨M', μ, hStep⟩
   · -- a value: every process silently reaches a value, and being stuck, is one
-    intro r P hP
-    obtain ⟨Q, hQ, hc⟩ := hR₁.bisim.rel.2 r P hP
+    intro r
+    obtain ⟨Q, hQ, hc⟩ := hR₁.bisim.rel r
+    generalize hP : N r = P at hc
     cases hQ with
     | val _ _ w _ =>
         obtain ⟨S, hPS, hS⟩ := Bisim.silent_to_value hWFFn hWFDn hc
@@ -191,8 +188,8 @@ theorem deadlock_freedom (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F
               exact hStuck _ ⟨_, .tau r ctx R R' N hP hRed⟩
   · -- a step: at a normal form the projection takes it for real, so the network steps
     exfalso
-    obtain ⟨N₂, hN₂⟩ := Projection.exists (M := M') Θ (fun r hr => by
-      obtain ⟨Q, hQ⟩ := hProjM r hr
+    obtain ⟨N₂, hN₂⟩ := Projection.exists (M := M') (fun r => by
+      obtain ⟨Q, hQ⟩ := hProjM r
       exact proj_step_preserves hWFF hWFD (by simp) hDn.2.1 hT₁ hStep hQ)
     obtain ⟨N', hNS, hStar⟩ := successor_nf hWFF hWFD hDn hWFFn hR₁.bisim.official hNF hStep N₁ N₂ hN₁ hN₂
     have hTt := Choreo.ChoreoStep.preservation hWFF hWFD (by simp) _ _ _ hT₁ hStep

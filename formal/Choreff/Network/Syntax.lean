@@ -79,12 +79,13 @@ end Handler
 
 -- ─── Network ─────────────────────────────────────────────────────────────────
 --
--- A network is a finite map from process names to processes.
--- Two networks are equal iff they assign the same Proc to every PName,
--- matching the π-calculus convention that parallel composition is unordered.
+-- A network assigns a process to every process name: `𝒩(p)`.  A process that takes no
+-- part is `⊥` (a value that never steps), so a network written `p₁[M₁] | … | pₙ[Mₙ]`
+-- stands for the one that is `⊥` everywhere else.  Two networks are equal iff they
+-- assign the same process to every name, so parallel composition is unordered.
 
 set_option linter.dupNamespace false in
-@[nolint dupNamespace] abbrev Network := Finmap (fun _ : PName => Proc)
+@[nolint dupNamespace] abbrev Network := PName → Proc
 
 -- ─── Global environments ─────────────────────────────────────────────────────
 

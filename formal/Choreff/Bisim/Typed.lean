@@ -58,15 +58,16 @@ theorem gbisim_recv_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N : Network.Network}
     {p q : PName} {c : Const} {ctxq : Network.EvalCtx} {Xp Xp' : Proc}
     (hB : GBisim F D D_n Θ T M N) (hNF : NormalForm F D [] M)
-    (hLq : N.lookup q = some (ctxq.fill (recvRedex p)))
-    (hLp : N.lookup p = some Xp)
+    (hLq : N q = ctxq.fill (recvRedex p))
+    (hLp : N p = Xp)
     (hSend : Network.ProcStep (projCEffSigs F) D_n Xp (.sendL q c) Xp') :
     TypedN (projCEffSigs F) D_n (Θ \ {q}) [] (ctxq.fill (.val (.const c)))
       (projTy T q) (projEffSet [] q) := by
   have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   have hΓ : Choreo.WFTyCtx [] := by simp
-  obtain ⟨Qq, hQq, cq⟩ := hB.rel.2 q _ hLq
-  obtain ⟨Qp, hQp, cp⟩ := hB.rel.2 p _ hLp
+  obtain ⟨Qq, hQq, cq⟩ := hB.rel q
+  obtain ⟨Qp, hQp, cp⟩ := hB.rel p
+  rw [hLq] at cq; rw [hLp] at cp
   have hTyQp := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hB.official.1 p Qp hQp
   have hXp := cp.source_typed hWFFn hWFDn (by simpa [projCtx] using hTyQp)
   -- the sender's step, pushed to the official projection
@@ -165,57 +166,51 @@ theorem gbisim_step_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
     {μ : Network.NLabel}
     (hB : GBisim F D D_n Θ T M N) (hNF : NormalForm F D [] M)
     (hStep : Network.NetStep (projCEffSigs F) D_n N μ N') :
-    ∀ r P, N'.lookup r = some P →
-      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffSet [] r) := by
+    ∀ r, TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (N' r) (projTy T r) (projEffSet [] r) := by
   have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   have hΓ : Choreo.WFTyCtx [] := by simp
   -- every process of `N` is typed: it `⇝*`-reaches a typed projection
-  have hTyN : ∀ r P, N.lookup r = some P →
-      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffSet [] r) := by
-    intro r P hP
-    obtain ⟨Q, hQ, hc⟩ := hB.rel.2 r P hP
+  have hTyN : ∀ r,
+      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (N r) (projTy T r) (projEffSet [] r) := by
+    intro r
+    obtain ⟨Q, hQ, hc⟩ := hB.rel r
     have := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hB.official.1 r Q hQ
     exact hc.source_typed hWFFn hWFDn (by simpa [projCtx] using this)
-  intro s P hs
+  intro s
   cases hStep with
   | tau r ctx P0 P0' _ hLk hRed =>
       by_cases hsr : s = r
       · subst hsr
-        rw [Finmap.lookup_insert] at hs
-        cases hs
-        exact Network.ProcStep.preservation _ _ hWFFn hWFDn _ _ _ _ _ _ (hTyN s _ hLk)
+        rw [Function.update_self]
+        exact Network.ProcStep.preservation _ _ hWFFn hWFDn _ _ _ _ _ _ (hLk ▸ hTyN s)
           (.step _ _ ctx _ hRed)
-      · rw [Finmap.lookup_insert_of_ne _ hsr] at hs
-        exact hTyN s P hs
+      · rw [Function.update_of_ne hsr]
+        exact hTyN s
   | com p q ctx1 ctx2 P1 P1' P2 P2' _ c h1 h2 hR1 hR2 =>
       by_cases hsq : s = q
       · subst hsq
-        rw [Finmap.lookup_insert] at hs
-        cases hs
+        rw [Function.update_self]
         cases hR2
         exact gbisim_recv_typed hWFF hWFD hDn hWFFn hB hNF h2 h1 (.step _ _ ctx1 _ hR1)
-      · rw [Finmap.lookup_insert_of_ne _ hsq] at hs
+      · rw [Function.update_of_ne hsq]
         by_cases hsp : s = p
         · subst hsp
-          rw [Finmap.lookup_insert] at hs
-          cases hs
-          exact nonrecv_result_typed hWFFn hWFDn (hTyN s _ h1) (.step _ _ ctx1 _ hR1) (by simp)
-        · rw [Finmap.lookup_insert_of_ne _ hsp] at hs
-          exact hTyN s P hs
+          rw [Function.update_self]
+          exact nonrecv_result_typed hWFFn hWFDn (h1 ▸ hTyN s) (.step _ _ ctx1 _ hR1) (by simp)
+        · rw [Function.update_of_ne hsp]
+          exact hTyN s
   | select p q ctx1 ctx2 P1 P1' P2 P2' _ l h1 h2 hR1 hR2 =>
       by_cases hsq : s = q
       · subst hsq
-        rw [Finmap.lookup_insert] at hs
-        cases hs
-        exact nonrecv_result_typed hWFFn hWFDn (hTyN s _ h2) (.step _ _ ctx2 _ hR2) (by simp)
-      · rw [Finmap.lookup_insert_of_ne _ hsq] at hs
+        rw [Function.update_self]
+        exact nonrecv_result_typed hWFFn hWFDn (h2 ▸ hTyN s) (.step _ _ ctx2 _ hR2) (by simp)
+      · rw [Function.update_of_ne hsq]
         by_cases hsp : s = p
         · subst hsp
-          rw [Finmap.lookup_insert] at hs
-          cases hs
-          exact nonrecv_result_typed hWFFn hWFDn (hTyN s _ h1) (.step _ _ ctx1 _ hR1) (by simp)
-        · rw [Finmap.lookup_insert_of_ne _ hsp] at hs
-          exact hTyN s P hs
+          rw [Function.update_self]
+          exact nonrecv_result_typed hWFFn hWFDn (h1 ▸ hTyN s) (.step _ _ ctx1 _ hR1) (by simp)
+        · rw [Function.update_of_ne hsp]
+          exact hTyN s
 
 end GTyped
 

@@ -100,9 +100,8 @@ theorem gbisim_sound (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) 
     {μ : Network.NLabel}
     (hB : GBisim F D D_n Θ T M N) (hNF : NormalForm F D [] M)
     (hStep : Network.NetStep (projCEffSigs F) D_n N μ N')
-    (hTy : ∀ r P, N'.lookup r = some P →
-      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] P (projTy T r) (projEffSet [] r))
-    (hNodup : ∀ r P, N.lookup r = some P → Prophecy.OfferNodup P) :
+    (hTy : ∀ r, TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (N' r) (projTy T r) (projEffSet [] r))
+    (hNodup : ∀ r, Prophecy.OfferNodup (N r)) :
     (μ = .silent ∧ GBisim F D D_n Θ T M N') ∨
     ∃ (μc : Choreo.EvalLabel) (M' : Choreo), μc.toNLabel = μ ∧
       Choreo.ChoreoStep F D [] M μc M' ∧ GBisim F D D_n Θ T M' N' := by
@@ -115,7 +114,7 @@ theorem gbisim_sound (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) 
 
 /-- **Start**: the projection of a typed choreography is related to it. -/
 theorem gbisim_init (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N : Network.Network}
-    (hT : TypedC F D Θ [] M T []) (hN : Projection F D Θ M N) :
+    (hT : TypedC F D Θ [] M T []) (hN : Projection F D M N) :
     GBisim F D D_n Θ T M N := by
   obtain ⟨hO, hR⟩ := GRel.init (D_n := D_n) hWFF hWFD hT hN
   exact ⟨hO, hR⟩
