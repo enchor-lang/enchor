@@ -28,8 +28,8 @@ def substPNamesEffect (qs ps : List PName) (e : Effect) : Effect :=
   ⟨e.name, e.params.map (substPName qs ps)⟩
 
 -- Substitute process names in an effect set.
-def substPNamesEffSet (qs ps : List PName) (ē : List Effect) : List Effect :=
-  ē.map (substPNamesEffect qs ps)
+def substPNamesEffSet (qs ps : List PName) (ē : EffSet) : EffSet :=
+  ē.image (substPNamesEffect qs ps)
 
 -- Substitute process names in a network type.
 def substPNamesTy (qs ps : List PName) : Ty → Ty

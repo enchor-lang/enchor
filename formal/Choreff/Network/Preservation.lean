@@ -25,14 +25,14 @@ lemma TypedN.pHandle_continuation
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (h : Handler) (v : Val) (sig : EffSig)
-    (τ : Ty) (ē : List Effect)
+    (τ : Ty) (ē : EffSet)
     (hP : TypedN F D Θ Γ (.handle (ctx.fill (.raise h.eff (.val v))) h) τ ē)
     (hNotBound : h.eff ∉ ctx.boundHandlers) (hSigF : sig ∈ F) (hSigName : sig.name = h.eff.name) :
     ∃ τ0 ē0, TySub Θ τ0 τ ∧ EffSet.Sub Θ ē0 ē ∧
       TypedN F D Θ (h.contVarTy :: Γ) (substProc 1 v h.effBody) τ0 ē0 ∧
       TypedN F D Θ Γ (.val (.lam (substPNamesTy sig.params h.eff.params sig.retType)
           ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)) |>.handle (shiftHandler 0 1 h))))
-        h.contVarTy [] := by
+        h.contVarTy ∅ := by
   obtain ⟨τ0, ē0, qs, sig', hSub, hESub, hSig', hName', hSigPs, hLen, hNodup, hEffTy, hContTy,
     hSubΘ, hEffBody, hRetBody, hM0⟩ :=
     TypedN.inv_handle F D hWFF hWFD Θ Γ
@@ -46,7 +46,7 @@ lemma TypedN.pHandle_continuation
   rw [← hSigPs] at hEffTy hContTy
   -- Decompose the redex `raise h.eff v` sitting in the hole of ctx.
   obtain ⟨τ1, ē1, hCtxTy, hHole⟩ :=
-    TypedN.decompose_fill F D hWFF hWFD Θ Γ ctx h.retVarTy (h.eff :: ē0)
+    TypedN.decompose_fill F D hWFF hWFD Θ Γ ctx h.retVarTy (insert h.eff ē0)
       (.raise h.eff (.val v)) hM0
   obtain ⟨sig_r, hSigR, hNameR, hLenR, hNodupR, hPsΘ, hEffMem, hV, hT2Sub⟩ :=
     TypedN.inv_raise_val F D hWFF Θ Γ h.eff v τ1 ē1 hHole
@@ -58,8 +58,8 @@ lemma TypedN.pHandle_continuation
     have hPnV := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ _ _ hV).1
     have hPnē1 := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ τ1 ē1 hHole).2
     rw [hEffTy]
-    exact TypedN.sub Θ Γ (.val v) _ _ [] ē1 hV (TySub.refl Θ _ hPnV)
-      ⟨List.nil_subset _, hPnē1⟩
+    exact TypedN.sub Θ Γ (.val v) _ _ ∅ ē1 hV (TySub.refl Θ _ hPnV)
+      ⟨EffSet.empty_subset _, hPnē1⟩
   -- Substitute v for x (idx 1) in h.effBody, leaving h.contVarTy :: Γ.
   have hStep1 := TypedN.subst_general F D Θ [h.contVarTy] Γ h.effBody v τ0 h.effVarTy
     ē0 ē1 hEffBody hV_eff
@@ -72,19 +72,19 @@ lemma TypedN.pHandle_continuation
     have hPnτ0ē0 := TypedN.pn_subset_pctx F D hWFF hWFD Θ (h.retVarTy :: Γ) h.retBody τ0 ē0 hRetBody
     rw [hContTy]; simp only [pnTy]
     exact Finset.union_subset (Finset.union_subset hPnRet1 hPnτ0ē0.1) hPnτ0ē0.2
-  have hVar0 : TypedN F D Θ (contParamTy :: Γ) (.val (.var 0)) contParamTy [] :=
+  have hVar0 : TypedN F D Θ (contParamTy :: Γ) (.val (.var 0)) contParamTy ∅ :=
     TypedN.var Θ (contParamTy :: Γ) 0 contParamTy rfl
       ((procsub_in_ty sig.params h.eff.params sig.retType hLen'
         (hWFF.2 sig hSigF).2.2).trans hSubΘ)
   have hVar0' : TypedN F D Θ (contParamTy :: Γ) (.val (.var 0)) τ1 ē1 :=
-    TypedN.sub Θ (contParamTy :: Γ) (.val (.var 0)) contParamTy τ1 [] ē1 hVar0 hT2Sub
-      ⟨List.nil_subset _, (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ τ1 ē1 hHole).2⟩
+    TypedN.sub Θ (contParamTy :: Γ) (.val (.var 0)) contParamTy τ1 ∅ ē1 hVar0 hT2Sub
+      ⟨EffSet.empty_subset _, (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ τ1 ē1 hHole).2⟩
   have hCtxTy' := TypedEC.weaken F D Θ Γ [contParamTy] ctx τ1 h.retVarTy ē1
-    (h.eff :: ē0) hCtxTy
+    (insert h.eff ē0) hCtxTy
   have hHole' : TypedN F D Θ (contParamTy :: Γ)
-      (((shiftEvalCtx 0 1 ctx)).fill (.val (.var 0))) h.retVarTy (h.eff :: ē0) :=
+      (((shiftEvalCtx 0 1 ctx)).fill (.val (.var 0))) h.retVarTy (insert h.eff ē0) :=
     TypedEC.fill_typed F D hWFF hWFD Θ (contParamTy :: Γ) (shiftEvalCtx 0 1 ctx) τ1 h.retVarTy
-      ē1 (h.eff :: ē0) (by simpa using hCtxTy') (.val (.var 0)) hVar0'
+      ē1 (insert h.eff ē0) (by simpa using hCtxTy') (.val (.var 0)) hVar0'
   have hBodyCont : TypedN F D Θ (contParamTy :: Γ)
       ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)) |>.handle (shiftHandler 0 1 h)) τ0 ē0 := by
     cases h with
@@ -101,7 +101,7 @@ lemma TypedN.pHandle_continuation
           (by simpa using hRetBody)
   have hCont : TypedN F D Θ Γ (.val (.lam contParamTy
       ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0)) |>.handle (shiftHandler 0 1 h))))
-      h.contVarTy [] := by
+      h.contVarTy ∅ := by
     rw [hContTy] at hPnCont ⊢
     exact TypedN.abs Θ Γ contParamTy τ0 ē0 _ hBodyCont hPnCont
   exact ⟨τ0, ē0, hSub, hESub, by simpa using hStep1, hCont⟩
@@ -111,7 +111,7 @@ that takes a pure (silent) reduction step keeps the same type and effect set. -/
 theorem ProcRed.preservation
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (P P' : Proc) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (P P' : Proc) (τ : Ty) (ē : EffSet)
     (hP : TypedN F D Θ Γ P τ ē)
     (hRed : ProcRed F D P .silent P') :
     TypedN F D Θ Γ P' τ ē := by
@@ -125,8 +125,8 @@ theorem ProcRed.preservation
       obtain ⟨rfl, rfl, rfl⟩ := hEqArrow
       have hV_ty : TypedN F D Θ Γ (.val v) ty ē :=
         TypedN.sub Θ Γ (.val v) t ty ē ē hV hDomSub
-          ⟨List.Subset.refl _, (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ _ _ hP).2⟩
-      have hV_free : TypedN F D Θ Γ (.val v) ty [] := TypedN.val_effectFree F D Θ Γ v ty ē hV_ty
+          ⟨EffSet.subset_refl _, (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ _ _ hP).2⟩
+      have hV_free : TypedN F D Θ Γ (.val v) ty ∅ := TypedN.val_effectFree F D Θ Γ v ty ē hV_ty
       have hSubst := TypedN.subst F D Θ Γ body v τ0 ty ē0 hBody hV_free
       exact TypedN.sub Θ Γ (substProc 0 v body) τ0 τ ē0 ē hSubst hCoSub hEffSub
   | pIfTrue _ =>
@@ -140,8 +140,8 @@ theorem ProcRed.preservation
         ⟨t, hFun, -⟩ | ⟨rfl, -, -⟩
       · cases TySub.bot_left (TypedN.inv_bot F D Θ Γ _ ē hFun) rfl
       · have hPnEff := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ _ _ hP).2
-        exact TypedN.sub Θ Γ (.val .bot) .bot .bot [] ē (TypedN.bot Θ Γ) TySub.bot
-          ⟨List.nil_subset _, hPnEff⟩
+        exact TypedN.sub Θ Γ (.val .bot) .bot .bot ∅ ē (TypedN.bot Θ Γ) TySub.bot
+          ⟨EffSet.empty_subset _, hPnEff⟩
   | pFix tf ty body v =>
       obtain ⟨t, hFix, hV⟩ :=
         TypedN.inv_app_val F D hWFF hWFD Θ Γ (.fix tf ty body) (.val v) τ ē hP
@@ -152,14 +152,14 @@ theorem ProcRed.preservation
       simp only [Ty.arrow.injEq] at hEqArrow
       obtain ⟨rfl, rfl, rfl⟩ := hEqArrow
       have hPnSelf := (TySub.pn_both Θ hArrowSub).1
-      have hSelfFix : TypedN F D Θ Γ (.val (.fix (.arrow ty ē0 τ0) ty body)) (.arrow ty ē0 τ0) [] :=
+      have hSelfFix : TypedN F D Θ Γ (.val (.fix (.arrow ty ē0 τ0) ty body)) (.arrow ty ē0 τ0) ∅ :=
         TypedN.fix Θ Γ ty τ0 ē0 body hBody hPnSelf
       have hStep1 := TypedN.subst_general F D Θ [ty] Γ body (.fix (.arrow ty ē0 τ0) ty body)
-        τ0 (.arrow ty ē0 τ0) ē0 [] hBody hSelfFix
+        τ0 (.arrow ty ē0 τ0) ē0 ∅ hBody hSelfFix
       have hV_ty : TypedN F D Θ Γ (.val v) ty ē :=
         TypedN.sub Θ Γ (.val v) t ty ē ē hV hDomSub
-          ⟨List.Subset.refl _, (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ _ _ hP).2⟩
-      have hV_free : TypedN F D Θ Γ (.val v) ty [] := TypedN.val_effectFree F D Θ Γ v ty ē hV_ty
+          ⟨EffSet.subset_refl _, (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ _ _ hP).2⟩
+      have hV_free : TypedN F D Θ Γ (.val v) ty ∅ := TypedN.val_effectFree F D Θ Γ v ty ē hV_ty
       have hStep2 :=
         TypedN.subst F D Θ Γ (substProc 1 (.fix (.arrow ty ē0 τ0) ty body) body) v τ0 ty ē0
           hStep1 hV_free
@@ -200,8 +200,8 @@ theorem ProcRed.preservation
   | pReturn h v =>
       obtain ⟨τ0, ē0, qs, sig, hSub, hESub, hSig, hName, hSigPs, hLen, hNodup, hEffTy, hContTy,
         hSubΘ, hEffBody, hRetBody, hV0⟩ := TypedN.inv_handle F D hWFF hWFD Θ Γ (.val v) h τ ē hP
-      have hV_free : TypedN F D Θ Γ (.val v) h.retVarTy [] :=
-        TypedN.val_effectFree F D Θ Γ v h.retVarTy (h.eff :: ē0) hV0
+      have hV_free : TypedN F D Θ Γ (.val v) h.retVarTy ∅ :=
+        TypedN.val_effectFree F D Θ Γ v h.retVarTy (insert h.eff ē0) hV0
       have hSubst := TypedN.subst F D Θ Γ h.retBody v τ0 h.retVarTy ē0 hRetBody hV_free
       exact TypedN.sub Θ Γ (substProc 0 v h.retBody) τ0 τ ē0 ē hSubst hSub hESub
 
@@ -212,7 +212,7 @@ via `TypedN.decompose_fill`/`TypedEC.fill_typed` and reassembling. -/
 theorem ProcStep.preservation
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (N N' : Proc) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (N N' : Proc) (τ : Ty) (ē : EffSet)
     (hN : TypedN F D Θ Γ N τ ē)
     (hStep : ProcStep F D N .silent N') :
     TypedN F D Θ Γ N' τ ē := by
@@ -236,7 +236,7 @@ theorem ProcStep.preservation
 /-- Inversion for `μk:t. P` (branch `handler-muoffer`), through `sub` wrappers. -/
 lemma TypedN.inv_mu (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P : Proc} {τ : Ty} {ē : List Effect}
+    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P : Proc} {τ : Ty} {ē : EffSet}
     (hM : TypedN F D Θ Γ (.mu t P) τ ē) :
     ∃ ē0 τ0, t = .arrow .bot ē0 τ0 ∧ pnTy t ⊆ Θ ∧ TySub Θ τ0 τ ∧ EffSet.Sub Θ ē0 ē ∧
       MuBody P ∧ TypedN F D Θ (t :: Γ) P τ0 ē0 := by
@@ -246,7 +246,7 @@ lemma TypedN.inv_mu (F : List EffSig) (D : List ProcDef)
       simp only [Proc.mu.injEq] at hS
       obtain ⟨rfl, rfl⟩ := hS
       have hPn := TypedN.pn_subset_pctx F D hWFF hWFD _ _ _ _ _ hP
-      exact ⟨ē₀, τ₀, hk, hpn, TySub.refl Θ _ hPn.1, ⟨List.Subset.refl _, hPn.2⟩, hB, hP⟩
+      exact ⟨ē₀, τ₀, hk, hpn, TySub.refl Θ _ hPn.1, ⟨EffSet.subset_refl _, hPn.2⟩, hB, hP⟩
   | sub _ _ _ _ _ _ _ hT hE ih =>
       obtain ⟨ē0, τ0, hk, hpn, hτ, hē, hB, hP⟩ := ih hS
       exact ⟨ē0, τ0, hk, hpn, TySub.trans _ _ _ hτ hT, ⟨hē.1.trans hE.1, hE.2⟩, hB, hP⟩
@@ -257,7 +257,7 @@ lemma TypedN.inv_mu (F : List EffSig) (D : List ProcDef)
 is the `muOffer` step. -/
 lemma mu_unfold_body_typed (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P B : Proc} {τ : Ty} {ē : List Effect}
+    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P B : Proc} {τ : Ty} {ē : EffSet}
     (hM : TypedN F D Θ Γ (.mu t P) τ ē)
     (hPB : ∀ τ0 ē0, TypedN F D Θ (t :: Γ) P τ0 ē0 →
       TypedN F D Θ (t :: Γ) B τ0 ē0) :
@@ -270,13 +270,13 @@ lemma mu_unfold_body_typed (F : List EffSig) (D : List ProcDef)
   simp only [List.nil_append, List.length_nil, List.length_singleton,
     List.singleton_append] at hW
   have hK : TypedN F D Θ Γ (.val (.lam .bot (shiftProc 0 1 (.mu (.arrow .bot ē0 τ0) P))))
-      (.arrow .bot ē0 τ0) [] := .abs Θ Γ .bot τ0 ē0 _ hW hpn
-  have h2 := TypedN.subst_general F D Θ [] Γ _ _ τ0 _ ē0 [] (by simpa using hPB τ0 ē0 hP) hK
+      (.arrow .bot ē0 τ0) ∅ := .abs Θ Γ .bot τ0 ē0 _ hW hpn
+  have h2 := TypedN.subst_general F D Θ [] Γ _ _ τ0 _ ē0 ∅ (by simpa using hPB τ0 ē0 hP) hK
   exact .sub _ _ _ _ _ _ _ (by simpa using h2) hτ hē
 
 lemma mu_unfold_typed (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P : Proc} {τ : Ty} {ē : List Effect}
+    {Θ : PCtx} {Γ : TyCtx} {t : Ty} {P : Proc} {τ : Ty} {ē : EffSet}
     (hM : TypedN F D Θ Γ (.mu t P) τ ē) :
     TypedN F D Θ Γ
       (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t P))) P) τ ē :=
@@ -286,7 +286,7 @@ lemma mu_unfold_typed (F : List EffSig) (D : List ProcDef)
 lemma muOffer_typed (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     {Θ : PCtx} {Γ : TyCtx} {t : Ty} {q : PName} {brs : List (BrLabel × Proc)}
-    {l : BrLabel} {B : Proc} {τ : Ty} {ē : List Effect}
+    {l : BrLabel} {B : Proc} {τ : Ty} {ē : EffSet}
     (hM : TypedN F D Θ Γ (.mu t (.offer q brs)) τ ē) (hmem : (l, B) ∈ brs) :
     TypedN F D Θ Γ
       (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t (.offer q brs)))) B) τ ē :=

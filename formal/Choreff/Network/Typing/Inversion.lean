@@ -11,7 +11,7 @@ namespace Choreff.Network
 lemma TypedN.pn_subset_pctx
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ : Ty) (ē : EffSet)
     (h : TypedN F D Θ Γ P τ ē) :
     pnTy τ ⊆ Θ ∧ pnEffSet ē ⊆ Θ := by
   induction h with
@@ -48,7 +48,7 @@ lemma TypedN.pn_subset_pctx
       have hWFsig := hWFF.2 sig hSig
       refine ⟨(procsub_in_ty sig.params eff.params sig.retType hLen.symm
         hWFsig.2.2).trans hPs, ?_⟩
-      rw [pnEffSet_cons]
+      rw [pnEffSet_insert]
       exact Finset.union_subset hPs ihv.2
   | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       exact ⟨(TySub.pn_both Θ hTySub).2, hEffSub.2⟩
@@ -57,12 +57,11 @@ lemma TypedN.pn_subset_pctx
 effects, and a typed term's effects only mention processes in scope. -/
 lemma TypedN.handle_params_subset {F : List EffSig} {D : List ProcDef}
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    {Θ : PCtx} {Γ : TyCtx} {P : Proc} {τ : Ty} {e : Effect} {ē : List Effect}
-    (hP : TypedN F D Θ Γ P τ (e :: ē)) : e.params.toFinset ⊆ Θ := by
+    {Θ : PCtx} {Γ : TyCtx} {P : Proc} {τ : Ty} {e : Effect} {ē : EffSet}
+    (hP : TypedN F D Θ Γ P τ (insert e ē)) : e.params.toFinset ⊆ Θ := by
   have h1 := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ P τ _ hP).2
-  have h2 : pnEffSet [e] ⊆ pnEffSet (e :: ē) := pnEffSet_mono (by simp)
-  have h3 : pnEffSet [e] = e.params.toFinset := by simp [pnEffSet, pnEff]
-  exact h3 ▸ h2.trans h1
+  rw [pnEffSet_insert] at h1
+  exact Finset.union_subset_left h1
 
 -- ─── Inversion lemmas ─────────────────────────────────────────────────────────
 --
@@ -91,7 +90,7 @@ lemma TySub.bot_right {Θ : PCtx} {Z Y : Ty} (h : TySub Θ Z Y) (hY : Y = .bot) 
 lemma TypedN.inv_app
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (τ : Ty) (ē : EffSet)
     (hM : TypedN F D Θ Γ (.app P1 P2) τ ē) :
     (∃ t, TypedN F D Θ Γ P1 (.arrow t ē τ) ē ∧ TypedN F D Θ Γ P2 t ē) ∨
     (τ = .bot ∧ TypedN F D Θ Γ P1 .bot ē ∧ TypedN F D Θ Γ P2 .bot ē) := by
@@ -125,7 +124,7 @@ lemma TypedN.inv_app
 -- of those to `⊥` because only `⊥` subtypes into `⊥` (`TySub.bot_right`).
 -- A variable survives because `Γ` may bind it at type `⊥`.
 lemma val_bot_shape {F : List EffSig} {D : List ProcDef}
-    {Θ : PCtx} {Γ : TyCtx} {v : Val} {τ : Ty} {ē : List Effect}
+    {Θ : PCtx} {Γ : TyCtx} {v : Val} {τ : Ty} {ē : EffSet}
     (hV : TypedN F D Θ Γ (.val v) τ ē) (hτ : τ = .bot) :
     (∃ i, v = .var i) ∨ v = .bot := by
   generalize hP : (Proc.val v) = P at hV
@@ -143,7 +142,7 @@ lemma val_bot_shape {F : List EffSig} {D : List ProcDef}
 
 -- Convenience form with the type fixed to ⊥.
 lemma val_bot {F : List EffSig} {D : List ProcDef}
-    {Θ : PCtx} {Γ : TyCtx} {v : Val} {ē : List Effect}
+    {Θ : PCtx} {Γ : TyCtx} {v : Val} {ē : EffSet}
     (hV : TypedN F D Θ Γ (.val v) .bot ē) :
     (∃ i, v = .var i) ∨ v = .bot :=
   val_bot_shape hV rfl
@@ -154,7 +153,7 @@ application is typed by `NTApp`. -/
 lemma TypedN.inv_app_val
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (v : Val) (P2 : Proc) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (v : Val) (P2 : Proc) (τ : Ty) (ē : EffSet)
     (hM : TypedN F D Θ Γ (.app (.val v) P2) τ ē)
     (hv : ¬ ((∃ i, v = .var i) ∨ v = .bot) := by simp) :
     ∃ t, TypedN F D Θ Γ (.val v) (.arrow t ē τ) ē ∧ TypedN F D Θ Γ P2 t ē := by
@@ -164,7 +163,7 @@ lemma TypedN.inv_app_val
 
 lemma TypedN.inv_ite
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (P P1 P2 : Proc) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (P P1 P2 : Proc) (τ : Ty) (ē : EffSet)
     (hM : TypedN F D Θ Γ (.ite P P1 P2) τ ē) :
     TypedN F D Θ Γ P (.base "Bool") ē ∧ TypedN F D Θ Γ P1 τ ē ∧ TypedN F D Θ Γ P2 τ ē := by
   generalize h : (Proc.ite P P1 P2) = M at hM
@@ -182,7 +181,7 @@ lemma TypedN.inv_ite
 
 lemma TypedN.inv_bot
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : EffSet)
     (hM : TypedN F D Θ Γ (.val .bot) τ ē) :
     TySub Θ .bot τ := by
   generalize h : (Proc.val Val.bot) = M at hM
@@ -200,7 +199,7 @@ lemma TypedN.inv_bot
 -- use site.
 lemma TypedN.inv_lam
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (ty : Ty) (body : Proc) (τ : Ty) (ē_outer : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (ty : Ty) (body : Proc) (τ : Ty) (ē_outer : EffSet)
     (hM : TypedN F D Θ Γ (.val (.lam ty body)) τ ē_outer) :
     ∃ ē τ', TySub Θ (.arrow ty ē τ') τ ∧ TypedN F D Θ (ty :: Γ) body τ' ē := by
   generalize h : (Proc.val (Val.lam ty body)) = M at hM
@@ -218,7 +217,7 @@ lemma TypedN.inv_lam
 -- type `ty →^ē τ'` by [NTFix], so inversion also yields that equation.
 lemma TypedN.inv_fix
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (tf ty : Ty) (body : Proc) (τ : Ty) (ē_outer : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (tf ty : Ty) (body : Proc) (τ : Ty) (ē_outer : EffSet)
     (hM : TypedN F D Θ Γ (.val (.fix tf ty body)) τ ē_outer) :
     ∃ ē τ', tf = .arrow ty ē τ' ∧ TySub Θ (.arrow ty ē τ') τ ∧
       TypedN F D Θ (ty :: .arrow ty ē τ' :: Γ) body τ' ē := by
@@ -235,7 +234,7 @@ lemma TypedN.inv_fix
 
 lemma TypedN.inv_call
     (F : List EffSig) (D : List ProcDef) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (f : ProcName) (ps : List PName) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (f : ProcName) (ps : List PName) (τ : Ty) (ē : EffSet)
     (hM : TypedN F D Θ Γ (.call f ps) τ ē) :
     ∃ qs τ' ē' body, ⟨f, qs, τ', ē', body⟩ ∈ D ∧ ps.length = qs.length ∧ ps.Nodup ∧
       (∀ p, p ∈ ps → p ∈ Θ) ∧
@@ -249,7 +248,7 @@ lemma TypedN.inv_call
       have hpsTheta : ps.toFinset ⊆ Θ := fun x hx => hIn x (List.mem_toFinset.mp hx)
       exact ⟨qs, τ', ē', body, hDef, hLen, hNodup, hIn,
         TySub.refl Θ _ ((procsub_in_ty qs ps τ' hLen hWF.2.2.1).trans hpsTheta),
-        ⟨List.Subset.refl _, (procsub_in_effrow qs ps ē' hLen hWF.2.2.2).trans hpsTheta⟩⟩
+        ⟨EffSet.subset_refl _, (procsub_in_effrow qs ps ē' hLen hWF.2.2.2).trans hpsTheta⟩⟩
   | sub Γ P τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       obtain ⟨qs, τ', ē', body, hDef, hLen, hNodup, hIn, hSub, hESub⟩ := ihInner ps h
       exact ⟨qs, τ', ē', body, hDef, hLen, hNodup, hIn,
@@ -258,7 +257,7 @@ lemma TypedN.inv_call
 
 lemma TypedN.inv_raise
     (F : List EffSig) (D : List ProcDef) (hWFF : WFEffSigs F)
-    (Θ : PCtx) (Γ : TyCtx) (eff : Effect) (P : Proc) (τ : Ty) (ē_outer : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (eff : Effect) (P : Proc) (τ : Ty) (ē_outer : EffSet)
     (hM : TypedN F D Θ Γ (.raise eff P) τ ē_outer) :
     ∃ sig : EffSig,
       sig ∈ F ∧
@@ -267,7 +266,7 @@ lemma TypedN.inv_raise
       eff.params.Nodup ∧
       eff.params.toFinset ⊆ Θ ∧
       eff ∈ ē_outer ∧
-      (∃ ē' : List Effect, ē' ⊆ ē_outer ∧
+      (∃ ē' : EffSet, ē' ⊆ ē_outer ∧
         TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) ē') ∧
       TySub Θ (substPNamesTy sig.params eff.params sig.retType) τ := by
   generalize h : (Proc.raise eff P) = M at hM
@@ -289,7 +288,7 @@ lemma TypedN.inv_raise
 /-- `TypedN.inv_raise` for a raised value: the value is typed with no effects. -/
 lemma TypedN.inv_raise_val
     (F : List EffSig) (D : List ProcDef) (hWFF : WFEffSigs F)
-    (Θ : PCtx) (Γ : TyCtx) (eff : Effect) (v : Val) (τ : Ty) (ē_outer : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (eff : Effect) (v : Val) (τ : Ty) (ē_outer : EffSet)
     (hM : TypedN F D Θ Γ (.raise eff (.val v)) τ ē_outer) :
     ∃ sig : EffSig,
       sig ∈ F ∧
@@ -298,7 +297,7 @@ lemma TypedN.inv_raise_val
       eff.params.Nodup ∧
       eff.params.toFinset ⊆ Θ ∧
       eff ∈ ē_outer ∧
-      TypedN F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) [] ∧
+      TypedN F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) ∅ ∧
       TySub Θ (substPNamesTy sig.params eff.params sig.retType) τ := by
   obtain ⟨sig, hSig, hName, hLen, hNodup, hPs, hMem, ⟨ē', -, hv⟩, hT⟩ :=
     TypedN.inv_raise F D hWFF Θ Γ eff (.val v) τ ē_outer hM
@@ -306,9 +305,9 @@ lemma TypedN.inv_raise_val
 
 lemma TypedN.inv_handle
     (F : List EffSig) (D : List ProcDef) (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (P : Proc) (h : Handler) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (P : Proc) (h : Handler) (τ : Ty) (ē : EffSet)
     (hM : TypedN F D Θ Γ (.handle P h) τ ē) :
-    ∃ (τ0 : Ty) (ē0 : List Effect) (qs : List PName) (sig : EffSig),
+    ∃ (τ0 : Ty) (ē0 : EffSet) (qs : List PName) (sig : EffSig),
       TySub Θ τ0 τ ∧ EffSet.Sub Θ ē0 ē ∧
       sig ∈ F ∧ sig.name = h.eff.name ∧ sig.params = qs ∧
       h.eff.params.length = qs.length ∧ h.eff.params.Nodup ∧
@@ -317,7 +316,7 @@ lemma TypedN.inv_handle
       h.eff.params.toFinset ⊆ Θ ∧
       TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ0 ē0 ∧
       TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ0 ē0 ∧
-      TypedN F D Θ Γ P h.retVarTy (h.eff :: ē0) := by
+      TypedN F D Θ Γ P h.retVarTy (insert h.eff ē0) := by
   generalize heq : (Proc.handle P h) = M at hM
   induction hM generalizing P h with
   | handle Γ P' h' τ0 ē0 sig hSig hName hLen hNodup hEffTy hContTy hEffBody hRetBody hP =>
@@ -326,7 +325,7 @@ lemma TypedN.inv_handle
       simp only [Proc.handle.injEq] at heq
       obtain ⟨rfl, rfl⟩ := heq
       have hPn := TypedN.pn_subset_pctx F D hWFF hWFD Θ _ _ _ _ hEffBody
-      exact ⟨τ0, ē0, qs', sig, TySub.refl Θ τ0 hPn.1, ⟨List.Subset.refl _, hPn.2⟩,
+      exact ⟨τ0, ē0, qs', sig, TySub.refl Θ τ0 hPn.1, ⟨EffSet.subset_refl _, hPn.2⟩,
         hSig, hName, hSigPs, hLen, hNodup, hEffTy, hContTy, hSub, hEffBody, hRetBody, hP⟩
   | sub Γ P'' τ1 τ2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       obtain ⟨τ0, ē0, qs', sig, hSub0, hESub0, hSig, hName, hSigPs, hLen, hNodup, hEffTy, hContTy,
@@ -338,7 +337,7 @@ lemma TypedN.inv_handle
 
 lemma TypedN.inv_offer
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (p : PName) (branches : List (BrLabel × Proc)) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (p : PName) (branches : List (BrLabel × Proc)) (τ : Ty) (ē : EffSet)
     (hM : TypedN F D Θ Γ (.offer p branches) τ ē) :
     p ∈ Θ ∧ branches ≠ [] ∧ ∀ l P, (l, P) ∈ branches → TypedN F D Θ Γ P τ ē := by
   generalize h : (Proc.offer p branches) = M at hM

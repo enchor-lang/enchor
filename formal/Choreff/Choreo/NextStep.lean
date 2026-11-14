@@ -22,7 +22,7 @@ lemma pn_raise_sub_pnChoreo
 private lemma inner_handle_pctx_sub {h : CHandler}
     -- (F : List CEffSig) (D : List CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ : Choreo.WFTyCtx Γ)
-    -- (h H : CHandler) (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : List Effect) (body : Choreo)
+    -- (h H : CHandler) (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : EffSet) (body : Choreo)
     (hTy : TypedC F D Θ Γ (.handle body H) τ ē)
     (hSub : h.eff.params.toFinset ⊆ pnChoreo Γ body) :
     h.eff.params.toFinset ⊆ H.eff.params.toFinset := by
@@ -56,7 +56,7 @@ private lemma raise_ctx_decomp
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (h : CHandler) (w : Val) (p : PName) (hp : p ∈ h.eff.params.toFinset) :
-    ∀ (ctx : EvalCtx) (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : List Effect),
+    ∀ (ctx : EvalCtx) (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : EffSet),
       (Choreo.WFTyCtx Γ) →
       TypedC F D Θ Γ (ctx.fill (.raise h.eff w)) τ ē →
       Steppable p Γ ctx →
@@ -81,7 +81,7 @@ private lemma raise_ctx_decomp
     have hBhRest : h.eff ∉ rest.boundHandlers := by
       cases f with
       | handle H =>
-        simp only [EvalCtx.boundHandlers, List.mem_append, List.mem_singleton, not_or] at hBh
+        simp only [EvalCtx.boundHandlers, Finset.mem_union, Finset.mem_singleton, not_or] at hBh
         exact fun hmem => hBh.1 hmem
       -- | appL _
       | appR _ | ite _ _ _ | letL _ _ => exact hBh
@@ -148,7 +148,7 @@ projection simulation argument. -/
 lemma Choreo.TypedC.next_step_eff
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ :Choreo.WFTyCtx Γ)
-    (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : List Effect) (p: PName)
+    (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : EffSet) (p: PName)
     (hM : TypedC F D Θ Γ M τ ē)
     (hp : p ∈ pnChoreo Γ M) (hTight : Choreo.SpineTight p Γ M) :
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
@@ -530,10 +530,10 @@ lemma Choreo.TypedC.next_step_eff
           have hpEffPs' : p ∈ h.eff.params.toFinset :=
             (Choreo.TypedC.pn_subset_pctx hWFF hWFD hMInner).1 hPnM
           have hTyCtx : TypedC F D h.eff.params.toFinset Γ
-              (ctx.fill (.raise h.eff m')) h.retVarTy (h.eff :: ē') :=
+              (ctx.fill (.raise h.eff m')) h.retVarTy (insert h.eff ē') :=
             hDecomp ▸ hMInner
           rcases raise_ctx_decomp F D hWFF hWFD h m' p hpEffPs' ctx h.eff.params.toFinset
-              Γ h.retVarTy (h.eff :: ē') hΓ hTyCtx hSteppable hBh with
+              Γ h.retVarTy (insert h.eff ē') hΓ hTyCtx hSteppable hBh with
               hSAC | ⟨a, rest_ctx, rfl, hNotSub⟩ | ⟨outer, f, a, inner, hOF, hFillEq, hCond⟩
           · -- Case A: SteppableAll → ChoreoRed.handle fires.  The raise's argument is
             -- a value by construction, so there is no "still evaluating" sub-case.
@@ -561,9 +561,9 @@ lemma Choreo.TypedC.next_step_eff
               RedexAt.norm _ _ (ChoreoRed.commute f a inner (by simp only [EvalCtx.boundVariables, onlyFrames_boundVariables hOF]; exact hCond)),
               by simp [EvalCtx.fill, hΔeq]⟩
         · -- eff ≠ h.eff: pass through; eff propagates to the outer effect set via hEffSub
-          have hEffInOuter : eff ∈ ē := hEffSub.2.1 ((List.mem_cons.mp hEff).resolve_left hne)
+          have hEffInOuter : eff ∈ ē := hEffSub.2.1 ((EffSet.mem_insert.mp hEff).resolve_left hne)
           have hBhOuter : eff ∉ (EvalCtx.frame (Frame.handle h) ctx).boundHandlers := by
-            simp only [EvalCtx.boundHandlers, List.mem_append, List.mem_singleton]
+            simp only [EvalCtx.boundHandlers, Finset.mem_union, Finset.mem_singleton]
             rintro (h | h)
             · exact hBh h
             · exact hne h
@@ -593,13 +593,13 @@ lemma Choreo.TypedC.next_step_eff
 --   (1) M = ℰ[Δ] for some ℰ, Δ where Δ is a redex at p and ℰ is steppable at p, or
 --   (2) M = 𝒜₁[𝒜₂[…[V]…]] for a stack of answering contexts where V is a value and p ∉ pn(𝒜⋆).
 /-- Effect-free specialization of `Choreo.TypedC.next_step_eff` for a closed program
-(`Γ = []`, `ē = []`): the stuck-on-`raise` case is impossible, leaving just
+(`Γ = []`, `ē = ∅`): the stuck-on-`raise` case is impossible, leaving just
 the redex-decomposition and value-stack cases. -/
 lemma Choreo.TypedC.next_step
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : PCtx) (M : Choreo) (τ : Ty) (p: PName)
-    (hM : TypedC F D Θ [] M τ [])
+    (hM : TypedC F D Θ [] M τ ∅)
     (hp : p ∈ pnChoreo [] M) (hTight : Choreo.SpineTight p [] M) :
     -- Case 1: M decomposes as ℰ[Δ] where Δ is a redex at p
      (∃ (ctx : EvalCtx) (Δ : Choreo),
@@ -610,8 +610,8 @@ lemma Choreo.TypedC.next_step
     (∃ (ansCtxs : List AnsCtx) (v : Val),
         AnsCtxsOK p [] ansCtxs ∧
         ansCtxs.foldr (fun a acc => a.fill acc) (.val v) = M) := by
-    -- Apply Choreo.TypedC.next_step_eff and rule out the third case since ē = [].
-  have h := Choreo.TypedC.next_step_eff F D hWFF hWFD (by simp) Θ M τ [] p hM hp hTight
+    -- Apply Choreo.TypedC.next_step_eff and rule out the third case since ē = ∅.
+  have h := Choreo.TypedC.next_step_eff F D hWFF hWFD (by simp) Θ M τ ∅ p hM hp hTight
   rcases h with h1 | h2 | ⟨_, eff, _, _, hEffMem, _, _⟩ | ⟨_, _, _, hIdx, _, _⟩
   · simp only [List.append_nil] at h1; exact Or.inl h1
   · exact Or.inr h2

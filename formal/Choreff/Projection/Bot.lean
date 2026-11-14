@@ -410,7 +410,7 @@ never `⊥ ⊔ ⊥` (`TypedC.handle_observer_clause`): it is an offer, a legal `
 requiring `merged ≠ ⊥` in `ProjHandlerOutOfScope` loses no typed choreography. -/
 theorem MergeProc.observer_ne_bot (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {Θ : PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ) {m : Choreo.Choreo} {h : Choreo.CHandler}
-    {τ : Choreo.Ty} {ē : List Effect} {p : PName} {E R merged : Proc}
+    {τ : Choreo.Ty} {ē : EffSet} {p : PName} {E R merged : Proc}
     (hT : TypedC F D Θ Γ (.handle m h) τ ē) (hps : p ∉ h.eff.params)
     (hpH : p ∈ pnCHandler Γ h)
     (hE : ProjChoreo F D p (h.contVarTy :: h.effVarTy :: Γ) h.effBody E)

@@ -16,9 +16,8 @@ namespace Choreff.Choreo
 -- ─── Types ────────────────────────────────────────────────────────────────────
 
 inductive Ty : Type where
-  | arrow  : Ty → List PName → List Effect → Ty → Ty  -- T →_p̄^ē T
+  | arrow  : Ty → Finset PName → EffSet → Ty → Ty  -- T →_p̄^ē T (participants p̄ a set)
   | baseat : BaseTy → PName → Ty                       -- α@p
-  deriving Repr
 
 -- ─── Terms (mutually recursive) ──────────────────────────────────────────────
 
@@ -71,7 +70,7 @@ structure CProcDef where
   name   : ProcName
   params : List PName
   ty     : Ty
-  effs   : List Effect
+  effs   : EffSet
   body   : Choreo
 
 -- Effect signature entry: F(q̄) : T₁ → T₂

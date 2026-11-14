@@ -133,13 +133,13 @@ gives the same bound with `k` measured at `tx`, the form `HSlack` uses: the stub
 `p̄`, `pn(T₂) ⊆ p̄` (well-formed signature), and `pn(T)`, which the return clause, of
 type `T`, already mentions. -/
 lemma TkTight.measured_at_tx (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    {h : CHandler} {sig : CEffSig} {qs rs : List PName} {Θ' : PCtx} {t : Ty} {ē : List Effect}
+    {h : CHandler} {sig : CEffSig} {qs : List PName} {rs : Finset PName} {Θ' : PCtx} {t : Ty} {ē : EffSet}
     (hSig : sig ∈ F) (hSigPs : sig.params = qs) (hLen : h.eff.params.length = qs.length)
     (hTk : h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē t)
     (hRet : TypedC F D Θ' (h.retVarTy :: Γ) h.retBody t ē) (hTT : TkTight Γ h) :
     pnTy h.contVarTy ⊆ h.eff.params.toFinset ∪
       pnChoreo (h.effVarTy :: h.effVarTy :: Γ) h.effBody ∪ pnChoreo (h.retVarTy :: Γ) h.retBody := by
-  have hStub : h.contStub = .arrow (substPNamesTy qs h.eff.params sig.retType) h.eff.params [] t := by
+  have hStub : h.contStub = .arrow (substPNamesTy qs h.eff.params sig.retType) h.eff.params.toFinset ∅ t := by
     simp only [CHandler.contStub, hTk]
   have hT2 : pnTy (substPNamesTy qs h.eff.params sig.retType) ⊆ h.eff.params.toFinset :=
     procsub_in_ty qs h.eff.params sig.retType hLen (hSigPs ▸ (hWFF.2 sig hSig).2.2.1)
@@ -155,7 +155,7 @@ lemma TkTight.measured_at_tx (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     rcases this with he' | hs
     · exact Or.inl (Or.inr he')
     · rw [hStub] at hs
-      simp only [pnTy, pnEffSet, List.foldl, Finset.union_empty, Finset.mem_union] at hs
+      simp only [pnTy, pnEffSet_empty, Finset.union_empty, Finset.mem_union] at hs
       rcases hs with (hp | h2) | ht
       · exact Or.inl (Or.inl hp)
       · exact Or.inl (Or.inl (hT2 h2))
@@ -168,7 +168,7 @@ the handler), at least one clause mentions `p`.  So the observer's projection
 `tx` and `tr` (both within `p̄`), and if it occurs in `tk` then [THandle]'s tightness
 premise puts it in a clause. -/
 lemma TypedC.handle_observer_clause (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (hΓ : WFTyCtx Γ) {m : Choreo} {h : CHandler} {τ : Ty} {ē : List Effect} {p : PName}
+    (hΓ : WFTyCtx Γ) {m : Choreo} {h : CHandler} {τ : Ty} {ē : EffSet} {p : PName}
     (hT : TypedC F D Θ Γ (.handle m h) τ ē) (hps : p ∉ h.eff.params)
     (hpH : p ∈ pnCHandler Γ h) :
     p ∈ pnChoreo (h.contVarTy :: h.effVarTy :: Γ) h.effBody ∨

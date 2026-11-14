@@ -17,34 +17,13 @@ def projCtx (Γ : List Choreo.Ty) (p : PName) : Network.TyCtx :=
 
 -- ─── Helper: pnEffSet membership ──────────────────────────────────────────────
 
--- Generalized foldl-union membership.
-private lemma mem_foldl_union_effect {p : PName} {ē : List Effect} {acc : Finset PName} :
-    p ∈ ē.foldl (fun a e => a ∪ e.params.toFinset) acc ↔ p ∈ acc ∨ ∃ e ∈ ē, p ∈ e.params := by
-  induction ē generalizing acc with
-  | nil => simp
-  | cons e es ih =>
-    simp only [List.foldl_cons, ih, Finset.mem_union, List.mem_toFinset, List.mem_cons]
-    constructor
-    · rintro ((h | h) | ⟨e', he', hp⟩)
-      · exact Or.inl h
-      · exact Or.inr ⟨e, Or.inl rfl, h⟩
-      · exact Or.inr ⟨e', Or.inr he', hp⟩
-    · rintro (h | ⟨e', rfl | he', hp⟩)
-      · exact Or.inl (Or.inl h)
-      · exact Or.inl (Or.inr hp)
-      · exact Or.inr ⟨e', he', hp⟩
-
-lemma mem_pnEffSet_iff {p : PName} {ē : List Effect} :
+lemma mem_pnEffSet_iff {p : PName} {ē : EffSet} :
     p ∈ Choreo.pnEffSet ē ↔ ∃ e ∈ ē, p ∈ e.params := by
-  simp only [Choreo.pnEffSet, Choreo.pnEff]
-  rw [mem_foldl_union_effect]
-  simp
+  simp [Choreo.pnEffSet, Choreo.pnEff]
 
-private lemma mem_pnEffSet_iff_network {p : PName} {ē : List Effect} :
+private lemma mem_pnEffSet_iff_network {p : PName} {ē : EffSet} :
     p ∈ Network.pnEffSet ē ↔ ∃ e ∈ ē, p ∈ e.params := by
-  simp only [Network.pnEffSet, Network.pnEff]
-  rw [mem_foldl_union_effect]
-  simp
+  simp [Network.pnEffSet, Network.pnEff]
 
 -- ─── §5.2: Projection never invents participants ─────────────────────────────
 --
@@ -98,7 +77,7 @@ lemma proj_ansCtx_out
 -- an effect set *merely embedded* inside an arbitrary type (e.g. one pulled
 -- opaquely from a term context Γ) from violating it, so this is threaded as
 -- an explicit hypothesis rather than derived from `WFEffSigs`/`WFProcDefs`.
--- private def EffSetNodup (ē : List Effect) : Prop := ∀ e ∈ ē, e.params.Nodup
+-- private def EffSetNodup (ē : EffSet) : Prop := ∀ e ∈ ē, e.params.Nodup
 
 -- If `l.Nodup` and `p` first occurs in `l` at index `i`, `p` cannot occur
 -- again elsewhere in `l`, so erasing index `i` removes `p` entirely.
@@ -139,7 +118,7 @@ private lemma pnEff_projEffect_sub {e e' : Effect} {p : PName}
 
 -- ─── Helper: projEffSet excludes p (Nodup-conditioned) ───────────────────────
 
-lemma pnEffSet_projEffSet_sub {ē : List Effect} {p : PName} (hND : Choreo.EffSetNodup ē) :
+lemma pnEffSet_projEffSet_sub {ē : EffSet} {p : PName} (hND : Choreo.EffSetNodup ē) :
     Network.pnEffSet (projEffSet ē p) ⊆ Choreo.pnEffSet ē \ {p} := by
   intro x hx
   rw [mem_pnEffSet_iff_network] at hx
@@ -166,42 +145,22 @@ lemma projTy_bot_of_not_mem : ∀ {t : Choreo.Ty} {p : PName},
   | arrow t1 ps ē t2 ih1 ih2 =>
     intro p h
     simp only [Choreo.pnTy] at h
-    rw [Finset.mem_union, Finset.mem_union, Finset.mem_union, List.mem_toFinset] at h
+    rw [Finset.mem_union, Finset.mem_union, Finset.mem_union] at h
     simp only [not_or] at h
     obtain ⟨⟨⟨hps, ht1⟩, ht2⟩, hē⟩ := h
-    have hany : ē.any (fun e => p ∈ e.params) = false := by
-      rw [List.any_eq_false]
-      intro e he
-      simp only [decide_eq_true_eq]
-      exact fun hp => hē (mem_pnEffSet_iff.mpr ⟨e, he, hp⟩)
     have hcond : ¬(p ∈ ps ∨ p ∈ Choreo.pnTy t1 ∨ p ∈ Choreo.pnTy t2 ∨
-                   ē.any (fun e => p ∈ e.params) = true) := by
+                   ∃ e ∈ ē, p ∈ e.params) := by
       simp only [not_or]
-      exact ⟨hps, ht1, ht2, by rw [hany]; exact Bool.false_ne_true⟩
+      exact ⟨hps, ht1, ht2, fun ⟨e, he, hp⟩ => hē (mem_pnEffSet_iff.mpr ⟨e, he, hp⟩)⟩
     unfold projTy
     rw [if_neg hcond]
 
--- projEffSet (foldl-based) equals filterMap, making membership/append proofs easier.
--- private lemma projEffSet_eq_filterMap {ē : List Effect} {r : PName} :
---     projEffSet ē r = ē.filterMap (projEffect · r) := by
---   simp only [projEffSet]
---   suffices ∀ acc,
---       ē.foldl (fun a e => match projEffect e r with | some e' => a ++ [e'] | none => a) acc
---       = acc ++ ē.filterMap (projEffect · r) by simpa using this []
---   induction ē with
---   | nil => simp
---   | cons e es ih =>
---     intro acc; simp only [List.foldl_cons, List.filterMap_cons]
---     cases projEffect e r with
---     | none   => simp [ih]
---     | some e' => simp [ih, List.append_assoc]
-
--- Network.EvalCtx.boundHandlers distributes over ++ (it's really a filterMap).
+-- Network.EvalCtx.boundHandlers of an appended frame.
 lemma Network.EvalCtx.boundHandlers_append (l1 : Network.EvalCtx) (f : Network.Frame) :
-    (l1 ++ [f]).boundHandlers = l1.boundHandlers ++ f.boundHandler := by
+    (l1 ++ [f]).boundHandlers = l1.boundHandlers ∪ f.boundHandler := by
   induction l1 with
   | nil => cases f <;> simp [Network.EvalCtx.boundHandlers, Network.Frame.boundHandler]
-  | cons hd tl ih => cases hd <;> simp [Network.EvalCtx.boundHandlers, ih]
+  | cons hd tl ih => cases hd <;> simp [Network.EvalCtx.boundHandlers, ih, Finset.insert_union]
 
 -- shiftFrame doesn't touch the Effect payload of a `.handle` frame, so it
 -- preserves our private boundHandler projection.
@@ -417,11 +376,10 @@ lemma proj_frame {f : Choreo.Frame}
     | handle_in _ _ _ PM nh hps hM hh =>
       exists .handle nh
       simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
-      have hEff' : [nh.eff] = projEffSet [h.eff] r := by
+      have hEff' : {nh.eff} = projEffSet {h.eff} r := by
         cases hh with
         | mk Γ eff tx tk tr effBody retBody neff PeffBody PretBody merged hEffBody hRetBody =>
-          simp [Choreo.CHandler.eff, Network.Handler.eff] at *
-          simp [projEffSet, merged]
+          exact (projEffSet_singleton_of_some merged).symm
       simp [hEff']
       intros N nfN Θ' t ē hTypedN hfNProj
       cases hfNProj with
@@ -439,13 +397,17 @@ lemma proj_frame {f : Choreo.Frame}
       -- the observer does not project the body: `(λ_:⊥. μk. …) ⊥` β-reduces to it
       exists .appR (.lam .bot (Network.shiftProc 0 1 nfM))
       simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
-      have hEff : projEffSet [h.eff] r = [] := by
+      have hEff : projEffSet {h.eff} r = ∅ := by
         have hfind : h.eff.params.findIdx? (· == r) = none :=
           List.findIdx?_eq_none_iff.mpr (fun x hx => by
             simp only [beq_eq_false_iff_ne]
             rintro rfl
             exact hps hx)
-        simp [projEffSet, projEffect, hfind]
+        refine Finset.eq_empty_of_forall_notMem fun e he => ?_
+        obtain ⟨e', he', hp⟩ := mem_projEffSet_iff.mp he
+        rw [Finset.mem_singleton] at he'
+        subst he'
+        simp [projEffect, hfind] at hp
       simp [hEff]
       intros N nfN Θ' t ē hTypedN hfNProj
       cases hfNProj with
@@ -465,13 +427,17 @@ lemma proj_frame {f : Choreo.Frame}
     | handle_bot _ _ _ hps hpn =>
       exists .appR .bot
       simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
-      have hEff : projEffSet [h.eff] r = [] := by
+      have hEff : projEffSet {h.eff} r = ∅ := by
         have hfind : h.eff.params.findIdx? (· == r) = none :=
           List.findIdx?_eq_none_iff.mpr (fun x hx => by
             simp only [beq_eq_false_iff_ne]
             rintro rfl
             exact hps hx)
-        simp [projEffSet, projEffect, hfind]
+        refine Finset.eq_empty_of_forall_notMem fun e he => ?_
+        obtain ⟨e', he', hp⟩ := mem_projEffSet_iff.mp he
+        rw [Finset.mem_singleton] at he'
+        subst he'
+        simp [projEffect, hfind] at hp
       simp [hEff]
       intros N nfN Θ' t ē hTypedN hfNProj
       cases hfNProj with

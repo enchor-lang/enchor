@@ -25,7 +25,7 @@ variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
 /-- The handler's argument and return binders mention only its parameters. -/
 theorem handle_binder_names (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ) {m : Choreo}
-    {h : Choreo.CHandler} {T : Choreo.Ty} {ē : List Effect}
+    {h : Choreo.CHandler} {T : Choreo.Ty} {ē : EffSet}
     (hT : TypedC F D Θ Γ (.handle m h) T ē) :
     pnTy h.effVarTy ⊆ h.eff.params.toFinset ∧ pnTy h.retVarTy ⊆ h.eff.params.toFinset ∧
       pnChoreo Γ m ⊆ h.eff.params.toFinset := by
@@ -42,7 +42,7 @@ with the continuation `k` at its own annotation.  Otherwise it would be slack (`
 tightness would keep it out of `tk`, and then out of the handler altogether. -/
 theorem admin_involved (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ) {m : Choreo}
-    {h : Choreo.CHandler} {T : Choreo.Ty} {ē : List Effect} {r : PName}
+    {h : Choreo.CHandler} {T : Choreo.Ty} {ē : EffSet} {r : PName}
     (hT : TypedC F D Θ Γ (.handle m h) T ē) (hTight : SpineTight r Γ (.handle m h))
     (hpar : r ∉ h.eff.params) (hin : r ∈ pnCHandler Γ h) :
     r ∈ pnChoreo (h.contVarTy :: h.effVarTy :: Γ) h.effBody ∨

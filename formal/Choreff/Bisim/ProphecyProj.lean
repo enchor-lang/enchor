@@ -29,7 +29,7 @@ variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List ProcDe
 abbrev ProjStar (F : List Choreo.CEffSig) (D_n : List ProcDef) (Θ : Choreo.PCtx) (T : Choreo.Ty)
     (N N₁ : Network.Network) : Prop :=
   Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-    (fun r => (projTy T r, projEffSet [] r)) N N₁
+    (fun r => (projTy T r, projEffSet ∅ r)) N N₁
 
 /-- **Prophecy theorem, completeness, for a projection** (`thm:prophecy-completeness`).
 Let `M` be closed, typed and effect-free, and `𝒩 ⇝* ⟦M⟧`.  If `⟦M⟧ →μ 𝒩̃'`, then
@@ -38,7 +38,7 @@ theorem Prophecy.completeness_proj (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WF
     (hDn : IsProjProcDefs F D D_n) (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N N₁ Ñ : Network.Network}
     {lbl : Network.NLabel}
-    (hT : Choreo.TypedC F D Θ [] M T []) (hV : Projection F D M N₁)
+    (hT : Choreo.TypedC F D Θ [] M T ∅) (hV : Projection F D M N₁)
     (hRel : ProjStar F D_n Θ T N N₁)
     (hStep : Network.NetStep (projCEffSigs F) D_n N₁ lbl Ñ) :
     ∃ N₂ N', Network.NetStepSilentStar (projCEffSigs F) D_n N N₂ ∧
@@ -58,7 +58,7 @@ theorem Prophecy.soundness_proj (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFPro
     (hDn : IsProjProcDefs F D D_n) (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N N₁ N' : Network.Network}
     {lbl : Network.NLabel}
-    (hT : Choreo.TypedC F D Θ [] M T []) (hNF : NormalForm F D [] M)
+    (hT : Choreo.TypedC F D Θ [] M T ∅) (hNF : NormalForm F D [] M)
     (hV : Projection F D M N₁) (hRel : ProjStar F D_n Θ T N N₁)
     (hNodup : ∀ p, Prophecy.OfferNodup (N p))
     (hStep : Network.NetStep (projCEffSigs F) D_n N lbl N') :

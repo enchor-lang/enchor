@@ -18,11 +18,19 @@ abbrev PCtx  := Finset PName
 def pnEff : Effect → Finset PName
   | e => e.params.toFinset
 
-def pnEffSet (ē : List Effect) : Finset PName :=
-  ē.foldl (fun acc e => acc ∪ pnEff e) ∅
+def pnEffSet (ē : EffSet) : Finset PName :=
+  ē.biUnion pnEff
+
+@[simp] theorem pnEffSet_empty : pnEffSet ∅ = ∅ := Finset.biUnion_empty
+
+@[simp] theorem pnEffSet_singleton (e : Effect) : pnEffSet {e} = pnEff e :=
+  Finset.singleton_biUnion
+
+theorem pnEffSet_insert (e : Effect) (ē : EffSet) :
+    pnEffSet (insert e ē) = pnEff e ∪ pnEffSet ē := Finset.biUnion_insert
 
 def pnTy : Ty → Finset PName
-  | .arrow t1 ps ē t2 => ps.toFinset ∪ pnTy t1 ∪ pnTy t2 ∪ pnEffSet ē
+  | .arrow t1 ps ē t2 => ps ∪ pnTy t1 ∪ pnTy t2 ∪ pnEffSet ē
   | .baseat _ p        => {p}
 
 -- Process names of the innermost return type (strips arrow layers).
@@ -63,9 +71,9 @@ end
 
 -- ─── Effect subtyping  (ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂) ─────────────────────────────
 
-def EffSetNodup (ē : List Effect) : Prop := ∀ e ∈ ē, e.params.Nodup
+def EffSetNodup (ē : EffSet) : Prop := ∀ e ∈ ē, e.params.Nodup
 
-def EffSet.Sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := pnEffSet e2 ⊆ Θ ∧ e1 ⊆ e2 ∧ EffSetNodup e2
+def EffSet.Sub (Θ : PCtx) (e1 e2 : EffSet) : Prop := pnEffSet e2 ⊆ Θ ∧ e1 ⊆ e2 ∧ EffSetNodup e2
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 
@@ -98,7 +106,7 @@ theorem WFTyCtx.of_append_right {Δ Γ : TyCtx} (h : WFTyCtx (Δ ++ Γ)) : WFTyC
 
 inductive TySub (Θ: PCtx): Ty → Ty → Prop where
   | baseat    (α : BaseTy) (p : PName) : p ∈ Θ → TySub Θ (.baseat α p) (.baseat α p)
-  | arrow (t1 t1' t2 t2' : Ty) (ps ps' : List PName) (e1 e2 : List Effect) :
+  | arrow (t1 t1' t2 t2' : Ty) (ps ps' : Finset PName) (e1 e2 : EffSet) :
       TySub Θ t2 t1 → TySub Θ t1' t2' →
       pnTy (.arrow t1 ps e1 t1') ⊆ pnTy (.arrow t2 ps' e2 t2') →
       pnTy (.arrow t2 ps' e2 t2') ⊆ Θ →
@@ -136,7 +144,7 @@ would make the premise trivial whenever the clause uses `k`; the stub only contr
 clause, whose type it is). -/
 def CHandler.contStub (h : CHandler) : Ty :=
   match h.contVarTy with
-  | .arrow t₂ _ _ t => .arrow t₂ h.eff.params [] t
+  | .arrow t₂ _ _ t => .arrow t₂ h.eff.params.toFinset ∅ t
   | t => t
 
 /-- [THandle]'s pn-tight premise: every process of the continuation annotation `tk` is a
@@ -155,15 +163,15 @@ def TkTight (Γ : TyCtx) (h : CHandler) : Prop :=
 -- TypedH has been inlined into the handle constructor; TypedC is no longer mutually recursive,
 -- so the `induction` tactic works on it directly.
 inductive TypedC (F : List CEffSig) (D : List CProcDef)
-    : PCtx → TyCtx → Choreo → Ty → List Effect → Prop where
+    : PCtx → TyCtx → Choreo → Ty → EffSet → Prop where
 
   -- [TCom]   p, q ∈ Θ
   | com (Θ : PCtx) (Γ : TyCtx) (p q : PName) (α : BaseTy) :
       p ∈ Θ → q ∈ Θ →
-      TypedC F D Θ Γ (.val (.com p q)) (.arrow (.baseat α p) [] [] (.baseat α q)) []
+      TypedC F D Θ Γ (.val (.com p q)) (.arrow (.baseat α p) ∅ ∅ (.baseat α q)) ∅
 
   -- [TSel]   p, q ∈ Θ
-  | sel (Θ : PCtx) (Γ : TyCtx) (p q : PName) (l : BrLabel) (m : Choreo) (t : Ty) (ē : List Effect) :
+  | sel (Θ : PCtx) (Γ : TyCtx) (p q : PName) (l : BrLabel) (m : Choreo) (t : Ty) (ē : EffSet) :
       p ∈ Θ → q ∈ Θ →
       TypedC F D Θ Γ m t ē →
       TypedC F D Θ Γ (.select p q l m) t ē
@@ -172,34 +180,34 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (t : Ty) :
       Γ[x]? = some t →
       pnTy t ⊆ Θ →
-      TypedC F D Θ Γ (.val (.var x)) t []
+      TypedC F D Θ Γ (.val (.var x)) t ∅
 
   -- [TConst]   p ∈ Θ
   | const (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) :
       p ∈ Θ →
-      TypedC F D Θ Γ (.val (.const c p)) (.baseat (constTy c) p) []
+      TypedC F D Θ Γ (.val (.const c p)) (.baseat (constTy c) p) ∅
 
   -- [TAbs]
-  | abs (Θ : PCtx) (Γ : TyCtx) (t t' : Ty) (ps : List PName) (ē : List Effect) (body : Choreo) :
+  | abs (Θ : PCtx) (Γ : TyCtx) (t t' : Ty) (ps : Finset PName) (ē : EffSet) (body : Choreo) :
       TypedC F D (pnTy (.arrow t ps ē t')) (t :: Γ) body t' ē →
       TyEffNodup t →
       pnTy (.arrow t ps ē t') ⊆ Θ →
       -- pn-tight: no participant slack in the annotation (neither in p̄ nor in the latent row)
-      ps.toFinset ∪ pnEffSet ē ⊆ pnTy t ∪ pnChoreo (t :: Γ) body →
-      TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') []
+      ps ∪ pnEffSet ē ⊆ pnTy t ∪ pnChoreo (t :: Γ) body →
+      TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') ∅
 
   -- [TApp]
   --   pn-tight: the function's latent row ē₁ is only required to be contained in the
   --   ambient row ē (algorithmic), instead of being widened to ē by subtyping, which
   --   would add participants to the function's type.
-  | app (Θ : PCtx) (Γ : TyCtx) (v : Val) (m : Choreo) (t t' : Ty) (ps : List PName) (ē₁ ē : List Effect) :
+  | app (Θ : PCtx) (Γ : TyCtx) (v : Val) (m : Choreo) (t t' : Ty) (ps : Finset PName) (ē₁ ē : EffSet) :
       TypedC F D Θ Γ (.val v) (.arrow t ps ē₁ t') ē →
       ē₁ ⊆ ē →
       TypedC F D Θ Γ m t ē →
       TypedC F D Θ Γ (.app v m) t' ē
 
   -- [TIf]
-  | ite (Θ : PCtx) (Γ : TyCtx) (m m1 m2 : Choreo) (p : PName) (t : Ty) (ē : List Effect) :
+  | ite (Θ : PCtx) (Γ : TyCtx) (m m1 m2 : Choreo) (p : PName) (t : Ty) (ē : EffSet) :
       p ∈ Θ →
       TypedC F D Θ Γ m (.baseat "Bool" p) ē →
       TypedC F D Θ Γ m1 t ē →
@@ -207,7 +215,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D Θ Γ (.ite p m m1 m2) t ē
 
   -- [TLet]
-  | letIn (Θ : PCtx) (Γ : TyCtx) (t1 t2 : Ty) (m1 m2 : Choreo) (ē : List Effect) :
+  | letIn (Θ : PCtx) (Γ : TyCtx) (t1 t2 : Ty) (m1 m2 : Choreo) (ē : EffSet) :
       TypedC F D Θ Γ m1 t1 ē →
       TypedC F D Θ (t1 :: Γ) m2 t2 ē →
       TypedC F D Θ Γ (.letIn t1 m1 m2) t2 ē
@@ -216,7 +224,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   --          The premise p̄ ⊆ Θ (also in the paper) requires every process a call names
   --          to be in scope, also those its type does not mention.
   | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)
-         (ps qs : List PName) (t : Ty) (ē : List Effect) (body : Choreo) :
+         (ps qs : List PName) (t : Ty) (ē : EffSet) (body : Choreo) :
       ⟨f, qs, t, ē, body⟩ ∈ D →
       ps.length = qs.length →
       ps.Nodup →
@@ -231,7 +239,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   --   In h.effBody: index 0 = k (type tk), index 1 = x (type t₁)
   --   In h.retBody: index 0 = x (type t₂)
   | handle (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler)
-           (t : Ty) (ē : List Effect) (rs : List PName) (sig : CEffSig) :
+           (t : Ty) (ē : EffSet) (rs : Finset PName) (sig : CEffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
       h.eff.params.length = sig.params.length →
@@ -241,7 +249,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       h.eff.params.toFinset ⊆ pnTy h.contVarTy ∧ pnTy h.contVarTy ⊆ Θ →
       TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
       TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē →
-      TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē) →
+      TypedC F D h.eff.params.toFinset Γ m h.retVarTy (insert h.eff ē) →
       -- pn-tight: no slack in the continuation annotation.
       TkTight Γ h →
       TypedC F D Θ Γ (.handle m h) t ē
@@ -263,18 +271,18 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
   --     ps.Nodup →
   --     t1 = substPNamesTy qs ps sig.argType →
   --     t2 = substPNamesTy qs ps sig.retType →
-  --     TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 [] [eff] t2) []
+  --     TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 [] [eff] t2) ∅
   | raise (Θ : PCtx) (Γ : TyCtx) (sig : CEffSig) (eff : Effect) (v : Val) :
       sig ∈ F →
       sig.name = eff.name →
       sig.params.length = eff.params.length →
       eff.params.Nodup →
       eff.params.toFinset ⊆ Θ →
-      TypedC F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) [] →
-      TypedC F D Θ Γ (.raise eff v) (substPNamesTy sig.params eff.params sig.retType) [eff]
+      TypedC F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) ∅ →
+      TypedC F D Θ Γ (.raise eff v) (substPNamesTy sig.params eff.params sig.retType) {eff}
 
   -- [TSub]  t ≤ t',  ē₁ ≤ ē₂
-  | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : List Effect) :
+  | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : EffSet) :
       TypedC F D Θ Γ m t ē1 →
       TySub Θ t t' →
       EffSet.Sub Θ ē1 ē2 →
@@ -283,7 +291,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
 /-- [THandle] with the signature's parameters named `qs` and the two scope premises
 separate: the shape most proofs build it in. -/
 theorem TypedC.handle_qs {F : List CEffSig} {D : List CProcDef} (Θ : PCtx) (Γ : TyCtx)
-    (m : Choreo) (h : CHandler) (t : Ty) (ē : List Effect) (qs rs : List PName)
+    (m : Choreo) (h : CHandler) (t : Ty) (ē : EffSet) (qs : List PName) (rs : Finset PName)
     (sig : CEffSig) (hSig : sig ∈ F) (hName : sig.name = h.eff.name) (hSigPs : sig.params = qs)
     (hLen : h.eff.params.length = qs.length) (hNodup : h.eff.params.Nodup)
     (hT1 : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
@@ -291,7 +299,7 @@ theorem TypedC.handle_qs {F : List CEffSig} {D : List CProcDef} (Θ : PCtx) (Γ 
     (hIn : h.eff.params.toFinset ⊆ pnTy h.contVarTy) (hTkPn : pnTy h.contVarTy ⊆ Θ)
     (hEff : TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē)
     (hRet : TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē)
-    (hm : TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē))
+    (hm : TypedC F D h.eff.params.toFinset Γ m h.retVarTy (insert h.eff ē))
     (hTT : TkTight Γ h) : TypedC F D Θ Γ (.handle m h) t ē := by
   subst hSigPs
   exact .handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk ⟨hIn, hTkPn⟩ hEff hRet hm hTT

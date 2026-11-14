@@ -13,7 +13,7 @@ lemma steppable_ctx_empty_binders
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (ps : List PName)
     (Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx)
-    (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+    (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet)
     (hEC : TypedEC F D ps.toFinset Γ ctx Θ' τ₁ τ₂ ē₁ ē₂)
     (hSteppable : SteppableAll ps Γ ctx) :
     ctx.boundVariables = [] := by
@@ -66,7 +66,7 @@ lemma steppable_ctx_empty_binders
 -- If val (const c p) is typed at baseat α p, then α = constTy c.
 lemma val_const_basety
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) (α : BaseTy) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) (α : BaseTy) (ē : EffSet)
     (h : TypedC F D Θ Γ (.val (.const c p)) (.baseat α p) ē) :
     α = constTy c := by
   generalize hmv : (Choreo.val (.const c p) : Choreo) = mv at h
@@ -97,8 +97,8 @@ premises are those of `TypedC.handle` together with the `ChoreoRed.handle`
 side conditions. -/
 lemma TypedC.handle_continuation
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
-    {Θ : PCtx} {ctx : EvalCtx} {h : CHandler} {v : Val} {t : Ty} {ē : List Effect}
-    {qs rs : List PName} {sig sig' : CEffSig}
+    {Θ : PCtx} {ctx : EvalCtx} {h : CHandler} {v : Val} {t : Ty} {ē : EffSet}
+    {qs : List PName} {rs : Finset PName} {sig sig' : CEffSig}
     (hSigT : sig ∈ F) (hName : sig.name = h.eff.name) (hSigPs : sig.params = qs)
     (hLen : h.eff.params.length = qs.length) (hNodup : h.eff.params.Nodup)
     (hT1 : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
@@ -107,7 +107,7 @@ lemma TypedC.handle_continuation
     (hEff : TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē)
     (hRet : TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē)
     (hm : TypedC F D h.eff.params.toFinset Γ (ctx.fill (.raise h.eff v)) h.retVarTy
-      (h.eff :: ē))
+      (insert h.eff ē))
     (hTT : TkTight Γ h)
     (hSig : sig' ∈ F) (hSigName : sig'.name = h.eff.name)
     (hStep : SteppableAll h.eff.params Γ ctx) :
@@ -115,8 +115,8 @@ lemma TypedC.handle_continuation
     TypedC F D Θ Γ
       (.val (.lam (substPNamesTy sig'.params h.eff.params sig'.retType)
         (((shiftEvalCtx 0 1 ctx).fill (.val (.var ctx.boundVariables.length))).handle
-          (shiftCHandler 0 1 h)))) h.contVarTy [] ∧
-    TypedC F D Θ Γ (.val v) h.effVarTy [] := by
+          (shiftCHandler 0 1 h)))) h.contVarTy ∅ ∧
+    TypedC F D Θ Γ (.val v) h.effVarTy ∅ := by
   obtain ⟨Θ', τ', ē', hCtx, hHole, hBv⟩ := TypedC.decompose_fill hWFF hWFD hΓ hm
   have hWFTys : WFTyCtx (ctx.boundVariables ++ Γ) := by
     intro t ht
@@ -176,19 +176,19 @@ lemma TypedC.handle_continuation
   have hy :=
     TypedC.sub _ _ _ (substPNamesTy qs h.eff.params sig.retType) (substPNamesTy qs h.eff.params sig.retType) _ ē'
     (TypedC.var (D := D) (F := F) Θ' (ctx.boundVariables ++ (substPNamesTy qs h.eff.params sig.retType) :: Γ) ctx.boundVariables.length _ (by simp) hPnT2)
-    (TySub.refl _ hPnT2 (TyEffNodup.substPNames qs h.eff.params _ hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2)) ⟨hPnē', List.nil_subset _, hWFretBody.2⟩
+    (TySub.refl _ hPnT2 (TyEffNodup.substPNames qs h.eff.params _ hNodup hLen hWFF'.2.2.1 hWFF'.2.2.2.2)) ⟨hPnē', EffSet.empty_subset _, hWFretBody.2⟩
 
   have hCtxPn := pn_in_pctx_context F D hWFF hWFD _ _ _ _ _ _ _ _ hCtx
-  have hCtx' : TypedEC F D h.eff.params.toFinset ((substPNamesTy qs h.eff.params sig.retType) :: Γ) (shiftEvalCtx 0 1 ctx) Θ' (substPNamesTy qs h.eff.params sig.retType) h.retVarTy ē' (h.eff :: ē) := by
+  have hCtx' : TypedEC F D h.eff.params.toFinset ((substPNamesTy qs h.eff.params sig.retType) :: Γ) (shiftEvalCtx 0 1 ctx) Θ' (substPNamesTy qs h.eff.params sig.retType) h.retVarTy ē' (insert h.eff ē) := by
     have hΘ'Θ := context_pctx_monotone F D _ _ _ _ _ _ _ _ hCtx
-    have hCtxSub := TypedEC.sub _ _ ctx _ _ _ _ _ ē' (h.eff :: ē) ē' (h.eff :: ē)
+    have hCtxSub := TypedEC.sub _ _ ctx _ _ _ _ _ ē' (insert h.eff ē) ē' (insert h.eff ē)
       hPnT2
       hCtxPn.2.1
       (TySub.mono (Finset.Subset.trans (TySub.pnTy_right_subset hT2Sub) hΘ'Θ)
         (TySub.self_ctx hT2Sub))
       (TySub.refl _ (TypedC.pn_subset_pctx hWFF hWFD hm).2.1 hWFm.1)
-      ⟨Finset.Subset.trans hPnē' hΘ'Θ, List.Subset.refl _, hWFretBody.2⟩
-      ⟨hCtxPn.2.2.2, List.Subset.refl _, hWFm.2⟩
+      ⟨Finset.Subset.trans hPnē' hΘ'Θ, EffSet.subset_refl _, hWFretBody.2⟩
+      ⟨hCtxPn.2.2.2, EffSet.subset_refl _, hWFm.2⟩
       hCtx
 
     exact TypedEC.weaken F D _ _ [substPNamesTy qs h.eff.params sig.retType] ctx _ _ _ _ _ hCtxSub
@@ -247,9 +247,9 @@ lemma TypedC.handle_continuation
   -- Θ ; Γ ⊢ λ T₂[qs/h.eff.params] . handle (ctx.fill (var ctx.depth)) h : T₂[qs/h.eff.params] → t | []
   have hk : TypedC F D Θ Γ
     (Choreo.val (Val.lam (substPNamesTy qs h.eff.params sig.retType) (((shiftEvalCtx 0 1 ctx).fill (Choreo.val (Val.var (ctx.boundVariables.length)))).handle (shiftCHandler 0 1 h))))
-    h.contVarTy [] := by
+    h.contVarTy ∅ := by
     -- pn-tight: the continuation's annotation is part of the handler it re-installs.
-    have hTP : rs.toFinset ∪ pnEffSet ē ⊆ pnTy (substPNamesTy qs h.eff.params sig.retType) ∪
+    have hTP : rs ∪ pnEffSet ē ⊆ pnTy (substPNamesTy qs h.eff.params sig.retType) ∪
         pnChoreo (substPNamesTy qs h.eff.params sig.retType :: Γ)
           (((shiftEvalCtx 0 1 ctx).fill (Choreo.val (Val.var (ctx.boundVariables.length)))).handle
             (shiftCHandler 0 1 h)) := by
@@ -266,7 +266,7 @@ lemma TypedC.handle_continuation
 
   -- Θ ; Γ ⊢ v : T₁[qs/h.eff.params] | ē
   -- `hv` already carries the exact argument type and an empty effect set.
-  have hv' : TypedC F D Θ Γ (Choreo.val v) (substPNamesTy qs h.eff.params sig.argType) [] :=
+  have hv' : TypedC F D Θ Γ (Choreo.val v) (substPNamesTy qs h.eff.params sig.argType) ∅ :=
     TypedC.mono_pctx F D Θ' Θ _ _ _ _ hv
       (Finset.Subset.trans (context_pctx_monotone F D _ _ _ _ _ _ _ _ hCtx')
         (Finset.Subset.trans hIn hTkPn))
@@ -279,12 +279,12 @@ lemma TypedC.handle_continuation
 lemma val_bool_const
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (v : Val) (p : PName)
-    (h : TypedC F D Θ [] (.val v) (.baseat "Bool" p) []) :
+    (h : TypedC F D Θ [] (.val v) (.baseat "Bool" p) ∅) :
     ∃ b : Bool, v = .const (.bool b) p := by
   generalize hmv : (.val v : Choreo) = mv at h
   generalize hτ : Ty.baseat "Bool" p = τ at h
   generalize hΓ_lem : ([] : TyCtx) = Γ_lem at h
-  generalize hē_lem : ([] : List Effect) = ē_lem at h
+  generalize hē_lem : (∅ : EffSet) = ē_lem at h
   induction h generalizing v p with
   | const _ _ c p' _ =>
     simp only [Choreo.val.injEq] at hmv
@@ -300,7 +300,7 @@ lemma val_bool_const
     rw [←hΓ_lem] at hLookup; simp at hLookup
   | sub _ _ _ _ _ ē1 _ hInner hTySub hEffSub ih =>
     subst hτ
-    have he1 : ē1 = [] := List.subset_nil.mp (hē_lem ▸ hEffSub.2.1)
+    have he1 : ē1 = ∅ := EffSet.subset_empty_iff.mp (hē_lem ▸ hEffSub.2.1)
     cases hTySub with
     | baseat =>
       exact ih v p hmv rfl hΓ_lem he1.symm
@@ -312,11 +312,11 @@ lemma val_bool_const
 lemma val_bool_const_non_var
     (v : Val) (p : PName)
     (hv : ¬∃ i, v = .var i)
-    (h : TypedC F D Θ Γ (.val v) (.baseat "Bool" p) []) :
+    (h : TypedC F D Θ Γ (.val v) (.baseat "Bool" p) ∅) :
     ∃ b : Bool, v = .const (.bool b) p := by
   generalize hmv : (.val v : Choreo) = mv at h
   generalize hτ : Ty.baseat "Bool" p = τ at h
-  generalize hē_lem : ([] : List Effect) = ē_lem at h
+  generalize hē_lem : (∅ : EffSet) = ē_lem at h
   induction h generalizing v p with
   | const _ _ c p' _ =>
     simp only [Choreo.val.injEq] at hmv
@@ -332,7 +332,7 @@ lemma val_bool_const_non_var
     absurd hv; exists x
   | sub _ _ _ _ _ ē1 _ hInner hTySub hEffSub ih =>
     subst hτ
-    have he1 : ē1 = [] := List.subset_nil.mp (hē_lem ▸ hEffSub.2.1)
+    have he1 : ē1 = ∅ := EffSet.subset_empty_iff.mp (hē_lem ▸ hEffSub.2.1)
     cases hTySub with
     | baseat =>
       exact ih v p hv hmv rfl he1.symm
@@ -345,14 +345,14 @@ lemma val_bool_const_non_var
 -- Proved by generalising term + type + effects before induction so the sub IH fires.
 private lemma val_arrow_inv
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (v : Val) (t t' : Ty) (ps : List PName) (ē : List Effect)
-    (h : TypedC F D Θ Γ (.val v) (.arrow t ps ē t') []) :
+    (Θ : PCtx) (Γ : TyCtx) (v : Val) (t t' : Ty) (ps : Finset PName) (ē : EffSet)
+    (h : TypedC F D Θ Γ (.val v) (.arrow t ps ē t') ∅) :
     (∃ p q α, v = .com p q ∧ t = Ty.baseat α p ∧ t' = Ty.baseat α q) ∨
     (∃ t1 body, v = .lam t1 body) ∨
     (∃ x, v = .var x) := by
   generalize hmv : (.val v : Choreo)          = mv    at h
   generalize hτ  : (Ty.arrow t ps ē t')       = τ_val at h
-  generalize hε  : ([] : List Effect)          = ε_val at h
+  generalize hε  : (∅ : EffSet)          = ε_val at h
   induction h generalizing v t ps ē t' with
   | com _ _ p q α _ _ =>
     simp [Ty.arrow.injEq] at hτ; obtain ⟨rfl, rfl, rfl, rfl⟩ := hτ
@@ -364,7 +364,7 @@ private lemma val_arrow_inv
   | const _ _ _ _ _ => simp at hτ
   | sub _ _ _ _ _ ε1 _ hInner hTySub hEffSub ih =>
     rw [←hε] at hEffSub
-    have hε1 : ε1 = [] := List.subset_nil.mp hEffSub.2.1
+    have hε1 : ε1 = ∅ := EffSet.subset_empty_iff.mp hEffSub.2.1
     subst hε1
     cases hTySub with
     | baseat => simp at hτ
@@ -388,12 +388,12 @@ private lemma val_arrow_inv
 lemma val_baseat_inv
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (v : Val) (α : BaseTy) (p : PName)
-    (h : TypedC F D Θ [] (.val v) (.baseat α p) []) :
+    (h : TypedC F D Θ [] (.val v) (.baseat α p) ∅) :
     ∃ c, v = .const c p := by
   generalize hmv : (.val v : Choreo) = mv    at h
   generalize hΓ  : ([] : TyCtx)     = Γ_lem at h
   generalize hτ  : (Ty.baseat α p)  = τ     at h
-  generalize hε  : ([] : List Effect) = ε   at h
+  generalize hε  : (∅ : EffSet) = ε   at h
   induction h with
   | const _ _ c p' _ =>
     simp only [Choreo.val.injEq] at hmv
@@ -407,7 +407,7 @@ lemma val_baseat_inv
     cases hmv
   | sub _ _ _ _ _ ε1 _ hInner hTySub hEffSub ih =>
     rw [←hε] at hEffSub
-    have hε1 := List.subset_nil.mp hEffSub.2.1
+    have hε1 := EffSet.subset_empty_iff.mp hEffSub.2.1
     subst hε1
     cases hTySub with
     | baseat => exact ih hmv hΓ hτ rfl
@@ -421,17 +421,17 @@ lemma val_baseat_inv
 private lemma val_var_empty
     (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (x : Nat) (τ : Ty)
-    (h : TypedC F D Θ [] (.val (.var x)) τ []) : False := by
+    (h : TypedC F D Θ [] (.val (.var x)) τ ∅) : False := by
   generalize hmv  : (.val (.var x) : Choreo) = mv    at h
   generalize hΓ   : ([] : TyCtx)             = Γ_lem at h
-  generalize hε   : ([] : List Effect)        = ε_val at h
+  generalize hε   : (∅ : EffSet)        = ε_val at h
   induction h with
   | var _ _ x' _ hLookup _ =>
     simp only [Choreo.val.injEq] at hmv
     rw [←hΓ] at hLookup; simp at hLookup
   | sub _ _ _ _ _ ε1 _ hInner _ hEffSub ih =>
     rw [←hε] at hEffSub
-    exact ih hmv hΓ (List.subset_nil.mp hEffSub.2.1).symm
+    exact ih hmv hΓ (EffSet.subset_empty_iff.mp hEffSub.2.1).symm
   | _ => cases hmv
 
 -- TypedC.progress_eff (Progress with Effects)
@@ -445,7 +445,7 @@ either a value, can take a `ChoreoStep`, or is stuck decomposed as
 lemma TypedC.progress_eff
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (M : Choreo) (τ : Ty) (ē : EffSet)
     (hM : TypedC F D Θ [] M τ ē) :
     -- Case 1: M is a value
     (∃ v : Val, M = .val v) ∨
@@ -678,19 +678,19 @@ lemma TypedC.progress_eff
 
 -- TypedC.progress (Progress)
 -- If θ ; [] ⊢ M : τ | [], then either M is a value or M steps.
-/-- Main Choreo-level progress theorem, no ambient effects (`ē = []`):
+/-- Main Choreo-level progress theorem, no ambient effects (`ē = ∅`):
 a well-typed closed choreography is either a value or can take a
 `ChoreoStep`. Specializes `TypedC.progress_eff` by ruling out the stuck-raise
-case, which is impossible when `ē = []`. -/
+case, which is impossible when `ē = ∅`. -/
 theorem TypedC.progress
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (M : Choreo) (τ : Ty)
-    (Θ : PCtx) (hM : TypedC F D Θ [] M τ []) :
+    (Θ : PCtx) (hM : TypedC F D Θ [] M τ ∅) :
     (∃ v : Val, M = .val v) ∨
     (∃ (M' : Choreo) (lbl : EvalLabel), ChoreoStep F D [] M lbl M') := by
-    -- Proof: Apply TypedC.progress_eff and rule out the third case since ē = [].
-  have h := TypedC.progress_eff F D hWFF hWFD Θ M τ [] hM
+    -- Proof: Apply TypedC.progress_eff and rule out the third case since ē = ∅.
+  have h := TypedC.progress_eff F D hWFF hWFD Θ M τ ∅ hM
   rcases h with h1 | h2 | ⟨_, eff, _, hEffMem, _⟩
   · exact Or.inl h1
   · exact Or.inr h2

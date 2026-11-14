@@ -33,7 +33,7 @@ variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List ProcDe
 /-- A step that is not a receive keeps a typed process typed. -/
 theorem nonrecv_result_typed {FSig : List Network.EffSig} {Dn : List ProcDef}
     (hWFFn : Network.WFEffSigs FSig) (hWFDn : Network.WFProcDefs FSig Dn)
-    {Θn : Network.PCtx} {τ : Network.Ty} {ē : List Effect} {Q R : Proc} {μ : Network.PLabel}
+    {Θn : Network.PCtx} {τ : Network.Ty} {ē : EffSet} {Q R : Proc} {μ : Network.PLabel}
     (hQ : TypedN FSig Dn Θn [] Q τ ē) (hStep : Network.ProcStep FSig Dn Q μ R)
     (hμ : ∀ q c, μ ≠ .recvL q c) : TypedN FSig Dn Θn [] R τ ē := by
   -- a process waiting at a receive has no other action
@@ -62,7 +62,7 @@ theorem gbisim_recv_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
     (hLp : N p = Xp)
     (hSend : Network.ProcStep (projCEffSigs F) D_n Xp (.sendL q c) Xp') :
     TypedN (projCEffSigs F) D_n (Θ \ {q}) [] (ctxq.fill (.val (.const c)))
-      (projTy T q) (projEffSet [] q) := by
+      (projTy T q) (projEffSet ∅ q) := by
   have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   have hΓ : Choreo.WFTyCtx [] := by simp
   obtain ⟨Qq, hQq, cq⟩ := hB.rel q
@@ -73,7 +73,7 @@ theorem gbisim_recv_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
   -- the sender's step, pushed to the official projection
   have hXp' := nonrecv_result_typed hWFFn hWFDn hXp hSend (by simp)
   obtain ⟨P₃, hQpStep, -⟩ : ∃ P₃, Network.ProcStep (projCEffSigs F) D_n Qp (.sendL q c) P₃ ∧
-      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) [] (projTy T p) (projEffSet [] p)
+      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {p}) [] (projTy T p) (projEffSet ∅ p)
         Xp' P₃ := by
     rcases Prophecy.proc_soundness hWFFn hWFDn cp hSend hXp' (fun _ _ h => by cases h) with
       ⟨h, -⟩ | h | ⟨_, _, _, _, h, -, -⟩
@@ -166,12 +166,12 @@ theorem gbisim_step_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
     {μ : Network.NLabel}
     (hB : GBisim F D D_n Θ T M N) (hNF : NormalForm F D [] M)
     (hStep : Network.NetStep (projCEffSigs F) D_n N μ N') :
-    ∀ r, TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (N' r) (projTy T r) (projEffSet [] r) := by
+    ∀ r, TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (N' r) (projTy T r) (projEffSet ∅ r) := by
   have hWFDn := proj_wfProcDefs hWFF hWFD hDn
   have hΓ : Choreo.WFTyCtx [] := by simp
   -- every process of `N` is typed: it `⇝*`-reaches a typed projection
   have hTyN : ∀ r,
-      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (N r) (projTy T r) (projEffSet [] r) := by
+      TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (N r) (projTy T r) (projEffSet ∅ r) := by
     intro r
     obtain ⟨Q, hQ, hc⟩ := hB.rel r
     have := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hB.official.1 r Q hQ

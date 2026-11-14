@@ -38,7 +38,7 @@ namespace Network
 def ClosedProc (P : Proc) : Prop := ∀ c n, shiftProc c n P = P
 
 theorem ClosedProc.of_typed_nil {F : List EffSig} {D : List ProcDef}
-    {Θ : PCtx} {P : Proc} {τ : Ty} {ē : List Effect}
+    {Θ : PCtx} {P : Proc} {τ : Ty} {ē : EffSet}
     (h : TypedN F D Θ [] P τ ē) : ClosedProc P :=
   fun c n => TypedN.shift_eq h c n (Nat.zero_le c)
 
@@ -203,7 +203,7 @@ variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : PCtx}
 
 -- A variable typed at `⊥` is bound at `⊥`: its derivation is `var` followed by
 -- `sub`s, and only `⊥` subtypes into `⊥`.
-lemma var_bot_lookup {Γ : TyCtx} {i : Nat} {τ : Ty} {ē : List Effect}
+lemma var_bot_lookup {Γ : TyCtx} {i : Nat} {τ : Ty} {ē : EffSet}
     (h : Network.TypedN FSig D Θ Γ (.val (.var i)) τ ē) (hτ : τ = .bot) :
     Γ[i]? = some .bot := by
   generalize hS : (Proc.val (.var i)) = S at h
@@ -223,7 +223,7 @@ lemma var_bot_lookup {Γ : TyCtx} {i : Nat} {τ : Ty} {ē : List Effect}
 -- replaces a variable.
 theorem prophecyRed_subst
     (hWFD : WFProcDefs FSig D)
-    {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ ē : List Effect}
+    {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ ē : EffSet}
     (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ē₂)
     {R R' : Proc}
     (hStep : ProphecyRed FSig D Θ (Γ₁ ++ τ₂ :: Γ) ē R R') :
@@ -361,9 +361,9 @@ theorem prophecyRed_subst
 -- Substitution preserves context typing.  Mirrors `TypedN.subst_general`
 -- one level up; the `frame` case is `Network.TypedEC.subst`.
 theorem typedDegCtx_subst
-    {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}
+    {Γ₁ Γ : TyCtx} {v : Network.Val} {τ₂ : Ty} {ē₂ : EffSet}
     (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ē₂)
-    {O : Network.Context} {τ₁ τ : Ty} {ē₁ ē : List Effect}
+    {O : Network.Context} {τ₁ τ : Ty} {ē₁ ē : EffSet}
     (hCtx : Network.TypedContext FSig D Θ (Γ₁ ++ τ₂ :: Γ) O τ₁ ē₁ τ ē) :
     Network.TypedContext FSig D Θ (Γ₁ ++ Γ) (O.subst Γ₁.length v) τ₁ ē₁ τ ē := by
   generalize hΓ : Γ₁ ++ τ₂ :: Γ = Γ' at hCtx
@@ -426,7 +426,7 @@ theorem typedDegCtx_subst
         hSig hName hSigPs hLen hNodup hTx hTk (ih (Γ₁ := tk :: tx :: Γ₁) rfl) ?_ ?_
       · exact Network.TypedN.subst_general FSig D Θ (tr :: Γ₁) Γ P_ret v t' τ₂ e' ē₂
           hRet hv
-      · exact Network.TypedN.subst_general FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: e') ē₂
+      · exact Network.TypedN.subst_general FSig D Θ Γ₁ Γ P' v tr τ₂ (insert eff e') ē₂
           hP'T hv
   | handleRet Γ' P' eff tx tk tr P_eff C _ t' _ e' sig hSig hName hLen hNodup hTx hTk hEff _ hP'T ih =>
       generalize hSigPs : sig.params = qs at hLen hTx hTk
@@ -436,7 +436,7 @@ theorem typedDegCtx_subst
         hSig hName hSigPs hLen hNodup hTx hTk ?_ (ih (Γ₁ := tr :: Γ₁) rfl) ?_
       · exact Network.TypedN.subst_general FSig D Θ (tk :: tx :: Γ₁) Γ P_eff v t' τ₂ e' ē₂
           hEff hv
-      · exact Network.TypedN.subst_general FSig D Θ Γ₁ Γ P' v tr τ₂ (eff :: e') ē₂
+      · exact Network.TypedN.subst_general FSig D Θ Γ₁ Γ P' v tr τ₂ (insert eff e') ē₂
           hP'T hv
   | fix Γ' t τ' ē' C _ _ _ hPn ih =>
       subst hΓ

@@ -43,7 +43,7 @@ def StepRetTight (M M' : Choreo) : Prop :=
 theorem proj_retEarly_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
-    {T : Choreo.Ty} {ē : List Effect} {r : PName} {h : Choreo.CHandler} {m : Choreo}
+    {T : Choreo.Ty} {ē : EffSet} {r : PName} {h : Choreo.CHandler} {m : Choreo}
     {Q Q' : Proc}
     (hT : Choreo.TypedC F D Θ Γ (.handle m h) T ē)
     (hCond : ¬ (h.eff.params.toFinset ⊆ pnChoreo Γ m))
@@ -76,27 +76,27 @@ theorem proj_retEarly_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDef
         refine ⟨fun hact => absurd hrm (by simpa using (Finset.mem_sdiff.mp hact).2), fun _ => ?_⟩
         rcases proj_letIn_shape hQ' with ⟨P1, P2, rfl, h1, h2, hp⟩ | ⟨hp, h2⟩
         · rw [ProjChoreo.inj_eq h1 hM, ProjChoreo.inj_eq h2 hRb]
-          have hside : ∃ ē'' : List Effect, ē'' ⊆ projEffSet ē r ∧
+          have hside : ∃ ē'' : EffSet, ē'' ⊆ projEffSet ē r ∧
               (Network.Handler.mk eff' (projTy h.effVarTy r) (projTy h.contVarTy r)
                 bodyEff (projTy h.retVarTy r) bodyRet).eff ∉ ē'' ∧
               Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r) PM
                 (Network.Handler.mk eff' (projTy h.effVarTy r) (projTy h.contVarTy r)
                   bodyEff (projTy h.retVarTy r) bodyRet).retVarTy ē'' := by
-            refine ⟨projEffSet (Choreo.eraseEffSet h.eff (h.eff :: ē0)) r, ?_, ?_, ?_⟩
+            refine ⟨projEffSet (Choreo.eraseEffSet h.eff (insert h.eff ē0)) r, ?_, ?_, ?_⟩
             · -- the erased row is below the ambient one
               intro x hx
               obtain ⟨e, he, hpe⟩ := mem_projEffSet_iff.mp hx
               refine mem_projEffSet_iff.mpr ⟨e, ?_, hpe⟩
               have : e ∈ ē0 := by
-                have h1 := (List.mem_filter.mp he).1
-                refine (List.mem_cons.mp h1).resolve_left ?_
-                have := (List.mem_filter.mp he).2; simpa using this
+                have h1 := (Finset.mem_filter.mp he).1
+                refine (EffSet.mem_insert.mp h1).resolve_left ?_
+                have := (Finset.mem_filter.mp he).2; simpa using this
               exact hSubE.2.1 this
             · -- distinct choreography effects project to distinct local ones
               intro hmem
               obtain ⟨e, he, hpe⟩ := mem_projEffSet_iff.mp hmem
               have hne : e ≠ h.eff := by
-                have := (List.mem_filter.mp he).2; simpa using this
+                have := (Finset.mem_filter.mp he).2; simpa using this
               exact hne (projEffect_injective hpe hEff')
             · -- the body, typed without the handled effect, projects at `r`
               have := proj_type_preservation F D hWFF hWFD hΓ D_n hDn hErased r PM hM
@@ -158,7 +158,7 @@ projection; at every process the two projections are `⇝*`-related. -/
 theorem proj_parts_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
-    {m m' : Choreo} {ps : Finset PName} {T : Choreo.Ty} {ē : List Effect} {r : PName}
+    {m m' : Choreo} {ps : Finset PName} {T : Choreo.Ty} {ē : EffSet} {r : PName}
     {Q Q' : Proc}
     (hT : Choreo.TypedC F D Θ Γ m T ē) (hRed : ChoreoRed F D Γ m (.parts ps) m')
     (hRT : RetTightHole Γ m (.parts ps) m') (hr : r ∈ pnChoreo Γ m)

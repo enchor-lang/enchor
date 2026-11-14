@@ -18,7 +18,7 @@ variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
 /-- (let)  `let x:T = V in M ↦ M[x := V]`. -/
 theorem proj_letVal_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
-    {ty T : Choreo.Ty} {v : Choreo.Val} {m : Choreo} {ē : List Effect} {r : PName}
+    {ty T : Choreo.Ty} {v : Choreo.Val} {m : Choreo} {ē : EffSet} {r : PName}
     {Q Q' : Proc} {Θn : Network.PCtx}
     (hT : Choreo.TypedC F D Θ Γ (.letIn ty (.val v) m) T ē)
     (hQ : ProjChoreo F D r Γ (.letIn ty (.val v) m) Q)
@@ -94,7 +94,7 @@ unfolds to the projected definition at `q̄[i]`, renamed (`proj_substPNames`);
 the body is closed, so its projection does not depend on `Γ`.  A process outside
 `p̄` does not occur in the redex at all. -/
 theorem proj_def_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    {Γ : Choreo.TyCtx} {f : ProcName} {ps qs : List PName} {t : Choreo.Ty} {ē' : List Effect}
+    {Γ : Choreo.TyCtx} {f : ProcName} {ps qs : List PName} {t : Choreo.Ty} {ē' : EffSet}
     {body : Choreo} {r : PName} {Q Q' : Proc} {Θn : Network.PCtx}
     (hD : ⟨f, qs, t, ē', body⟩ ∈ D) (hLen : ps.length = qs.length) (hNodup : ps.Nodup)
     (hr : r ∈ pnChoreo Γ (.call f ps))
@@ -208,7 +208,7 @@ pruned to its return clause. -/
 theorem proj_return_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
-    {h : Choreo.CHandler} {v : Choreo.Val} {T : Choreo.Ty} {ē : List Effect} {r : PName}
+    {h : Choreo.CHandler} {v : Choreo.Val} {T : Choreo.Ty} {ē : EffSet} {r : PName}
     {Q Q' : Proc} {Θn : Network.PCtx}
     (hT : Choreo.TypedC F D Θ Γ (.handle (.val v) h) T ē)
     (hr : r ∈ pnChoreo Γ (.handle (.val v) h))
@@ -274,14 +274,14 @@ theorem proj_handle_cont_in (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDef
     (hΓ : Choreo.WFTyCtx Γ) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {ctx : Choreo.EvalCtx} {h : Choreo.CHandler} {v : Choreo.Val} {retTy : Choreo.Ty}
-    {ē₀ : List Effect} {r : PName} {nh : Network.Handler} {netCtx : Network.EvalCtx}
+    {ē₀ : EffSet} {r : PName} {nh : Network.Handler} {netCtx : Network.EvalCtx}
     {e' : Effect} {w : Network.Val} {annot : Ty} {Θn : Network.PCtx}
     (hbv : ctx.boundVariables = [])
     (hm : Choreo.TypedC F D h.eff.params.toFinset Γ (ctx.fill (.raise h.eff v)) h.retVarTy
-      (h.eff :: ē₀))
+      (insert h.eff ē₀))
     (hk : Choreo.TypedC F D Θ Γ (.val (.lam retTy
       (.handle ((Choreo.shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
-        (Choreo.shiftCHandler 0 1 h)))) h.contVarTy [])
+        (Choreo.shiftCHandler 0 1 h)))) h.contVarTy ∅)
     (hPnRet : pnTy retTy ⊆ h.eff.params.toFinset) (hNdRet : Choreo.TyEffNodup retTy)
     (hStp : Choreo.Steppable r Γ ctx) (hps : r ∈ h.eff.params)
     (hPR : ProjChoreo F D r Γ (ctx.fill (.raise h.eff v))
@@ -413,7 +413,7 @@ theorem proj_handle_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
     {sig : Choreo.CEffSig} {ctx : Choreo.EvalCtx} {h : Choreo.CHandler} {v : Choreo.Val}
-    {T : Choreo.Ty} {ē : List Effect} {r : PName} {Q Q' : Proc}
+    {T : Choreo.Ty} {ē : EffSet} {r : PName} {Q Q' : Proc}
     (hT : Choreo.TypedC F D Θ Γ (.handle (ctx.fill (.raise h.eff v)) h) T ē)
     (hStep : Choreo.SteppableAll h.eff.params Γ ctx) (hSig : sig ∈ F)
     (hName : sig.name = h.eff.name) (hNB : h.eff ∉ ctx.boundHandlers)
@@ -536,7 +536,7 @@ theorem proj_handle_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
       simp only [projCtx, List.map_cons,
         projTy_bot_of_not_mem (fun hx => hps (List.mem_toFinset.mp (hPnArg hx)))] at hEty'
       have hZty := Network.TypedN.subst_general _ _ _ [projTy h.contVarTy r]
-        (projCtx Γ r) bodyEff .bot _ .bot _ [] (by simpa [projCtx] using hEty')
+        (projCtx Γ r) bodyEff .bot _ .bot _ ∅ (by simpa [projCtx] using hEty')
         (TypedN.bot _ _)
       simp only [List.singleton_append, List.length_singleton] at hZty
       have hKty := hkT _ hkv

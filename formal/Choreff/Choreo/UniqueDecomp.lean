@@ -490,7 +490,7 @@ private lemma raise_frame_direct_absurd {F : List CEffSig} {D : List CProcDef} {
       exact choreoRed_letIn_step_false hRed hp (fun _ => raise_ctx_not_val)
   | handle H' =>
     have hHNe : H.eff ≠ H'.eff := by
-      simp only [EvalCtx.boundHandlers, List.mem_append, List.mem_singleton, not_or] at hNotBound
+      simp only [EvalCtx.boundHandlers, Finset.mem_union, Finset.mem_singleton, not_or] at hNotBound
       exact hNotBound.2
     -- as in the appL case, generalize the hole so the structural RedexAt indices unify
     simp only [Frame.fill] at hRed2p
@@ -555,7 +555,7 @@ private lemma raise_vs_ctx0_absurd
     have hNotBound' : H.eff ∉ ctx0'.boundHandlers := by
       cases f with
       | handle Hf =>
-        simp only [EvalCtx.boundHandlers, List.mem_append, List.mem_singleton, not_or] at hNotBound
+        simp only [EvalCtx.boundHandlers, Finset.mem_union, Finset.mem_singleton, not_or] at hNotBound
         exact hNotBound.1
       | _ => simpa only [EvalCtx.boundHandlers] using hNotBound
     cases rest2 with

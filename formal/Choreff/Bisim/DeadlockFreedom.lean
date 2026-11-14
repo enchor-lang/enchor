@@ -39,7 +39,7 @@ open Network
 (`projection_completeness_typed` without its `.norm` alternative). -/
 theorem successor_nf (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M M' : Choreo.Choreo}
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M M' : Choreo.Choreo}
     {μ : Choreo.EvalLabel}
     (hM : GOfficial F D Θ T ē M) (hNF : NormalForm F D [] M)
     (hStep : Choreo.ChoreoStep F D [] M μ M') :
@@ -129,7 +129,7 @@ theorem weak_bisim_sound (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F
 
 /-- **Start**: the projection of a typed choreography is related to it. -/
 theorem grelNd_init (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo.Choreo} {N : Network.Network}
-    (hT : TypedC F D Θ [] M T []) (hN : Projection F D M N) :
+    (hT : TypedC F D Θ [] M T ∅) (hN : Projection F D M N) :
     GRelNd F D D_n Θ T M N :=
   ⟨gbisim_init hWFF hWFD hT hN, fun r => Bisim.ProjChoreo.nd (hN r)⟩
 
@@ -152,7 +152,7 @@ steps too: `successor_nf` and prophecy completeness). -/
 theorem deadlock_freedom (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {T : Choreo.Ty} {M₀ : Choreo.Choreo} {N₀ N : Network.Network}
-    (hT : TypedC F D Θ [] M₀ T []) (hN₀ : Projection F D M₀ N₀)
+    (hT : TypedC F D Θ [] M₀ T ∅) (hN₀ : Projection F D M₀ N₀)
     (hReach : Relation.ReflTransGen (Bisim.NStep (projCEffSigs F) D_n) N₀ N)
     (hStuck : ∀ N', ¬ Bisim.NStep (projCEffSigs F) D_n N N') : Bisim.AllVal N := by
   have hWFDn := proj_wfProcDefs hWFF hWFD hDn

@@ -18,7 +18,7 @@ variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.P
 single parallel step AFTER the real step, where it never needs pushing again —
 that is why this induction terminates where the naive one does not. -/
 theorem ParIntStar.push (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {τ : Ty} {ē : List Effect} {S P₁ : Proc}
+    {τ : Ty} {ē : EffSet} {S P₁ : Proc}
     (h : ParIntStar FSig D Θ [] τ ē S P₁) :
     ∀ {μ : Network.PLabel} {P₂ : Proc}, Network.ProcStep FSig D P₁ μ P₂ →
       TypedN FSig D Θ [] P₂ τ ē →
@@ -46,7 +46,7 @@ process that `⇝*`-reduces to `P₂`.
 The typing premise on `P₂` is Gap 1: after a `recv` step it does not follow
 from `P₁`'s typing, since `recv p : ⊥ → τ` for any τ. -/
 theorem proc_completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {τ : Ty} {ē : List Effect} {P P₁ P₂ : Proc} {μ : Network.PLabel}
+    {τ : Ty} {ē : EffSet} {P P₁ P₂ : Proc} {μ : Network.PLabel}
     (hChain : ProphecyProcRedStar FSig D Θ [] τ ē P P₁)
     (hStep : Network.ProcStep FSig D P₁ μ P₂)
     (hP₂ : TypedN FSig D Θ [] P₂ τ ē) :
@@ -66,7 +66,7 @@ theorem proc_completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 
 def NetProphecyStar (FSig : List Network.EffSig) (D : List Network.ProcDef)
     (Θn : PName → Network.PCtx)
-    (T : PName → Ty × List Effect) (N N' : Network.Network) : Prop :=
+    (T : PName → Ty × EffSet) (N N' : Network.Network) : Prop :=
   ∀ p, ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 (N p) (N' p)
 
 theorem NetStepSilent_Star.trans {N₁ N₂ N₃ : Network.Network}
@@ -136,7 +136,7 @@ theorem ProcRed.labelled_leaf {X X' : Proc} {μ : Network.PLabel} (hμ : μ ≠ 
 
 theorem completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Θn : PName → Network.PCtx}
-    {T : PName → Ty × List Effect} {N N₁ Ñ : Network.Network} {lbl : Network.NLabel}
+    {T : PName → Ty × EffSet} {N N₁ Ñ : Network.Network} {lbl : Network.NLabel}
     (hRel : NetProphecyStar FSig D Θn T N N₁)
     (hStep : Network.NetStep FSig D N₁ lbl Ñ)
     (hTy : ∀ p, TypedN FSig D (Θn p) [] (Ñ p) (T p).1 (T p).2) :
@@ -237,7 +237,7 @@ theorem completeness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 -- one is an equality.
 
 theorem ProphecyProcRedStar.source_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
     (h : ProphecyProcRedStar FSig D Θ Γ τ ē P P') (hP' : TypedN FSig D Θ Γ P' τ ē) :
     TypedN FSig D Θ Γ P τ ē := by
   cases h with
@@ -247,7 +247,7 @@ theorem ProphecyProcRedStar.source_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcD
       | step R R' O τ₁ ē₁ hCtx hR _ => exact Network.TypedContext.fill_typed hWFF hWFD hCtx R hR
 
 theorem NetProphecyStar.typed_of_target (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Θn : PName → Network.PCtx} {T : PName → Ty × List Effect} {N N' : Network.Network}
+    {Θn : PName → Network.PCtx} {T : PName → Ty × EffSet} {N N' : Network.Network}
     (h : NetProphecyStar FSig D Θn T N N')
     (hTy : ∀ p, TypedN FSig D (Θn p) [] (N' p) (T p).1 (T p).2) :
     ∀ p, TypedN FSig D (Θn p) [] (N p) (T p).1 (T p).2 :=

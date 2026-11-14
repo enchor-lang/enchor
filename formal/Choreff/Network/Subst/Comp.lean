@@ -97,7 +97,7 @@ theorem EvalCtx.boundHandlers_substEvalCtx (i : Nat) (v : Val) (ctx : EvalCtx) :
         simp [substEvalCtx, EvalCtx.boundHandlers, Frame.subst, Handler.eff] at ih ⊢ <;>
         first
           | exact ih
-          | (cases ‹Handler›; simp [substHandler]; exact ih)
+          | (cases ‹Handler›; simp [substHandler]; rw [ih])
 
 -- ─── The de Bruijn substitution lemma ────────────────────────────────────────
 --

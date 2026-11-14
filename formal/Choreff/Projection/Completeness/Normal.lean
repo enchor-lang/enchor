@@ -11,7 +11,7 @@ open Prophecy (ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 -- A silent `ProcRed` under a network evaluation context is a prophecy step:
 -- `compute` at the hole, then one `ProphecyProcRed.under` per frame.
 theorem prophecy_of_procRed_under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D) :
-    ∀ (ctx : Network.EvalCtx) {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {R R' : Proc},
+    ∀ (ctx : Network.EvalCtx) {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {R R' : Proc},
       TypedN FSig D Θ Γ (ctx.fill R) τ ē →
       Network.ProcRed FSig D R .silent R' →
       ProphecyProcRed FSig D Θ Γ τ ē (ctx.fill R) (ctx.fill R') := by
@@ -32,7 +32,7 @@ theorem prophecy_of_procRed_under (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSi
         (by simpa [Network.Context.tyCtx] using ih hInner hRed)
 
 theorem prophecy_of_silentSteps (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {X Y : Proc}
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {X Y : Proc}
     (hX : TypedN FSig D Θ Γ X τ ē) (h : ProcSilentSteps FSig D X Y) :
     ProphecyProcRedStar FSig D Θ Γ τ ē X Y := by
   induction h with
@@ -52,23 +52,23 @@ theorem prophecy_of_silentSteps (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig 
 lemma effectErase_row_many {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
-    {Θ : Choreo.PCtx} {M : Choreo.Choreo} {τ : Choreo.Ty} {ē : List Effect}
-    (effs : List Effect)
+    {Θ : Choreo.PCtx} {M : Choreo.Choreo} {τ : Choreo.Ty} {ē : EffSet}
+    (effs : EffSet)
     (hPnM : ∀ e ∈ effs, Choreo.pnChoreo Γ M ⊆ e.params.toFinset ∧
       Choreo.pnChoreo Γ M ≠ e.params.toFinset)
     (hM : Choreo.TypedC F D Θ Γ M τ ē) :
-    ∃ ē' : List Effect, ē' ⊆ ē ∧ (∀ e ∈ effs, e ∉ ē') ∧
+    ∃ ē' : EffSet, ē' ⊆ ē ∧ (∀ e ∈ effs, e ∉ ē') ∧
       Choreo.TypedC F D Θ Γ M τ ē' := by
-  induction effs with
-  | nil => exact ⟨ē, List.Subset.refl _, by simp, hM⟩
-  | cons e rest ih =>
+  induction effs using Finset.induction_on with
+  | empty => exact ⟨ē, Finset.Subset.refl _, by simp, hM⟩
+  | @insert e rest _ ih =>
       obtain ⟨ē', hsub, hnotin, hT⟩ := ih (fun x hx => hPnM x (by simp [hx]))
       have hE := Choreo.TypedC.effectErase_row (eff := e) hWFF hWFD hΓ hT (hPnM e (by simp))
       refine ⟨Choreo.eraseEffSet e ē', ?_, ?_, hE⟩
-      · exact fun x hx => hsub (List.mem_of_mem_filter hx)
+      · exact fun x hx => hsub (Finset.mem_of_mem_filter _ hx)
       · intro x hx hmem
-        simp only [Choreo.eraseEffSet, List.mem_filter, decide_eq_true_eq] at hmem
-        rcases List.mem_cons.mp hx with rfl | hx'
+        simp only [Choreo.eraseEffSet, Finset.mem_filter] at hmem
+        rcases EffSet.mem_insert.mp hx with rfl | hx'
         · exact hmem.2 rfl
         · exact hnotin x hx' hmem.1
 
@@ -107,12 +107,12 @@ theorem commute_side_letA
     (hΓ : Choreo.WFTyCtx Γ)
     (hDn : IsProjProcDefs F D D_n)
     {t T : Choreo.Ty} {m1 mbody : Choreo.Choreo} {H : Choreo.CHandler}
-    {ē : List Effect} {nh : Network.Handler} {P1 : Proc}
+    {ē : EffSet} {nh : Network.Handler} {P1 : Proc}
     (hTyped : Choreo.TypedC F D Θ Γ (.handle (.letIn t m1 mbody) H) T ē)
     (hNotHandle : ¬(H.eff.params.toFinset ⊆ pnChoreo Γ m1))
     (hEffH : projEffect H.eff p = some nh.eff)
     (h1 : ProjChoreo F D p Γ m1 P1) :
-    ∃ ē' : List Effect, ē' ⊆ projEffSet ē p ∧ nh.eff ∉ ē' ∧
+    ∃ ē' : EffSet, ē' ⊆ projEffSet ē p ∧ nh.eff ∉ ē' ∧
       Network.TypedN (projCEffSigs F) D_n (Θ \ {p}) (projCtx Γ p) P1 (projTy t p) ē' := by
       -- the participant `q` that `hNotHandle` provides
       simp only [Finset.subset_iff, not_forall] at hNotHandle
@@ -124,27 +124,27 @@ theorem commute_side_letA
       obtain ⟨-, -, hm1, -⟩ := Choreo.TypedC.inv_letIn hWFF hWFD hΓ hBody
       have hPn1 := Choreo.TypedC.pn_subset_pctx hWFF hWFD hm1
       -- every effect of the row sits inside H.eff's participants
-      have hRowSub : ∀ e ∈ H.eff :: ē₀, e.params.toFinset ⊆
+      have hRowSub : ∀ e ∈ insert H.eff ē₀, e.params.toFinset ⊆
           H.eff.params.toFinset := by
         intro e he x hx
         exact hPn1.2.2 ((Choreo.pnEffSet_mem_iff' _ x).mpr ⟨e, he, hx⟩)
-      have hRowNd : ∀ e ∈ H.eff :: ē₀, e.params.Nodup := by
+      have hRowNd : ∀ e ∈ insert H.eff ē₀, e.params.Nodup := by
         intro e he
-        rcases List.mem_cons.mp he with rfl | he'
+        rcases EffSet.mem_insert.mp he with rfl | he'
         · exact hNdH
         · exact hEffSub.2.2 e (hEffSub.2.1 he')
       -- the effects that collide with the handler's local effect
-      set effs := (H.eff :: ē₀).filter
+      set effs := (insert H.eff ē₀).filter
         (fun e => decide (projEffect e p = some nh.eff)) with hEffs
-      have hEffsMem : ∀ e ∈ effs, e ∈ H.eff :: ē₀ ∧
+      have hEffsMem : ∀ e ∈ effs, e ∈ insert H.eff ē₀ ∧
           projEffect e p = some nh.eff := by
         intro e he
-        simpa [hEffs, List.mem_filter] using he
+        simpa [hEffs] using he
       have hSame : ∀ e ∈ effs, e.params.toFinset = H.eff.params.toFinset := by
         intro e he
         obtain ⟨heMem, heProj⟩ := hEffsMem e he
         exact projEffect_params_toFinset_eq (hRowNd e heMem)
-          (hRowNd _ List.mem_cons_self) (hRowSub e heMem) heProj hEffH
+          (hRowNd _ EffSet.mem_insert_self) (hRowSub e heMem) heProj hEffH
       have hqInF : q ∈ H.eff.params.toFinset := hqIn
       obtain ⟨ē₁, hsub₁, hnot₁, hT₁⟩ :=
         effectErase_row_many hWFF hWFD hΓ effs
@@ -153,10 +153,10 @@ theorem commute_side_letA
           hm1
       -- `H.eff` itself is erased, so the surviving row sits in ē₀
       have hHeffEffs : H.eff ∈ effs := by
-        simp [hEffs, List.mem_filter, hEffH]
+        simp [hEffs, hEffH]
       have hsubē : ē₁ ⊆ ē := by
         intro x hx
-        rcases List.mem_cons.mp (hsub₁ hx) with rfl | hx'
+        rcases EffSet.mem_insert.mp (hsub₁ hx) with rfl | hx'
         · exact absurd hx (hnot₁ _ hHeffEffs)
         · exact hEffSub.2.1 hx'
       refine ⟨projEffSet ē₁ p, ?_, ?_, ?_⟩
@@ -166,7 +166,7 @@ theorem commute_side_letA
       · intro hx
         obtain ⟨e, he, hpe⟩ := mem_projEffSet_iff.mp hx
         refine hnot₁ e ?_ he
-        simp [hEffs, List.mem_filter, hpe, hsub₁ he]
+        simp [hEffs, hpe, hsub₁ he]
       · refine Network.TypedN.mono_pctx _ _ _ _ _ _ _ _
           (proj_type_preservation F D hWFF hWFD hΓ D_n hDn hT₁ p _ h1) ?_
         intro x hx
@@ -542,7 +542,7 @@ theorem projection_normal_step (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProc
                     have hP1ty' : Network.TypedN (projCEffSigs F) D_n (Θ \ {p})
                         (projCtx Γ p) P1' (projTy t p) (projEffSet ē p) :=
                       .sub _ _ _ _ _ _ _ hP1ty hDom
-                        ⟨List.Subset.refl _,
+                        ⟨EffSet.subset_refl _,
                           (Network.TypedN.pn_subset_pctx _ _ hWFFn hWFDn _ _ _ _ _ hPty).2⟩
                     have hPnArrow : Network.pnTy
                         (.arrow (projTy t p) (projEffSet ē p) (projTy T p)) ⊆ Θ \ {p} := by
@@ -635,14 +635,14 @@ theorem proj_ctx_lift_star_of_holeTyped
     {p : PName} {D_n : List ProcDef}
     (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
-    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
+    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : EffSet}
       {m0 m0' : Choreo} {P P' : Proc},
       (Choreo.WFTyCtx Γ) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
       Choreo.HoleTyped F D (ctx.boundVariables ++ Γ) m0 m0' →
       True →  -- (was `StepOK`: only ever used for typing; see `ChoreoRed.preservation_fill`)
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
-      (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
+      (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Proc},
         (Choreo.WFTyCtx (ctx.boundVariables ++ Γ)) →
         Choreo.TypedC F D Θ' (ctx.boundVariables ++ Γ) m0 T' ē' →
         ProjChoreo F D p (ctx.boundVariables ++ Γ) m0 Q →
@@ -726,14 +726,14 @@ theorem proj_ctx_lift_star
     {p : PName} {D_n : List ProcDef}
     (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
-    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
+    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : EffSet}
       {m0 m0' : Choreo} {P P' : Proc} {lbl : Choreo.CLabel},
       (Choreo.WFTyCtx Γ) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
       ChoreoRed F D (ctx.boundVariables ++ Γ) m0 lbl m0' →
       True →  -- (was `StepOK`: only ever used for typing; see `ChoreoRed.preservation_fill`)
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
-      (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
+      (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Proc},
         (Choreo.WFTyCtx (ctx.boundVariables ++ Γ)) →
         Choreo.TypedC F D Θ' (ctx.boundVariables ++ Γ) m0 T' ē' →
         ProjChoreo F D p (ctx.boundVariables ++ Γ) m0 Q →
@@ -755,7 +755,7 @@ theorem projection_normal_ctx
     {p : PName} {D_n : List ProcDef}
     (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
-    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
+    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : EffSet}
       {m0 m0' : Choreo} {P P' : Proc},
       (Choreo.WFTyCtx Γ) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →

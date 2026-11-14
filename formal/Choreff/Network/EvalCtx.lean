@@ -11,7 +11,7 @@ namespace Choreff.Network
 
 -- Inversion for `⊕_p l P` (the `TypedN.inv_offer` of `select`).
 lemma TypedN.inv_choose {F : List EffSig} {D : List ProcDef}
-    (Θ : PCtx) (Γ : TyCtx) (p : PName) (l : BrLabel) (P : Proc) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (p : PName) (l : BrLabel) (P : Proc) (τ : Ty) (ē : EffSet)
     (hM : TypedN F D Θ Γ (.select p l P) τ ē) :
     p ∈ Θ ∧ TypedN F D Θ Γ P τ ē := by
   generalize h : (Proc.select p l P) = M at hM
@@ -30,7 +30,7 @@ lemma TypedN.inv_choose {F : List EffSig} {D : List ProcDef}
 -- Used both by `prophecyRed_preservation`'s `commute` case and (for the
 -- unhandled-raise argument) by `raise_prophecy_converse`.
 lemma TypedEC.effSet {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCtx}
-    {ctx : EvalCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    {ctx : EvalCtx} {τ₁ τ₂ : Ty} {ē₁ ē₂ : EffSet}
     (h : TypedEC F D Θ Γ ctx τ₁ τ₂ ē₁ ē₂) :
     ∀ e ∈ ē₁, e ∈ ē₂ ∨ e ∈ ctx.boundHandlers := by
   induction h with
@@ -62,7 +62,7 @@ lemma TypedEC.effSet {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCt
       · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
   | handle rest hd _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
       intro e he
-      rcases List.mem_cons.mp he with rfl | he'
+      rcases EffSet.mem_insert.mp he with rfl | he'
       · exact Or.inr (by simp [EvalCtx.boundHandlers])
       · rcases ih e he' with h1 | h2
         · exact Or.inl h1
@@ -70,7 +70,7 @@ lemma TypedEC.effSet {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCt
   | raise rest _ _ _ _ eff _ _ _ _ _ _ ih =>
       -- the frame only adds `eff` going outward
       intro e he
-      rcases ih e (List.mem_cons_of_mem _ he) with h1 | h2
+      rcases ih e (EffSet.mem_insert_of_mem he) with h1 | h2
       · exact Or.inl h1
       · exact Or.inr (by simpa [EvalCtx.boundHandlers] using h2)
   | sub ctx' _ _ _ _ _ _ _ _ hT1 hT2 hE1 hE2 _ ih =>
@@ -83,7 +83,7 @@ lemma TypedEC.effSet {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCt
 -- (`TypedEC.weaken` only covers the outermost prefix, but a
 -- `Network.Context` grows the context under its binders).
 lemma TypedEC.weaken_general {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
-    (Γ₁ Δ Γ : TyCtx) {ctx : EvalCtx} {τ1 τ2 : Ty} {ē1 ē2 : List Effect}
+    (Γ₁ Δ Γ : TyCtx) {ctx : EvalCtx} {τ1 τ2 : Ty} {ē1 ē2 : EffSet}
     (h : TypedEC F D Θ (Γ₁ ++ Γ) ctx τ1 τ2 ē1 ē2) :
     TypedEC F D Θ (Γ₁ ++ Δ ++ Γ) (shiftEvalCtx Γ₁.length Δ.length ctx) τ1 τ2 ē1 ē2 := by
   generalize hΓ : Γ₁ ++ Γ = Γ' at h
@@ -99,7 +99,7 @@ lemma TypedEC.weaken_general {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
   | appR rest w τ2' τ3 τr ē ēr hV hRest ih =>
       subst hΓ
       refine .appR _ _ τ2' τ3 τr ē ēr ?_ (ih Γ₁ rfl)
-      have := TypedN.weaken_general F D Θ Γ Δ Γ₁ (.val w) (.arrow τ2' ē τ3) [] hV
+      have := TypedN.weaken_general F D Θ Γ Δ Γ₁ (.val w) (.arrow τ2' ē τ3) ∅ hV
       simpa [shiftProc] using this
   | appLBot rest P2 τr ē ēr hP2 hRest ih =>
       subst hΓ
@@ -108,7 +108,7 @@ lemma TypedEC.weaken_general {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
   | appRBot rest w τr ē ēr hV hRest ih =>
       subst hΓ
       refine .appRBot _ _ τr ē ēr ?_ (ih Γ₁ rfl)
-      have := TypedN.weaken_general F D Θ Γ Δ Γ₁ (.val w) .bot [] hV
+      have := TypedN.weaken_general F D Θ Γ Δ Γ₁ (.val w) .bot ∅ hV
       simpa [shiftProc] using this
   | ite rest Pt Pe τ2' τr ē ēr hPt hPe hRest ih =>
       subst hΓ
@@ -398,9 +398,9 @@ theorem raise_not_redex {F : List EffSig} {D : List ProcDef}
 -- Substitution for `TypedEC` — the `TypedN.subst_general` of evaluation
 -- contexts.
 lemma TypedEC.subst {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
-    {Γ₁ Γ : TyCtx} {v : Val} {τ₂ : Ty} {ē₂ : List Effect}
+    {Γ₁ Γ : TyCtx} {v : Val} {τ₂ : Ty} {ē₂ : EffSet}
     (hv : TypedN F D Θ Γ (.val v) τ₂ ē₂)
-    {ctx : EvalCtx} {τ1 τ2 : Ty} {ē1 ē2 : List Effect}
+    {ctx : EvalCtx} {τ1 τ2 : Ty} {ē1 ē2 : EffSet}
     (h : TypedEC F D Θ (Γ₁ ++ τ₂ :: Γ) ctx τ1 τ2 ē1 ē2) :
     TypedEC F D Θ (Γ₁ ++ Γ) (substEvalCtx Γ₁.length v ctx) τ1 τ2 ē1 ē2 := by
   generalize hΓ : Γ₁ ++ τ₂ :: Γ = Γ' at h
@@ -416,7 +416,7 @@ lemma TypedEC.subst {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
   | appR rest w τ2' τ3 τr ē ēr hV hRest ih =>
       subst hΓ
       refine .appR _ _ τ2' τ3 τr ē ēr ?_ (ih rfl)
-      have := TypedN.subst_general F D Θ Γ₁ Γ (.val w) v (.arrow τ2' ē τ3) τ₂ [] ē₂ hV hv
+      have := TypedN.subst_general F D Θ Γ₁ Γ (.val w) v (.arrow τ2' ē τ3) τ₂ ∅ ē₂ hV hv
       simpa [substProc] using this
   | appLBot rest P2 τr ē ēr hP2 hRest ih =>
       subst hΓ
@@ -425,7 +425,7 @@ lemma TypedEC.subst {F : List EffSig} {D : List ProcDef} {Θ : PCtx}
   | appRBot rest w τr ē ēr hV hRest ih =>
       subst hΓ
       refine .appRBot _ _ τr ē ēr ?_ (ih rfl)
-      have := TypedN.subst_general F D Θ Γ₁ Γ (.val w) v .bot τ₂ [] ē₂ hV hv
+      have := TypedN.subst_general F D Θ Γ₁ Γ (.val w) v .bot τ₂ ∅ ē₂ hV hv
       simpa [substProc] using this
   | ite rest Pt Pe τ2' τr ē ēr hPt hPe hRest ih =>
       subst hΓ

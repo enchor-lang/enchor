@@ -163,7 +163,8 @@ the directory holds its supporting lemmas and the file holds the main theorem.
 - **Term variables**: de Bruijn indices (`Nat`); index 0 = innermost binder.
 - **Process names**: `String` (no binding structure), collected by `pnTy`, `pnChoreo`, `pnVal`,
   `pnCHandler`.  **Process context** `Θ : Finset PName`; **term context** `Γ : List Ty`.
-- **Effect sets**: `List Effect` treated as sets (subtyping = subset);
+- **Effect sets**: `EffSet := Finset Effect` (`Common.lean`; subtyping = subset), written
+  `∅`, `{e}`, `insert e ē`; short lemma names in namespace `EffSet` (`mem_insert`, …);
   `Effect = { name : EffName; params : List PName }`.
 - **Global environments**: `F : List CEffSig` (effect signatures), `D : List CProcDef` /
   `List ProcDef` (procedure definitions), passed as parameters everywhere.

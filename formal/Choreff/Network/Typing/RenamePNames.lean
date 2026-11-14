@@ -49,7 +49,7 @@ private lemma substPName_injOn (qs ps : List PName)
 lemma TypedN.substPNames
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ : Ty) (ē : EffSet)
     (qs ps : List PName) (hLen : ps.length = qs.length) (hPsNodup : ps.Nodup)
     (hΘ : Θ ⊆ qs.toFinset)
     (hP : TypedN F D Θ Γ P τ ē) :
@@ -184,7 +184,8 @@ lemma TypedN.substPNames
         (by simpa only [Handler.contVarTy] using hContTy')
         (by simpa only [Handler.contVarTy, Handler.effVarTy, Handler.effBody] using ihEffBody)
         (by simpa only [Handler.retVarTy, Handler.retBody] using ihRetBody)
-        (by simpa only [Handler.retVarTy] using ihP0)
+        (by simpa only [Handler.retVarTy, Handler.eff, substPNamesEffSet, Finset.image_insert]
+          using ihP0)
   | raise Γ sig eff v ēv hSig hName hLen' hNodup' hPsΘ hv ihv =>
       obtain ⟨_, hArgPn, hRetPn⟩ := hWFF.2 sig hSig
       have hSubQs : ∀ p ∈ eff.params, p ∈ qs.toFinset :=
@@ -207,7 +208,7 @@ lemma TypedN.substPNames
         substPNamesTy_comm qs ps sig.params eff.params hLen'.symm sig.retType hRetPn
       have hv' := ihv
       simp only [substPNamesEffSet, hT1'] at hv'
-      simp only [substPNamesProc, substPNamesEffSet, List.map_cons, hT2']
+      simp only [substPNamesProc, substPNamesEffSet, Finset.image_insert, hT2']
       exact TypedN.raise (F := F) (D := D) _ _ sig (substPNamesEffect qs ps eff)
         (substPNamesProc qs ps v) _ hSig
         (by simp [substPNamesEffect, hName])

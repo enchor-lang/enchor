@@ -64,7 +64,7 @@ theorem EvalCtx.fill_recv_appR {ctx : Network.EvalCtx} {q : PName} {u : Network.
 
 /-- One root prophecy rule keeps a receive in evaluation position. -/
 theorem ProphecyRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc} {q : PName}
+    {Γ : Network.TyCtx} {ē : EffSet} {P P' : Proc} {q : PName}
     (h : ProphecyRed FSig D Θ Γ ē P P') :
     ∀ ctx, P = Network.EvalCtx.fill ctx (recvRedex q) →
       ∃ ctx', P' = Network.EvalCtx.fill ctx' (recvRedex q) := by
@@ -118,7 +118,7 @@ theorem ProphecyRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D
 
 /-- A parallel step keeps a receive in evaluation position. -/
 theorem ParRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc} {q : PName}
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc} {q : PName}
     (h : ParRed FSig D Θ Γ τ ē P P') :
     ∀ ctx, P = Network.EvalCtx.fill ctx (recvRedex q) →
       ∃ ctx', P' = Network.EvalCtx.fill ctx' (recvRedex q) := by
@@ -218,7 +218,7 @@ theorem ParRed.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 
 /-- A whole prophecy chain keeps a receive in evaluation position. -/
 theorem ProphecyProcRedStar.recv_track (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc} {q : PName}
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc} {q : PName}
     (h : ProphecyProcRedStar FSig D Θ Γ τ ē P P') :
     ∀ ctx, P = Network.EvalCtx.fill ctx (recvRedex q) →
       ∃ ctx', P' = Network.EvalCtx.fill ctx' (recvRedex q) := by

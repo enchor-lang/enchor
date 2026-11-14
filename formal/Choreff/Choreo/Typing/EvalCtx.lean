@@ -11,7 +11,7 @@ namespace Choreff.Choreo
 
 lemma context_pctx_monotone
     (F : List CEffSig) (D : List CProcDef)
-    (Θ Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+    (Θ Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet)
     (hCtx : TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē₁ ē₂) :
     Θ' ⊆ Θ := by
   induction hCtx with
@@ -31,7 +31,7 @@ lemma context_pctx_monotone
 lemma pn_in_pctx_context
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+    (Θ Θ' : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet)
     (hCtx : TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē₁ ē₂) :
     pnTy τ₁ ⊆ Θ' ∧ pnEffSet ē₁ ⊆ Θ' ∧ pnTy τ₂ ⊆ Θ ∧ pnEffSet ē₂ ⊆ Θ := by
   induction hCtx with
@@ -93,9 +93,9 @@ lemma TypedEC.fill_typed
       have hWFv := well_typed_tyEffNodup_effSetNodup hWFF hWFD hv hΓ.of_append_right
       have hWFih := well_typed_tyEffNodup_effSetNodup hWFF hWFD (ih hΓ hM) hΓ.of_append_right
       exact TypedC.app (F := F) (D := D) Θ Γ v (rest.fill M) τ₂ τ₃ ps ē₁ ē
-        (TypedC.sub Θ Γ (Choreo.val v) _ _ [] ē hv
+        (TypedC.sub Θ Γ (Choreo.val v) _ _ ∅ ē hv
           (TySub.refl _ hPn.2.1 hWFv.1)
-          ⟨ihPn.2.2, List.nil_subset _, hWFih.2⟩) hē₁ (ih hΓ hM)
+          ⟨ihPn.2.2, EffSet.empty_subset _, hWFih.2⟩) hē₁ (ih hΓ hM)
   | ite Θ Γ rest Θ' p ps mt me τ₁ τ₂ ē ē' hp hRest hmt hme ih =>
       -- ctx.bv = rest.bv
       simp [EvalCtx.boundVariables] at hM
@@ -154,9 +154,9 @@ lemma TypedEC.fill_typed
 lemma TypedC.decompose_fill
     -- (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
-    -- (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
+    -- (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (M : Choreo) (τ : Ty) (ē : EffSet)
     (hM : TypedC F D Θ Γ (ctx.fill M) τ ē) :
-    ∃ (Θ' : PCtx) (τ' : Ty) (ē' : List Effect),
+    ∃ (Θ' : PCtx) (τ' : Ty) (ē' : EffSet),
       TypedEC F D Θ Γ ctx Θ' τ' τ ē' ē ∧
       TypedC F D Θ' (ctx.boundVariables ++ Γ) M τ' ē'
       ∧ WFTyCtx ctx.boundVariables := by
@@ -185,13 +185,13 @@ lemma TypedC.decompose_fill
         obtain ⟨hpΘ, hm, hmt, hme⟩ := TypedC.inv_ite hM
         simp only [EvalCtx.boundVariables]
         obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih hΓ hm
-        exact ⟨Θ', τ', ē', TypedEC.ite Θ Γ rest Θ' p [] mt me τ' τ ē ē' hpΘ hRest hmt hme, hHole⟩
+        exact ⟨Θ', τ', ē', TypedEC.ite Θ Γ rest Θ' p ∅ mt me τ' τ ē ē' hpΘ hRest hmt hme, hHole⟩
       | .letL t m₂ =>
         simp only [EvalCtx.fill, Frame.fill] at hM
         obtain ⟨ht, _, hm1, hm2⟩ := TypedC.inv_letIn hWFF hWFD hΓ hM
         simp only [EvalCtx.boundVariables]
         obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih hΓ hm1
-        exact ⟨Θ', τ', ē', TypedEC.letL Θ Γ rest Θ' m₂ [] t τ' τ ē ē' hRest hm2, hHole⟩
+        exact ⟨Θ', τ', ē', TypedEC.letL Θ Γ rest Θ' m₂ ∅ t τ' τ ē ē' hRest hm2, hHole⟩
       | .handle h =>
         simp only [EvalCtx.fill, Frame.fill] at hM
         obtain ⟨t, ē₀, qs, rs, sig, hSub, hESub,
@@ -218,7 +218,7 @@ lemma TypedC.decompose_fill
           · simp [ht'] at ht; exact hΓ t ht
         have hWFhole := well_typed_tyEffNodup_effSetNodup hWFF hWFD hHole hWFTys
         have hHdlSub := TypedEC.sub _ _ (EvalCtx.frame (Frame.handle h) rest) Θ' τ' t τ' τ ē' ē₀ ē' ē
-          hPnHole.2.1 hPnHole.2.2 (TySub.refl τ' hPnτ'Θ hWFhole.1) hSub ⟨hPnē'Θ, List.Subset.refl _, hWFhole.2⟩ hESub hHdl
+          hPnHole.2.1 hPnHole.2.2 (TySub.refl τ' hPnτ'Θ hWFhole.1) hSub ⟨hPnē'Θ, EffSet.subset_refl _, hWFhole.2⟩ hESub hHdl
         exact ⟨Θ', τ', ē',
           hHdlSub,
           hHole, hBv⟩
@@ -247,7 +247,7 @@ lemma TypedC.decompose_fill
 
 lemma weakening_ctx_pn
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (ctx : EvalCtx) (Θ' : PCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (ctx : EvalCtx) (Θ' : PCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet)
     (h : TypedEC F D Θ (Γ' ++ Γ) ctx Θ' τ₁ τ₂ ē₁ ē₂) :
     EvalCtx.pn (Γ' ++ Γ) ctx = EvalCtx.pn (Γ' ++ Δ ++ Γ) (shiftEvalCtx Γ'.length Δ.length ctx) := by
   generalize hΓ : (Γ' ++ Γ) = Γ'' at h
@@ -302,7 +302,7 @@ lemma weakening_ctx_pn
 
 lemma TypedEC.weaken_general
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (ctx : EvalCtx) (Θ' : PCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (ctx : EvalCtx) (Θ' : PCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet)
     (h : TypedEC F D Θ (Γ' ++ Γ) ctx Θ' τ₁ τ₂ ē₁ ē₂) :
     TypedEC F D Θ (Γ' ++ Δ ++ Γ) (shiftEvalCtx Γ'.length Δ.length ctx) Θ' τ₁ τ₂ ē₁ ē₂ := by
   generalize hΓ : (Γ' ++ Γ) = Γ'' at h
@@ -317,7 +317,7 @@ lemma TypedEC.weaken_general
     rw [←hΓ] at hC
     exact TypedEC.appR Θ (Γ' ++ Δ ++ Γ) _ Θ' _ ps τ₁ τ₂ τ₃ ē₁ ē ē'
       (ihRest Γ' hΓ)
-      (TypedC.weaken_general F D Θ Γ Δ Γ' (.val v) _ [] hC) hē₁
+      (TypedC.weaken_general F D Θ Γ Δ Γ' (.val v) _ ∅ hC) hē₁
   | ite Θ Γ'' rest Θ' p ps mt me τ₁ τ₂ ē ē' hp hEC hmt hme ihRest =>
     rw [←hΓ] at hmt hme
     exact TypedEC.ite Θ (Γ' ++ Δ ++ Γ) _ Θ' p ps _ _ τ₁ τ₂ ē ē' hp
@@ -365,7 +365,7 @@ lemma TypedEC.weaken_general
 
 lemma TypedEC.weaken
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ Γ' : TyCtx) (ctx : EvalCtx) (Θ' : PCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+    (Θ : PCtx) (Γ Γ' : TyCtx) (ctx : EvalCtx) (Θ' : PCtx) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet)
     (h : TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē₁ ē₂) :
     TypedEC F D Θ (Γ' ++ Γ) (shiftEvalCtx 0 Γ'.length ctx) Θ' τ₁ τ₂ ē₁ ē₂ := by
   exact TypedEC.weaken_general F D Θ Γ Γ' [] ctx Θ' τ₁ τ₂ ē₁ ē₂ h

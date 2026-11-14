@@ -113,9 +113,9 @@ variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.P
 -- to reflexively re-type the inner hole; at every call site they come from
 -- `Network.TypedN.pn_subset_pctx` applied to the redex's own typing.
 theorem TypedContext.comp
-    {C2 : Context} {τ₁ : Ty} {ē₁ : List Effect}
+    {C2 : Context} {τ₁ : Ty} {ē₁ : EffSet}
     (hPnτ : Network.pnTy τ₁ ⊆ Θ) (hPnē : Network.pnEffSet ē₁ ⊆ Θ)
-    {Γ : Network.TyCtx} {C1 : Context} {τm τ₂ : Ty} {ēm ē₂ : List Effect}
+    {Γ : Network.TyCtx} {C1 : Context} {τm τ₂ : Ty} {ēm ē₂ : EffSet}
     (h1 : TypedContext FSig D Θ Γ C1 τm ēm τ₂ ē₂) :
     TypedContext FSig D Θ (C1.tyCtx ++ Γ) C2 τ₁ ē₁ τm ēm →
     TypedContext FSig D Θ Γ (C1.comp C2) τ₁ ē₁ τ₂ ē₂ := by
@@ -181,16 +181,16 @@ theorem TypedContext.comp
       -- The outer `sub` only moves the *result* (τb, ēb) ↦ (τb', ēb'); the hole
       -- stays at (τ₁, ē₁), which is why reflexivity is needed there.
       refine .sub Γ _ τ₁ _ τ₁ _ ē₁ _ ē₁ _
-        (Network.TySub.refl Θ τ₁ hPnτ) hT2 ⟨List.Subset.refl _, hPnē⟩ hE2 (ih ?_)
+        (Network.TySub.refl Θ τ₁ hPnτ) hT2 ⟨EffSet.subset_refl _, hPnē⟩ hE2 (ih ?_)
       -- …and `h2` is re-typed from output (τa', ēa') back down to (τa, ēa).
       exact .sub _ _ τ₁ _ τ₁ _ ē₁ _ ē₁ _
-        (Network.TySub.refl Θ τ₁ hPnτ) hT1 ⟨List.Subset.refl _, hPnē⟩ hE1 h2
+        (Network.TySub.refl Θ τ₁ hPnτ) hT1 ⟨EffSet.subset_refl _, hPnē⟩ hE1 h2
 
 -- Plugging a well-typed term into a well-typed context gives a well-typed
 -- whole: the `Context` analogue of `Network.TypedEC.fill_typed`.
 theorem TypedContext.fill_typed
     (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {O : Context} {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect}
+    {Γ : Network.TyCtx} {O : Context} {τ₁ τ₂ : Ty} {ē₁ ē₂ : EffSet}
     (hCtx : TypedContext FSig D Θ Γ O τ₁ ē₁ τ₂ ē₂) :
     ∀ X : Proc, Network.TypedN FSig D Θ (O.tyCtx ++ Γ) X τ₁ ē₁ →
       Network.TypedN FSig D Θ Γ (O.fill X) τ₂ ē₂ := by
@@ -222,8 +222,8 @@ theorem TypedContext.fill_typed
         refine subset_trans ?_ hPn
         simp only [Network.pnTy]
         exact Finset.subset_union_right
-      exact .sub Θ Γ _ _ _ [] e hAbs (Network.TySub.refl Θ _ hPn)
-        ⟨List.nil_subset _, hPnE⟩
+      exact .sub Θ Γ _ _ _ ∅ e hAbs (Network.TySub.refl Θ _ hPn)
+        ⟨EffSet.empty_subset _, hPnE⟩
   | offer Γ p bs as l C _ _ _ _ hp hBrs _ ih =>
       intro X hX
       refine .offer Θ Γ p _ _ _ hp (by simp) ?_
@@ -645,7 +645,7 @@ variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.P
 -- network context: the appendix's ubiquitous "by taking 𝒞 = …" move.
 theorem ProphecyProcRed.under
     (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} (O : Network.Context) {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    {Γ : Network.TyCtx} (O : Network.Context) {τ τ' : Ty} {ē ē' : EffSet} {P P' : Proc}
     (hCtx : Network.TypedContext FSig D Θ Γ O τ ē τ' ē')
     (h : ProphecyProcRed FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
     ProphecyProcRed FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
@@ -664,7 +664,7 @@ theorem ProphecyProcRed.under
 -- Widening the type/effect index of a step, via `Network.TypedContext.sub`.
 theorem ProphecyProcRed.sub
     (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : EffSet} {P P' : Proc}
     (hT : Network.TySub Θ τ τ') (hE : Network.EffSet.Sub Θ ē ē')
     (h : ProphecyProcRed FSig D Θ Γ τ ē P P') :
     ProphecyProcRed FSig D Θ Γ τ' ē' P P' := by
@@ -673,11 +673,11 @@ theorem ProphecyProcRed.sub
       have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ _ R τ₁ ē₁ hR
       refine .step R R' O τ₁ ē₁ ?_ hR hStep
       exact .sub _ O τ₁ τ τ₁ τ' ē₁ ē ē₁ ē'
-        (Network.TySub.refl Θ τ₁ hPn.1) hT ⟨List.Subset.refl _, hPn.2⟩ hE hCtx
+        (Network.TySub.refl Θ τ₁ hPn.1) hT ⟨EffSet.subset_refl _, hPn.2⟩ hE hCtx
 
 theorem ProphecyProcRedStar.sub
     (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : EffSet} {P P' : Proc}
     (hT : Network.TySub Θ τ τ') (hE : Network.EffSet.Sub Θ ē ē')
     (h : ProphecyProcRedStar FSig D Θ Γ τ ē P P') :
     ProphecyProcRedStar FSig D Θ Γ τ' ē' P P' := by
@@ -704,7 +704,7 @@ theorem ProphecyProcRedStar.sub
 -- `botVar` is the only prophecy rule with a value on the left: `compute` needs a
 -- `ProcRed` (and no silent rule reduces a value), `prune` an `offer`, `commute` a
 -- frame fill, and `bottom` an application.  It lands on `⊥`.
-theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : List Effect}
+theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : EffSet}
     {w : Network.Val} {X : Proc} (h : ProphecyRed FSig D Θ Γ ē (.val w) X) :
     (∃ i, w = .var i ∧ Γ[i]? = some .bot) ∧ X = .val .bot := by
   generalize hS : (Proc.val w) = S at h
@@ -728,12 +728,12 @@ theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : List Effect}
 -- (τb, ēb) are exposed with their subtyping, and the caller widens afterwards
 -- with `ProphecyProcRedStar.sub`.
 
-theorem ProphecyProcRedStar.single {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+theorem ProphecyProcRedStar.single {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
     (h : ProphecyProcRed FSig D Θ Γ τ ē P P') :
     ProphecyProcRedStar FSig D Θ Γ τ ē P P' :=
   .trans P P' P' h (.refl P')
 
-theorem ProphecyProcRedStar.append {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
+theorem ProphecyProcRedStar.append {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet}
     {P P' P'' : Proc}
     (h1 : ProphecyProcRedStar FSig D Θ Γ τ ē P P')
     (h2 : ProphecyProcRedStar FSig D Θ Γ τ ē P' P'') :
@@ -744,7 +744,7 @@ theorem ProphecyProcRedStar.append {Γ : Network.TyCtx} {τ : Ty} {ē : List Eff
 
 theorem ProphecyProcRedStar.under
     (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} (O : Network.Context) {τ τ' : Ty} {ē ē' : List Effect} {P P' : Proc}
+    {Γ : Network.TyCtx} (O : Network.Context) {τ τ' : Ty} {ē ē' : EffSet} {P P' : Proc}
     (hCtx : Network.TypedContext FSig D Θ Γ O τ ē τ' ē')
     (h : ProphecyProcRedStar FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
     ProphecyProcRedStar FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
@@ -760,7 +760,7 @@ open Prophecy (ProphecyRed)
 
 variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
 
-theorem Context.fill_val_of_fill_val {Γ : Network.TyCtx} {ē : List Effect}
+theorem Context.fill_val_of_fill_val {Γ : Network.TyCtx} {ē : EffSet}
     {C : Context} {R R' : Proc} {w : Network.Val}
     (hStep : ProphecyRed FSig D Θ Γ ē R R') (hw : C.fill R = .val w) :
     ∃ w' : Network.Val, C.fill R' = .val w' := by

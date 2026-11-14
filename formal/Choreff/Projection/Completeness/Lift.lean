@@ -62,7 +62,7 @@ theorem proj_ctx_lift_step_of_holeTyped
     {p : PName} {D_n : List ProcDef}
     (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
-    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
+    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : EffSet}
       {m0 m0' : Choreo} {P P' : Proc} {μ : Network.PLabel},
       (Choreo.WFTyCtx Γ) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
@@ -70,7 +70,7 @@ theorem proj_ctx_lift_step_of_holeTyped
       True →  -- (was `StepOK`: only ever used for typing; see `ChoreoRed.preservation_fill`)
       Choreo.Steppable p Γ ctx →
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
-      (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
+      (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Proc},
         (Choreo.WFTyCtx (ctx.boundVariables ++ Γ)) →
         Choreo.TypedC F D Θ' (ctx.boundVariables ++ Γ) m0 T' ē' →
         ProjChoreo F D p (ctx.boundVariables ++ Γ) m0 Q →
@@ -162,7 +162,7 @@ theorem proj_ctx_lift_step
     {p : PName} {D_n : List ProcDef}
     (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F)) (ctx : Choreo.EvalCtx) :
-    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
+    ∀ {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : EffSet}
       {m0 m0' : Choreo} {P P' : Proc} {lbl : Choreo.CLabel} {μ : Network.PLabel},
       (Choreo.WFTyCtx Γ) →
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
@@ -170,7 +170,7 @@ theorem proj_ctx_lift_step
       True →  -- (was `StepOK`: only ever used for typing; see `ChoreoRed.preservation_fill`)
       Choreo.Steppable p Γ ctx →
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
-      (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
+      (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Proc},
         (Choreo.WFTyCtx (ctx.boundVariables ++ Γ)) →
         Choreo.TypedC F D Θ' (ctx.boundVariables ++ Γ) m0 T' ē' →
         ProjChoreo F D p (ctx.boundVariables ++ Γ) m0 Q →
@@ -260,7 +260,7 @@ theorem Choreo.Steppable.shift {p : PName} (Δ Γ : Choreo.TyCtx) :
 for any rule that fires at every row). -/
 theorem prophecy_of_rootRed_under {FSig : List Network.EffSig} {D : List ProcDef}
     {Θ : Network.PCtx} (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D) :
-    ∀ (ctx : Network.EvalCtx) {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {R R' : Proc},
+    ∀ (ctx : Network.EvalCtx) {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {R R' : Proc},
       TypedN FSig D Θ Γ (ctx.fill R) τ ē →
       (∀ ē', Prophecy.ProphecyRed FSig D Θ Γ ē' R R') →
       ProphecyProcRed FSig D Θ Γ τ ē (ctx.fill R) (ctx.fill R') := by
@@ -283,17 +283,17 @@ theorem prophecy_of_rootRed_under {FSig : List Network.EffSig} {D : List ProcDef
 /-- `RedStarAt.lam`, for a body chain that only holds under the λ's own binder. -/
 theorem RedStarAt.lam_of {FSig : List Network.EffSig} {D : List ProcDef} {Θ : Network.PCtx}
     (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D) (t : Ty) {X Y : Proc}
-    (h : ∀ (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect), TypedN FSig D Θ (t :: Γ) X τ ē →
+    (h : ∀ (Γ : Network.TyCtx) (τ : Ty) (ē : EffSet), TypedN FSig D Θ (t :: Γ) X τ ē →
       ProphecyProcRedStar FSig D Θ (t :: Γ) τ ē X Y) :
     RedStarAt FSig D Θ (.val (.lam t X)) (.val (.lam t Y)) := by
   intro Γ τ ē hT
   obtain ⟨ē0, τ0, hSub, hX⟩ := Network.TypedN.inv_lam FSig D Θ Γ t X τ ē hT
-  have hCtx : Network.TypedContext FSig D Θ Γ (.lam t .hole) τ0 ē0 (.arrow t ē0 τ0) [] :=
+  have hCtx : Network.TypedContext FSig D Θ Γ (.lam t .hole) τ0 ē0 (.arrow t ē0 τ0) ∅ :=
     .lam Γ t τ0 ē0 .hole τ0 ē0 (.hole _ _ _) (Network.TySub.pn_both Θ hSub).1
   have hU := ProphecyProcRedStar.under hWFF hWFD (.lam t .hole) hCtx
     (by simpa [Network.Context.tyCtx] using h Γ τ0 ē0 hX)
   refine ProphecyProcRedStar.sub hWFF hWFD hSub
-    ⟨List.nil_subset _, (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ τ ē hT).2⟩ ?_
+    ⟨EffSet.empty_subset _, (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ τ ē hT).2⟩ ?_
   simpa [Network.Context.fill] using hU
 
 /-- `sub_prophecy` along a whole chain of values (a prophecy step out of a value
@@ -301,9 +301,9 @@ lands on a value). -/
 theorem sub_prophecy_star {FSig : List Network.EffSig} {D : List ProcDef} {Θ : Network.PCtx}
     (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Γ₁ Γ : Network.TyCtx} {v v' : Network.Val} {τ₂ : Ty}
-    (hv : TypedN FSig D Θ Γ (.val v) τ₂ [])
-    (h : ProphecyProcRedStar FSig D Θ Γ τ₂ [] (.val v) (.val v'))
-    {P : Proc} {τ : Ty} {ē : List Effect}
+    (hv : TypedN FSig D Θ Γ (.val v) τ₂ ∅)
+    (h : ProphecyProcRedStar FSig D Θ Γ τ₂ ∅ (.val v) (.val v'))
+    {P : Proc} {τ : Ty} {ē : EffSet}
     (hP : TypedN FSig D Θ (Γ₁ ++ τ₂ :: Γ) P τ ē) :
     ProphecyProcRedStar FSig D Θ (Γ₁ ++ Γ) τ ē
       (Network.substProc Γ₁.length v P) (Network.substProc Γ₁.length v' P) := by

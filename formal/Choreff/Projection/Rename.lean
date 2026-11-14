@@ -93,7 +93,7 @@ that `projEffect` relies on. -/
 theorem proj_substPNames (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq : qs[i]? = some q) (hr : ps[i]? = some r)
-    {Θ : PCtx} {Γ : Choreo.TyCtx} {M : Choreo.Choreo} {τ : Choreo.Ty} {ē : List Effect}
+    {Θ : PCtx} {Γ : Choreo.TyCtx} {M : Choreo.Choreo} {τ : Choreo.Ty} {ē : EffSet}
     (hT : TypedC F D Θ Γ M τ ē) :
     Θ ⊆ qs.toFinset → (Choreo.WFTyCtx Γ) → (∀ t ∈ Γ, pnTy t ⊆ qs.toFinset) →
     ∀ P, ProjChoreo F D q Γ M P →

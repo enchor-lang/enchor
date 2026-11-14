@@ -15,7 +15,7 @@ namespace Choreff.Network
 -- we need arbitrary cutoffs for closed (Γ = []) terms in ProcRed.shift.)
 lemma TypedN.shift_eq
     {F : List EffSig} {D : List ProcDef}
-    {Θ : PCtx} {Γ : TyCtx} {P : Proc} {τ : Ty} {ē : List Effect}
+    {Θ : PCtx} {Γ : TyCtx} {P : Proc} {τ : Ty} {ē : EffSet}
     (h : TypedN F D Θ Γ P τ ē) :
     ∀ c n, Γ.length ≤ c → shiftProc c n P = P := by
   induction h with

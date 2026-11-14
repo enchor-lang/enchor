@@ -14,7 +14,7 @@ namespace Prophecy
 variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
 
 theorem ParRed.toStrong (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
     (hΓ : Γ = []) (h : ParRed FSig D Θ Γ τ ē P P') :
     StrongPar FSig D Θ Γ τ ē P P' := by
   induction h with
@@ -82,7 +82,7 @@ theorem ParRed.toStrong (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 /-- Inversion into a constant.  A `ParRed` out of a value can only contract at
 the root by `botVar` (`ProphecyRed.from_val`), and that lands on `⊥`, so a
 constant target forces the same constant at the source. -/
-theorem ParRed.val_target_const {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
+theorem ParRed.val_target_const {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet}
     {u : Network.Val} {c : Const}
     (h : ParRed FSig D Θ Γ τ ē (.val u) (.val (.const c))) : u = .const c := by
   generalize hS : (Proc.val u) = S at h
@@ -99,8 +99,8 @@ theorem ParRed.val_target_const {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect
 /-- A `ParRed` out of a value can be re-indexed at the empty row: every value
 rule already concludes at `[]`, `sub` only widens, and the one root rule
 available on a value (`botVar`) does not touch the row. -/
-theorem ParRed.effSet_nil_of_isVal {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {A B : Proc}
-    (h : ParRed FSig D Θ Γ τ ē A B) (hA : IsVal A) : ParRed FSig D Θ Γ τ [] A B := by
+theorem ParRed.effSet_nil_of_isVal {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {A B : Proc}
+    (h : ParRed FSig D Θ Γ τ ē A B) (hA : IsVal A) : ParRed FSig D Θ Γ τ ∅ A B := by
   induction h with
   | bot Γ' => exact .bot _
   | var Γ' x t hx hPn => exact .var _ x t hx hPn
@@ -110,22 +110,22 @@ theorem ParRed.effSet_nil_of_isVal {Γ : Network.TyCtx} {τ : Ty} {ē : List Eff
   | abs Γ' t τ' ē' b b' hb hPn _ => exact .abs _ t τ' ē' b b' hb hPn
   | fix Γ' t τ' ē' b b' hb hPn _ => exact .fix _ t τ' ē' b b' hb hPn
   | sub Γ' A' B' τ₁ τ₂ ē₁ ē₂ _ hT hE ih =>
-      exact .sub _ _ _ τ₁ τ₂ [] [] (ih hA) hT ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
+      exact .sub _ _ _ τ₁ τ₂ ∅ ∅ (ih hA) hT ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
   | step Γ' τ' ē' X X₁ X' hX hRed _ ih =>
       -- `ProphecyRed.from_val`: the only root rule on a value is `botVar`
       match X, hA with
       | .val v, _ =>
           obtain ⟨⟨i, rfl, hi⟩, rfl⟩ := ProphecyRed.from_val hRed
-          exact .step _ τ' [] _ _ _
+          exact .step _ τ' ∅ _ _ _
             (Network.TypedN.val_effectFree FSig D Θ _ _ τ' ē' hX) (.botVar i hi)
             (ih (by simp [IsVal]))
   | _ => exact absurd hA (by simp [IsVal])
 
 /-- Inversion into a `λ`: the domain annotation is carried through unchanged. -/
-theorem ParRed.val_target_lam {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
+theorem ParRed.val_target_lam {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet}
     {u : Network.Val} {t : Ty} {body' : Proc}
     (h : ParRed FSig D Θ Γ τ ē (.val u) (.val (.lam t body'))) :
-    ∃ (body : Proc) (τb : Ty) (ēb : List Effect),
+    ∃ (body : Proc) (τb : Ty) (ēb : EffSet),
       u = .lam t body ∧ ParRed FSig D Θ (t :: Γ) τb ēb body body' ∧
       Network.TySub Θ (.arrow t ēb τb) τ := by
   generalize hS : (Proc.val u) = S at h
@@ -146,13 +146,13 @@ theorem ParRed.val_target_lam {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
 
 /-- Inversion into a `fix`.  Returns the reconstructed value-level step too, which
 is what the (fix) contraction substitutes for the recursive variable. -/
-theorem ParRed.val_target_fix {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
+theorem ParRed.val_target_fix {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet}
     {u : Network.Val} {tf t : Ty} {body' : Proc}
     (h : ParRed FSig D Θ Γ τ ē (.val u) (.val (.fix tf t body'))) :
-    ∃ (body : Proc) (τb : Ty) (ēb : List Effect),
+    ∃ (body : Proc) (τb : Ty) (ēb : EffSet),
       tf = .arrow t ēb τb ∧ u = .fix tf t body ∧
       ParRed FSig D Θ (t :: tf :: Γ) τb ēb body body' ∧
-      ParRed FSig D Θ Γ tf [] (.val (.fix tf t body)) (.val (.fix tf t body')) ∧
+      ParRed FSig D Θ Γ tf ∅ (.val (.fix tf t body)) (.val (.fix tf t body')) ∧
       Network.TySub Θ tf τ := by
   generalize hS : (Proc.val u) = S at h
   generalize hT : (Proc.val (Network.Val.fix tf t body')) = T at h
@@ -172,7 +172,7 @@ theorem ParRed.val_target_fix {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect}
   | _ => exfalso; simp at hT
 
 /-- Inversion into `⊥`: either it was `⊥` already, or `botVar` fired. -/
-theorem ParRed.val_target_bot {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {u : Network.Val}
+theorem ParRed.val_target_bot {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {u : Network.Val}
     (h : ParRed FSig D Θ Γ τ ē (.val u) (.val .bot)) :
     u = .bot ∨ ∃ i, u = .var i ∧ Γ[i]? = some .bot := by
   generalize hS : (Proc.val u) = S at h

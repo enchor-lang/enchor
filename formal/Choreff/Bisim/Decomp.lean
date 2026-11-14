@@ -128,7 +128,7 @@ variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List ProcDe
 
 /-- After a step, the successor has a projection. -/
 theorem proj_succ_exists (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {ctx : Choreo.EvalCtx}
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {ctx : Choreo.EvalCtx}
     {n n' : Choreo} {lbl : Choreo.CLabel} {r : PName} {P : Proc}
     (hT : Choreo.TypedC F D Θ [] (ctx.fill n) T ē)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) n lbl n')

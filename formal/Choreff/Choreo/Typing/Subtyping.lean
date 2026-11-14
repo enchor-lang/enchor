@@ -24,7 +24,7 @@ namespace Choreff.Choreo
 
 -- ─── Effect erasure ──────────────────────────────────────────────────────────
 
-def eraseEffSet (eff : Effect) (ē : List Effect) : List Effect :=
+def eraseEffSet (eff : Effect) (ē : EffSet) : EffSet :=
   ē.filter (· ≠ eff)
 
 -- erase_{F(p̄)}(T): remove effect F(p̄) from all effect sets in T.
@@ -34,7 +34,7 @@ def eraseEffTy (eff : Effect) : Ty → Ty
   | .baseat α p       => .baseat α p
   | .arrow t1 ps ē t2 =>
       .arrow (eraseEffTy eff t1)
-             (if eff ∈ ē then ps ++ eff.params else ps)
+             (if eff ∈ ē then ps ∪ eff.params.toFinset else ps)
              (eraseEffSet eff ē)
              (eraseEffTy eff t2)
 
@@ -52,7 +52,7 @@ theorem TySub.refl {Θ : PCtx} : ∀ (t : Ty), pnTy t ⊆ Θ → TyEffNodup t �
     obtain ⟨⟨⟨hPs, hT1⟩, hT2⟩, hE⟩ := hPn
     simp [TyEffNodup] at hNodup
     exact TySub.arrow t1 t2 t1 t2 ps ps ē ē (ih1 hT1 hNodup.2.1) (ih2 hT2 hNodup.2.2)
-      (Finset.Subset.refl _) hPn' ⟨hE, List.Subset.refl _, hNodup.1⟩ (Finset.Subset.refl _)
+      (Finset.Subset.refl _) hPn' ⟨hE, EffSet.subset_refl _, hNodup.1⟩ (Finset.Subset.refl _)
 
 -- ─── TySub transitivity ───────────────────────────────────────────────────────
 
@@ -85,32 +85,14 @@ theorem TySub.trans {Θ : PCtx} : ∀ (t₁ t₂ t₃ : Ty), TySub Θ t₁ t₂ 
           (ih t1' t2' t3' hd2 ho12 ho23)
           (Finset.Subset.trans hps12 hps23)
           hTheta23
-          ⟨he23.1, List.Subset.trans he12.2.1 he23.2.1, he23.2.2⟩
+          ⟨he23.1, EffSet.subset_trans he12.2.1 he23.2.1, he23.2.2⟩
           (hpt23.trans hpt12)
 
 -- ─── pnEffSet membership ─────────────────────────────────────────────────────
 
-private lemma foldl_union_mem' {α β : Type*} [DecidableEq α]
-    (init : Finset α) (l : List β) (f : β → Finset α) (p : α) :
-    p ∈ l.foldl (fun acc e => acc ∪ f e) init ↔ p ∈ init ∨ ∃ e ∈ l, p ∈ f e := by
-  induction l generalizing init with
-  | nil => simp
-  | cons e es ih =>
-    simp only [List.foldl, ih, Finset.mem_union, List.mem_cons]
-    constructor
-    · rintro ((h | h) | ⟨e', he', hp⟩)
-      · exact Or.inl h
-      · exact Or.inr ⟨e, Or.inl rfl, h⟩
-      · exact Or.inr ⟨e', Or.inr he', hp⟩
-    · rintro (h | ⟨e', (rfl | he'), hp⟩)
-      · exact Or.inl (Or.inl h)
-      · exact Or.inl (Or.inr hp)
-      · exact Or.inr ⟨e', he', hp⟩
-
 -- (public: also used by `Projection/Completeness/Normal.lean`)
-lemma pnEffSet_mem_iff' (ē : List Effect) (p : PName) :
-    p ∈ pnEffSet ē ↔ ∃ e ∈ ē, p ∈ pnEff e := by
-  unfold pnEffSet; rw [foldl_union_mem']; simp
+lemma pnEffSet_mem_iff' (ē : EffSet) (p : PName) :
+    p ∈ pnEffSet ē ↔ ∃ e ∈ ē, p ∈ pnEff e := Finset.mem_biUnion
 
 -- ─── TySub: extract right-side process-name bound ────────────────────────────
 
@@ -125,10 +107,10 @@ theorem TySub.pnTy_eq {Θ : PCtx} {t1 t2 : Ty} (h : TySub Θ t1 t2) : pnTy t1 = 
   | baseat => rfl
   | arrow _ _ _ _ _ _ _ _ _ _ hpn _ _ hpt => exact Finset.Subset.antisymm hpn hpt
 
-theorem EffSet.Sub.pnEffSet_right {Θ : PCtx} {ē1 ē2 : List Effect} (h : EffSet.Sub Θ ē1 ē2) :
+theorem EffSet.Sub.pnEffSet_right {Θ : PCtx} {ē1 ē2 : EffSet} (h : EffSet.Sub Θ ē1 ē2) :
     pnEffSet ē2 ⊆ Θ := h.1
 
-theorem EffSet.Sub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {ē1 ē2 : List Effect}
+theorem EffSet.Sub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {ē1 ē2 : EffSet}
     (h : EffSet.Sub Θ ē1 ē2) : EffSet.Sub Θ' ē1 ē2 :=
   ⟨Finset.Subset.trans h.1 hSub, h.2⟩
 

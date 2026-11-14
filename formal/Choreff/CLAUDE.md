@@ -12,14 +12,19 @@ Dependencies run `Common → Choreo, Network → Projection → Prophecy → Pro
 ## Common.lean
 
 Primitive sorts: `PName`, `BrLabel`, `ProcName`, `EffName`, `BaseTy` (all `String`),
-`Const` (`bool b` / `unit`), `Effect = { name : EffName; params : List PName }`.
+`Const` (`bool b` / `unit`), `Effect = { name : EffName; params : List PName }`, and effect
+rows `EffSet := Finset Effect` with a few short lemma names in namespace `EffSet`
+(`mem_insert`, `insert_subset_iff`, …; `Finset` lemmas apply directly).  The handled body's
+row in [THandle]/[NTHandle] is `insert h.eff ē`, [NTRaise]'s is `insert eff ē`, a value's is
+`∅`.  `pnEffSet ē = ē.biUnion pnEff` (both languages), `projEffSet` is a
+`Finset.filterMap` (by `projEffect_injective`), `substPNamesEffSet` a `Finset.image`.
 The only file that imports Mathlib.
 
 ---
 
 ## Choreo/ — choreographies (namespace `Choreff.Choreo`)
 
-**Syntax.lean.**  Types `Ty`: `arrow T ps ē T'` (participants `ps`, latent row `ē`),
+**Syntax.lean.**  Types `Ty`: `arrow T ps ē T'` (participants `ps : Finset PName`, latent row `ē`),
 `baseat α p`.  Terms (mutual) `Val` (`var`, `lam`, `com p q`, `const c p`), `Choreo` (`val`,
 `app`, `letIn`, `ite p`, `select p q l`, `handle`, `raise eff V` — the argument is a
 *value* —, `call f ps`) and `CHandler.mk eff tx tk effBody tr retBody` (in `effBody`, index 0
@@ -257,7 +262,7 @@ lemmas), `Network.TypedContext.comp` (its `sub` case needs `pn` hypotheses: get 
 `ProphecyProcRed.under`/`.sub`, `ProphecyProcRedStar.single`/`.append`/`.under`/`.sub`.
 
 **Preservation.lean.**  `prophecyRed_preservation`, `preservation_prophecy`.  The `commute`
-case is direct: inversion puts the handled body at `h.eff :: ē`, and the side condition is
+case is direct: inversion puts the handled body at `insert h.eff ē`, and the side condition is
 exactly what the target needs.
 
 **Substitution.lean** (+ **Substitution/Step.lean**: `ClosedProc`, `ProcRed.subst`,

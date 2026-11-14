@@ -45,9 +45,9 @@ lemma well_typed_tyEffNodup_effSetNodup
     simp only [WFEffSig] at hwf
     refine ⟨TyEffNodup.substPNames sig.params eff.params _ hNodup hLen.symm
       hwf.2.2.1 hwf.2.2.2.2, ?_⟩
-    simp only [EffSetNodup, List.mem_singleton]
-    rintro e rfl
-    exact hNodup
+    intro e he
+    rw [EffSet.mem_singleton] at he
+    exact he ▸ hNodup
   | sub Θ Γ m t1 t2 ē1 ē2 hInner hTySub hEffSub ihInner =>
     have ihInner := ihInner hΓ
     exact ⟨TyEffNodup.trans _ hTySub ihInner.1, hEffSub.2.2⟩
@@ -55,12 +55,12 @@ lemma well_typed_tyEffNodup_effSetNodup
 lemma TypedC.pn_subset_pctx
     -- (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    -- (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (T : Ty) (ē : List Effect)
+    -- (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (T : Ty) (ē : EffSet)
     (hM : TypedC F D Θ Γ M T ē) :
     pnChoreo Γ M ⊆ Θ ∧ pnTy T ⊆ Θ ∧ (pnEffSet ē) ⊆ Θ := by
     induction hM with
     | com Θ Γ p q α hp hq =>
-      simp only [pnChoreo, pnVal, pnTy, pnEffSet, List.foldl, List.toFinset_nil]
+      simp only [pnChoreo, pnVal, pnTy, pnEffSet_empty]
       refine ⟨?_, ?_, by simp⟩ <;>
       · intro x hx; simp at hx; rcases hx with (rfl | rfl) <;> assumption
     | sel Θ Γ p q l m t ē hp hq hM ih =>
@@ -68,10 +68,10 @@ lemma TypedC.pn_subset_pctx
       exact ⟨Finset.union_subset (by simp [Finset.insert_subset_iff, hp, hq]) ih.1,
              ih.2.1, ih.2.2⟩
     | var Θ Γ x t hΓ hp =>
-      simp only [pnChoreo, pnVal, hΓ, pnEffSet, List.foldl]
+      simp only [pnChoreo, pnVal, hΓ, pnEffSet_empty]
       exact ⟨hp, hp, by simp⟩
     | const Θ Γ c p hp =>
-      simp only [pnChoreo, pnVal, pnTy, pnEffSet, List.foldl]
+      simp only [pnChoreo, pnVal, pnTy, pnEffSet_empty]
       exact ⟨by simp [hp], by simp [hp], by simp⟩
     | abs Θ Γ t t' ps ē body hM hNodup hPn _ ih =>
       simp [pnChoreo, pnVal, pnEffSet]
@@ -132,7 +132,7 @@ lemma TypedC.pn_subset_pctx
         exact Finset.union_subset hPs (by simpa only [pnChoreo] using ihV.1)
       · exact Finset.Subset.trans
           (procsub_in_ty sig.params eff.params sig.retType hLen.symm hRetPn.1) hPs
-      · simpa only [pnEffSet, List.foldl, pnEff, Finset.empty_union] using hPs
+      · simpa only [pnEffSet_singleton, pnEff] using hPs
     | sub Θ Γ m t1 t2 ē1 ē2 hInner hTySub hEffSub ihInner =>
       exact ⟨ihInner.1, TySub.pnTy_right_subset hTySub, EffSet.Sub.pnEffSet_right hEffSub⟩
 
@@ -143,13 +143,13 @@ lemma TypedC.pn_subset_pctx
 -- `Θ = pnTy H.contVarTy`), so THandle itself needs no new premise.
 lemma handler_pn_tight
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    {h : CHandler} {sig : CEffSig} {qs : List PName} {m : Choreo} {t : Ty} {ē ē' : List Effect}
+    {h : CHandler} {sig : CEffSig} {qs : List PName} {m : Choreo} {t : Ty} {ē ē' : EffSet}
     (hSig : sig ∈ F) (hSigPs : sig.params = qs) (hLen : h.eff.params.length = qs.length)
     (hT1 : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
     (hIn : h.eff.params.toFinset ⊆ pnTy h.contVarTy)
     (hEff : TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē)
     (hRet : TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē)
-    (hm : TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē')) :
+    (hm : TypedC F D h.eff.params.toFinset Γ m h.retVarTy (insert h.eff ē')) :
     pnCHandler Γ h ⊆ pnTy h.contVarTy := by
   cases h with
   | mk eff tx tk be tr br =>
@@ -178,7 +178,7 @@ lemma pn_subset_ty_sub
 lemma pn_subset_val
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty) (ē : EffSet)
     (hV : TypedC F D Θ Γ (.val V) τ ē) :
           pnVal Γ V ⊆ pnTy τ := by
   generalize h' : (Choreo.val V) = M at hV

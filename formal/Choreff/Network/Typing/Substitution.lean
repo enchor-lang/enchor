@@ -33,7 +33,7 @@ private lemma substBrs_mem (i : Nat) (V : Val) (l : BrLabel) (P : Proc)
 
 lemma TypedN.subst_general
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ1 Γ : TyCtx) (P : Proc) (V : Val) (τ τ2 : Ty) (ē ē2 : List Effect)
+    (Θ : PCtx) (Γ1 Γ : TyCtx) (P : Proc) (V : Val) (τ τ2 : Ty) (ē ē2 : EffSet)
     (hP : TypedN F D Θ (Γ1 ++ τ2 :: Γ) P τ ē)
     (hV : TypedN F D Θ Γ (.val V) τ2 ē2) :
     TypedN F D Θ (Γ1 ++ Γ) (substProc Γ1.length V P) τ ē := by
@@ -46,7 +46,7 @@ lemma TypedN.subst_general
         have ht : τ2 = t := by rw [← hΓ'] at hx; simpa using hx
         subst ht
         simp only [substProc, substVal]
-        simpa using TypedN.weaken_val F D Θ Γ Γ1 V τ2 [] (TypedN.val_effectFree F D Θ Γ V τ2 ē2 hV)
+        simpa using TypedN.weaken_val F D Θ Γ Γ1 V τ2 ∅ (TypedN.val_effectFree F D Θ Γ V τ2 ē2 hV)
       · have hVarSub' : (x == Γ1.length) = false := by simp [hVarSub]
         simp only [substProc, substVal, hVarSub']
         by_cases hVar : x < Γ1.length
@@ -131,10 +131,10 @@ lemma TypedN.subst_general
 
 lemma TypedN.subst
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (P : Proc) (V : Val) (τ τ2 : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (P : Proc) (V : Val) (τ τ2 : Ty) (ē : EffSet)
     (hP : TypedN F D Θ (τ2 :: Γ) P τ ē)
-    (hV : TypedN F D Θ Γ (.val V) τ2 []) :
+    (hV : TypedN F D Θ Γ (.val V) τ2 ∅) :
     TypedN F D Θ Γ (substProc 0 V P) τ ē :=
-  TypedN.subst_general F D Θ [] Γ P V τ τ2 ē [] hP hV
+  TypedN.subst_general F D Θ [] Γ P V τ τ2 ē ∅ hP hV
 
 end Choreff.Network

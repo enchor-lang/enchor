@@ -18,7 +18,7 @@ variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List Networ
 
 /-- Every step of a typed choreography satisfies `StepRetTight`. -/
 theorem stepRetTight_of_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M M' : Choreo.Choreo}
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M M' : Choreo.Choreo}
     (hT : Choreo.TypedC F D Θ [] M T ē) : StepRetTight M M' := by
   intro ctx m m' lbl hM _ h m0 hm _ _ _ s _ hs
   subst hM hm
@@ -30,7 +30,7 @@ theorem stepRetTight_of_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcD
 /-- **Projection completeness, premise-free for typed choreographies.** -/
 theorem projection_completeness_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M₁ M₂ : Choreo.Choreo}
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M₁ M₂ : Choreo.Choreo}
     {μ : Choreo.EvalLabel} {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] M₁ T ē) (hStep : Choreo.ChoreoStep F D [] M₁ μ M₂)
     (hN₁ : Projection F D M₁ N₁) (hN₂ : Projection F D M₂ N₂) :

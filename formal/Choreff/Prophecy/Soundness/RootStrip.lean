@@ -32,7 +32,7 @@ theorem substBrs_labels (i : Nat) (v : Network.Val) (brs : List (BrLabel × Proc
   rw [Network.substBrs_eq_map, List.map_map]; rfl
 
 /-- One root rule on a term with a recursive offer in evaluation position. -/
-theorem ProphecyRed.mu_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc}
+theorem ProphecyRed.mu_track {Γ : Network.TyCtx} {ē : EffSet} {P P' : Proc}
     (h : ProphecyRed FSig D Θ Γ ē P P') :
     ∀ ctx t q brs, P = Network.EvalCtx.fill ctx (.mu t (.offer q brs)) → MuTrack P' q brs := by
   intro ctx t q brs hP
@@ -87,7 +87,7 @@ theorem ProphecyRed.mu_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : Pro
             Network.Frame.fill]
 
 /-- A parallel step on a term with a recursive offer in evaluation position. -/
-theorem ParRed.mu_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+theorem ParRed.mu_track {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
     (h : ParRed FSig D Θ Γ τ ē P P') :
     ∀ ctx t q brs, P = Network.EvalCtx.fill ctx (.mu t (.offer q brs)) → MuTrack P' q brs := by
   induction h with
@@ -168,7 +168,7 @@ theorem ParRed.mu_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' 
         | _ => simp [Network.Frame.fill] at hP
 
 /-- A failure persists along a parallel step. -/
-theorem OfferFail.par {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {μ : Network.PLabel}
+theorem OfferFail.par {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {μ : Network.PLabel}
     {P P' : Proc} (hF : OfferFail μ P) (h : ParRed FSig D Θ Γ τ ē P P') : OfferFail μ P' := by
   obtain ⟨q, l, ctx, brs, rfl, rfl, hl⟩ := hF
   obtain ⟨ctx', brs', rfl, hs⟩ := h.offer_track ctx q brs rfl
@@ -196,7 +196,7 @@ theorem OfferNodup.of_track {P P' : Proc} {ctx : Network.EvalCtx} {t : Ty} {q : 
 
 /-- Distinct labels persist along a parallel step — for the offer the real step
 fires, which is the only one `ParRed.strip` asks about. -/
-theorem OfferNodup.par {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+theorem OfferNodup.par {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
     {ctx : Network.EvalCtx} {q : PName} {brs : List (BrLabel × Proc)}
     (hN : OfferNodup P) (hP : P = Network.EvalCtx.fill ctx (.offer q brs))
     (h : ParRed FSig D Θ Γ τ ē P P') : OfferNodup P' := by
@@ -256,10 +256,10 @@ theorem ProcRed.frame_root {f : Network.Frame} {X Y : Proc} {μ : Network.PLabel
 /-- The typing of a stepped argument, recovered at any type the original had below
 the `λ`'s domain — the retyping `ncStep_postpone_label` does inline. -/
 theorem arg_step_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {t σ : Ty} {ρ : List Effect} {R Q Q₁ : Proc} {μ : Network.PLabel}
+    {t σ : Ty} {ρ : EffSet} {R Q Q₁ : Proc} {μ : Network.PLabel}
     (hApp : TypedN FSig D Θ [] (.app (.val (.lam t R)) Q₁) σ ρ)
     (hQ₁ : Network.ProcStep FSig D Q μ Q₁) :
-    ∀ (ρ' : List Effect) (s : Ty), Network.TySub Θ s t →
+    ∀ (ρ' : EffSet) (s : Ty), Network.TySub Θ s t →
       TypedN FSig D Θ [] Q s ρ' → TypedN FSig D Θ [] Q₁ s ρ' := by
   obtain ⟨t'', hFun'', hArg''⟩ := Network.TypedN.inv_app_val FSig D hWFF hWFD Θ [] _ _ _ _ hApp
   obtain ⟨_ē3, _τ3, hSubL, -⟩ := Network.TypedN.inv_lam FSig D Θ [] _ _ _ _ hFun''
@@ -275,15 +275,15 @@ theorem arg_step_typed (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     have hsb := TySub.base_right hst rfl
     subst hsb
     have hPnρ := (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hQs).2
-    exact .sub Θ [] _ _ _ [] ρ' (.const Θ [] c) (Network.TySub.base _)
-      ⟨List.nil_subset _, hPnρ⟩
+    exact .sub Θ [] _ _ _ ∅ ρ' (.const Θ [] c) (Network.TySub.base _)
+      ⟨EffSet.empty_subset _, hPnρ⟩
 
 /-- Forward Lemma R: a root prophecy rule against a real step anywhere in the
 term.  Either the rule *was* the real step (a root `compute`), or after the real
 step the rule fires again (or has become a no-op), or the rule pruned the label
 the real step fires. -/
 theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {τ : Ty} {ē : List Effect} {P P' P₁ : Proc} {μ : Network.PLabel}
+    {τ : Ty} {ē : EffSet} {P P' P₁ : Proc} {μ : Network.PLabel}
     (hP : TypedN FSig D Θ [] P τ ē)
     (hRed : ProphecyRed FSig D Θ [] ē P P')
     (hStep : Network.ProcStep FSig D P μ P₁)
@@ -336,8 +336,8 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             have hc := TySub.base_left (inv_const (hA ▸ hBody₁)) rfl
             have hPnρ := (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hQty).2
             rw [hc, hA]
-            exact .sub Θ [] _ _ _ [] ē' (.const Θ [] c) (Network.TySub.base _)
-              ⟨List.nil_subset _, hPnρ⟩
+            exact .sub Θ [] _ _ _ ∅ ē' (.const Θ [] c) (Network.TySub.base _)
+              ⟨EffSet.empty_subset _, hPnρ⟩
       · cases hR with
         | pReturn hd' w =>
             -- both sides contract to `retBody[w]`

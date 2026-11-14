@@ -32,9 +32,9 @@ abbrev EvalCtx := List Frame
 def EvalCtx.fill (ctx : EvalCtx) (p : Proc) : Proc :=
   ctx.foldl (fun inner f => f.fill inner) p
 
-def EvalCtx.boundHandlers : EvalCtx → List Effect
-  | []                     => []
-  | .handle h :: rest      => h.eff :: EvalCtx.boundHandlers rest
+def EvalCtx.boundHandlers : EvalCtx → EffSet
+  | []                     => ∅
+  | .handle h :: rest      => insert h.eff (EvalCtx.boundHandlers rest)
   | _ :: rest              => EvalCtx.boundHandlers rest
 
 -- ─── Shifting for evaluation contexts ────────────────────────────────────────
@@ -120,7 +120,7 @@ inductive ProcRed (F : List EffSig) (D : List ProcDef) : Proc → PLabel → Pro
         (substProc 0 v (substProc 1 (.fix tf ty body) body))
 
   -- (def)   f(p̄)  ↦  P[q̄ := p̄]
-  | pDef (f : ProcName) (ps qs : List PName) (ty : Ty) (ē : List Effect) (body : Proc) :
+  | pDef (f : ProcName) (ps qs : List PName) (ty : Ty) (ē : EffSet) (body : Proc) :
       ⟨f, qs, ty, ē, body⟩ ∈ D →
       ps.length = qs.length →
       ProcRed F D (.call f ps) .silent (substPNamesProc qs ps body)

@@ -466,9 +466,9 @@ lemma proj_evalCtx (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
       obtain ⟨netCtx', hbh', hInner⟩ := ih hΓ hTypedM' hSteppable' hNProj
       refine ⟨netCtx' ++ [Network.shiftFrame 0 ctx'.depth nf], ?_, ?_⟩
       · rw [Network.EvalCtx.boundHandlers_append, hbh', Network.Frame.boundHandler_shiftFrame, hbh]
-        cases f <;>
-          simp [EvalCtx.boundHandlers, Choreo.Frame.boundHandler, projEffSet_eq_filterMap,
-                List.filterMap_append]
+        cases f <;> ext <;>
+          simp [EvalCtx.boundHandlers, Choreo.Frame.boundHandler, mem_projEffSet_iff, or_and_right,
+                exists_or, or_comm]
       · intro N PctxN Θ T ē hTypedN hctxNProj
         obtain ⟨Θ'', T'', ē'', _, hTypedN', _⟩ :=
           Choreo.TypedC.decompose_fill (ctx := Choreo.EvalCtx.frame f Choreo.EvalCtx.nil) hWFF hWFD hΓ

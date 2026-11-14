@@ -36,7 +36,7 @@ lemma TypedC.inv_app
     have hT'Θ : pnTy t' ⊆ Θ := (TypedC.pn_subset_pctx hWFF hWFD hm2').2.1
     simp only [TyEffNodup] at hWFm1'
     have hElSub : EffSet.Sub Θ ēl ēl := by
-      refine ⟨?_, List.Subset.refl _, hWFm1'.1.1⟩
+      refine ⟨?_, EffSet.subset_refl _, hWFm1'.1.1⟩
       have h := hm1Pn.2.1
       simp only [Finset.union_subset_iff] at h
       exact h.2
@@ -45,7 +45,7 @@ lemma TypedC.inv_app
         (TySub.arrow t' t₁ t' t₂ ps' ps' ēl ēl (TySub.refl t' hT'Θ hWFm2'.1) hTySub
           hPnEq.subset hArrowPn hElSub hPnEq.symm.subset)
         hEffSub,
-      List.Subset.trans hēl hEffSub.2.1,
+      EffSet.subset_trans hēl hEffSub.2.1,
       TypedC.sub _ _ _ _ _ _ _ hm2' (TySub.refl t' hT'Θ hWFm2'.1) hEffSub⟩
   | _ => simp at h
 
@@ -53,7 +53,7 @@ lemma TypedC.inv_app
 -- Returns: p_owner ∈ Θ  ∧  cond : Bool@p_owner | ē  ∧  branches : τ | ē
 lemma TypedC.inv_ite
     -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (p_owner : PName) (m mt me : Choreo) (τ : Ty) (ē : List Effect)
+    -- (Θ : PCtx) (Γ : TyCtx) (p_owner : PName) (m mt me : Choreo) (τ : Ty) (ē : EffSet)
     (hM : TypedC F D Θ Γ (.ite p_owner m m1 m2) τ ē) :
     p_owner ∈ Θ ∧ TypedC F D Θ Γ m (.baseat "Bool" p_owner) ē ∧
     TypedC F D Θ Γ m1 τ ē ∧ TypedC F D Θ Γ m2 τ ē := by
@@ -75,7 +75,7 @@ lemma TypedC.inv_ite
 -- Note: the type annotation t in .letIn t m1 m2 pins the type of m1 exactly.
 lemma TypedC.inv_letIn
     -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (t : Ty) (m1 m2 : Choreo) (τ₂ : Ty) (ē : List Effect)
+    -- (Θ : PCtx) (Γ : TyCtx) (t : Ty) (m1 m2 : Choreo) (τ₂ : Ty) (ē : EffSet)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (hM : TypedC F D Θ Γ (.letIn t m1 m2) τ₂ ē) :
     pnTy t ⊆ Θ ∧ TyEffNodup t ∧ TypedC F D Θ Γ m1 t ē ∧ TypedC F D Θ (t :: Γ) m2 τ₂ ē := by
@@ -106,7 +106,7 @@ lemma letIn_annotation_tight
 -- Returns: p ∈ Θ  ∧  q ∈ Θ  ∧  body : τ | ē
 lemma TypedC.inv_sel
     -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (p q : PName) (l : BrLabel) (m : Choreo) (τ : Ty) (ē : List Effect)
+    -- (Θ : PCtx) (Γ : TyCtx) (p q : PName) (l : BrLabel) (m : Choreo) (τ : Ty) (ē : EffSet)
     (hM : TypedC F D Θ Γ (.select p q l m) τ ē) :
     p ∈ Θ ∧ q ∈ Θ ∧ TypedC F D Θ Γ m τ ē := by
   generalize h : (Choreo.select p q l m) = M at hM
@@ -132,10 +132,10 @@ lemma TypedC.inv_sel
 -- Therefore TypedC.decompose_fill leaves the handle case as sorry pending that lemma.
 lemma TypedC.inv_handle
     -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler) (τ : Ty) (ē : List Effect)
+    -- (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler) (τ : Ty) (ē : EffSet)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (hM : TypedC F D Θ Γ (.handle m h) τ ē) :
-    ∃ (t : Ty) (ē₀ : List Effect) (qs rs : List PName) (sig : CEffSig),
+    ∃ (t : Ty) (ē₀ : EffSet) (qs : List PName) (rs : Finset PName) (sig : CEffSig),
       TySub Θ t τ ∧ EffSet.Sub Θ ē₀ ē ∧
       TyEffNodup h.effVarTy ∧ TyEffNodup h.retVarTy ∧ TyEffNodup h.contVarTy ∧
       sig ∈ F ∧ sig.name = h.eff.name ∧ sig.params = qs ∧
@@ -144,7 +144,7 @@ lemma TypedC.inv_handle
       h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) rs ē₀ t ∧ h.eff.params.toFinset ⊆ pnTy h.contVarTy ∧ pnTy h.contVarTy ⊆ Θ ∧
       TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē₀ ∧
       TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē₀ ∧
-      TypedC F D h.eff.params.toFinset Γ m h.retVarTy (h.eff :: ē₀) ∧
+      TypedC F D h.eff.params.toFinset Γ m h.retVarTy (insert h.eff ē₀) ∧
       pnCHandler Γ h ⊆ pnTy h.contVarTy ∧ TkTight Γ h := by
   generalize heq : (Choreo.handle m h) = M at hM
   induction hM generalizing m h with
@@ -172,7 +172,7 @@ lemma TypedC.inv_handle
       rw [WFEffSig, hSigPs] at hWFSig
       exact ⟨hWFret.2, TyEffNodup.substPNames _ _ _ hNodup hLen hWFSig.2.2.1 hWFSig.2.2.2.2, hWFret.1⟩
     exact ⟨t, _, qs, rs, sig,
-      TySub.refl t hTPn hWFret.1, ⟨hEffPn, List.Subset.refl _, hWFret.2⟩,
+      TySub.refl t hTPn hWFret.1, ⟨hEffPn, EffSet.subset_refl _, hWFret.2⟩,
       (by rw [hT1]; exact hWFtx), hWFm.1, (by rw [hTk]; exact hWFtk),
       hSig, hName, hSigPs, hLen, hNodup, hT1, hTk, hIn, hTkPn, hEff, hRet, hm, hTH, hTT⟩
   | sub Θ _ _ t₁ t₂ ē₁ ē₂ _ hTySub hEffSub ihInner =>
@@ -181,7 +181,7 @@ lemma TypedC.inv_handle
       hEff, hRet, hm, hTH⟩ := ihInner hΓ heq
     exact ⟨t, ē₀, qs, rs, sig,
       TySub.trans _ _ _ hSub hTySub,
-      ⟨hEffSub.1, List.Subset.trans hESub.2.1 hEffSub.2.1, hEffSub.2.2⟩,
+      ⟨hEffSub.1, EffSet.subset_trans hESub.2.1 hEffSub.2.1, hEffSub.2.2⟩,
       hWFtx, hWFtr, hWFtk,
       hSig, hName, hSigPs, hLen, hNodup, hIn, hT1, hTk, hPn, hEff, hRet, hm, hTH⟩
   | _ => simp at heq
@@ -207,7 +207,7 @@ lemma TypedC.inv_call
       effSetNodup_substPNames _ _ _ hNodup hLen hWFDef.2.2.2.2.1 hWFDef.2.2.2.2.2.2⟩⟩
   | sub _ _ _ t₁ t₂ ē₁ ē₂ _ hTySub hEffSub ihInner =>
     obtain ⟨qs, M, τ', ē', hDef, hLen, hNodup, hTySub', hEffSub'⟩ := ihInner heq
-    exact ⟨qs, M, τ', ē', hDef, hLen, hNodup, TySub.trans _ _ _ hTySub' hTySub, ⟨hEffSub.1, List.Subset.trans hEffSub'.2.1 hEffSub.2.1, hEffSub.2.2⟩⟩
+    exact ⟨qs, M, τ', ē', hDef, hLen, hNodup, TySub.trans _ _ _ hTySub' hTySub, ⟨hEffSub.1, EffSet.subset_trans hEffSub'.2.1 hEffSub.2.1, hEffSub.2.2⟩⟩
   | _ => simp at heq
 
 lemma TypedC.inv_var
@@ -255,7 +255,7 @@ private theorem tySub_baseat_left {Θ : PCtx} {α : BaseTy} {p : PName} {t : Ty}
 lemma TypedC.inv_lam
     -- (F : List CEffSig) (D : List CProcDef)
     -- (Θ : PCtx) (Γ : TyCtx) (ty : Ty) (body : Choreo)
-    -- (τ : Ty) (ē_outer : List Effect)
+    -- (τ : Ty) (ē_outer : EffSet)
     (hM : TypedC F D Θ Γ (.val (.lam ty body)) τ ē_outer) :
     ∃ t t' ps ē, τ = .arrow t ps ē t' ∧ TyEffNodup ty ∧
     pnTy (.arrow t ps ē t') ⊆ Θ ∧ TySub Θ t ty ∧ TypedC F D (pnTy τ) (ty :: Γ) body t' ē := by
@@ -292,9 +292,9 @@ lemma TypedC.inv_lam
 lemma TypedC.inv_com
     -- (F : List CEffSig) (D : List CProcDef)
     -- (Θ : PCtx) (Γ : TyCtx) (p q : PName)
-    -- (τ : Ty) (ē_outer : List Effect)
+    -- (τ : Ty) (ē_outer : EffSet)
     (hM : TypedC F D Θ Γ (.val (.com p q)) τ ē_outer) :
-    ∃ (α : BaseTy) (ps_c : List PName) (ē_c : List Effect),
+    ∃ (α : BaseTy) (ps_c : Finset PName) (ē_c : EffSet),
     p ∈ Θ ∧ q ∈ Θ ∧ τ = .arrow (.baseat α p) ps_c ē_c (.baseat α q) := by
   generalize h : (Choreo.val (Val.com p q)) = M at hM
   -- No generalizing: ihInner takes the premise h.
@@ -302,7 +302,7 @@ lemma TypedC.inv_com
   | com _ _ p0 q0 α hp0 hq0 =>
     simp only [Choreo.val.injEq, Val.com.injEq] at h
     obtain ⟨rfl, rfl⟩ := h  -- p0 := p, q0 := q
-    exact ⟨α, [], [], hp0, hq0, rfl⟩
+    exact ⟨α, ∅, ∅, hp0, hq0, rfl⟩
   | sub _ _ _ t_mid _ ē_mid _ _ hTySub _ ihInner =>
     obtain ⟨α, ps_c, ē_c, hp, hq, hτ⟩ := ihInner h
     subst hτ
@@ -322,7 +322,7 @@ lemma TypedC.inv_raise
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F)
     (Θ : PCtx) (Γ : TyCtx) (eff : Effect) (v : Val)
-    (τ : Ty) (ē_outer : List Effect)
+    (τ : Ty) (ē_outer : EffSet)
     (hM : TypedC F D Θ Γ (.raise eff v) τ ē_outer) :
     ∃ sig : CEffSig,
       sig ∈ F ∧
@@ -331,7 +331,7 @@ lemma TypedC.inv_raise
       eff.params.Nodup ∧
       eff.params.toFinset ⊆ Θ ∧
       eff ∈ ē_outer ∧
-      TypedC F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) [] ∧
+      TypedC F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) ∅ ∧
       TySub Θ (substPNamesTy sig.params eff.params sig.retType) τ := by
   generalize h : (Choreo.raise eff v) = M at hM
   induction hM with
@@ -354,9 +354,9 @@ lemma TypedC.inv_raise
 -- If Θ ; Γ ⊢ V : τ | ē  (V a choreographic value),  then Θ ; Γ ⊢ V : τ | [].
 lemma TypedC.val_effectFree
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty) (ē : EffSet)
     (h : TypedC F D Θ Γ (.val V) τ ē) :
-    TypedC F D Θ Γ (.val V) τ [] := by
+    TypedC F D Θ Γ (.val V) τ ∅ := by
   generalize h' : (Choreo.val V) = v at h
   induction h generalizing V with
   | com Θ Γ p q α hp hq =>

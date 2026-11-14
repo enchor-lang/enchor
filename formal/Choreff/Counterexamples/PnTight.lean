@@ -39,14 +39,14 @@ def M₂ : Choreo := .raise effF (.const .unit "p")
 def Θpq : PCtx := {"p", "q"}
 
 theorem M₁_typed :
-    TypedC Fs [] Θpq [] (.val M₁) (.arrow (unitAt "p") [] [] (unitAt "p")) [] := by
+    TypedC Fs [] Θpq [] (.val M₁) (.arrow (unitAt "p") ∅ ∅ (unitAt "p")) ∅ := by
   refine TypedC.abs _ _ _ _ _ _ _ ?_ trivial ?_ ?_
   · exact TypedC.var _ _ 0 _ rfl (by simp [pnTy, unitAt, pnEffSet])
   · simp [pnTy, unitAt, pnEffSet, Θpq]
   · simp [pnEffSet]
 
-theorem M₂_typed : TypedC Fs [] Θpq [] M₂ (unitAt "p") [effF] := by
-  have h := TypedC.raise (F := Fs) (D := []) Θpq [] sigF effF (.const .unit "p")
+theorem M₂_typed : TypedC Fs [] Θpq [] M₂ (unitAt "p") {effF} := by
+  have h := TypedC.raise (F := Fs) (D := ∅) Θpq [] sigF effF (.const .unit "p")
     (by simp [Fs]) rfl rfl (by decide) (by simp [effF, Θpq])
     (by
       have : substPNamesTy sigF.params effF.params sigF.argType = .baseat (constTy .unit) "p" := by
@@ -57,28 +57,28 @@ theorem M₂_typed : TypedC Fs [] Θpq [] M₂ (unitAt "p") [effF] := by
   rw [hr] at h; exact h
 
 -- The application is typed with the function keeping its own (empty) latent row.
-theorem app_example : TypedC Fs [] Θpq [] (.app M₁ M₂) (unitAt "p") [effF] := by
-  refine TypedC.app _ _ _ _ (unitAt "p") _ [] [] [effF] ?_ (List.nil_subset _) M₂_typed
-  refine TypedC.sub _ _ _ _ _ [] [effF] M₁_typed
+theorem app_example : TypedC Fs [] Θpq [] (.app M₁ M₂) (unitAt "p") {effF} := by
+  refine TypedC.app _ _ _ _ (unitAt "p") _ ∅ ∅ {effF} ?_ (List.nil_subset _) M₂_typed
+  refine TypedC.sub _ _ _ _ _ ∅ {effF} M₁_typed
     (TySub.refl _ (by simp [pnTy, unitAt, pnEffSet, Θpq]) ⟨by simp [EffSetNodup], trivial, trivial⟩)
     ⟨by simp [pnEffSet, pnEff, effF, Θpq], List.nil_subset _, by simp [EffSetNodup, effF]⟩
 
 -- The old derivation's widened type for `M₁` is not available any more.
-theorem no_widened_typing (Θ : PCtx) (ē : List Effect) :
-    ¬ TypedC Fs [] Θ [] (.val M₁) (.arrow (unitAt "p") [] [effF] (unitAt "p")) ē := by
+theorem no_widened_typing (Θ : PCtx) (ē : EffSet) :
+    ¬ TypedC Fs [] Θ [] (.val M₁) (.arrow (unitAt "p") ∅ {effF} (unitAt "p")) ē := by
   intro h
   have := TypedC.pnVal_eq_pnTy wfF wfD h
-  have hq : "q" ∈ pnTy (.arrow (unitAt "p") [] [effF] (unitAt "p")) := by
+  have hq : "q" ∈ pnTy (.arrow (unitAt "p") ∅ {effF} (unitAt "p")) := by
     simp [pnTy, pnEffSet, pnEff, effF]
   rw [← this] at hq
   simp [M₁, pnVal, pnChoreo, unitAt, pnTy] at hq
 
 -- Nor can the arrow claim a participant the λ does not have.
-theorem no_ps_slack (Θ : PCtx) (ē : List Effect) :
-    ¬ TypedC Fs [] Θ [] (.val M₁) (.arrow (unitAt "p") ["q"] [] (unitAt "p")) ē := by
+theorem no_ps_slack (Θ : PCtx) (ē : EffSet) :
+    ¬ TypedC Fs [] Θ [] (.val M₁) (.arrow (unitAt "p") {"q"} ∅ (unitAt "p")) ē := by
   intro h
   have := TypedC.pnVal_eq_pnTy wfF wfD h
-  have hq : "q" ∈ pnTy (.arrow (unitAt "p") ["q"] [] (unitAt "p")) := by
+  have hq : "q" ∈ pnTy (.arrow (unitAt "p") {"q"} ∅ (unitAt "p")) := by
     simp [pnTy]
   rw [← this] at hq
   simp [M₁, pnVal, pnChoreo, unitAt, pnTy] at hq
@@ -90,7 +90,7 @@ theorem no_ps_slack (Θ : PCtx) (ē : List Effect) :
 namespace SlackSoundness
 
 abbrev Br : Ty := .baseat "Bool" "r"
-abbrev Tt : Ty := .arrow Br ["p"] [] Br
+abbrev Tt : Ty := .arrow Br {"p"} ∅ Br
 abbrev lamR : Val := .lam Br (.val (.var 0))
 abbrev cond : Choreo := .app (.com "q" "r") (.val (.const (.bool true) "q"))
 abbrev M₁ : Choreo := .ite "r" cond (.val lamR) (.val lamR)
@@ -98,7 +98,7 @@ abbrev Mb : Choreo := .app (.com "p" "s") (.val (.const (.bool true) "p"))
 abbrev M : Choreo := .letIn Tt M₁ Mb
 
 theorem untypable (F : List CEffSig) (D : List CProcDef) (hWFF : WFEffSigs F)
-    (hWFD : WFProcDefs F D) (Θ : PCtx) (τ : Ty) (ē : List Effect) :
+    (hWFD : WFProcDefs F D) (Θ : PCtx) (τ : Ty) (ē : EffSet) :
     ¬ TypedC F D Θ [] M τ ē := by
   intro h
   have := letIn_annotation_tight hWFF hWFD (by simp) h
@@ -114,14 +114,14 @@ namespace EraseSlack
 
 abbrev E : Effect := ⟨"E", ["p", "q"]⟩
 abbrev Bq : Ty := .baseat "Bool" "q"
-abbrev T : Ty := .arrow Bq [] [E] Bq
+abbrev T : Ty := .arrow Bq ∅ {E} Bq
 abbrev lamQ : Val := .lam Bq (.val (.var 0))
 abbrev cond : Choreo := .app (.com "r" "q") (.val (.const (.bool true) "r"))
 abbrev M₁ : Choreo := .ite "q" cond (.val lamQ) (.val lamQ)
 abbrev M : Choreo := .letIn T M₁ (.val (.const (.bool true) "p"))
 
 theorem untypable (F : List CEffSig) (D : List CProcDef) (hWFF : WFEffSigs F)
-    (hWFD : WFProcDefs F D) (Θ : PCtx) (τ : Ty) (ē : List Effect) :
+    (hWFD : WFProcDefs F D) (Θ : PCtx) (τ : Ty) (ē : EffSet) :
     ¬ TypedC F D Θ [] M τ ē := by
   intro h
   have := letIn_annotation_tight hWFF hWFD (by simp) h

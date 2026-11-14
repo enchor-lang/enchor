@@ -16,7 +16,7 @@ lemma TypedN.decompose_fill
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) :
-    ∀ (τ : Ty) (ē : List Effect) (M : Proc),
+    ∀ (τ : Ty) (ē : EffSet) (M : Proc),
       TypedN F D Θ Γ (ctx.fill M) τ ē →
       ∃ τ' ē', TypedEC F D Θ Γ ctx τ' τ ē' ē ∧ TypedN F D Θ Γ M τ' ē' := by
   induction ctx with
@@ -38,9 +38,9 @@ lemma TypedN.decompose_fill
           have hPnτ := TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ τ ē hM
           refine ⟨substPNamesTy sig.params e.params sig.argType, ē',
             TypedEC.raise rest τ ē' ē sig e hSig hName hLen hNodup hPs ?_, hArg⟩
-          exact TypedEC.sub rest τ_mid τ _ τ ē_mid ē (e :: ē') ē hRetSub
-            (TySub.refl Θ τ hPnτ.1) ⟨List.cons_subset.mpr ⟨hEffMem, hē'⟩, hPnMid.2⟩
-            ⟨List.Subset.refl _, hPnτ.2⟩ hRest
+          exact TypedEC.sub rest τ_mid τ _ τ ē_mid ē (insert e ē') ē hRetSub
+            (TySub.refl Θ τ hPnτ.1) ⟨EffSet.insert_subset_iff.mpr ⟨hEffMem, hē'⟩, hPnMid.2⟩
+            ⟨EffSet.subset_refl _, hPnτ.2⟩ hRest
       | appL P2 =>
           simp only [Frame.fill] at hFillM
           rcases TypedN.inv_app F D hWFF hWFD Θ Γ M P2 τ_mid ē_mid hFillM with
@@ -69,9 +69,9 @@ lemma TypedN.decompose_fill
           have hPnOrig := TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ _ τ ē hM
           have hRest' : TypedEC F D Θ Γ rest τ0 τ ē0 ē :=
             TypedEC.sub rest τ_mid τ τ0 τ ē_mid ē ē0 ē hSub (TySub.refl Θ τ hPnOrig.1)
-              hESub ⟨List.Subset.refl _, hPnOrig.2⟩ hRest
-          have hPnRet := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ M h.retVarTy (h.eff :: ē0) hM').1
-          exact ⟨h.retVarTy, h.eff :: ē0, TypedEC.handle_qs rest h τ0 τ ē0 ē qs sig
+              hESub ⟨EffSet.subset_refl _, hPnOrig.2⟩ hRest
+          have hPnRet := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ M h.retVarTy (insert h.eff ē0) hM').1
+          exact ⟨h.retVarTy, insert h.eff ē0, TypedEC.handle_qs rest h τ0 τ ē0 ē qs sig
             hSig hName hSigPs hLen hNodup hEffTy hContTy hSubΘ hPnRet hEffBody hRetBody hRest',
             hM'⟩
 
@@ -82,7 +82,7 @@ lemma TypedN.decompose_fill
 lemma TypedEC.fill_typed
     (F : List EffSig) (D : List ProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (τ1 τ2 : Ty) (ē1 ē2 : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (τ1 τ2 : Ty) (ē1 ē2 : EffSet)
     (hCtx : TypedEC F D Θ Γ ctx τ1 τ2 ē1 ē2) :
     ∀ M : Proc, TypedN F D Θ Γ M τ1 ē1 → TypedN F D Θ Γ (ctx.fill M) τ2 ē2 := by
   induction hCtx with
@@ -97,7 +97,7 @@ lemma TypedEC.fill_typed
       have hPnV := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ (.val v) _ _ hV).1
       have hPnM := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ M _ _ hM).2
       exact ihRest (.app (.val v) M) (TypedN.app Θ Γ (.val v) M τ2' τ3 ē
-        (TypedN.sub Θ Γ (.val v) _ _ [] ē hV (TySub.refl Θ _ hPnV) ⟨List.nil_subset _, hPnM⟩) hM)
+        (TypedN.sub Θ Γ (.val v) _ _ ∅ ē hV (TySub.refl Θ _ hPnV) ⟨EffSet.empty_subset _, hPnM⟩) hM)
   | appLBot rest P2 τresult ē ēresult hP2 hRest ihRest =>
       intro M hM
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
@@ -107,7 +107,7 @@ lemma TypedEC.fill_typed
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
       have hPnM := (TypedN.pn_subset_pctx F D hWFF hWFD Θ Γ M _ _ hM).2
       exact ihRest (.app (.val v) M) (TypedN.appBot Θ Γ (.val v) M ē
-        (TypedN.sub Θ Γ (.val v) _ _ [] ē hV TySub.bot ⟨List.nil_subset _, hPnM⟩) hM)
+        (TypedN.sub Θ Γ (.val v) _ _ ∅ ē hV TySub.bot ⟨EffSet.empty_subset _, hPnM⟩) hM)
   | ite rest Pt Pe τ2' τresult ē ēresult hPt hPe hRest ihRest =>
       intro M hM
       simp only [EvalCtx.fill, List.foldl_cons, Frame.fill]
@@ -147,7 +147,7 @@ lemma substPNamesBrs_mem (qs ps : List PName) (l : BrLabel) (P : Proc)
 -- If typed under Θ and Θ ⊆ Θ', also typed under Θ' (Choreo analogue:
 -- TypedN.mono_pctx). Needed to widen a procedure body's own declared-parameter
 -- context (qs.toFinset) up to an arbitrary call-site's Θ.
-theorem EffSet.Sub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {e1 e2 : List Effect}
+theorem EffSet.Sub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {e1 e2 : EffSet}
     (h : EffSet.Sub Θ e1 e2) : EffSet.Sub Θ' e1 e2 :=
   ⟨h.1, h.2.trans hSub⟩
 
@@ -162,7 +162,7 @@ theorem TySub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {t1 t2 : Ty} (h : TySub �
 
 lemma TypedN.mono_pctx
     (F : List EffSig) (D : List ProcDef)
-    (Θ Θ' : PCtx) (Γ : TyCtx) (P : Proc) (τ : Ty) (ē : List Effect)
+    (Θ Θ' : PCtx) (Γ : TyCtx) (P : Proc) (τ : Ty) (ē : EffSet)
     (h : TypedN F D Θ Γ P τ ē) (hSub : Θ ⊆ Θ') :
     TypedN F D Θ' Γ P τ ē := by
   induction h generalizing Θ' with

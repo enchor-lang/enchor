@@ -66,7 +66,7 @@ mutual
 
 theorem proj_val_subst_eq (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θc : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (hTV : Choreo.TypedC F D Θc Γ (.val V) T []) (hT : pnTy T ⊆ pnVal Γ V)
+    (hTV : Choreo.TypedC F D Θc Γ (.val V) T ∅) (hT : pnTy T ⊆ pnVal Γ V)
     (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (U : Choreo.Val) (u : Network.Val)
     (hU : ProjVal F D p (Δ ++ T :: Γ) U u) :
@@ -95,7 +95,7 @@ theorem proj_val_subst_eq (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
           rw [Option.some.inj hLookup]; exact hp
         have hvbot : v = .bot :=
           (ProjVal.eq_bot_iff hPV).mpr
-            (fun hx => hT' (Choreo.pn_subset_val F D hWFF hWFD Θc Γ V T [] hTV hx))
+            (fun hx => hT' (Choreo.pn_subset_val F D hWFF hWFD Θc Γ V T ∅ hTV hx))
         subst hvbot
         have hsh := ProjVal.shift (F := F) (D := D)
           (p := p) (Γ := Γ) Δ [] hPV
@@ -142,7 +142,7 @@ theorem proj_val_subst_eq (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
 
 theorem proj_choreo_subst_eq (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θc : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (hTV : Choreo.TypedC F D Θc Γ (.val V) T []) (hT : pnTy T ⊆ pnVal Γ V)
+    (hTV : Choreo.TypedC F D Θc Γ (.val V) T ∅) (hT : pnTy T ⊆ pnVal Γ V)
     (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (M : Choreo.Choreo) (PM : Network.Proc)
     (hPM : ProjChoreo F D p (Δ ++ T :: Γ) M PM) :
@@ -275,7 +275,7 @@ end
 `M[x := V]` is the substitution of `V`'s projection into `M`'s projection. -/
 theorem proj_subst_eq (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     {Θc : Choreo.PCtx} {Γ : List Choreo.Ty} {T : Choreo.Ty} {V : Choreo.Val} {p : PName}
-    (hTV : Choreo.TypedC F D Θc Γ (.val V) T [])
+    (hTV : Choreo.TypedC F D Θc Γ (.val V) T ∅)
     {v : Network.Val} (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) {M : Choreo.Choreo} {PM Q : Network.Proc}
     (hPM : ProjChoreo F D p (Δ ++ T :: Γ) M PM)
@@ -289,7 +289,7 @@ substituted projection *is* the projection of the substitution, so no step is ne
 theorem proj_choreo_subst_redAt (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {FSig : List Network.EffSig} {Dn : List Network.ProcDef}
     {Θ : Network.PCtx}
     (Θc : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (hTV : Choreo.TypedC F D Θc Γ (.val V) T [])
+    (hTV : Choreo.TypedC F D Θc Γ (.val V) T ∅)
     (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (M : Choreo.Choreo) (PM : Network.Proc)
     (hPM : ProjChoreo F D p (Δ ++ T :: Γ) M PM)

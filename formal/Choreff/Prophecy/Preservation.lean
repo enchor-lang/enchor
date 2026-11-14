@@ -11,7 +11,7 @@ variable {FSig : List EffSig} {D : List ProcDef} {Θ : Network.PCtx}
 
 -- A `⊥`-typed variable can be retyped as `⊥` itself: its derivation is `var`
 -- (at exactly `⊥`) followed by `sub`s, and `bot` starts from the same `⊥ | []`.
-lemma var_bot_retype {Γ : Network.TyCtx} {i : Nat} {τ : Ty} {ē : List Effect}
+lemma var_bot_retype {Γ : Network.TyCtx} {i : Nat} {τ : Ty} {ē : EffSet}
     (hΓ : Γ[i]? = some .bot) (h : TypedN FSig D Θ Γ (.val (.var i)) τ ē) :
     TypedN FSig D Θ Γ (.val .bot) τ ē := by
   generalize hS : (Proc.val (.var i)) = S at h
@@ -30,7 +30,7 @@ lemma var_bot_retype {Γ : Network.TyCtx} {i : Nat} {τ : Ty} {ē : List Effect}
 -- the effect-based side condition exists for.
 theorem prophecyRed_preservation
     (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {R R' : Proc}
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {R R' : Proc}
     (hR : TypedN FSig D Θ Γ R τ ē)
     (hStep : ProphecyRed FSig D Θ Γ ē R R') :
     TypedN FSig D Θ Γ R' τ ē := by
@@ -50,13 +50,13 @@ theorem prophecyRed_preservation
       · cases Network.TySub.bot_left (Network.TypedN.inv_bot FSig D Θ Γ _ ē hBot) rfl
       have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ _ ē hR
       -- λ x:⊥. ⊥  :  ⊥ →^[] ⊥ | []
-      have hLam : TypedN FSig D Θ Γ (.val (.lam .bot (.val .bot))) (.arrow .bot [] .bot) [] :=
-        .abs Θ Γ .bot .bot [] _ (.bot Θ _) (by simp [Network.pnTy, Network.pnEffSet])
+      have hLam : TypedN FSig D Θ Γ (.val (.lam .bot (.val .bot))) (.arrow .bot ∅ .bot) ∅ :=
+        .abs Θ Γ .bot .bot ∅ _ (.bot Θ _) (by simp [Network.pnTy, Network.pnEffSet])
       -- …widened to  ⊥ →^ē ⊥ | ē
       refine .app Θ Γ _ P0 .bot .bot ē ?_ hP0
-      exact .sub Θ Γ _ _ _ [] ē hLam
-        (.arrow .bot .bot .bot .bot [] ē .bot .bot ⟨List.nil_subset _, hPn.2⟩)
-        ⟨List.nil_subset _, hPn.2⟩
+      exact .sub Θ Γ _ _ _ ∅ ē hLam
+        (.arrow .bot .bot .bot .bot ∅ ē .bot .bot ⟨EffSet.empty_subset _, hPn.2⟩)
+        ⟨EffSet.empty_subset _, hPn.2⟩
   | handleRet P0 hd hSide =>
       -- an inert handler is its return clause: `handle P h : τ | ē` gives
       -- `retBody : τ0 | ē0` under `retVarTy :: Γ` with `τ0 ≤ τ`, `ē0 ⊆ ē`, and the
@@ -68,17 +68,17 @@ theorem prophecyRed_preservation
       have hPnP := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ hd.retVarTy ē' hP'
       have hPnRet := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ _ _ τ0 ē0 hRet
       have hLam : TypedN FSig D Θ Γ (.val (.lam hd.retVarTy hd.retBody))
-          (.arrow hd.retVarTy ē0 τ0) [] := by
+          (.arrow hd.retVarTy ē0 τ0) ∅ := by
         refine .abs Θ Γ hd.retVarTy τ0 ē0 hd.retBody hRet ?_
         intro x hx
         simp only [Network.pnTy, Finset.mem_union] at hx
         rcases hx with (hx | hx) | hx
         exacts [hPnP.1 hx, hPnRet.1 hx, hPnRet.2 hx]
       refine .app Θ Γ _ P0 hd.retVarTy τ ē ?_ ?_
-      · exact .sub Θ Γ _ _ _ [] ē hLam
+      · exact .sub Θ Γ _ _ _ ∅ ē hLam
           (.arrow hd.retVarTy hd.retVarTy τ0 τ ē0 ē
             (Network.TySub.refl Θ _ hPnP.1) hτ0 ⟨hē0.1, hPnR.2⟩)
-          ⟨List.nil_subset _, hPnR.2⟩
+          ⟨EffSet.empty_subset _, hPnR.2⟩
       · exact .sub Θ Γ P0 _ _ ē' ē hP' (Network.TySub.refl Θ _ hPnP.1)
           ⟨hē'sub, hPnR.2⟩
   | botVar i hΓ => exact var_bot_retype hΓ hR
@@ -163,15 +163,15 @@ theorem prophecyRed_preservation
                 · simp [Network.EvalCtx.boundHandlers] at h2
           refine .app Θ Γ _ Q t τ ē ?_ hQ'
           have hAbs : TypedN FSig D Θ Γ
-              (.val (.lam t ((Network.shiftFrame 0 1 Fr).fill P))) (.arrow t ē τ) [] := by
+              (.val (.lam t ((Network.shiftFrame 0 1 Fr).fill P))) (.arrow t ē τ) ∅ := by
             refine .abs Θ Γ t τ ē _ hBody ?_
             simp only [Network.pnTy]
             exact Finset.union_subset (Finset.union_subset hPnT hPnR.1) hPnR.2
-          exact .sub Θ Γ _ _ _ [] ē hAbs
+          exact .sub Θ Γ _ _ _ ∅ ē hAbs
             (Network.TySub.refl Θ _ (by
               simp only [Network.pnTy]
               exact Finset.union_subset (Finset.union_subset hPnT hPnR.1) hPnR.2))
-            ⟨List.nil_subset _, hPnR.2⟩
+            ⟨EffSet.empty_subset _, hPnR.2⟩
 
 -- With the typed prophecy relation the source's typing is already recorded by
 -- `ProphecyProcRed.step` (`hCtx` types the context, `hP` the redex), so this is
@@ -179,7 +179,7 @@ theorem prophecyRed_preservation
 -- type-erasure reasoning, which is what the effect-based `commute` side
 -- condition buys.
 theorem preservation_prophecy
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} (P P' : Proc)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} (P P' : Proc)
     (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (hRed : ProphecyProcRed FSig D Θ Γ τ ē P P') :
     TypedN FSig D Θ Γ P' τ ē := by
@@ -190,7 +190,7 @@ theorem preservation_prophecy
 
 -- …and along a whole reduction sequence.
 theorem preservation_prophecy_star
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
     (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     (h : Prophecy.ProphecyProcRedStar FSig D Θ Γ τ ē P P')
     (hT : TypedN FSig D Θ Γ P τ ē) :

@@ -132,7 +132,7 @@ theorem Choreo.getElem?_ctx_erase (Δ Γ : List Choreo.Ty) (T : Choreo.Ty) (i : 
 says `p ∉ pn(M)`, and `pn` only shrinks under substitution. -/
 theorem proj_subst_bot_clause (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : Choreo.PCtx} {Γ Δ : List Choreo.Ty} {T : Choreo.Ty}
     {V : Choreo.Val} {M : Choreo.Choreo} {PM Q : Network.Proc}
-    (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
+    (hTV : Choreo.TypedC F D Θ Γ (.val V) T ∅)
     (hPM : ProjChoreo F D p (Δ ++ T :: Γ) M PM)
     (hQ  : ProjChoreo F D p (Δ ++ Γ) (Choreo.substChoreo Δ.length V M) Q) :
     PM = .val .bot → Q = .val .bot := fun h =>
@@ -185,7 +185,7 @@ theorem proj_val_subst_total
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
+    (hTV : Choreo.TypedC F D Θ Γ (.val V) T ∅)
     (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (U : Choreo.Val) (u : Network.Val)
     (hU : ProjVal F D p (Δ ++ T :: Γ) U u) :
@@ -225,7 +225,7 @@ theorem proj_choreo_subst_total
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
+    (hTV : Choreo.TypedC F D Θ Γ (.val V) T ∅)
     (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (M : Choreo.Choreo) (PM : Network.Proc)
     (hPM : ProjChoreo F D p (Δ ++ T :: Γ) M PM) :
@@ -376,7 +376,7 @@ theorem proj_handler_in_subst_total
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
+    (hTV : Choreo.TypedC F D Θ Γ (.val V) T ∅)
     (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (h : Choreo.CHandler) (nh : Network.Handler)
     (hh : ProjHandlerInScope F D p (Δ ++ T :: Γ) h nh) :
@@ -396,7 +396,7 @@ theorem proj_handler_out_subst_total
     (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (Θ : Choreo.PCtx) (Γ : List Choreo.Ty) (T : Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (hTV : Choreo.TypedC F D Θ Γ (.val V) T [])
+    (hTV : Choreo.TypedC F D Θ Γ (.val V) T ∅)
     (v : Network.Val) (hPV : ProjVal F D p Γ V v)
     (Δ : List Choreo.Ty) (h : Choreo.CHandler) (fp : Network.Proc)
     (hh : ProjHandlerOutOfScope F D p (Δ ++ T :: Γ) h fp) :

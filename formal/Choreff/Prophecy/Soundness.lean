@@ -15,7 +15,7 @@ namespace Prophecy
 variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
 
 /-- One root rule, as a prophecy step at the empty network context. -/
-theorem ProphecyProcRed.root {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+theorem ProphecyProcRed.root {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
     (hP : TypedN FSig D Θ Γ P τ ē) (h : ProphecyRed FSig D Θ Γ ē P P') :
     ProphecyProcRed FSig D Θ Γ τ ē P P' :=
   .step P P' .hole τ ē (.hole _ _ _) (by simpa [Network.Context.tyCtx] using hP)
@@ -28,12 +28,12 @@ leaves: the real step was absorbed (`μ = τ`, and `P₁ ⇝* P₂`), or it is r
 from `P₂` with the prophecy residue on the result side, or the prophecy step
 pruned the offered label. -/
 def StripConcl (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : Network.PCtx)
-    (τ : Ty) (ē : List Effect) (μ : Network.PLabel) (P₁ P₂ : Proc) : Prop :=
+    (τ : Ty) (ē : EffSet) (μ : Network.PLabel) (P₁ P₂ : Proc) : Prop :=
   (μ = .silent ∧ ProphecyProcRedStar FSig D Θ [] τ ē P₁ P₂) ∨
   (∃ P₃, Network.ProcStep FSig D P₂ μ P₃ ∧ ProphecyProcRedStar FSig D Θ [] τ ē P₁ P₃) ∨
   OfferFail μ P₂
 
-theorem StripConcl.lift {τ₁ τ : Ty} {ē₁ ē : List Effect} {μ : Network.PLabel} {A₁ A₂ : Proc}
+theorem StripConcl.lift {τ₁ τ : Ty} {ē₁ ē : EffSet} {μ : Network.PLabel} {A₁ A₂ : Proc}
     (f₁ f₂ : Network.Frame) (h : StripConcl FSig D Θ τ₁ ē₁ μ A₁ A₂)
     (hLift : ∀ X, ProphecyProcRedStar FSig D Θ [] τ₁ ē₁ A₁ X →
       ProphecyProcRedStar FSig D Θ [] τ ē (f₁.fill A₁) (f₂.fill X)) :
@@ -44,7 +44,7 @@ theorem StripConcl.lift {τ₁ τ : Ty} {ē₁ ē : List Effect} {μ : Network.P
   · exact Or.inr (Or.inr (hF.frame f₂))
 
 theorem StripConcl.sub (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {τ₁ τ₂ : Ty} {ē₁ ē₂ : List Effect} {μ : Network.PLabel} {A₁ A₂ : Proc}
+    {τ₁ τ₂ : Ty} {ē₁ ē₂ : EffSet} {μ : Network.PLabel} {A₁ A₂ : Proc}
     (h : StripConcl FSig D Θ τ₁ ē₁ μ A₁ A₂)
     (hT : Network.TySub Θ τ₁ τ₂) (hE : Network.EffSet.Sub Θ ē₁ ē₂) :
     StripConcl FSig D Θ τ₂ ē₂ μ A₁ A₂ := by
@@ -53,7 +53,7 @@ theorem StripConcl.sub (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   · exact Or.inr (Or.inl ⟨A₃, hStep, hS.sub hWFF hWFD hT hE⟩)
   · exact Or.inr (Or.inr hF)
 
-theorem StripConcl.prepend {τ : Ty} {ē : List Effect} {μ : Network.PLabel} {X A₁ A₂ : Proc}
+theorem StripConcl.prepend {τ : Ty} {ē : EffSet} {μ : Network.PLabel} {X A₁ A₂ : Proc}
     (h : StripConcl FSig D Θ τ ē μ A₁ A₂) (hX : ProphecyProcRedStar FSig D Θ [] τ ē X A₁) :
     StripConcl FSig D Θ τ ē μ X A₂ := by
   rcases h with ⟨hμ, hS⟩ | ⟨A₃, hStep, hS⟩ | hF
@@ -72,7 +72,7 @@ theorem ProcStep.offer_shape {P P₁ : Proc} {q : PName} {l : BrLabel}
       | offer _ _ brs _ _ => exact Or.inl ⟨ctx, brs, rfl⟩
       | muOffer t _ _ brs _ _ => exact Or.inr ⟨ctx, t, brs, rfl⟩
 
-theorem OfferNodup.root {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc}
+theorem OfferNodup.root {Γ : Network.TyCtx} {ē : EffSet} {P P' : Proc}
     {ctx : Network.EvalCtx} {q : PName} {brs : List (BrLabel × Proc)}
     (hN : OfferNodup P) (hP : P = Network.EvalCtx.fill ctx (.offer q brs))
     (h : ProphecyRed FSig D Θ Γ ē P P') : OfferNodup P' := by
@@ -89,7 +89,7 @@ the repair for repeated labels.  Stated at `Γ = []` because the root rules need
 closedness (`⊥ v` steps only when `v` is literally `⊥`); every recursive call is
 at an evaluation position, which never binds. -/
 theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P₂ : Proc}
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P₂ : Proc}
     (hΓ : Γ = []) (h : ParRed FSig D Θ Γ τ ē P P₂) :
     ∀ {μ : Network.PLabel} {P₁ : Proc}, Network.ProcStep FSig D P μ P₁ →
       TypedN FSig D Θ [] P₁ τ ē →
@@ -191,8 +191,8 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 (ParRed.effSet_nil_of_isVal h1 (by simp [IsVal])) hFunNil
               have hPnArr := (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hFunNil).1
               have hSw' : ParRed FSig D Θ [] (.arrow t'' ē' τ') ē' (.val u) (.val u') :=
-                .sub _ _ _ _ _ [] ē' hSw (Network.TySub.refl Θ _ hPnArr)
-                  ⟨List.nil_subset _, hPnē⟩
+                .sub _ _ _ _ _ ∅ ē' hSw (Network.TySub.refl Θ _ hPnArr)
+                  ⟨EffSet.empty_subset _, hPnē⟩
               exact star_app hWFF hWFD (hSw'.toStar hWFF hWFD) (.refl _) hFunR hArgR
       · -- a root contraction
         match P1, hV1, P2, hV2 with
@@ -204,8 +204,8 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               obtain ⟨_a, _b, _c, hEq, hDom, hCod, hEff⟩ :=
                 Network.TySub.inv_arrow_left hSub
               obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
-              have hww : ParRed FSig D Θ [] ty [] (.val w) (.val w') :=
-                .sub _ _ _ _ _ [] [] (ParRed.effSet_nil_of_isVal h2 (by simp [IsVal]))
+              have hww : ParRed FSig D Θ [] ty ∅ (.val w) (.val w') :=
+                .sub _ _ _ _ _ ∅ ∅ (ParRed.effSet_nil_of_isVal h2 (by simp [IsVal]))
                   hDom ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
               have hS := ParRed.subst (Γ₁ := []) hWFD (hww.typed_left) hww hBody
               refine Or.inr (Or.inl ⟨Network.substProc 0 w' body',
@@ -216,8 +216,8 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               obtain ⟨w', rfl⟩ := ParRed.val_to_val h2
               obtain ⟨_a, _b, _c, hEq, hDom, hCod, hEff⟩ := Network.TySub.inv_arrow_left hSub
               obtain ⟨rfl, rfl, rfl⟩ := Ty.arrow.injEq .. ▸ hEq
-              have hww : ParRed FSig D Θ [] ty [] (.val w) (.val w') :=
-                .sub _ _ _ _ _ [] [] (ParRed.effSet_nil_of_isVal h2 (by simp [IsVal]))
+              have hww : ParRed FSig D Θ [] ty ∅ (.val w) (.val w') :=
+                .sub _ _ _ _ _ ∅ ∅ (ParRed.effSet_nil_of_isVal h2 (by simp [IsVal]))
                   hDom ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
               have hS1 := ParRed.subst (Γ₁ := [ty]) hWFD (hFix.typed_left) hFix hBody
               simp only [List.length_cons, List.length_nil, Nat.zero_add,
@@ -329,8 +329,8 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         · exact hOk
         · have hPnA := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hArgR
           have hPn0 := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hA.typed_left
-          exact .sub _ _ _ _ _ [] _ (Network.TypedN.val_effectFree _ _ _ _ _ _ _ hArgR)
-            (Network.TySub.refl Θ _ hPnA.1) ⟨List.nil_subset _, hPn0.2⟩
+          exact .sub _ _ _ _ _ ∅ _ (Network.TypedN.val_effectFree _ _ _ _ _ _ _ hArgR)
+            (Network.TySub.refl Θ _ hPnA.1) ⟨EffSet.empty_subset _, hPn0.2⟩
       exact (ih rfl hA₁ hA₁T (fun q l hμ => (hNd q l hμ).frame_inv (.raise eff))).lift
         (.raise eff) (.raise eff)
         (fun X hX => star_raise hWFF hWFD hSig' hName hLen hNodup hPs hX hA₁T)
@@ -344,13 +344,13 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           Network.TypedN.inv_handle FSig D hWFF hWFD Θ [] _ _ _ _ hP₁
         have hPnBody := (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _
           (hBody.typed_left)).2
-        have hBodyR' : TypedN FSig D Θ [] A₁ tr (eff :: ē') :=
+        have hBodyR' : TypedN FSig D Θ [] A₁ tr (insert eff ē') :=
           .sub Θ [] _ _ _ _ _ hBodyR
             (Network.TySub.refl Θ _ (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ [] _ _ _ hBodyR).1)
             ⟨fun x hx => by
-              rcases List.mem_cons.mp hx with rfl | hx'
-              · exact List.mem_cons_self
-              · exact List.mem_cons_of_mem _ (hSubE.1 hx'), hPnBody⟩
+              rcases EffSet.mem_insert.mp hx with rfl | hx'
+              · exact EffSet.mem_insert_self
+              · exact EffSet.mem_insert_of_mem (hSubE.1 hx'), hPnBody⟩
         exact (ihBody rfl hA₁ hBodyR'
             (fun q l hμ => (hNd q l hμ).frame_inv (.handle (.mk eff tx tk eb tr rb)))).lift
           (.handle (.mk eff tx tk eb tr rb)) (.handle (.mk eff tx tk eb' tr rb'))
@@ -360,7 +360,7 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       · cases hR with
         | pReturn hd v =>
             obtain ⟨v', rfl⟩ := ParRed.val_to_val hBody
-            have hvv : ParRed FSig D Θ [] tr [] (.val v) (.val v') :=
+            have hvv : ParRed FSig D Θ [] tr ∅ (.val v) (.val v') :=
               ParRed.effSet_nil_of_isVal hBody (by simp [IsVal])
             refine Or.inr (Or.inl ⟨Network.substProc 0 v' rb', .step _ _ [] _ (.pReturn _ v'), ?_⟩)
             exact (ParRed.subst (Γ₁ := []) hWFD (hvv.typed_left) hvv hRet).toStar hWFF hWFD
@@ -372,18 +372,18 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             have hsig : sigR = sig := effSig_unique hWFF hSigR hSig (hNameR.trans hName.symm)
             subst hsig
             subst hPs; subst hTx; subst hTk
-            have hFill : ∀ (τh : Ty) (ēh : List Effect),
+            have hFill : ∀ (τh : Ty) (ēh : EffSet),
                 Network.TypedN FSig D Θ [] (.raise eff (.val v)) τh ēh →
                 Network.TypedN FSig D Θ
                   [Network.substPNamesTy sigR.params eff.params sigR.retType]
-                  (.val (.var 0)) τh [] := by
+                  (.val (.var 0)) τh ∅ := by
               intro τh ēh hTy
               obtain ⟨sig'', hSig'', hName'', hLen'', hNodup'', hPs'', -, -, hSubRet⟩ :=
                 Network.TypedN.inv_raise_val FSig D hWFF Θ [] eff v τh ēh hTy
               have hsig'' : sig'' = sigR :=
                 effSig_unique hWFF hSig'' hSigR (hName''.trans hNameR.symm)
               rw [hsig''] at hSubRet hLen''
-              refine .sub Θ _ _ _ τh [] [] (.var Θ _ 0 _ rfl ?_) hSubRet
+              refine .sub Θ _ _ _ τh ∅ ∅ (.var Θ _ 0 _ rfl ?_) hSubRet
                 ⟨List.Subset.refl _, by simp [Network.pnEffSet]⟩
               have hWFsig := hWFF.2 sigR hSigR
               exact (Network.procsub_in_ty sigR.params eff.params sigR.retType
@@ -409,7 +409,7 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                   hWFsig.2.2).trans hΘ
               exact Finset.union_subset (Finset.union_subset hret hb.1) hb.2
             have hvvCont : ParRed FSig D Θ []
-                (.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' t) []
+                (.arrow (Network.substPNamesTy sigR.params eff.params sigR.retType) ē' t) ∅
                 (.val (.lam (Network.substPNamesTy sigR.params eff.params sigR.retType)
                   (.handle ((Network.shiftEvalCtx 0 1 ctx).fill (.val (.var 0)))
                     (Network.shiftHandler 0 1
@@ -440,7 +440,7 @@ theorem ParRed.strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               hInner).toStar hWFF hWFD
 
 theorem OfferFail.star (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {μ : Network.PLabel} {P P' : Proc}
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {μ : Network.PLabel} {P P' : Proc}
     (hF : OfferFail μ P) (h : ProphecyProcRedStar FSig D Θ Γ τ ē P P') : OfferFail μ P' := by
   induction h with
   | refl => exact hF
@@ -453,7 +453,7 @@ induction: each prophecy step of the chain turns the real step into at most one
 real step further along, and the `⇝*` residue lands on the result side, where it
 is only composed. -/
 theorem proc_soundness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {τ : Ty} {ē : List Effect} {P P₀ : Proc}
+    {τ : Ty} {ē : EffSet} {P P₀ : Proc}
     (hChain : ProphecyProcRedStar FSig D Θ [] τ ē P P₀) :
     ∀ {μ : Network.PLabel} {P₁ : Proc}, Network.ProcStep FSig D P μ P₁ →
       TypedN FSig D Θ [] P₁ τ ē →
@@ -494,7 +494,7 @@ def SelectCoherent (FSig : List Network.EffSig) (D : List Network.ProcDef)
 
 /-- Updating one process on both sides of a pointwise chain. -/
 theorem NetProphecyStar.insert {Θn : PName → Network.PCtx}
-    {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    {T : PName → Ty × EffSet} {N N₀ : Network.Network}
     (h : NetProphecyStar FSig D Θn T N N₀) (p : PName) {X X₀ : Proc}
     (hX : ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 X X₀) :
     NetProphecyStar FSig D Θn T (Function.update N p X) (Function.update N₀ p X₀) := by
@@ -506,7 +506,7 @@ theorem NetProphecyStar.insert {Θn : PName → Network.PCtx}
 
 /-- Updating one process on the source side only. -/
 theorem NetProphecyStar.update {Θn : PName → Network.PCtx}
-    {T : PName → Ty × List Effect} {N N₀ : Network.Network}
+    {T : PName → Ty × EffSet} {N N₀ : Network.Network}
     (h : NetProphecyStar FSig D Θn T N N₀) (p : PName) {X : Proc}
     (hX : ProphecyProcRedStar FSig D (Θn p) [] (T p).1 (T p).2 X (N₀ p)) :
     NetProphecyStar FSig D Θn T (Function.update N p X) N₀ := by
@@ -526,7 +526,7 @@ Generalises the appendix's `⟦M⟧` to any `𝒩₀`; what the proof needs of i
 repeated labels. -/
 theorem soundness (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
     {Θn : PName → Network.PCtx}
-    {T : PName → Ty × List Effect} {N N₀ N' : Network.Network} {lbl : Network.NLabel}
+    {T : PName → Ty × EffSet} {N N₀ N' : Network.Network} {lbl : Network.NLabel}
     (hRel : NetProphecyStar FSig D Θn T N N₀)
     (hStep : Network.NetStep FSig D N lbl N')
     (hTy : ∀ p, TypedN FSig D (Θn p) [] (N' p) (T p).1 (T p).2)

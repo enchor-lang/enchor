@@ -94,9 +94,9 @@ def EvalCtx.boundVariables : EvalCtx →  TyCtx
   | .ans (.letA ty _) rest => EvalCtx.boundVariables rest ++ [ty]
   | .ans _ rest => EvalCtx.boundVariables rest
 
-def EvalCtx.boundHandlers : EvalCtx → List Effect
-  | nil                     => []
-  | .frame (.handle h) rest => EvalCtx.boundHandlers rest ++ [h.eff]
+def EvalCtx.boundHandlers : EvalCtx → EffSet
+  | nil                     => ∅
+  | .frame (.handle h) rest => EvalCtx.boundHandlers rest ∪ {h.eff}
   | .frame _ rest           => EvalCtx.boundHandlers rest
   | .ans _ rest             => EvalCtx.boundHandlers rest
 
@@ -288,7 +288,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
         (.parts {p}) me
 
   -- (def)   f(p̄)  ↦^{p̄}  M[q̄ := p̄]   where (f(q̄):T|ē=M) ∈ D
-  | def_ (f : ProcName) (ps qs : List PName) (t : Ty) (ē : List Effect) (body : Choreo) :
+  | def_ (f : ProcName) (ps qs : List PName) (t : Ty) (ē : EffSet) (body : Choreo) :
       ⟨f, qs, t, ē, body⟩ ∈ D →
       ps.length = qs.length →
       ps.Nodup →

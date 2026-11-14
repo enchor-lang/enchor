@@ -29,12 +29,12 @@ otherwise (modularity). -/
 theorem proj_proc_passive (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
     {Θ : Choreo.PCtx} {Γ : Choreo.TyCtx} (hΓ : Choreo.WFTyCtx Γ)
-    {T : Choreo.Ty} {ē : List Effect} {ctx : Choreo.EvalCtx} {m m' : Choreo}
+    {T : Choreo.Ty} {ē : EffSet} {ctx : Choreo.EvalCtx} {m m' : Choreo}
     {lbl : Choreo.CLabel} {r : PName} {P₁ P₂ : Proc}
     (hT : Choreo.TypedC F D Θ Γ (ctx.fill m) T ē)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ Γ) m lbl m') (hOK : True)
     (hHole : r ∈ pnChoreo (ctx.boundVariables ++ Γ) m →
-      ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
+      ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Proc},
         (Choreo.WFTyCtx (ctx.boundVariables ++ Γ)) →
         Choreo.TypedC F D Θ' (ctx.boundVariables ++ Γ) m T' ē' →
         ProjChoreo F D r (ctx.boundVariables ++ Γ) m Q →
@@ -60,7 +60,7 @@ theorem proj_proc_passive (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
 by the caller: the network step is `p`'s. -/
 theorem projection_completeness_parts_at (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect}
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet}
     {ctx : Choreo.EvalCtx} {m m' : Choreo} {qs : Finset PName} {p : PName}
     {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] (ctx.fill m) T ē)
@@ -98,7 +98,7 @@ catch up by prophecy steps.  Every process is related at its own `Θ \ {r}`, the
 context projection types it at. -/
 theorem projection_completeness_red (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect}
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet}
     {ctx : Choreo.EvalCtx} {m m' : Choreo} {lbl : Choreo.CLabel}
     {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] (ctx.fill m) T ē)
@@ -114,9 +114,9 @@ theorem projection_completeness_red (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.W
   have hOK : True := trivial
   -- a process that does not act
   have passive : ∀ r, (r ∈ pnChoreo (ctx.boundVariables ++ []) m →
-      ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
+      ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Proc},
         (Choreo.WFTyCtx (ctx.boundVariables ++ [])) →
-        Choreo.TypedC F D Θ' (ctx.boundVariables ++ []) m T' ē' →
+        Choreo.TypedC F D Θ' (ctx.boundVariables ++ ∅) m T' ē' →
         ProjChoreo F D r (ctx.boundVariables ++ []) m Q →
         ProjChoreo F D r (ctx.boundVariables ++ []) m' Q' →
         ProphecyProcRedStar (projCEffSigs F) D_n (Θ' \ {r})
@@ -224,7 +224,7 @@ is not a `.norm` step (`app`/`commute`) is matched by one network step and then
 cases are what the completeness half of the bisimulation needs. -/
 theorem projection_completeness (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
     (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M₁ M₂ : Choreo}
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M₁ M₂ : Choreo}
     {μ : Choreo.EvalLabel} {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] M₁ T ē) (hStep : Choreo.ChoreoStep F D [] M₁ μ M₂)
     (hN₁ : Projection F D M₁ N₁) (hN₂ : Projection F D M₂ N₂)

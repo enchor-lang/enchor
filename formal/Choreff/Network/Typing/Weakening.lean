@@ -10,7 +10,7 @@ namespace Choreff.Network
 
 lemma TypedN.weaken_general
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (P : Proc) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (P : Proc) (τ : Ty) (ē : EffSet)
     (h : TypedN F D Θ (Γ' ++ Γ) P τ ē) :
     TypedN F D Θ (Γ' ++ Δ ++ Γ) (shiftProc Γ'.length Δ.length P) τ ē := by
   generalize hΓ : (Γ' ++ Γ) = Γ'' at h
@@ -110,7 +110,7 @@ lemma TypedN.weaken_general
 
 lemma TypedN.weaken_val
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ Γ' : TyCtx) (V : Val) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ Γ' : TyCtx) (V : Val) (τ : Ty) (ē : EffSet)
     (h : TypedN F D Θ Γ (.val V) τ ē) :
     TypedN F D Θ (Γ' ++ Γ) (.val (shiftVal 0 Γ'.length V)) τ ē := by
   have hP := TypedN.weaken_general F D Θ Γ Γ' [] (.val V) τ ē (by simpa using h)
@@ -122,7 +122,7 @@ lemma TypedN.weaken_val
 -- through the Proc premises it carries).
 lemma TypedEC.weaken
     (F : List EffSig) (D : List ProcDef)
-    (Θ : PCtx) (Γ Δ : TyCtx) (ctx : EvalCtx) (τ1 τ2 : Ty) (ē1 ē2 : List Effect)
+    (Θ : PCtx) (Γ Δ : TyCtx) (ctx : EvalCtx) (τ1 τ2 : Ty) (ē1 ē2 : EffSet)
     (hCtx : TypedEC F D Θ Γ ctx τ1 τ2 ē1 ē2) :
     TypedEC F D Θ (Δ ++ Γ) (ctx.map (shiftFrame 0 Δ.length)) τ1 τ2 ē1 ē2 := by
   induction hCtx with
@@ -134,7 +134,7 @@ lemma TypedEC.weaken
   | appR rest v τ2' τ3 τresult ē ēresult hV hRest ihRest =>
       simp only [List.map_cons, shiftFrame]
       exact TypedEC.appR _ (shiftVal 0 Δ.length v) τ2' τ3 τresult ē ēresult
-        (by simpa using TypedN.weaken_val F D Θ Γ Δ v (.arrow τ2' ē τ3) [] hV) ihRest
+        (by simpa using TypedN.weaken_val F D Θ Γ Δ v (.arrow τ2' ē τ3) ∅ hV) ihRest
   | appLBot rest P2 τresult ē ēresult hP2 hRest ihRest =>
       simp only [List.map_cons, shiftFrame]
       exact TypedEC.appLBot _ (shiftProc 0 Δ.length P2) τresult ē ēresult
@@ -142,7 +142,7 @@ lemma TypedEC.weaken
   | appRBot rest v τresult ē ēresult hV hRest ihRest =>
       simp only [List.map_cons, shiftFrame]
       exact TypedEC.appRBot _ (shiftVal 0 Δ.length v) τresult ē ēresult
-        (by simpa using TypedN.weaken_val F D Θ Γ Δ v .bot [] hV) ihRest
+        (by simpa using TypedN.weaken_val F D Θ Γ Δ v .bot ∅ hV) ihRest
   | ite rest Pt Pe τ2' τresult ē ēresult hPt hPe hRest ihRest =>
       simp only [List.map_cons, shiftFrame]
       exact TypedEC.ite _ (shiftProc 0 Δ.length Pt) (shiftProc 0 Δ.length Pe) τ2' τresult ē ēresult

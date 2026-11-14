@@ -22,38 +22,18 @@ lemma procsub_in_p
     simp [substPName, hIdx]
   exact hEq ▸ hGetMem
 
-private lemma foldl_union_mem {α β : Type*} [DecidableEq α]
-    (init : Finset α) (l : List β) (f : β → Finset α) (p : α) :
-    p ∈ l.foldl (fun acc e => acc ∪ f e) init ↔ p ∈ init ∨ ∃ e ∈ l, p ∈ f e := by
-  induction l generalizing init with
-  | nil => simp
-  | cons e es ih =>
-    simp only [List.foldl, ih, Finset.mem_union, List.mem_cons]
-    constructor
-    · rintro ((h | h) | ⟨e', he', hp⟩)
-      · exact Or.inl h
-      · exact Or.inr ⟨e, Or.inl rfl, h⟩
-      · exact Or.inr ⟨e', Or.inr he', hp⟩
-    · rintro (h | ⟨e', (rfl | he'), hp⟩)
-      · exact Or.inl (Or.inl h)
-      · exact Or.inl (Or.inr hp)
-      · exact Or.inr ⟨e', he', hp⟩
-
-lemma pnEffSet_mem_iff (ē : List Effect) (p : PName) :
-    p ∈ pnEffSet ē ↔ ∃ e ∈ ē, p ∈ pnEff e := by
-  unfold pnEffSet
-  rw [foldl_union_mem]
-  simp
+lemma pnEffSet_mem_iff (ē : EffSet) (p : PName) :
+    p ∈ pnEffSet ē ↔ ∃ e ∈ ē, p ∈ pnEff e := Finset.mem_biUnion
 
 lemma procsub_in_effrow
-    (qs ps : List PName) (ē : List Effect) :
+    (qs ps : List PName) (ē : EffSet) :
     ps.length = qs.length →
     pnEffSet ē ⊆ qs.toFinset →
     pnEffSet (substPNamesEffSet qs ps ē) ⊆ ps.toFinset := by
   intro hLen hPnContain p hp
   rw [pnEffSet_mem_iff] at hp
   obtain ⟨e', he'mem, hp'⟩ := hp
-  simp only [substPNamesEffSet, List.mem_map] at he'mem
+  simp only [substPNamesEffSet, Finset.mem_image] at he'mem
   obtain ⟨e, hemem, rfl⟩ := he'mem
   simp only [pnEff, substPNamesEffect, List.mem_toFinset, List.mem_map] at hp'
   obtain ⟨q, hqmem, rfl⟩ := hp'
@@ -77,7 +57,7 @@ lemma procsub_in_ty
   | arrow t1 ps' ē t2 iht1 iht2 =>
     simp only [pnTy, substPNamesTy]
     simp only [pnTy] at hPnContain
-    have hPs'Contain : ps'.toFinset ⊆ qs.toFinset :=
+    have hPs'Contain : ps' ⊆ qs.toFinset :=
       Finset.Subset.trans
         (Finset.Subset.trans
           (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_left)
@@ -92,13 +72,11 @@ lemma procsub_in_ty
         (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left) hPnContain
     have hParams : pnEffSet ē ⊆ qs.toFinset :=
       Finset.Subset.trans Finset.subset_union_right hPnContain
-    have hPs' : (ps'.map (substPName qs ps)).toFinset ⊆ ps.toFinset := by
+    have hPs' : ps'.image (substPName qs ps) ⊆ ps.toFinset := by
       intro x hx
-      simp only [List.mem_toFinset, List.mem_map] at hx
-      obtain ⟨p', hp'mem, rfl⟩ := hx
+      obtain ⟨p', hp'mem, rfl⟩ := Finset.mem_image.mp hx
       exact List.mem_toFinset.mpr
-        (procsub_in_p qs ps p'
-          (List.mem_toFinset.mp (hPs'Contain (List.mem_toFinset.mpr hp'mem))) hLen)
+        (procsub_in_p qs ps p' (List.mem_toFinset.mp (hPs'Contain hp'mem)) hLen)
     exact Finset.union_subset
       (Finset.union_subset
         (Finset.union_subset hPs' (iht1 ht1Contain))
@@ -137,10 +115,10 @@ lemma pnEff_substPName (qs ps : List PName) (eff : Effect) :
   simp only [pnEff, substPNamesEffect]
   ext p; simp only [List.mem_toFinset, List.mem_map, Finset.mem_image]
 
-lemma pnEffSet_substPNames (qs ps : List PName) (ē : List Effect) :
+lemma pnEffSet_substPNames (qs ps : List PName) (ē : EffSet) :
     pnEffSet (substPNamesEffSet qs ps ē) = (pnEffSet ē).image (substPName qs ps) := by
   ext p
-  simp only [Finset.mem_image, pnEffSet_mem_iff, substPNamesEffSet, List.mem_map]
+  simp only [Finset.mem_image, pnEffSet_mem_iff, substPNamesEffSet]
   constructor
   · rintro ⟨_, ⟨e, hmem, rfl⟩, hp⟩
     rw [pnEff_substPName] at hp
@@ -150,33 +128,19 @@ lemma pnEffSet_substPNames (qs ps : List PName) (ē : List Effect) :
     exact ⟨substPNamesEffect qs ps e, ⟨e, hmem, rfl⟩,
            pnEff_substPName qs ps e ▸ Finset.mem_image_of_mem _ hq⟩
 
-lemma effSetNodup_substPNames (qs ps : List PName) (ē : List Effect)
+lemma effSetNodup_substPNames (qs ps : List PName) (ē : EffSet)
     (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : pnEffSet ē ⊆ qs.toFinset) :
     EffSetNodup ē → EffSetNodup (substPNamesEffSet qs ps ē) := by
-  intro hNodup
-  simp only [EffSetNodup, substPNamesEffSet]
-  induction ē with
-  | nil => simp
-  | cons e es ih =>
-    have heSub : pnEff e ⊆ qs.toFinset := fun x hx =>
-      hSub ((pnEffSet_mem_iff (e :: es) x).mpr ⟨e, List.mem_cons_self, hx⟩)
-    have hesSub : pnEffSet es ⊆ qs.toFinset := fun x hx =>
-      hSub ((pnEffSet_mem_iff (e :: es) x).mpr
-        (let ⟨e', he'mem, hpe'⟩ := (pnEffSet_mem_iff es x).mp hx
-         ⟨e', List.mem_cons_of_mem e he'mem, hpe'⟩))
-    have heNodup : e.params.Nodup := hNodup e List.mem_cons_self
-    have hesNodup : EffSetNodup es := fun e' he' => hNodup e' (List.mem_cons_of_mem e he')
-    rw [List.map_cons]
-    intro e_1 he_1
-    rw [List.mem_cons] at he_1
-    rcases he_1 with rfl | hmem
-    · show (substPNamesEffect qs ps e).params.Nodup
-      simp only [substPNamesEffect]
-      exact heNodup.map_on (fun x hx y hy hxy =>
-        substPName_injOn qs ps hpsNodup hLen x
-          (List.mem_toFinset.mp (heSub (List.mem_toFinset.mpr hx))) y
-          (List.mem_toFinset.mp (heSub (List.mem_toFinset.mpr hy))) hxy)
-    · exact ih hesSub hesNodup e_1 hmem
+  intro hNodup e' he'
+  obtain ⟨e, he, rfl⟩ := Finset.mem_image.mp he'
+  have heSub : pnEff e ⊆ qs.toFinset := fun x hx =>
+    hSub ((pnEffSet_mem_iff ē x).mpr ⟨e, he, hx⟩)
+  show (substPNamesEffect qs ps e).params.Nodup
+  simp only [substPNamesEffect]
+  exact (hNodup e he).map_on (fun x hx y hy hxy =>
+    substPName_injOn qs ps hpsNodup hLen x
+      (List.mem_toFinset.mp (heSub (List.mem_toFinset.mpr hx))) y
+      (List.mem_toFinset.mp (heSub (List.mem_toFinset.mpr hy))) hxy)
 
 lemma TyEffNodup.substPNames (qs ps : List PName) (t : Ty)
     (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length) (hSub : pnTy t ⊆ qs.toFinset) :
@@ -203,9 +167,7 @@ lemma pnTy_substPNames (qs ps : List PName) (t : Ty)
   | arrow t1 pnames ē t2 ih1 ih2 =>
     simp only [pnTy, substPNamesTy]
     rw [ih1, ih2, pnEffSet_substPNames]
-    have hmapFinset : (pnames.map (substPName qs ps)).toFinset = pnames.toFinset.image (substPName qs ps) := by
-      ext x; simp only [List.mem_toFinset, List.mem_map, Finset.mem_image]
-    rw [hmapFinset, ← Finset.image_union, ← Finset.image_union, ← Finset.image_union]
+    rw [← Finset.image_union, ← Finset.image_union, ← Finset.image_union]
 
 -- Process-name substitution preserves TySub.
 lemma TySub.substPNames (qs ps : List PName) {Θ : PCtx} {t1 t2 : Ty} (h : TySub Θ t1 t2)
@@ -228,7 +190,7 @@ lemma TySub.substPNames (qs ps : List PName) {Θ : PCtx} {t1 t2 : Ty} (h : TySub
     · refine ⟨?_, ?_, ?_⟩
       · rw [pnEffSet_substPNames]; exact Finset.image_subset_image heff.1
       · intro e he
-        simp only [substPNamesEffSet, List.mem_map] at he ⊢
+        simp only [substPNamesEffSet, Finset.mem_image] at he ⊢
         obtain ⟨e', he'mem, rfl⟩ := he
         exact ⟨e', heff.2.1 he'mem, rfl⟩
       · exact effSetNodup_substPNames qs ps eb hpsNodup hLen (Finset.Subset.trans heff.1 hSub) heff.2.2
@@ -263,12 +225,12 @@ private lemma substPNamesEffect_comm (qs ps qs' ps' : List PName)
 
 -- substPNamesEffSet commutes when pnEffSet ē ⊆ qs'.toFinset.
 private lemma substPNamesEffSet_comm (qs ps qs' ps' : List PName)
-    (hLen' : ps'.length = qs'.length) (ē : List Effect)
+    (hLen' : ps'.length = qs'.length) (ē : EffSet)
     (hpnEffSet : pnEffSet ē ⊆ qs'.toFinset) :
     substPNamesEffSet qs ps (substPNamesEffSet qs' ps' ē) =
     substPNamesEffSet qs' (ps'.map (substPName qs ps)) ē := by
-  simp only [substPNamesEffSet, List.map_map]
-  apply List.map_congr_left
+  simp only [substPNamesEffSet, Finset.image_image]
+  apply Finset.image_congr
   intro e hemem
   apply substPNamesEffect_comm _ _ _ _ hLen'
   intro p hp
@@ -292,11 +254,10 @@ private lemma substPNamesTy_comm (qs ps qs' ps' : List PName)
     simp only [substPNamesTy]
     rw [Ty.arrow.injEq]
     refine ⟨ih1 ht1, ?_, ?_, ih2 ht2⟩
-    · simp only [List.map_map]
-      apply List.map_congr_left
+    · simp only [Finset.image_image]
+      apply Finset.image_congr
       intro p hpmem
-      exact substPName_comm qs ps qs' ps' hLen'
-        (List.mem_toFinset.mp (hPnames (List.mem_toFinset.mpr hpmem)))
+      exact substPName_comm qs ps qs' ps' hLen' (List.mem_toFinset.mp (hPnames hpmem))
     · exact substPNamesEffSet_comm qs ps qs' ps' hLen' ē hEffSet
 
 -- ─── `pn` commutes with renaming ─────────────────────────────────────────────
@@ -368,7 +329,7 @@ theorem CHandler.contStub_substPNames (qs ps : List PName) (h : CHandler) :
   | mk eff tx tk be tr br =>
     cases tk <;>
       simp [CHandler.contStub, substPNamesCHandler, CHandler.contVarTy, CHandler.eff,
-        substPNamesTy, substPNamesEffSet, substPNamesEffect]
+        substPNamesTy, substPNamesEffSet, substPNamesEffect, Finset.ext_iff]
 
 theorem TkTight.rename {Γ : TyCtx} {h : CHandler} (qs ps : List PName) (hT : TkTight Γ h) :
     TkTight (Γ.map (substPNamesTy qs ps)) (substPNamesCHandler qs ps h) := by
@@ -390,14 +351,14 @@ theorem TkTight.rename {Γ : TyCtx} {h : CHandler} (qs ps : List PName) (hT : Tk
 lemma TypedC.substPNames
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : EffSet)
     (qs ps : List PName) :
     ps.length = qs.length →
     ps.Nodup →
     qs.Nodup →
     Θ ⊆ qs.toFinset →
     (hM : TypedC F D Θ Γ M τ ē) →
-    TypedC F D (Θ.image (substPName qs ps)) (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps M) (substPNamesTy qs ps τ) (ē.map (substPNamesEffect qs ps)) := by
+    TypedC F D (Θ.image (substPName qs ps)) (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps M) (substPNamesTy qs ps τ) (ē.image (substPNamesEffect qs ps)) := by
   intros hLen hPsNodup hQsNodup hΘ hM
   -- generalize hΘ : qs.toFinset = Θ at hM
   induction hM with
@@ -411,7 +372,7 @@ lemma TypedC.substPNames
     have hq' := Finset.mem_image_of_mem (substPName qs ps) hq
     exact .sel (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       (substPName qs ps p) (substPName qs ps q) l (substPNamesChoreo qs ps m)
-      (substPNamesTy qs ps t) (ē.map (substPNamesEffect qs ps)) hp' hq'
+      (substPNamesTy qs ps t) (ē.image (substPNamesEffect qs ps)) hp' hq'
       (ihm hΘ)
   | var Θ Γ x t hx hPn =>
     have hLookup' : (Γ.map (substPNamesTy qs ps))[x]? = some (substPNamesTy qs ps t) := by
@@ -426,18 +387,16 @@ lemma TypedC.substPNames
     exact .const (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       c (substPName qs ps p) hp'
   | abs Θ Γ t t' ps' ē body hBody htNodup hPn hTP ihBody =>
-    have hTP' : (ps'.map (substPName qs ps)).toFinset ∪ pnEffSet (ē.map (substPNamesEffect qs ps))
+    have hTP' : ps'.image (substPName qs ps) ∪ pnEffSet (ē.image (substPNamesEffect qs ps))
         ⊆ pnTy (substPNamesTy qs ps t) ∪
           pnChoreo (substPNamesTy qs ps t :: Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps body) := by
-      have hmapFinset : (ps'.map (substPName qs ps)).toFinset = ps'.toFinset.image (substPName qs ps) := by
-        ext x; simp only [List.mem_toFinset, List.mem_map, Finset.mem_image]
       change _ ∪ pnEffSet (substPNamesEffSet qs ps ē) ⊆ _
       rw [← List.map_cons, pnChoreo_substPNames, pnTy_substPNames, ← Finset.image_union,
-        hmapFinset, pnEffSet_substPNames, ← Finset.image_union]
+        pnEffSet_substPNames, ← Finset.image_union]
       exact Finset.image_subset_image hTP
     have hBody' : TypedC F D (pnTy (substPNamesTy qs ps (t.arrow ps' ē t')))
       (List.map (substPNamesTy qs ps) (t :: Γ)) (substPNamesChoreo qs ps body) (substPNamesTy qs ps t')
-      (List.map (substPNamesEffect qs ps) ē) := by
+      (Finset.image (substPNamesEffect qs ps) ē) := by
       have h' := ihBody (Finset.Subset.trans hPn hΘ)
       rw [←pnTy_substPNames] at h'
       exact h'
@@ -448,27 +407,27 @@ lemma TypedC.substPNames
     simp [pnTy] at hPn
     have hPnt := Finset.Subset.trans (Finset.subset_union_left) (Finset.Subset.trans (Finset.subset_union_right) hPn)
     exact TypedC.abs (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
-      (substPNamesTy qs ps t) (substPNamesTy qs ps t') (ps'.map (substPName qs ps))
-      (ē.map (substPNamesEffect qs ps)) (substPNamesChoreo qs ps body)
+      (substPNamesTy qs ps t) (substPNamesTy qs ps t') (ps'.image (substPName qs ps))
+      (ē.image (substPNamesEffect qs ps)) (substPNamesChoreo qs ps body)
       hBody' (TyEffNodup.substPNames qs ps t hPsNodup hLen
         (Finset.Subset.trans hPnt hΘ) htNodup) hPn' hTP'
   | app Θ Γ v m t t' ps' ē₁ ē hm1 hē₁ hm2 ihm1 ihm2 =>
     exact .app (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       (substPNamesVal qs ps v) (substPNamesChoreo qs ps m)
       (substPNamesTy qs ps t) (substPNamesTy qs ps t')
-      (ps'.map (substPName qs ps)) (ē₁.map (substPNamesEffect qs ps)) (ē.map (substPNamesEffect qs ps))
-      (ihm1 hΘ) (List.map_subset _ hē₁) (ihm2 hΘ)
+      (ps'.image (substPName qs ps)) (ē₁.image (substPNamesEffect qs ps)) (ē.image (substPNamesEffect qs ps))
+      (ihm1 hΘ) (Finset.image_subset_image hē₁) (ihm2 hΘ)
   | ite Θ Γ m m1 m2 p t ē hp hm hm1 hm2 ihm ihm1 ihm2 =>
     have hp' := Finset.mem_image_of_mem (substPName qs ps) hp
     exact .ite (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       (substPNamesChoreo qs ps m) (substPNamesChoreo qs ps m1) (substPNamesChoreo qs ps m2)
-      (substPName qs ps p) (substPNamesTy qs ps t) (ē.map (substPNamesEffect qs ps)) hp'
+      (substPName qs ps p) (substPNamesTy qs ps t) (ē.image (substPNamesEffect qs ps)) hp'
       (ihm hΘ) (ihm1 hΘ) (ihm2 hΘ)
   | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 =>
     exact .letIn (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       (substPNamesTy qs ps t1) (substPNamesTy qs ps t2)
       (substPNamesChoreo qs ps m1) (substPNamesChoreo qs ps m2)
-      (ē.map (substPNamesEffect qs ps))
+      (ē.image (substPNamesEffect qs ps))
       (ihm1 hΘ) (ihm2 hΘ)
   | call Θ Γ f ps' qs' t ē body hDef hLen' hNodup hPn =>
     have hNodup' : (List.map (substPName qs ps) ps').Nodup := by
@@ -485,7 +444,7 @@ lemma TypedC.substPNames
     have hSubstTy : substPNamesTy qs ps (substPNamesTy qs' ps' t) =
         substPNamesTy qs' (List.map (substPName qs ps) ps') t :=
       substPNamesTy_comm qs ps qs' ps' hLen' t hPnT
-    have hSubstEff : List.map (substPNamesEffect qs ps) (substPNamesEffSet qs' ps' ē) =
+    have hSubstEff : Finset.image (substPNamesEffect qs ps) (substPNamesEffSet qs' ps' ē) =
         substPNamesEffSet qs' (List.map (substPName qs ps) ps') ē :=
       substPNamesEffSet_comm qs ps qs' ps' hLen' ē hPnE.1
     have hPn' : (List.map (substPName qs ps) ps').toFinset ⊆ Finset.image (substPName qs ps) Θ := by
@@ -521,23 +480,24 @@ lemma TypedC.substPNames
       hT1 ▸ substPNamesTy_comm qs ps qs' eff.params hLen' sig.argType (hSigPs ▸ hArgPn)
     have hTk' : substPNamesTy qs ps cont =
         (substPNamesTy qs' (eff.params.map (substPName qs ps)) sig.retType).arrow
-        (rs.map (substPName qs ps)) (ē.map (substPNamesEffect qs ps)) (substPNamesTy qs ps t) := by
+        (rs.image (substPName qs ps)) (ē.image (substPNamesEffect qs ps)) (substPNamesTy qs ps t) := by
       rw [hTk]; simp only [substPNamesTy, substPNamesEffSet]
       rw [substPNamesTy_comm qs ps qs' eff.params hLen' sig.retType (hSigPs ▸ hRetPn.1)]
     have hTkPn' : pnTy (substPNamesTy qs ps cont) ⊆ Finset.image (substPName qs ps) Θ :=
       pnTy_substPNames qs ps cont ▸ Finset.image_subset_image hTkPn
     have hEff' : TypedC F D (pnTy (substPNamesTy qs ps cont))
         (substPNamesTy qs ps cont :: substPNamesTy qs ps var :: Γ.map (substPNamesTy qs ps))
-        (substPNamesChoreo qs ps body) (substPNamesTy qs ps t) (ē.map (substPNamesEffect qs ps)) :=
+        (substPNamesChoreo qs ps body) (substPNamesTy qs ps t) (ē.image (substPNamesEffect qs ps)) :=
       pnTy_substPNames qs ps cont ▸ ihEff (Finset.Subset.trans hTkPn hΘ)
     have hRet' : TypedC F D (pnTy (substPNamesTy qs ps cont))
         (substPNamesTy qs ps ret :: Γ.map (substPNamesTy qs ps))
-        (substPNamesChoreo qs ps body_ret) (substPNamesTy qs ps t) (ē.map (substPNamesEffect qs ps)) :=
+        (substPNamesChoreo qs ps body_ret) (substPNamesTy qs ps t) (ē.image (substPNamesEffect qs ps)) :=
       pnTy_substPNames qs ps cont ▸ ihRet (Finset.Subset.trans hTkPn hΘ)
     have hm' : TypedC F D (eff.params.toFinset.image (substPName qs ps))
         (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps m)
-        (substPNamesTy qs ps ret) (substPNamesEffect qs ps eff :: ē.map (substPNamesEffect qs ps)) :=
-      ihm (Finset.Subset.trans hIn (Finset.Subset.trans hTkPn hΘ))
+        (substPNamesTy qs ps ret) (insert (substPNamesEffect qs ps eff) (ē.image (substPNamesEffect qs ps))) := by
+      have := ihm (Finset.Subset.trans hIn (Finset.Subset.trans hTkPn hΘ))
+      rwa [Finset.image_insert] at this
     exact .handle_qs _ _ _ _ _ _ _ _ sig hSig
       (by simp [substPNamesCHandler, substPNamesEffect, CHandler.eff, hName])
       hSigPs
@@ -573,8 +533,8 @@ lemma TypedC.substPNames
       obtain ⟨p', hp'mem, rfl⟩ := hx
       exact Finset.mem_image_of_mem _ (hPs (List.mem_toFinset.mpr hp'mem))
     have hV' := ihV hΘ
-    simp only [substPNamesChoreo, List.map_nil, hSubstT1] at hV'
-    simp only [substPNamesChoreo, List.map_cons, List.map_nil, hSubstT2]
+    simp only [substPNamesChoreo, hSubstT1] at hV'
+    simp only [substPNamesChoreo, hSubstT2]
     exact .raise (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps)) sig
       (substPNamesEffect qs ps eff) (substPNamesVal qs ps v)
       hSig (by simp [substPNamesEffect, hName])
@@ -586,18 +546,17 @@ lemma TypedC.substPNames
     have hTySub' : TySub (Θ.image (substPName qs ps)) (substPNamesTy qs ps t1) (substPNamesTy qs ps t2) :=
       TySub.substPNames qs ps hTySub hPsNodup hLen hΘ
     have hEffSub' : EffSet.Sub (Θ.image (substPName qs ps))
-        (ē1.map (substPNamesEffect qs ps)) (ē2.map (substPNamesEffect qs ps)) := by
+        (ē1.image (substPNamesEffect qs ps)) (ē2.image (substPNamesEffect qs ps)) := by
       refine ⟨?_, ?_, ?_⟩
       · change pnEffSet (substPNamesEffSet qs ps ē2) ⊆ _
         rw [pnEffSet_substPNames]; exact Finset.image_subset_image hEffSub.1
       · intros e he
-        simp [List.mem_map] at he
-        rcases he with ⟨e', he'mem, rfl⟩
-        exact List.mem_map_of_mem (hEffSub.2.1 he'mem)
+        obtain ⟨e', he'mem, rfl⟩ := Finset.mem_image.mp he
+        exact Finset.mem_image_of_mem _ (hEffSub.2.1 he'mem)
       · exact effSetNodup_substPNames qs ps ē2 hPsNodup hLen (Finset.Subset.trans hEffSub.1 hΘ) hEffSub.2.2
     exact .sub (F := F) (D := D) _ (Γ.map (substPNamesTy qs ps))
       (substPNamesChoreo qs ps m) (substPNamesTy qs ps t1) (substPNamesTy qs ps t2)
-      (ē1.map (substPNamesEffect qs ps)) (ē2.map (substPNamesEffect qs ps))
+      (ē1.image (substPNamesEffect qs ps)) (ē2.image (substPNamesEffect qs ps))
       (ihInner hΘ) hTySub' hEffSub'
 
 end Choreff.Choreo

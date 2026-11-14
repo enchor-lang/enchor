@@ -43,12 +43,12 @@ inductive ChoreoCommuteRed (D : List CProcDef) : TyCtx → Choreo → Choreo →
 -- Rules [EEmpty], [EAppL], [EAppR], [EIf], [ELetL], [ELetR], [ESelect], [EHandle].
 
 inductive TypedEC (F : List CEffSig) (D : List CProcDef)
-    : PCtx → TyCtx → EvalCtx → PCtx → Ty → Ty → List Effect → List Effect → Prop where
+    : PCtx → TyCtx → EvalCtx → PCtx → Ty → Ty → EffSet → EffSet → Prop where
 
   -- [EEmpty]  pnTy τ ⊆ Θ     pnEffSet ē ⊆ Θ
   --           ─────────────────────────────────────────────────────────────────
   --           Θ ; Γ ⊢ • : Θ ; τ ∣ ē → τ | ē
-  | empty (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : List Effect) :
+  | empty (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : EffSet) :
       pnTy τ ⊆ Θ →
       pnEffSet ē ⊆ Θ →
       TypedEC F D Θ Γ .nil Θ τ τ ē ē
@@ -57,7 +57,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --           ─────────────────────────────────────────────────────────────────
   --           Θ ; Γ ⊢ ℰ M : Θ' ; τ₁ ∣ ē' → τ₃ | ē
   -- | appL (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-  --        (m₂ : Choreo) (ps : List PName) (τ₁ τ₂ τ₃ : Ty) (ē ē' : List Effect) :
+  --        (m₂ : Choreo) (ps : List PName) (τ₁ τ₂ τ₃ : Ty) (ē ē' : EffSet) :
   --     TypedEC F D Θ Γ rest Θ' τ₁ (.arrow τ₂ ps ē τ₃) ē' ē →
   --     TypedC F D Θ Γ m₂ τ₂ ē →
   --     TypedEC F D Θ Γ (.frame (.appL m₂) rest) Θ' τ₁ τ₃ ē' ē
@@ -66,9 +66,9 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --           ─────────────────────────────────────────────────────────────────
   --           Θ ; Γ ⊢ V ℰ : Θ' ; τ₁ ∣ ē' → τ₃ | ē
   | appR (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-         (v : Val) (ps : List PName) (τ₁ τ₂ τ₃ : Ty) (ē₁ ē ē' : List Effect) :
+         (v : Val) (ps : Finset PName) (τ₁ τ₂ τ₃ : Ty) (ē₁ ē ē' : EffSet) :
       TypedEC F D Θ Γ rest Θ' τ₁ τ₂ ē' ē →
-      TypedC F D Θ Γ (.val v) (.arrow τ₂ ps ē₁ τ₃) [] →
+      TypedC F D Θ Γ (.val v) (.arrow τ₂ ps ē₁ τ₃) ∅ →
       ē₁ ⊆ ē →   -- pn-tight: algorithmic application (see TypedC.app)
       TypedEC F D Θ Γ (.frame (.appR v) rest) Θ' τ₁ τ₃ ē' ē
 
@@ -76,7 +76,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --         ──────────────────────────────────────────────────────────────────────────────────
   --         Θ ; Γ ⊢ if ℰ then Mₜ else Mₑ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | ite (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-        (p : PName) (ps : List PName) (mt me : Choreo) (τ₁ τ₂ : Ty) (ē ē' : List Effect) :
+        (p : PName) (ps : Finset PName) (mt me : Choreo) (τ₁ τ₂ : Ty) (ē ē' : EffSet) :
       p ∈ Θ →
       TypedEC F D Θ Γ rest Θ' τ₁ (.baseat "Bool" p) ē' ē →
       TypedC F D Θ Γ mt τ₂ ē →
@@ -87,7 +87,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --           ──────────────────────────────────────────────────────────
   --           Θ ; Γ ⊢ let t = ℰ in M₂ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | letL (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-         (m₂ : Choreo) (ps : List PName) (t τ₁ τ₂ : Ty) (ē ē' : List Effect) :
+         (m₂ : Choreo) (ps : Finset PName) (t τ₁ τ₂ : Ty) (ē ē' : EffSet) :
       TypedEC F D Θ Γ rest Θ' τ₁ t ē' ē →
       TypedC F D Θ (t :: Γ) m₂ τ₂ ē →
       TypedEC F D Θ Γ (.frame (.letL t m₂) rest) Θ' τ₁ τ₂ ē' ē
@@ -98,7 +98,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --
   -- The hole lives under the let binder, so the recursive premise extends Γ by t.
   | letR (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-         (m : Choreo) (t τ₁ τ₂ : Ty) (ē ē' : List Effect) :
+         (m : Choreo) (t τ₁ τ₂ : Ty) (ē ē' : EffSet) :
       TypedEC F D Θ (t :: Γ) rest Θ' τ₁ τ₂ ē' ē →
       TypedC F D Θ Γ m t ē →
       TypedEC F D Θ Γ (.ans (.letA t m) rest) Θ' τ₁ τ₂ ē' ē
@@ -107,7 +107,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --             ────────────────────────────────────────────
   --             Θ ; Γ ⊢ select_{p,q} l ℰ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | selA (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-         (p q : PName) (l : BrLabel) (τ₁ τ₂ : Ty) (ē ē' : List Effect) :
+         (p q : PName) (l : BrLabel) (τ₁ τ₂ : Ty) (ē ē' : EffSet) :
       p ∈ Θ → q ∈ Θ →
       TypedEC F D Θ Γ rest Θ' τ₁ τ₂ ē' ē →
       TypedEC F D Θ Γ (.ans (.selA p q l) rest) Θ' τ₁ τ₂ ē' ē
@@ -116,7 +116,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --             ────────────────────────────────────────────────────────────────────────────
   --             Θ ; Γ ⊢ handle_p̄ ℰ with H : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   | hdl (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-        (h : CHandler) (τ₁ τ₂ : Ty) (ē ē': List Effect) (rs : List PName) (sig : CEffSig) :
+        (h : CHandler) (τ₁ τ₂ : Ty) (ē ē': EffSet) (rs : Finset PName) (sig : CEffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
       h.eff.params.length = sig.params.length →
@@ -127,7 +127,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
       EvalCtx.pn Γ rest ⊆ h.eff.params.toFinset →
       TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ₂ ē →
       TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody τ₂ ē →
-      TypedEC F D h.eff.params.toFinset Γ rest Θ' τ₁ h.retVarTy ē' (h.eff :: ē) →
+      TypedEC F D h.eff.params.toFinset Γ rest Θ' τ₁ h.retVarTy ē' (insert h.eff ē) →
       TkTight Γ h →   -- pn-tight (as in TypedC.handle)
       TypedEC F D Θ Γ (.frame (.handle h) rest) Θ' τ₁ τ₂ ē' ē
 
@@ -137,7 +137,7 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
   --          ───────────────────────────────────────────────────────────────────────────────
   --          Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē₁' → τ₃ | ē₂
   | sub (Θ : PCtx) (Γ : TyCtx) (ℰ : EvalCtx) (Θ' : PCtx)
-        (τ₁ τ₂ τ₁' τ₂' : Ty) (ē₁ ē₂ ē₁' ē₂' : List Effect) :
+        (τ₁ τ₂ τ₁' τ₂' : Ty) (ē₁ ē₂ ē₁' ē₂' : EffSet) :
       pnTy τ₁' ⊆ Θ' →
       pnEffSet ē₁' ⊆ Θ' →
       TySub Θ τ₁' τ₁ →
@@ -150,8 +150,8 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
 /-- [EHandle] with the signature's parameters named `qs` and the two scope premises
 separate (as `TypedC.handle_qs`). -/
 theorem TypedEC.hdl_qs {F : List CEffSig} {D : List CProcDef} (Θ : PCtx) (Γ : TyCtx)
-    (rest : EvalCtx) (Θ' : PCtx) (h : CHandler) (τ₁ τ₂ : Ty) (ē ē' : List Effect)
-    (qs rs : List PName) (sig : CEffSig) (hSig : sig ∈ F) (hName : sig.name = h.eff.name)
+    (rest : EvalCtx) (Θ' : PCtx) (h : CHandler) (τ₁ τ₂ : Ty) (ē ē' : EffSet)
+    (qs : List PName) (rs : Finset PName) (sig : CEffSig) (hSig : sig ∈ F) (hName : sig.name = h.eff.name)
     (hSigPs : sig.params = qs) (hLen : h.eff.params.length = qs.length)
     (hNodup : h.eff.params.Nodup)
     (hT1 : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
@@ -160,7 +160,7 @@ theorem TypedEC.hdl_qs {F : List CEffSig} {D : List CProcDef} (Θ : PCtx) (Γ : 
     (hRestPn : EvalCtx.pn Γ rest ⊆ h.eff.params.toFinset)
     (hEff : TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ₂ ē)
     (hRet : TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody τ₂ ē)
-    (hRest : TypedEC F D h.eff.params.toFinset Γ rest Θ' τ₁ h.retVarTy ē' (h.eff :: ē))
+    (hRest : TypedEC F D h.eff.params.toFinset Γ rest Θ' τ₁ h.retVarTy ē' (insert h.eff ē))
     (hTT : TkTight Γ h) : TypedEC F D Θ Γ (.frame (.handle h) rest) Θ' τ₁ τ₂ ē' ē := by
   subst hSigPs
   exact .hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk ⟨hIn, hTkPn⟩

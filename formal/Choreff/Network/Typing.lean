@@ -7,7 +7,7 @@ import Choreff.Network.Subst
 --   Γ : List Ty      — term context (de Bruijn; index 0 = head)
 --   P : Proc
 --   τ : Ty
---   ē : List Effect  — effect set
+--   ē : EffSet  — effect set
 
 namespace Choreff.Network
 
@@ -24,8 +24,16 @@ def constTy : Const → BaseTy
 def pnEff : Effect → Finset PName
   | e => e.params.toFinset
 
-def pnEffSet (ē : List Effect) : Finset PName :=
-  ē.foldl (fun acc e => acc ∪ pnEff e) ∅
+def pnEffSet (ē : EffSet) : Finset PName :=
+  ē.biUnion pnEff
+
+@[simp] theorem pnEffSet_empty : pnEffSet ∅ = ∅ := Finset.biUnion_empty
+
+@[simp] theorem pnEffSet_singleton (e : Effect) : pnEffSet {e} = pnEff e :=
+  Finset.singleton_biUnion
+
+theorem pnEffSet_insert (e : Effect) (ē : EffSet) :
+    pnEffSet (insert e ē) = pnEff e ∪ pnEffSet ē := Finset.biUnion_insert
 
 def pnTy : Ty → Finset PName
   | .arrow t1 ē t2 => pnTy t1 ∪ pnTy t2 ∪ pnEffSet ē
@@ -36,7 +44,7 @@ def pnTy : Ty → Finset PName
 --
 -- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect sets are sets)
 
-def EffSet.Sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffSet e2 ⊆ Θ
+def EffSet.Sub (Θ : PCtx) (e1 e2 : EffSet) : Prop := e1 ⊆ e2 ∧ pnEffSet e2 ⊆ Θ
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 --
@@ -52,7 +60,7 @@ def EffSet.Sub (Θ : PCtx) (e1 e2 : List Effect) : Prop := e1 ⊆ e2 ∧ pnEffSe
 inductive TySub (Θ : PCtx) : Ty → Ty → Prop where
   | base  (α : BaseTy) : TySub Θ (.base α) (.base α)
   | bot   : TySub Θ .bot .bot
-  | arrow (t2 t1 t1' t2' : Ty) (e1 e2 : List Effect) :
+  | arrow (t2 t1 t1' t2' : Ty) (e1 e2 : EffSet) :
       TySub Θ t2 t1 →
       TySub Θ t1' t2' →
       EffSet.Sub Θ e1 e2 →
@@ -99,42 +107,42 @@ theorem MuBody.substPNames {P : Proc} (qs ps : List PName) (h : MuBody P) :
   | .offer _ _, _ => simp [substPNamesProc, MuBody]
 
 inductive TypedN (F : List EffSig) (D : List ProcDef)
-    : PCtx → TyCtx → Proc → Ty → List Effect → Prop where
+    : PCtx → TyCtx → Proc → Ty → EffSet → Prop where
 
   -- [NTBot]   ⊥ has type ⊥ with no effects, in any context
   | bot (Θ : PCtx) (Γ : TyCtx) :
-      TypedN F D Θ Γ (.val .bot) .bot []
+      TypedN F D Θ Γ (.val .bot) .bot ∅
 
   -- [NTVar]
   | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (τ : Ty) :
       Γ[x]? = some τ →
       pnTy τ ⊆ Θ →
-      TypedN F D Θ Γ (.val (.var x)) τ []
+      TypedN F D Θ Γ (.val (.var x)) τ ∅
 
   -- [NTConst]
   | const (Θ : PCtx) (Γ : TyCtx) (c : Const) :
-      TypedN F D Θ Γ (.val (.const c)) (.base (constTy c)) []
+      TypedN F D Θ Γ (.val (.const c)) (.base (constTy c)) ∅
 
   -- [NTSend]   p ∈ Θ
   | send (Θ : PCtx) (Γ : TyCtx) (p : PName) (τ : Ty) :
       p ∈ Θ →
       pnTy τ ⊆ Θ →
-      TypedN F D Θ Γ (.val (.send p)) (.arrow τ [] .bot) []
+      TypedN F D Θ Γ (.val (.send p)) (.arrow τ ∅ .bot) ∅
 
   -- [NTRecv]   p ∈ Θ
   | recv (Θ : PCtx) (Γ : TyCtx) (p : PName) (τ : Ty) :
       p ∈ Θ →
       pnTy τ ⊆ Θ →
-      TypedN F D Θ Γ (.val (.recv p)) (.arrow .bot [] τ) []
+      TypedN F D Θ Γ (.val (.recv p)) (.arrow .bot ∅ τ) ∅
 
   -- [NTAbs]
-  | abs (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : List Effect) (body : Proc) :
+  | abs (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : EffSet) (body : Proc) :
       TypedN F D Θ (τ :: Γ) body τ' ē →
       pnTy (.arrow τ ē τ') ⊆ Θ →
-      TypedN F D Θ Γ (.val (.lam τ body)) (.arrow τ ē τ') []
+      TypedN F D Θ Γ (.val (.lam τ body)) (.arrow τ ē τ') ∅
 
   -- [NTApp]
-  | app (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (τ τ' : Ty) (ē : List Effect) :
+  | app (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (τ τ' : Ty) (ē : EffSet) :
       TypedN F D Θ Γ P1 (.arrow τ ē τ') ē →
       TypedN F D Θ Γ P2 τ ē →
       TypedN F D Θ Γ (.app P1 P2) τ' ē
@@ -143,20 +151,20 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   --   An application at a process with no part in the function's type: the
   --   function, its argument and its result all project to ⊥ (pn-tight typing
   --   guarantees there is no other case), and `pBot` reduces `⊥ ⊥` to `⊥`.
-  | appBot (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (ē : List Effect) :
+  | appBot (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (ē : EffSet) :
       TypedN F D Θ Γ P1 .bot ē →
       TypedN F D Θ Γ P2 .bot ē →
       TypedN F D Θ Γ (.app P1 P2) .bot ē
 
   -- [NTIf]
-  | ite (Θ : PCtx) (Γ : TyCtx) (P P1 P2 : Proc) (τ : Ty) (ē : List Effect) :
+  | ite (Θ : PCtx) (Γ : TyCtx) (P P1 P2 : Proc) (τ : Ty) (ē : EffSet) :
       TypedN F D Θ Γ P (.base "Bool") ē →
       TypedN F D Θ Γ P1 τ ē →
       TypedN F D Θ Γ P2 τ ē →
       TypedN F D Θ Γ (.ite P P1 P2) τ ē
 
   -- [NTCho]   p ∈ Θ
-  | choose (Θ : PCtx) (Γ : TyCtx) (p : PName) (l : BrLabel) (P : Proc) (τ : Ty) (ē : List Effect) :
+  | choose (Θ : PCtx) (Γ : TyCtx) (p : PName) (l : BrLabel) (P : Proc) (τ : Ty) (ē : EffSet) :
       p ∈ Θ →
       TypedN F D Θ Γ P τ ē →
       TypedN F D Θ Γ (.select p l P) τ ē
@@ -166,7 +174,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   --   and would otherwise leave τ, ē unconstrained; a `branches = []` offer
   --   can also never take a step, so excluding it costs no expressiveness)
   | offer (Θ : PCtx) (Γ : TyCtx) (p : PName) (branches : List (BrLabel × Proc))
-          (τ : Ty) (ē : List Effect) :
+          (τ : Ty) (ē : EffSet) :
       p ∈ Θ →
       branches ≠ [] →
       (∀ l P, (l, P) ∈ branches → TypedN F D Θ Γ P τ ē) →
@@ -176,7 +184,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   --   P is typed under one binder: idx 0 = k : τk
   --   P is an offer (`MuBody`): `μ`'s own rules read its head, and nothing else
   --   rewrites it (the prophecy congruence under `μ` only reaches into branches).
-  | mu (Θ : PCtx) (Γ : TyCtx) (τk τ : Ty) (ē : List Effect) (P : Proc) :
+  | mu (Θ : PCtx) (Γ : TyCtx) (τk τ : Ty) (ē : EffSet) (P : Proc) :
       τk = .arrow .bot ē τ →
       pnTy τk ⊆ Θ →
       MuBody P →
@@ -185,14 +193,14 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
 
   -- [NTFix]   μ f. λ x:τ. body  :  τ →^ē τ'
   --   body is typed under two binders: idx 0 = x : τ, idx 1 = f : τ →^ē τ'
-  | fix (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : List Effect) (body : Proc) :
+  | fix (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : EffSet) (body : Proc) :
       TypedN F D Θ (τ :: .arrow τ ē τ' :: Γ) body τ' ē →
       pnTy (.arrow τ ē τ') ⊆ Θ →
-      TypedN F D Θ Γ (.val (.fix (.arrow τ ē τ') τ body)) (.arrow τ ē τ') []
+      TypedN F D Θ Γ (.val (.fix (.arrow τ ē τ') τ body)) (.arrow τ ē τ') ∅
 
   -- [NTDef]   (f(q̄):τ|ē=P) ∈ D,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
   | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)
-         (ps qs : List PName) (τ : Ty) (ē : List Effect) (body : Proc) :
+         (ps qs : List PName) (τ : Ty) (ē : EffSet) (body : Proc) :
       ⟨f, qs, τ, ē, body⟩ ∈ D →
       ps.length = qs.length →
       ps.Nodup →
@@ -200,12 +208,12 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       TypedN F D Θ Γ (.call f ps) (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē)
 
   -- [NTHandle]
-  --   There is no premise `p̄ ⊆ Θ`: it follows from the body's typing at `h.eff :: ē`
+  --   There is no premise `p̄ ⊆ Θ`: it follows from the body's typing at `insert h.eff ē`
   --   (`TypedN.handle_params_subset`).
   --   In h.effBody: index 0 = k (continuation), index 1 = x (effect arg)
   --   In h.retBody: index 0 = x (return value)
   | handle (Θ : PCtx) (Γ : TyCtx) (P : Proc) (h : Handler)
-           (τ : Ty)(ē : List Effect) (sig : EffSig) :
+           (τ : Ty)(ē : EffSet) (sig : EffSig) :
       sig ∈ F →
       sig.name = h.eff.name →
       h.eff.params.length = sig.params.length →
@@ -214,7 +222,7 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
       h.contVarTy = .arrow (substPNamesTy sig.params h.eff.params sig.retType) ē τ →
       TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ ē →
       TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ ē →
-      TypedN F D Θ Γ P h.retVarTy (h.eff :: ē) →
+      TypedN F D Θ Γ P h.retVarTy (insert h.eff ē) →
       TypedN F D Θ Γ (.handle P h) τ ē
 
   -- [NTRaise]   (F(q̄):τ₁→τ₂) ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
@@ -228,19 +236,19 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
   --     ps.Nodup →
   --     τ₁ = substPNamesTy qs ps sig.argType →
   --     τ₂ = substPNamesTy qs ps sig.retType →
-  --     TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) []
-  --   The argument may itself have effects: `P : τ₁ | ē` gives `raise eff P : τ₂ | eff :: ē`.
-  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (P : Proc) (ē : List Effect) :
+  --     TypedN F D Θ Γ (.val (.raise eff)) (.arrow τ₁ [eff] τ₂) ∅
+  --   The argument may itself have effects: `P : τ₁ | ē` gives `raise eff P : τ₂ | insert eff ē`.
+  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (P : Proc) (ē : EffSet) :
       sig ∈ F →
       sig.name = eff.name →
       sig.params.length = eff.params.length →
       eff.params.Nodup →
       eff.params.toFinset ⊆ Θ →
       TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) ē →
-      TypedN F D Θ Γ (.raise eff P) (substPNamesTy sig.params eff.params sig.retType) (eff :: ē)
+      TypedN F D Θ Γ (.raise eff P) (substPNamesTy sig.params eff.params sig.retType) (insert eff ē)
 
   -- [Sub]   T₁ ≤ T₂,  ē₁ ≤ ē₂
-  | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+  | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
       TypedN F D Θ Γ P τ₁ ē₁ →
       TySub Θ τ₁ τ₂ →
       EffSet.Sub Θ ē₁ ē₂ →
@@ -249,14 +257,14 @@ inductive TypedN (F : List EffSig) (D : List ProcDef)
 /-- [NTHandle] with the signature's parameters named `qs`: the shape most proofs build it
 in. -/
 theorem TypedN.handle_qs {F : List EffSig} {D : List ProcDef} (Θ : PCtx) (Γ : TyCtx)
-    (qs : List PName) (P : Proc) (h : Handler) (τ : Ty) (ē : List Effect) (sig : EffSig)
+    (qs : List PName) (P : Proc) (h : Handler) (τ : Ty) (ē : EffSet) (sig : EffSig)
     (hSig : sig ∈ F) (hName : sig.name = h.eff.name) (hSigPs : sig.params = qs)
     (hLen : h.eff.params.length = qs.length) (hNodup : h.eff.params.Nodup)
     (hEffTy : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
     (hContTy : h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) ē τ)
     (hEff : TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ ē)
     (hRet : TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ ē)
-    (hP : TypedN F D Θ Γ P h.retVarTy (h.eff :: ē)) : TypedN F D Θ Γ (.handle P h) τ ē := by
+    (hP : TypedN F D Θ Γ P h.retVarTy (insert h.eff ē)) : TypedN F D Θ Γ (.handle P h) τ ē := by
   subst hSigPs
   exact .handle Θ Γ P h τ ē sig hSig hName hLen hNodup hEffTy hContTy hEff hRet hP
 

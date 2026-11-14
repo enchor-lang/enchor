@@ -124,35 +124,35 @@ end
 -- inductives, and every proof over this judgment wants it.
 inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
     (Θ : Network.PCtx)
-    : Network.TyCtx → Context → Ty → List Effect → Ty → List Effect → Prop where
+    : Network.TyCtx → Context → Ty → EffSet → Ty → EffSet → Prop where
 
-  | hole (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect) :
+  | hole (Γ : Network.TyCtx) (τ : Ty) (ē : EffSet) :
       TypedContext F D Θ Γ .hole τ ē τ ē
 
   -- A pure `Frame` layer: reuse `TypedEC` at the singleton context [Fr].
   | frame (Γ : Network.TyCtx) (Fr : Frame) (C : Context)
-          (τ₁ τm τ₂ : Ty) (ē₁ ēm ē₂ : List Effect) :
+          (τ₁ τm τ₂ : Ty) (ē₁ ēm ē₂ : EffSet) :
       TypedContext F D Θ Γ C τ₁ ē₁ τm ēm →
       Network.TypedEC F D Θ Γ [Fr] τm τ₂ ēm ē₂ →
       TypedContext F D Θ Γ (.frame Fr C) τ₁ ē₁ τ₂ ē₂
 
   -- ⊕_p l •
   | dfSelect (Γ : Network.TyCtx) (p : PName) (l : BrLabel) (C : Context)
-             (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+             (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
       p ∈ Θ →
       TypedContext F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
       TypedContext F D Θ Γ (.degFrame (.select p l) C) τ₁ ē₁ τ₂ ē₂
 
   -- &_p {l : •}
   | dfOffer (Γ : Network.TyCtx) (p : PName) (l : BrLabel) (C : Context)
-            (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+            (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
       p ∈ Θ →
       TypedContext F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
       TypedContext F D Θ Γ (.degFrame (.offer p l) C) τ₁ ē₁ τ₂ ē₂
 
   -- (λ x:t. •) Q — the hole is the λ-body, so Γ grows by t
   | dfLamapp (Γ : Network.TyCtx) (t : Ty) (Q : Proc) (C : Context)
-             (τ₁ τ₂ : Ty) (ē₁ ē : List Effect) :
+             (τ₁ τ₂ : Ty) (ē₁ ē : EffSet) :
       TypedContext F D Θ (t :: Γ) C τ₁ ē₁ τ₂ ē →
       Network.TypedN F D Θ Γ Q t ē →
       Network.pnTy (.arrow t ē τ₂) ⊆ Θ →
@@ -160,36 +160,36 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
 
   -- &_p ({…before…} ∪ {l : •} ∪ {…after…})
   | offer (Γ : Network.TyCtx) (p : PName) (before after : List (BrLabel × Proc))
-          (l : BrLabel) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+          (l : BrLabel) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
       p ∈ Θ →
       (∀ l' P', (l', P') ∈ before ++ after → Network.TypedN F D Θ Γ P' τ₂ ē₂) →
       TypedContext F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
       TypedContext F D Θ Γ (.offer p before l C after) τ₁ ē₁ τ₂ ē₂
 
   -- λ x:t. •  (a value, hence effect set [])
-  | lam (Γ : Network.TyCtx) (t τ' : Ty) (ē' : List Effect) (C : Context)
-        (τ₁ : Ty) (ē₁ : List Effect) :
+  | lam (Γ : Network.TyCtx) (t τ' : Ty) (ē' : EffSet) (C : Context)
+        (τ₁ : Ty) (ē₁ : EffSet) :
       TypedContext F D Θ (t :: Γ) C τ₁ ē₁ τ' ē' →
       Network.pnTy (.arrow t ē' τ') ⊆ Θ →
-      TypedContext F D Θ Γ (.lam t C) τ₁ ē₁ (.arrow t ē' τ') []
+      TypedContext F D Θ Γ (.lam t C) τ₁ ē₁ (.arrow t ē' τ') ∅
 
   -- P' •
   | appR (Γ : Network.TyCtx) (P' : Proc) (C : Context)
-         (τ₁ τm τ₂ : Ty) (ē₁ ē : List Effect) :
+         (τ₁ τm τ₂ : Ty) (ē₁ ē : EffSet) :
       Network.TypedN F D Θ Γ P' (.arrow τm ē τ₂) ē →
       TypedContext F D Θ Γ C τ₁ ē₁ τm ē →
       TypedContext F D Θ Γ (.appR P' C) τ₁ ē₁ τ₂ ē
 
   -- P' •   with P' : ⊥  (typed by `NTAppBot`)
   | appRBot (Γ : Network.TyCtx) (P' : Proc) (C : Context)
-            (τ₁ : Ty) (ē₁ ē : List Effect) :
+            (τ₁ : Ty) (ē₁ ē : EffSet) :
       Network.TypedN F D Θ Γ P' .bot ē →
       TypedContext F D Θ Γ C τ₁ ē₁ .bot ē →
       TypedContext F D Θ Γ (.appR P' C) τ₁ ē₁ .bot ē
 
   -- if P' then • else P2
   | ifThen (Γ : Network.TyCtx) (P' P2 : Proc) (C : Context)
-           (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+           (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
       Network.TypedN F D Θ Γ P' (.base "Bool") ē₂ →
       Network.TypedN F D Θ Γ P2 τ₂ ē₂ →
       TypedContext F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
@@ -197,7 +197,7 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
 
   -- if P' then P1 else •
   | ifElse (Γ : Network.TyCtx) (P' P1 : Proc) (C : Context)
-           (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+           (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
       Network.TypedN F D Θ Γ P' (.base "Bool") ē₂ →
       Network.TypedN F D Θ Γ P1 τ₂ ē₂ →
       TypedContext F D Θ Γ C τ₁ ē₁ τ₂ ē₂ →
@@ -206,7 +206,7 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
   -- handle P' with { eff ↦ λ(x,k). •, return ↦ λx. P_ret }
   -- (premises mirror `Network.TypedN.handle` / `TypedEC.handle`)
   | handleEff (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
-              (C : Context) (P_ret : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+              (C : Context) (P_ret : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet)
               (sig : Network.EffSig) :
       sig ∈ F →
       sig.name = eff.name →
@@ -216,13 +216,13 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
       tk = .arrow (Network.substPNamesTy sig.params eff.params sig.retType) ē₂ τ₂ →
       TypedContext F D Θ (tk :: tx :: Γ) C τ₁ ē₁ τ₂ ē₂ →
       Network.TypedN F D Θ (tr :: Γ) P_ret τ₂ ē₂ →
-      Network.TypedN F D Θ Γ P' tr (eff :: ē₂) →
+      Network.TypedN F D Θ Γ P' tr (insert eff ē₂) →
       TypedContext F D Θ Γ
         (.handle P' (.handler eff tx tk C tr P_ret)) τ₁ ē₁ τ₂ ē₂
 
   -- handle P' with { eff ↦ λ(x,k). P_eff, return ↦ λx. • }
   | handleRet (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
-              (P_eff : Proc) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect)
+              (P_eff : Proc) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet)
               (sig : Network.EffSig) :
       sig ∈ F →
       sig.name = eff.name →
@@ -232,20 +232,20 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
       tk = .arrow (Network.substPNamesTy sig.params eff.params sig.retType) ē₂ τ₂ →
       Network.TypedN F D Θ (tk :: tx :: Γ) P_eff τ₂ ē₂ →
       TypedContext F D Θ (tr :: Γ) C τ₁ ē₁ τ₂ ē₂ →
-      Network.TypedN F D Θ Γ P' tr (eff :: ē₂) →
+      Network.TypedN F D Θ Γ P' tr (insert eff ē₂) →
       TypedContext F D Θ Γ
         (.handle P' (.return_ eff tx tk P_eff tr C)) τ₁ ē₁ τ₂ ē₂
 
   -- μ f. λ x:t. •  (a value, hence effect set [])
-  | fix (Γ : Network.TyCtx) (t τ' : Ty) (ē' : List Effect) (C : Context)
-        (τ₁ : Ty) (ē₁ : List Effect) :
+  | fix (Γ : Network.TyCtx) (t τ' : Ty) (ē' : EffSet) (C : Context)
+        (τ₁ : Ty) (ē₁ : EffSet) :
       TypedContext F D Θ (t :: .arrow t ē' τ' :: Γ) C τ₁ ē₁ τ' ē' →
       Network.pnTy (.arrow t ē' τ') ⊆ Θ →
-      TypedContext F D Θ Γ (.fix (.arrow t ē' τ') t C) τ₁ ē₁ (.arrow t ē' τ') []
+      TypedContext F D Θ Γ (.fix (.arrow t ē' τ') t C) τ₁ ē₁ (.arrow t ē' τ') ∅
 
   -- μk:t. &_p ({…before…} ∪ {l : •} ∪ {…after…})   (mirrors `Network.TypedN.mu`)
   | mu (Γ : Network.TyCtx) (t : Ty) (p : PName) (before after : List (BrLabel × Proc))
-       (l : BrLabel) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) :
+       (l : BrLabel) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
       t = .arrow .bot ē₂ τ₂ →
       Network.pnTy t ⊆ Θ →
       p ∈ Θ →
@@ -255,7 +255,7 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
       TypedContext F D Θ Γ (.mu t p before l C after) τ₁ ē₁ τ₂ ē₂
 
   | sub (Γ : Network.TyCtx) (C : Context) (τ₁ τ₂ τ₁' τ₂' : Ty)
-        (ē₁ ē₂ ē₁' ē₂' : List Effect) :
+        (ē₁ ē₂ ē₁' ē₂' : EffSet) :
       Network.TySub Θ τ₁' τ₁ →
       Network.TySub Θ τ₂ τ₂' →
       Network.EffSet.Sub Θ ē₁' ē₁ →
@@ -266,14 +266,14 @@ inductive TypedContext (F : List Network.EffSig) (D : List Network.ProcDef)
 /-- `TypedContext.handleEff` with the signature's parameters named `qs`. -/
 theorem TypedContext.handleEff_qs {F : List Network.EffSig} {D : List Network.ProcDef}
     {Θ : Network.PCtx} (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
-    (C : Context) (P_ret : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) (qs : List PName)
+    (C : Context) (P_ret : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) (qs : List PName)
     (sig : Network.EffSig) (hSig : sig ∈ F) (hName : sig.name = eff.name)
     (hSigPs : sig.params = qs) (hLen : eff.params.length = qs.length) (hNodup : eff.params.Nodup)
     (hTx : tx = Network.substPNamesTy qs eff.params sig.argType)
     (hTk : tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē₂ τ₂)
     (hC : TypedContext F D Θ (tk :: tx :: Γ) C τ₁ ē₁ τ₂ ē₂)
     (hRet : Network.TypedN F D Θ (tr :: Γ) P_ret τ₂ ē₂)
-    (hP' : Network.TypedN F D Θ Γ P' tr (eff :: ē₂)) :
+    (hP' : Network.TypedN F D Θ Γ P' tr (insert eff ē₂)) :
     TypedContext F D Θ Γ (.handle P' (.handler eff tx tk C tr P_ret)) τ₁ ē₁ τ₂ ē₂ := by
   subst hSigPs
   exact .handleEff Γ P' eff tx tk tr C P_ret τ₁ τ₂ ē₁ ē₂ sig hSig hName hLen hNodup hTx hTk
@@ -282,14 +282,14 @@ theorem TypedContext.handleEff_qs {F : List Network.EffSig} {D : List Network.Pr
 /-- `TypedContext.handleRet` with the signature's parameters named `qs`. -/
 theorem TypedContext.handleRet_qs {F : List Network.EffSig} {D : List Network.ProcDef}
     {Θ : Network.PCtx} (Γ : Network.TyCtx) (P' : Proc) (eff : Effect) (tx tk tr : Ty)
-    (P_eff : Proc) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : List Effect) (qs : List PName)
+    (P_eff : Proc) (C : Context) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) (qs : List PName)
     (sig : Network.EffSig) (hSig : sig ∈ F) (hName : sig.name = eff.name)
     (hSigPs : sig.params = qs) (hLen : eff.params.length = qs.length) (hNodup : eff.params.Nodup)
     (hTx : tx = Network.substPNamesTy qs eff.params sig.argType)
     (hTk : tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē₂ τ₂)
     (hEff : Network.TypedN F D Θ (tk :: tx :: Γ) P_eff τ₂ ē₂)
     (hC : TypedContext F D Θ (tr :: Γ) C τ₁ ē₁ τ₂ ē₂)
-    (hP' : Network.TypedN F D Θ Γ P' tr (eff :: ē₂)) :
+    (hP' : Network.TypedN F D Θ Γ P' tr (insert eff ē₂)) :
     TypedContext F D Θ Γ (.handle P' (.return_ eff tx tk P_eff tr C)) τ₁ ē₁ τ₂ ē₂ := by
   subst hSigPs
   exact .handleRet Γ P' eff tx tk tr P_eff C τ₁ τ₂ ē₁ ē₂ sig hSig hName hLen hNodup hTx hTk
@@ -308,7 +308,7 @@ open Network (Proc Ty Frame Handler Network pnTy)
 -- rules are purely syntactic.
 
 inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
-    (Θ : Network.PCtx) (Γ : Network.TyCtx) (ē : List Effect) : Proc → Proc → Prop where
+    (Θ : Network.PCtx) (Γ : Network.TyCtx) (ē : EffSet) : Proc → Proc → Prop where
 
   | compute (P P' : Proc) (hStep : Network.ProcRed FSig D P .silent P') :
       ProphecyRed FSig D Θ Γ ē P P'
@@ -351,7 +351,7 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
   | commute (F : Frame) (B : Network.DegenerateFrame) (P : Proc)
       (hSide : ∀ (h : Handler), F = Frame.handle h →
           ∀ (t : Ty) (Q : Proc), B = Network.DegenerateFrame.lamapp t Q →
-            ∃ ē' : List Effect,
+            ∃ ē' : EffSet,
               ē' ⊆ ē ∧ h.eff ∉ ē' ∧ Network.TypedN FSig D Θ Γ Q t ē') :
       ProphecyRed FSig D Θ Γ ē
         (F.fill (B.fill P))
@@ -367,7 +367,7 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
   -- `handle`.  Side condition exactly as in `commute`: `P` is typable without
   -- `h.eff`, relative to the ambient row.
   | handleRet (P : Proc) (h : Handler)
-      (hSide : ∃ ē' : List Effect, ē' ⊆ ē ∧ h.eff ∉ ē' ∧
+      (hSide : ∃ ē' : EffSet, ē' ⊆ ē ∧ h.eff ∉ ē' ∧
         Network.TypedN FSig D Θ Γ P h.retVarTy ē') :
       ProphecyRed FSig D Θ Γ ē (.handle P h) (.app (.val (.lam h.retVarTy h.retBody)) P)
 
@@ -403,15 +403,15 @@ inductive ProphecyRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
 -- condition is stated against; `hP` records that the redex itself is well-typed
 -- there, so preservation is a local argument plus context re-assembly.
 inductive ProphecyProcRed (FSig : List Network.EffSig) (D : List Network.ProcDef)
-    (Θ : Network.PCtx) (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect) : Proc → Proc → Prop where
-  | step (P P' : Proc) (O : Network.Context) (τ₁ : Ty) (ē₁ : List Effect)
+    (Θ : Network.PCtx) (Γ : Network.TyCtx) (τ : Ty) (ē : EffSet) : Proc → Proc → Prop where
+  | step (P P' : Proc) (O : Network.Context) (τ₁ : Ty) (ē₁ : EffSet)
       (hCtx : Network.TypedContext FSig D Θ Γ O τ₁ ē₁ τ ē)
       (hP : Network.TypedN FSig D Θ (O.tyCtx ++ Γ) P τ₁ ē₁)
       (hStep : ProphecyRed FSig D Θ (O.tyCtx ++ Γ) ē₁ P P') :
       ProphecyProcRed FSig D Θ Γ τ ē (O.fill P) (O.fill P')
 
 inductive ProphecyProcRedStar (FSig : List Network.EffSig) (D : List Network.ProcDef)
-    (Θ : Network.PCtx) (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect) : Proc → Proc → Prop where
+    (Θ : Network.PCtx) (Γ : Network.TyCtx) (τ : Ty) (ē : EffSet) : Proc → Proc → Prop where
   | refl (P : Proc) :
       ProphecyProcRedStar FSig D Θ Γ τ ē P P
   | trans (P P' P'' : Proc) (hStep : ProphecyProcRed FSig D Θ Γ τ ē P P')

@@ -14,7 +14,7 @@ lemma varSub_pn_choreo
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ : PCtx) (Γ₁ Γ : TyCtx) (M : Choreo) (V : Val) (τ : Ty)
-    (hV : TypedC F D Θ Γ (.val V) τ []) :
+    (hV : TypedC F D Θ Γ (.val V) τ ∅) :
     pnChoreo (Γ₁ ++ Γ) (substChoreo Γ₁.length V M) ⊆ pnChoreo (Γ₁ ++ τ :: Γ) M := by
   cases M with
   | val V' =>
@@ -81,7 +81,7 @@ lemma varSub_pn_choreo_val
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (Θ : PCtx) (Γ₁ Γ : TyCtx) (V v : Val) (τ : Ty)
-    (hv : TypedC F D Θ Γ (.val v) τ []) :
+    (hv : TypedC F D Θ Γ (.val v) τ ∅) :
     pnVal (Γ₁ ++ Γ) (substVal Γ₁.length v V) ⊆ pnVal (Γ₁ ++ τ :: Γ) V := by
   cases V with
   | const c p => simp [substVal, pnVal]
@@ -221,7 +221,7 @@ theorem TkTight.subst {Γ₁ Γ : TyCtx} {V : Val} {τ : Ty} (hTV : pnTy τ ⊆ 
 lemma TypedC.subst_general
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ Θ': PCtx) (Γ₁ Γ : TyCtx) (M : Choreo) (V : Val) (τ τ₂ : Ty) (ē ē₂: List Effect)
+    (Θ Θ': PCtx) (Γ₁ Γ : TyCtx) (M : Choreo) (V : Val) (τ τ₂ : Ty) (ē ē₂: EffSet)
     (hM : TypedC F D Θ (Γ₁ ++ τ₂ :: Γ) M τ ē)
     (hV : TypedC F D Θ' Γ (.val V) τ₂ ē₂) :
     TypedC F D Θ (Γ₁ ++ Γ) (substChoreo Γ₁.length V M) τ ē := by
@@ -246,7 +246,7 @@ lemma TypedC.subst_general
         have hPn := TypedC.pn_subset_pctx hWFF hWFD hV
         have hVNarrow := TypedC.narrow_pctx_val F D _ _ _ _ (TypedC.val_effectFree F D _ Γ V t ē₂ hV)
         have hVExtend := TypedC.mono_pctx F D _ Θ Γ _ _ _ hVNarrow hpn
-        exact TypedC.weaken_val F D Θ Γ Γ₁ V t [] hVExtend
+        exact TypedC.weaken_val F D Θ Γ Γ₁ V t ∅ hVExtend
       · simp [substChoreo, substVal, hVarSub]
         by_cases hVar : x < Γ₁.length
         · simp only [hVar, ↓reduceIte]
@@ -308,11 +308,11 @@ lemma TypedC.subst_general
 lemma TypedC.subst
     (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ Θ' : PCtx) (Γ : TyCtx) (M : Choreo) (V : Val) (τ τ₂ : Ty) (ē: List Effect)
+    (Θ Θ' : PCtx) (Γ : TyCtx) (M : Choreo) (V : Val) (τ τ₂ : Ty) (ē: EffSet)
     (hM : TypedC F D Θ (τ₂ :: Γ) M τ ē)
-    (hV : TypedC F D Θ' Γ (.val V) τ₂ []) :
+    (hV : TypedC F D Θ' Γ (.val V) τ₂ ∅) :
     TypedC F D Θ Γ (substChoreo 0 V M) τ ē := by
-  exact TypedC.subst_general F D hWFF hWFD Θ Θ' [] Γ M V τ τ₂ ē [] hM hV
+  exact TypedC.subst_general F D hWFF hWFD Θ Θ' [] Γ M V τ τ₂ ē ∅ hM hV
 
 -- ─── Evaluation Context Lemmas ───────────────────────────────────────────────
 

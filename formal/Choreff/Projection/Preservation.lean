@@ -48,7 +48,7 @@ theorem pn_ans_fill_mono {Γ : Choreo.TyCtx} (a : AnsCtx) {N N' : Choreo.Choreo}
 /-- A frame's hole always has a projection.  Most constructors carry it; the
 ones that do not (`ite_obs_out`, `letIn_obs`, `handle_bot`) say `p ∉ pn(hole)`,
 and then typing builds the `⊥` projection. -/
-theorem proj_frame_hole (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
+theorem proj_frame_hole (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : EffSet}
     (hΓ : Choreo.WFTyCtx Γ) (f : Frame) {N : Choreo.Choreo} {P : Network.Proc}
     (hT : TypedC F D Θ Γ N T ē)
     (hM : ProjChoreo F D p Γ (f.fill N) P) :
@@ -228,7 +228,7 @@ theorem pnChoreo_commute (Γ : Choreo.TyCtx) (f : Choreo.Frame) (a : Choreo.AnsC
 -- ─── Through a whole evaluation context ─────────────────────────────────────
 
 theorem proj_evalCtx_hole (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (ctx : EvalCtx) :
-    ∀ {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
+    ∀ {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : EffSet}
       {N : Choreo.Choreo} {P : Network.Proc},
       (Choreo.WFTyCtx Γ) →
       TypedC F D Θ Γ (ctx.fill N) T ē →
@@ -262,7 +262,7 @@ theorem proj_evalCtx_hole (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
 /-- Congruence: replacing the hole of an evaluation context by a projectable
 term with no more participants keeps the whole projectable. -/
 theorem proj_evalCtx_congr (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (ctx : EvalCtx) :
-    ∀ {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : List Effect}
+    ∀ {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty} {ē : EffSet}
       {N N' : Choreo.Choreo} {P Q : Network.Proc},
       (Choreo.WFTyCtx Γ) →
       TypedC F D Θ Γ (ctx.fill N) T ē →
@@ -312,7 +312,7 @@ theorem proj_evalCtx_congr (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs
 changes the participants, and both only rearrange projections that already
 exist. -/
 theorem proj_norm_red_preserves (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
-    {ē : List Effect} {M M' : Choreo.Choreo} {P : Network.Proc}
+    {ē : EffSet} {M M' : Choreo.Choreo} {P : Network.Proc}
     (hΓ : Choreo.WFTyCtx Γ)
     (hT : TypedC F D Θ Γ M T ē)
     (hRed : Choreo.ChoreoRed F D Γ M .norm M')
@@ -370,7 +370,7 @@ scrutinee's context with the `raise` replaced by `#0` — fewer participants,
 since `pn(retTy) ⊆ eff.params`.  `steppable_ctx_empty_binders` makes the
 context bind nothing, so `v` is well scoped at the handler. -/
 theorem proj_handle_red_preserves (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
-    {ē : List Effect} {sig : Choreo.CEffSig} {ctx : EvalCtx} {h : Choreo.CHandler}
+    {ē : EffSet} {sig : Choreo.CEffSig} {ctx : EvalCtx} {h : Choreo.CHandler}
     {v : Choreo.Val} {P : Network.Proc}
     (hΓ : Choreo.WFTyCtx Γ)
     (hT : TypedC F D Θ Γ (.handle (ctx.fill (.raise h.eff v)) h) T ē)
@@ -536,7 +536,7 @@ shrinks.  The substituting steps (`letVal`, `return_`, `handle`) go through
 `proj_choreo_subst_total`; the others only discard or rearrange projections
 that already exist. -/
 theorem proj_red_preserves (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
-    {ē : List Effect} {M M' : Choreo.Choreo} {lbl : Choreo.CLabel} {P : Network.Proc}
+    {ē : EffSet} {M M' : Choreo.Choreo} {lbl : Choreo.CLabel} {P : Network.Proc}
     (hΓ : Choreo.WFTyCtx Γ)
     -- every procedure body projects at each of its parameters (part of `IsProjProcDefs`)
     (hDproj : ∀ cd ∈ D, ∀ (j : Nat) (x : PName), cd.params[j]? = some x →
@@ -714,7 +714,7 @@ theorem proj_red_preserves (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs
 /-- **Projectability is preserved by reduction**: if `M` steps to `M'` and `M`
 projects at `p`, so does `M'`. -/
 theorem proj_step_preserves (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : PCtx} {Γ : Choreo.TyCtx} {T : Choreo.Ty}
-    {ē : List Effect} {M M' : Choreo.Choreo} {lbl : Choreo.EvalLabel} {P : Network.Proc}
+    {ē : EffSet} {M M' : Choreo.Choreo} {lbl : Choreo.EvalLabel} {P : Network.Proc}
     (hΓ : Choreo.WFTyCtx Γ)
     (hDproj : ∀ cd ∈ D, ∀ (j : Nat) (x : PName), cd.params[j]? = some x →
       ∃ Pb, ProjChoreo F D x [] cd.body Pb)

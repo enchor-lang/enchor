@@ -17,7 +17,7 @@ Quantifying over the indices is what makes this composable: each congruence step
 re-derives the inner indices by inversion. -/
 def RedStarAt (FSig : List EffSig) (D : List ProcDef) (Θ : Network.PCtx)
     (X Y : Proc) : Prop :=
-  ∀ (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect),
+  ∀ (Γ : Network.TyCtx) (τ : Ty) (ē : EffSet),
     TypedN FSig D Θ Γ X τ ē → ProphecyProcRedStar FSig D Θ Γ τ ē X Y
 
 theorem RedStarAt.rfl' (X : Proc) : RedStarAt FSig D Θ X X := fun _ _ _ _ => .refl _
@@ -29,7 +29,7 @@ theorem RedStarAt.trans (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
 
 /-- One notion of reduction at the top of the term. -/
 theorem RedStarAt.ofRed {X Y : Proc}
-    (h : ∀ (Γ : Network.TyCtx) (τ : Ty) (ē : List Effect),
+    (h : ∀ (Γ : Network.TyCtx) (τ : Ty) (ē : EffSet),
       TypedN FSig D Θ Γ X τ ē → ProphecyRed FSig D Θ Γ ē X Y) :
     RedStarAt FSig D Θ X Y := fun Γ τ ē hT =>
   .single (.step X Y .hole τ ē (.hole _ _ _)
@@ -41,9 +41,9 @@ theorem RedStarAt.ofRed {X Y : Proc}
 -- ─── Substitution into a `⇝*` chain ────────────────────────────────────────
 
 theorem prophecy_sub_star (hWFD : WFProcDefs FSig D)
-    {Γ₁ Γ : Network.TyCtx} {w : Network.Val} {τ₂ : Ty} {ē₂ : List Effect}
+    {Γ₁ Γ : Network.TyCtx} {w : Network.Val} {τ₂ : Ty} {ē₂ : EffSet}
     (hv : TypedN FSig D Θ Γ (.val w) τ₂ ē₂)
-    {τ : Ty} {ē : List Effect} {P P' : Proc}
+    {τ : Ty} {ē : EffSet} {P P' : Proc}
     (h : ProphecyProcRedStar FSig D Θ (Γ₁ ++ τ₂ :: Γ) τ ē P P') :
     ProphecyProcRedStar FSig D Θ (Γ₁ ++ Γ) τ ē
       (Network.substProc Γ₁.length w P) (Network.substProc Γ₁.length w P') := by

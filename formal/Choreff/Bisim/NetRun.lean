@@ -53,7 +53,7 @@ theorem NetNd.step (hD : ∀ d ∈ D, NdP d.body) {N N' : Network} (h : NetNd N)
 
 /-- A process related by `⇝*` to a value silently reaches a value. -/
 theorem silent_to_value (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Θ : Network.PCtx} {τ : Network.Ty} {ē : List Effect} {P : Proc} {w : Network.Val}
+    {Θ : Network.PCtx} {τ : Network.Ty} {ē : EffSet} {P : Proc} {w : Network.Val}
     (h : ProphecyProcRedStar FSig D Θ [] τ ē P (.val w)) :
     ∃ S, SilentStar FSig D P S ∧ IsVal S := by
   obtain ⟨S, hPS, hSw⟩ := Prophecy.ParStar.bifurcate hWFF hWFD (Prophecy.ParStar.ofProphecyStar hWFF hWFD h)
@@ -72,9 +72,9 @@ section Main
 variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List Network.ProcDef}
 
 theorem Projection.typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : List Effect} {M : Choreo.Choreo} {N : Network}
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : Choreo.Choreo} {N : Network}
     (hT : Choreo.TypedC F D Θ [] M T ē) (h : Projection F D M N) :
-    ∀ p, Network.TypedN (projCEffSigs F) D_n ((fun r => Θ \ {r}) p) []
+    ∀ p, Network.TypedN (projCEffSigs F) D_n ((fun r => Θ \ {r}) p) ∅
         (N p) ((fun r => (projTy T r, projEffSet ē r)) p).1
         ((fun r => (projTy T r, projEffSet ē r)) p).2 :=
   fun p => proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT p _ (h p)

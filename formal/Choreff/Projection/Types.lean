@@ -12,29 +12,15 @@ open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedC PCtx Ste
 open Network  (ProcRed PLabel Proc)
 
 -- Membership in pnTy of an arrow is equivalent to the if-condition inside projTy.
-private lemma pnTy_arrow_iff {r : PName} {t1 : Choreo.Ty} {ps : List PName}
-    {ē : List Effect} {t2 : Choreo.Ty} :
+private lemma pnTy_arrow_iff {r : PName} {t1 : Choreo.Ty} {ps : Finset PName}
+    {ē : EffSet} {t2 : Choreo.Ty} :
     r ∈ Choreo.pnTy (.arrow t1 ps ē t2) ↔
-    (r ∈ ps ∨ r ∈ Choreo.pnTy t1 ∨ r ∈ Choreo.pnTy t2 ∨
-     ē.any (fun e => decide (r ∈ e.params)) = true) := by
-  simp only [Choreo.pnTy, Finset.mem_union, List.mem_toFinset]
-  constructor
-  · rintro (((h | h) | h) | h)
-    · exact Or.inl h
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr (Or.inl h))
-    · right; right; right
-      simp only [List.any_eq_true, decide_eq_true_eq]
-      exact mem_pnEffSet_iff.mp h
-  · rintro (h | h | h | h)
-    · exact Or.inl (Or.inl (Or.inl h))
-    · exact Or.inl (Or.inl (Or.inr h))
-    · exact Or.inl (Or.inr h)
-    · apply Or.inr; rw [mem_pnEffSet_iff]
-      simp only [List.any_eq_true, decide_eq_true_eq] at h; exact h
+    (r ∈ ps ∨ r ∈ Choreo.pnTy t1 ∨ r ∈ Choreo.pnTy t2 ∨ ∃ e ∈ ē, r ∈ e.params) := by
+  simp only [Choreo.pnTy, Finset.mem_union, mem_pnEffSet_iff]
+  tauto
 
-lemma projTy_arrow_of_mem {r : PName} {t1 : Choreo.Ty} {ps : List PName}
-    {ē : List Effect} {t2 : Choreo.Ty}
+lemma projTy_arrow_of_mem {r : PName} {t1 : Choreo.Ty} {ps : Finset PName}
+    {ē : EffSet} {t2 : Choreo.Ty}
     (h : r ∈ Choreo.pnTy (.arrow t1 ps ē t2)) :
     projTy (.arrow t1 ps ē t2) r = .arrow (projTy t1 r) (projEffSet ē r) (projTy t2 r) := by
   simp only [projTy, if_pos (pnTy_arrow_iff.mp h)]
@@ -45,16 +31,14 @@ lemma projTy_arrow_of_mem {r : PName} {t1 : Choreo.Ty} {ps : List PName}
 -- an effect in `ē2` repeating `r` in its params could survive projection and
 -- violate the "r excluded" property that `Network.EffSet.sub`'s pn side
 -- condition needs.
-lemma projEffSet_sub (Θ : PCtx) (r : PName) {ē1 ē2 : List Effect}
+lemma projEffSet_sub (Θ : PCtx) (r : PName) {ē1 ē2 : EffSet}
     (h : Choreo.EffSet.Sub Θ ē1 ē2) (hND : Choreo.EffSetNodup ē2) :
     Network.EffSet.Sub (Θ \ {r}) (projEffSet ē1 r) (projEffSet ē2 r) := by
   simp only [Choreo.EffSet.Sub] at h
   refine ⟨?_, (pnEffSet_projEffSet_sub hND).trans (Finset.sdiff_subset_sdiff h.1 (Finset.Subset.refl _))⟩
-  simp only [projEffSet_eq_filterMap]
   intro x hx
-  simp only [List.mem_filterMap] at *
-  obtain ⟨e, he, hpe⟩ := hx
-  exact ⟨e, h.2.1 he, hpe⟩
+  obtain ⟨e, he, hpe⟩ := mem_projEffSet_iff.mp hx
+  exact mem_projEffSet_iff.mpr ⟨e, h.2.1 he, hpe⟩
 
 -- ─── Helper: projTy preserves Choreo type subtyping ──────────────────────────
 
@@ -236,20 +220,28 @@ lemma projEffect_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {e : 
     exact substPName_eraseIdx_eq hNDqs hq0 hxqs hxne
 
 -- Lifting `projEffect_substPNames` from a single effect to a whole row.
-lemma projEffSet_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {ē : List Effect}
+lemma projEffSet_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName} {ē : EffSet}
     (hNDqs : qs.Nodup) (hNDps : ps.Nodup) (hLen : ps.length = qs.length)
     (hq0 : qs[i]? = some q0) (hr : ps[i]? = some r)
     (hContain : Choreo.pnEffSet ē ⊆ qs.toFinset) (hNDē : Choreo.EffSetNodup ē) :
     projEffSet (Choreo.substPNamesEffSet qs ps ē) r =
       Choreo.substPNamesEffSet (qs.eraseIdx i) (ps.eraseIdx i) (projEffSet ē q0) := by
-  simp only [projEffSet_eq_filterMap, Choreo.substPNamesEffSet]
-  rw [List.filterMap_map, List.map_filterMap]
-  apply List.filterMap_congr
-  intro e he
-  have hContainE : e.params.toFinset ⊆ qs.toFinset := by
-    intro x hx
-    exact hContain (mem_pnEffSet_iff.mpr ⟨e, he, List.mem_toFinset.mp hx⟩)
-  exact projEffect_substPNames hNDqs hNDps hLen hq0 hr hContainE (hNDē e he)
+  have hE : ∀ e ∈ ē, projEffect (Choreo.substPNamesEffect qs ps e) r =
+      (projEffect e q0).map (Choreo.substPNamesEffect (qs.eraseIdx i) (ps.eraseIdx i)) := by
+    intro e he
+    have hContainE : e.params.toFinset ⊆ qs.toFinset := by
+      intro x hx
+      exact hContain (mem_pnEffSet_iff.mpr ⟨e, he, List.mem_toFinset.mp hx⟩)
+    exact projEffect_substPNames hNDqs hNDps hLen hq0 hr hContainE (hNDē e he)
+  ext x
+  simp only [mem_projEffSet_iff, Choreo.substPNamesEffSet, Finset.mem_image]
+  constructor
+  · rintro ⟨_, ⟨e, he, rfl⟩, hx⟩
+    rw [hE e he, Option.map_eq_some_iff] at hx
+    obtain ⟨y, hy, rfl⟩ := hx
+    exact ⟨y, ⟨e, he, hy⟩, rfl⟩
+  · rintro ⟨y, ⟨e, he, hy⟩, rfl⟩
+    exact ⟨_, ⟨e, he, rfl⟩, by rw [hE e he, hy]; rfl⟩
 
 -- Projection commutes with process-name substitution: projecting the type of a
 -- procedure/effect-signature instantiated at real participants `ps` (for participant
@@ -294,7 +286,7 @@ lemma projTy_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName}
           exact ⟨q0, hq0mem, (substPName_eq_r_iff hNDqs hNDps hLen hq0 hr hqqs).mpr rfl⟩
       simp only [Choreo.substPNamesTy]
       by_cases hcond : r ∈ Choreo.pnTy
-          (.arrow (Choreo.substPNamesTy qs ps t1) (pnames.map (Choreo.substPName qs ps))
+          (.arrow (Choreo.substPNamesTy qs ps t1) (pnames.image (Choreo.substPName qs ps))
             (Choreo.substPNamesEffSet qs ps ē) (Choreo.substPNamesTy qs ps t2))
       · have hcond0 := hcond_iff.mp (by simpa [Choreo.substPNamesTy] using hcond)
         rw [projTy_arrow_of_mem hcond, projTy_arrow_of_mem hcond0]
@@ -319,7 +311,7 @@ lemma projTy_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName}
 -- produce P ≠ .val .bot and are closed by simp_all from hP.
 lemma tySub_bot_of_typed_bot
     {FN : List Network.EffSig} {DN : List Network.ProcDef}
-    {Θ : Network.PCtx} {Γ : Network.TyCtx} {τ : Network.Ty} {ē : List Effect}
+    {Θ : Network.PCtx} {Γ : Network.TyCtx} {τ : Network.Ty} {ē : EffSet}
     (h : Network.TypedN FN DN Θ Γ (.val .bot) τ ē) : Network.TySub Θ .bot τ := by
   generalize hP : Network.Proc.val .bot = P at h
   induction h with
@@ -368,7 +360,7 @@ lemma MergeProc.typed
 lemma proj_latent_widen
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     (hΓ : Choreo.WFTyCtx Γ)
-    {v : Choreo.Val} {m : Choreo.Choreo} {t T : Choreo.Ty} {ps : List PName} {ē₁ ē : List Effect}
+    {v : Choreo.Val} {m : Choreo.Choreo} {t T : Choreo.Ty} {ps : Finset PName} {ē₁ ē : EffSet}
     (hV : Choreo.TypedC F D Θ Γ (.val v) (.arrow t ps ē₁ T) ē) (hē₁ : ē₁ ⊆ ē)
     (hM : Choreo.TypedC F D Θ Γ m t ē) (r : PName) :
     Network.TySub (Θ \ {r}) (.arrow (projTy t r) (projEffSet ē₁ r) (projTy T r))

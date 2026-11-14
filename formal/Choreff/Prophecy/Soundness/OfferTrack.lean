@@ -394,7 +394,7 @@ theorem OfferNodup.frame_inv {P : Proc} (f : Network.Frame)
 -- ═══ Offer tracking (lem:prophecy-select, part 1) ═══════════════════════════
 
 /-- One root rule keeps an offer in evaluation position, and only drops labels. -/
-theorem ProphecyRed.offer_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : Proc}
+theorem ProphecyRed.offer_track {Γ : Network.TyCtx} {ē : EffSet} {P P' : Proc}
     (h : ProphecyRed FSig D Θ Γ ē P P') :
     ∀ ctx q brs, P = Network.EvalCtx.fill ctx (.offer q brs) →
       ∃ ctx' brs', P' = Network.EvalCtx.fill ctx' (.offer q brs') ∧
@@ -452,7 +452,7 @@ theorem ProphecyRed.offer_track {Γ : Network.TyCtx} {ē : List Effect} {P P' : 
             Network.Frame.fill]
 
 /-- A parallel step out of a value lands on a value. -/
-theorem ParRed.val_to_val {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {u : Network.Val}
+theorem ParRed.val_to_val {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {u : Network.Val}
     {P' : Proc} (h : ParRed FSig D Θ Γ τ ē (.val u) P') : ∃ u', P' = .val u' := by
   generalize hS : (Proc.val u) = S at h
   induction h generalizing u with
@@ -481,7 +481,7 @@ theorem labels_eq_of_pointwise {brs brs' : List (BrLabel × Proc)}
 /-- `lem:prophecy-select` (1), at `⇛`: an offer in evaluation position stays in
 evaluation position, and its labels only shrink (as a sublist, so distinctness
 is kept). -/
-theorem ParRed.offer_track {Γ : Network.TyCtx} {τ : Ty} {ē : List Effect} {P P' : Proc}
+theorem ParRed.offer_track {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
     (h : ParRed FSig D Θ Γ τ ē P P') :
     ∀ ctx q brs, P = Network.EvalCtx.fill ctx (.offer q brs) →
       ∃ ctx' brs', P' = Network.EvalCtx.fill ctx' (.offer q brs') ∧

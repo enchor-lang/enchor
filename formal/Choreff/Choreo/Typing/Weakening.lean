@@ -10,7 +10,7 @@ namespace Choreff.Choreo
 
 lemma TypedC.weaken_general
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ Δ Γ' : TyCtx) (M : Choreo) (τ : Ty) (ē : EffSet)
     (h : TypedC F D Θ (Γ' ++ Γ) M τ ē) :
     TypedC F D Θ (Γ' ++ Δ ++ Γ) (shiftChoreo Γ'.length Δ.length M) τ ē := by
   generalize hΓ : (Γ' ++ Γ) = Γ'' at h
@@ -84,14 +84,14 @@ lemma TypedC.weaken_general
 
 lemma TypedC.weaken
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ Γ' : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ Γ' : TyCtx) (M : Choreo) (τ : Ty) (ē : EffSet)
     (h : TypedC F D Θ Γ M τ ē) :
     TypedC F D Θ (Γ' ++ Γ) (shiftChoreo 0 Γ'.length M) τ ē := by
   exact TypedC.weaken_general F D Θ Γ Γ' [] M τ ē (by simp; exact h)
 
 lemma TypedC.weaken_val
     (F : List CEffSig) (D : List CProcDef)
-    (Θ : PCtx) (Γ Γ' : TyCtx) (V : Val) (τ : Ty) (ē : List Effect)
+    (Θ : PCtx) (Γ Γ' : TyCtx) (V : Val) (τ : Ty) (ē : EffSet)
     (h : TypedC F D Θ Γ (.val V) τ ē) :
     TypedC F D Θ (Γ' ++ Γ) (.val (shiftVal 0 Γ'.length V)) τ ē := by
   have hChoreo := TypedC.weaken F D Θ Γ Γ' (.val V) τ ē h
@@ -103,7 +103,7 @@ lemma TypedC.weaken_val
 -- so shifting from |Γ| upwards is a no-op.
 lemma TypedC.shift_eq
     {F : List CEffSig} {D : List CProcDef}
-    {Θ : PCtx} {Γ : TyCtx} {M : Choreo} {τ : Ty} {ē : List Effect} (n : Nat)
+    {Θ : PCtx} {Γ : TyCtx} {M : Choreo} {τ : Ty} {ē : EffSet} (n : Nat)
     (h : TypedC F D Θ Γ M τ ē) :
     shiftChoreo Γ.length n M = M := by
   induction h with
@@ -139,11 +139,11 @@ lemma TypedC.shift_eq
 -- A term typeable under the empty term context is typeable under any term context.
 lemma TypedC.closed_any_ctx
     {F : List CEffSig} {D : List CProcDef}
-    {Θ : PCtx} (Γ : TyCtx) {M : Choreo} {τ : Ty} {ē : List Effect}
+    {Θ : PCtx} (Γ : TyCtx) {M : Choreo} {τ : Ty} {ē : EffSet}
     (h : TypedC F D Θ [] M τ ē) :
     TypedC F D Θ Γ M τ ē := by
   have hW := TypedC.weaken F D Θ [] Γ M τ ē h
-  -- hW : TypedC F D Θ (Γ ++ []) (shiftChoreo 0 Γ.length M) τ ē,
+  -- hW : TypedC F D Θ (Γ ++ ∅) (shiftChoreo 0 Γ.length M) τ ē,
   -- with Γ ++ [] reduced; need shiftChoreo 0 Γ.length M = M.
   have hFree : shiftChoreo 0 Γ.length M = M := by
     have := TypedC.shift_eq Γ.length h   -- shiftChoreo [].length Γ.length M = M
@@ -160,7 +160,7 @@ lemma pnTy_nonempty : ∀ t, ∃ p, p ∈ pnTy t := by
     exact ⟨p, Or.inr (Or.inl hp)⟩
 
 lemma pnChoreo_nonempty
-    {F : List CEffSig} {D : List CProcDef} {ē : List Effect}
+    {F : List CEffSig} {D : List CProcDef} {ē : EffSet}
     {Θ : PCtx}
     {hWFF : WFEffSigs F} {hWFD : WFProcDefs F D}
     {t : Ty} {Γ : TyCtx} {m : Choreo}
@@ -216,7 +216,7 @@ lemma pnVal_nonempty
     {Θ : PCtx}
     {hWFF : WFEffSigs F} {hWFD : WFProcDefs F D}
     {t : Ty} {Γ : TyCtx} {V : Val}
-    (hV : TypedC F D Θ Γ (Choreo.val V) t []) :
+    (hV : TypedC F D Θ Γ (Choreo.val V) t ∅) :
   ∃ p, p ∈ pnVal Γ V := by
   exact pnChoreo_nonempty (hWFF := hWFF) (hWFD := hWFD) hV
 
@@ -224,7 +224,7 @@ lemma pnVal_nonempty
 -- If Θ ; Γ ⊢ M : τ | ē and Θ ⊆ Θ', then Θ' ; Γ ⊢ M : τ | ē.
 lemma TypedC.mono_pctx
     (F : List CEffSig) (D : List CProcDef)
-    (Θ Θ' : PCtx) (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : List Effect)
+    (Θ Θ' : PCtx) (Γ : TyCtx) (M : Choreo) (τ : Ty) (ē : EffSet)
     (h : TypedC F D Θ Γ M τ ē) (hSubset : Θ ⊆ Θ') :
     TypedC F D Θ' Γ M τ ē := by
   induction h generalizing Θ' with
@@ -261,10 +261,10 @@ lemma TypedC.mono_pctx
 lemma TypedC.narrow_pctx_val
 (F : List CEffSig) (D : List CProcDef)
     (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty)
-    (hV : TypedC F D Θ Γ (.val V) τ []) :
-    TypedC F D (pnTy τ) Γ (.val V) τ [] := by
+    (hV : TypedC F D Θ Γ (.val V) τ ∅) :
+    TypedC F D (pnTy τ) Γ (.val V) τ ∅ := by
   generalize h' : (Choreo.val V) = M at hV
-  generalize he : [] = ē at hV
+  generalize he : (∅ : EffSet) = ē at hV
   induction hV with
   | com Θ Γ p q α hp hq => exact .com (F := F) (D := D) _ Γ p q α (by simp [pnTy]) (by simp [pnTy])
   | const Θ Γ c p hp => exact .const (F := F) (D := D) _ Γ c p (by simp [pnTy])
@@ -272,17 +272,17 @@ lemma TypedC.narrow_pctx_val
     exact .abs (F := F) (D := D) _ Γ t t' ps ē body hBody hNodup (Finset.Subset.refl _) hTP
   | var Θ Γ x t hLookup hPn => exact .var (F := F) (D := D) _ Γ x t hLookup (Finset.Subset.refl _)
   | sub Θ Γ m t1 t2 ē1 ē2 hInner hTySub hEffSub ihInner =>
-    have he1 : [] = ē1 := by
+    have he1 : (∅ : EffSet) = ē1 := by
       have : ē1 ⊆ ē2 := hEffSub.2.1
       rw [← he] at this
-      exact (List.subset_nil.mp this).symm
-    have hm' : TypedC F D (pnTy t2) Γ m t1 [] := by
+      exact (EffSet.subset_empty_iff.mp this).symm
+    have hm' : TypedC F D (pnTy t2) Γ m t1 ∅ := by
       have hInner' := ihInner h' he1
-      have hInner'' : TypedC F D (pnTy t1) Γ m t1 [] := by rw [he1]; exact hInner'
-      exact TypedC.mono_pctx F D _ (pnTy t2) Γ m t1 [] hInner''
+      have hInner'' : TypedC F D (pnTy t1) Γ m t1 ∅ := by rw [he1]; exact hInner'
+      exact TypedC.mono_pctx F D _ (pnTy t2) Γ m t1 ∅ hInner''
         (pn_subset_ty_sub t1 t2 hTySub)
-    have hResult : TypedC F D (pnTy t2) Γ m t2 [] :=
-      .sub (F := F) (D := D) _ Γ m t1 t2 [] [] hm'
+    have hResult : TypedC F D (pnTy t2) Γ m t2 ∅ :=
+      .sub (F := F) (D := D) _ Γ m t1 t2 ∅ ∅ hm'
         (TySub.self_ctx hTySub)
         ⟨by simp [pnEffSet], List.Subset.refl _, by simp [EffSetNodup]⟩
     rw [← he]; exact hResult

@@ -9,10 +9,9 @@ Removing a handled effect from a typing (`typeEffectErase`, `TypedC.effectErase_
 namespace Choreff.Choreo
 
 -- When eff ∈ ē, pnEff eff ∪ pnEffSet(erased ē) = pnEffSet ē.
-private lemma pnEffSet_erase_split (eff : Effect) (ē : List Effect) (hIn : eff ∈ ē) :
+private lemma pnEffSet_erase_split (eff : Effect) (ē : EffSet) (hIn : eff ∈ ē) :
     pnEff eff ∪ pnEffSet (eraseEffSet eff ē) = pnEffSet ē := by
-  ext p; simp only [Finset.mem_union, pnEffSet_mem_iff, eraseEffSet, List.mem_filter,
-    decide_eq_true_eq, ne_eq]
+  ext p; simp only [Finset.mem_union, pnEffSet_mem_iff, eraseEffSet, Finset.mem_filter, ne_eq]
   constructor
   · rintro (hp | ⟨e, ⟨he, _⟩, hpe⟩)
     · exact ⟨eff, hIn, hp⟩
@@ -26,13 +25,13 @@ lemma effSetNodup_eraseEffSet (eff : Effect) :
     EffSetNodup ē → EffSetNodup (eraseEffSet eff ē) := by
   intro hNodup; simp only [eraseEffSet, EffSetNodup]
   intro e he
-  exact hNodup e (List.mem_of_mem_filter he)
+  exact hNodup e (Finset.mem_of_mem_filter _ he)
 
 -- pnEffSet_eraseEffSet_subset: filter shrinks the pnEffSet.
-lemma pnEffSet_eraseEffSet_subset (eff : Effect) (ē : List Effect) :
+lemma pnEffSet_eraseEffSet_subset (eff : Effect) (ē : EffSet) :
     pnEffSet (eraseEffSet eff ē) ⊆ pnEffSet ē := by
   intro p hp; rw [pnEffSet_mem_iff] at hp ⊢
-  obtain ⟨e, he, hpe⟩ := hp; exact ⟨e, (List.mem_filter.mp he).1, hpe⟩
+  obtain ⟨e, he, hpe⟩ := hp; exact ⟨e, (Finset.mem_filter.mp he).1, hpe⟩
 
 -- pnTy_eraseEffTy_eq: erasing an effect preserves pnTy exactly.
 -- This holds because removing eff from ē is compensated by adding eff.params to ps.
@@ -45,13 +44,12 @@ lemma pnTy_eraseEffTy_eq (eff : Effect) (τ : Ty) :
     rw [ih1, ih2]
     split_ifs with hIn
     · -- eff ∈ ē: ps grows by eff.params, ē shrinks by pnEff eff; they cancel.
-      rw [List.toFinset_append, ← pnEffSet_erase_split eff ē hIn, pnEff]
+      rw [← pnEffSet_erase_split eff ē hIn, pnEff]
       ext p; simp only [Finset.mem_union]; tauto
     · -- eff ∉ ē: ps unchanged, eraseEffSet eff ē = ē.
       have hId : eraseEffSet eff ē = ē := by
         simp only [eraseEffSet]
-        exact List.filter_eq_self.mpr (fun e he => by
-          simp only [decide_eq_true_eq, ne_eq]; exact fun h => hIn (h ▸ he))
+        exact Finset.filter_true_of_mem (fun e he h => hIn (h ▸ he))
       rw [hId]
 
 -- tySub_eraseEffTy: TySub is monotone with respect to eraseEffTy.
@@ -74,8 +72,8 @@ private lemma tySub_eraseEffTy {Θ : PCtx} (eff : Effect) (t₁ t₂ : Ty) (h : 
     · change pnTy (eraseEffTy eff (t2.arrow ps' e2 t2')) ⊆ Θ
       rw [pnTy_eraseEffTy_eq]; exact hPn2
     · exact ⟨Finset.Subset.trans (pnEffSet_eraseEffSet_subset eff e2) hEff.1,
-             fun x hx => List.mem_filter.mpr
-               ⟨hEff.2.1 (List.mem_filter.mp hx).1, (List.mem_filter.mp hx).2⟩, effSetNodup_eraseEffSet eff hEff.2.2⟩
+             fun x hx => Finset.mem_filter.mpr
+               ⟨hEff.2.1 (Finset.mem_filter.mp hx).1, (Finset.mem_filter.mp hx).2⟩, effSetNodup_eraseEffSet eff hEff.2.2⟩
     · calc pnTy (eraseEffTy eff (t2.arrow ps' e2 t2'))
           = pnTy (t2.arrow ps' e2 t2')   := pnTy_eraseEffTy_eq eff _
         _ ⊆ pnTy (t1.arrow ps e1 t1') := hPt
@@ -83,7 +81,7 @@ private lemma tySub_eraseEffTy {Θ : PCtx} (eff : Effect) (t₁ t₂ : Ty) (h : 
 
 -- Helper: when pnEffSet ē ⊊ eff.params, eff ∉ ē and eraseEffSet eff ē = ē.
 private lemma eraseEffSet_id_of_pn_strict
-    (eff : Effect) (ē : List Effect)
+    (eff : Effect) (ē : EffSet)
     (hSub : pnEffSet ē ⊆ eff.params.toFinset) (hNe : pnEffSet ē ≠ eff.params.toFinset) :
     eff ∉ ē ∧ eraseEffSet eff ē = ē := by
   have hNotIn : eff ∉ ē := fun hIn =>
@@ -91,9 +89,7 @@ private lemma eraseEffSet_id_of_pn_strict
       rw [pnEffSet_mem_iff]; exact ⟨eff, hIn, hp⟩))
   exact ⟨hNotIn, by
     simp only [eraseEffSet]
-    exact List.filter_eq_self.mpr (fun e he => by
-      simp only [decide_eq_true_eq, ne_eq]
-      exact fun h => hNotIn (h ▸ he))⟩
+    exact Finset.filter_true_of_mem (fun e he h => hNotIn (h ▸ he))⟩
 
 -- typeEffectErase: eraseEffTy is the identity when pnTy τ ⊊ eff.params.
 lemma typeEffectErase
@@ -105,7 +101,7 @@ lemma typeEffectErase
   | arrow t1 ps ē t2 ih1 ih2 =>
     simp [pnTy] at hPnτ
     obtain ⟨hAll, hAllNe⟩ := hPnτ
-    have hStrict : ∀ S, S ⊆ ps.toFinset ∪ (pnTy t1 ∪ (pnTy t2 ∪ pnEffSet ē)) →
+    have hStrict : ∀ S, S ⊆ ps ∪ (pnTy t1 ∪ (pnTy t2 ∪ pnEffSet ē)) →
         S ⊆ eff.params.toFinset ∧ S ≠ eff.params.toFinset :=
       fun S hS => ⟨Finset.Subset.trans hS hAll,
         fun heq => hAllNe (Finset.Subset.antisymm hAll (heq ▸ hS))⟩
@@ -155,22 +151,21 @@ lemma TypedC.effectErase_strong
     have hPnRet := hStrict (pnTy (substPNamesTy sig.params eff'.params sig.retType))
       (Finset.Subset.trans
         (procsub_in_ty sig.params eff'.params sig.retType hLen.symm hWFsig.2.2.1) hEffSub)
-    have hPnRow := hStrict (pnEffSet [eff'])
-      (by simpa only [pnEffSet, List.foldl, Finset.empty_union, pnEff] using hEffSub)
-    obtain ⟨-, hRow⟩ := eraseEffSet_id_of_pn_strict eff [eff'] hPnRow.1 hPnRow.2
+    have hPnRow := hStrict (pnEffSet {eff'})
+      (by simpa only [pnEffSet_singleton, pnEff] using hEffSub)
+    obtain ⟨-, hRow⟩ := eraseEffSet_id_of_pn_strict eff {eff'} hPnRow.1 hPnRow.2
     rw [hRow, typeEffectErase eff _ hPnRet]
     exact TypedC.raise Θ Γ sig eff' v hSig hName hLen hNd hPs hv
   | abs Θ Γ t t' ps ē body hBody hNodup hPnTy hTP ihBody =>
     intro hPn
     simp [pnChoreo, pnVal] at hPn
     simp [eraseEffSet]
-    have hTP' : (if eff ∈ ē then ps ++ eff.params else ps).toFinset ∪ pnEffSet (eraseEffSet eff ē)
+    have hTP' : (if eff ∈ ē then ps ∪ eff.params.toFinset else ps) ∪ pnEffSet (eraseEffSet eff ē)
         ⊆ pnTy t ∪ pnChoreo (t :: Γ) body := by
       refine Finset.union_subset ?_ ((pnEffSet_eraseEffSet_subset eff ē).trans
         (Finset.subset_union_right.trans hTP))
       split_ifs with hIn
-      · rw [List.toFinset_append]
-        refine Finset.union_subset (Finset.subset_union_left.trans hTP)
+      · refine Finset.union_subset (Finset.subset_union_left.trans hTP)
           (Finset.Subset.trans ?_ (Finset.subset_union_right.trans hTP))
         intro x hx; rw [pnEffSet_mem_iff]; exact ⟨eff, hIn, hx⟩
       · exact Finset.subset_union_left.trans hTP
@@ -185,9 +180,9 @@ lemma TypedC.effectErase_strong
     have hPnEq : pnTy (eraseEffTy eff (t.arrow ps ē t')) = pnTy (t.arrow ps ē t') :=
       pnTy_eraseEffTy_eq eff _
     have hEraseEq : eraseEffTy eff (t.arrow ps ē t') =
-        t.arrow (if eff ∈ ē then ps ++ eff.params else ps) (eraseEffSet eff ē) (eraseEffTy eff t') := by
+        t.arrow (if eff ∈ ē then ps ∪ eff.params.toFinset else ps) (eraseEffSet eff ē) (eraseEffTy eff t') := by
       simp only [eraseEffTy, ht_eq]
-    have hPnEq' : pnTy (t.arrow (if eff ∈ ē then ps ++ eff.params else ps) (eraseEffSet eff ē) (eraseEffTy eff t')) =
+    have hPnEq' : pnTy (t.arrow (if eff ∈ ē then ps ∪ eff.params.toFinset else ps) (eraseEffSet eff ē) (eraseEffTy eff t')) =
         pnTy (t.arrow ps ē t') := by rw [← hEraseEq]; exact hPnEq
     rw [hEraseEq]
     apply TypedC.abs
@@ -206,7 +201,7 @@ lemma TypedC.effectErase_strong
     -- With the new definition, the inner arrow effect matches the outer, so TypedC.app applies.
     exact TypedC.app Θ Γ v m (eraseEffTy eff t) (eraseEffTy eff t') _ (eraseEffSet eff ē₁) (eraseEffSet eff ē)
       (ihm1 hΓ (hS _ Finset.subset_union_left))
-      (fun x hx => List.mem_filter.mpr ⟨hē₁ (List.mem_filter.mp hx).1, (List.mem_filter.mp hx).2⟩)
+      (fun x hx => Finset.mem_filter.mpr ⟨hē₁ (Finset.mem_filter.mp hx).1, (Finset.mem_filter.mp hx).2⟩)
       (ihm2 hΓ (hS _ Finset.subset_union_right))
   | ite Θ Γ m mt me p t ē hp hm hmt hme ihm ihmt ihme =>
     intro hPn
@@ -251,7 +246,7 @@ lemma TypedC.effectErase_strong
       (ih hΓ hPn)
       (tySub_eraseEffTy eff t t' hTySub)
       ⟨Finset.Subset.trans (pnEffSet_eraseEffSet_subset eff ē2) hEffSub.1,
-       fun x hx => List.mem_filter.mpr ⟨hEffSub.2.1 (List.mem_filter.mp hx).1, (List.mem_filter.mp hx).2⟩, effSetNodup_eraseEffSet eff hEffSub.2.2⟩
+       fun x hx => Finset.mem_filter.mpr ⟨hEffSub.2.1 (Finset.mem_filter.mp hx).1, (Finset.mem_filter.mp hx).2⟩, effSetNodup_eraseEffSet eff hEffSub.2.2⟩
   | call Θ Γ f ps qs t ē body hDef hLen hNd hPs =>
     intro hPn
     simp only [pnChoreo] at hPn

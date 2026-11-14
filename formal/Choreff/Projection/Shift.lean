@@ -354,13 +354,13 @@ theorem ProcSilentSteps.shift {F : List Network.EffSig} {D : List Network.ProcDe
 
 -- ─── Bound handlers ───────────────────────────────────────────────────────────
 
-def Choreo.Frame.boundHandler : Choreo.Frame → List Effect
-  | .handle h => [h.eff]
-  | _         => []
+def Choreo.Frame.boundHandler : Choreo.Frame → EffSet
+  | .handle h => {h.eff}
+  | _         => ∅
 
-def Network.Frame.boundHandler : Network.Frame → List Effect
-  | .handle h => [h.eff]
-  | _         => []
+def Network.Frame.boundHandler : Network.Frame → EffSet
+  | .handle h => {h.eff}
+  | _         => ∅
 
 -- ─── §5.2 Lemma 1 ────────────────────────────────────────────────────────────
 -- Encoded in the definition: ProjVal F D returns a Network.Val.

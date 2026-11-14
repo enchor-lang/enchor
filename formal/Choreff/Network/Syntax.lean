@@ -22,10 +22,9 @@ namespace Choreff.Network
 -- ─── Types ───────────────────────────────────────────────────────────────────
 
 inductive Ty : Type where
-  | arrow : Ty → List Effect → Ty → Ty   -- τ →^ē τ'
+  | arrow : Ty → EffSet → Ty → Ty   -- τ →^ē τ'
   | base  : BaseTy → Ty                  -- α
   | bot   : Ty                           -- ⊥
-  deriving Repr
 
 -- ─── Terms (mutually recursive) ──────────────────────────────────────────────
 
@@ -93,7 +92,7 @@ structure ProcDef where
   name   : ProcName
   params : List PName
   ty     : Ty
-  effs   : List Effect
+  effs   : EffSet
   body   : Proc
 
 structure EffSig where
