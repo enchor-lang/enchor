@@ -64,6 +64,9 @@ differences:
 - **Well-formed definitions**: Lean's `WFEffSigs`/`WFProcDefs` also require distinct names,
   distinct parameters, a non-empty parameter list (definitions) and distinct parameters in
   every effect of a type (`TyEffNodup`).
+- **Projection of `handle`** at a non-parameter requires `p ∉ pn(M)` (`handle_handler`);
+  the paper's "else if p ∈ pn(H)" omits it, since typing makes it vacuous.  Kept as is in
+  both (decided 2026-10); at most a sentence in the artifact.
 - **Prophecy theorems**: `Prophecy.completeness`/`soundness` are stated for any network,
   with explicit premises (the network after the real step is typed; for soundness, offers
   have distinct labels and the target is `SelectCoherent`).  The paper's form, for
