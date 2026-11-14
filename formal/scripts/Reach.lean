@@ -12,6 +12,8 @@ def rootShort : List String :=
    "projection_completeness", "projection_completeness_typed", "projection_soundness",
    "Prophecy.completeness", "Prophecy.soundness",
    "Prophecy.completeness_proj", "Prophecy.soundness_proj",
+   -- back the paper's claim that an outside observer's merged clauses form an offer
+   "MergeProc.observer_ne_bot",
    "weak_bisim_complete", "weak_bisim_sound", "deadlock_freedom",
    -- stated in the submitted paper draft; under review
    "exists_normalForm", "exists_commuteNF", "NormalForm.unique_decomp"]

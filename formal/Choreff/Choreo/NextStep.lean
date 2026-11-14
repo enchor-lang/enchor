@@ -63,12 +63,12 @@ private lemma raise_ctx_decomp
       h.eff ∉ ctx.boundHandlers →
       SteppableAll h.eff.params Γ ctx ∨
       (∃ (a : AnsCtx) (rest : EvalCtx),
-        ctx = .ans a rest ∧ ¬(h.eff.params.toFinset ⊆ a.blk Γ)) ∨
+        ctx = .ans a rest ∧ ¬(h.eff.params.toFinset ⊆ a.pn Γ)) ∨
       (∃ (outer : EvalCtx) (f : Frame) (a : AnsCtx) (inner : Choreo),
         OnlyFrames outer ∧
         outer.fill (f.fill (a.fill inner)) =
           ctx.fill (.raise h.eff w) ∧
-        ¬(∃ H, f = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ)) := by
+        ¬(∃ H, f = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ)) := by
   intro ctx
   induction ctx with
   | nil =>
@@ -126,7 +126,7 @@ private lemma raise_ctx_decomp
              by simp [EvalCtx.fill, hDecomp'], hCond'⟩
   | ans a rest _ =>
     intro _ Γ _ _ _ _ hSteppable _
-    have hPnA : p ∉ a.blk Γ := by
+    have hPnA : p ∉ a.pn Γ := by
       cases hSteppable with | ans _ _ _ hPn => exact hPn
     right; left
     exact ⟨a, rest, rfl, fun hSub => hPnA (hSub hp)⟩
@@ -214,15 +214,15 @@ lemma Choreo.TypedC.next_step_eff
       have hInd := Choreo.TypedC.next_step_eff F D hWFF hWFD hΓ Θ m τ ē p hm hp (by simp only [Choreo.SpineTight] at hTight; exact hTight)
       match hInd with
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
-        exact Or.inl ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, Δ, Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpr]) hSteppable, hRedex, by simp [EvalCtx.fill, hDecomp]⟩
+        exact Or.inl ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, Δ, Steppable.ans _ _ _ _ (by simp [AnsCtx.pn, hpr]) hSteppable, hRedex, by simp [EvalCtx.fill, hDecomp]⟩
       | .inr (.inl ⟨ansCtxs, v, hPn, hDecomp⟩) =>
         exact Or.inr (Or.inl ⟨(AnsCtx.selA q r l) :: ansCtxs, v, ⟨by simp [AnsCtx.pn, hpr], hPn⟩, by simp [hDecomp]⟩)
       | .inr (.inr (.inl ⟨ctx, eff, v, hSteppable, hEff, hBh, hDecomp⟩)) =>
-        exact Or.inr (Or.inr (Or.inl ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, eff, v, Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpr]) hSteppable, hEff, hBh,
+        exact Or.inr (Or.inr (Or.inl ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, eff, v, Steppable.ans _ _ _ _ (by simp [AnsCtx.pn, hpr]) hSteppable, hEff, hBh,
           by simp [EvalCtx.fill, hDecomp]⟩))
       | .inr (.inr (.inr ⟨ctx, i, hSteppable, hIdx, hPnVal, hDecomp⟩)) =>
         exact Or.inr (Or.inr (Or.inr ⟨EvalCtx.ans (AnsCtx.selA q r l) ctx, i,
-          Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpr]) hSteppable,
+          Steppable.ans _ _ _ _ (by simp [AnsCtx.pn, hpr]) hSteppable,
           hIdx, by simp [EvalCtx.boundVariables]; exact hPnVal,
           by simp [EvalCtx.fill, EvalCtx.boundVariables, hDecomp]⟩))
   | letIn t m1 m2 =>
@@ -244,7 +244,7 @@ lemma Choreo.TypedC.next_step_eff
         · obtain ⟨a, rest, rfl⟩ := List.exists_cons_of_ne_nil ha
           simp only [List.foldr] at hDecomp
           have hPnA : p ∉ a.pn Γ := hPn.1
-          have hNonHandle : ¬(∃ H, Frame.letL t m2 = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) :=
+          have hNonHandle : ¬(∃ H, Frame.letL t m2 = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) :=
             fun ⟨H, hh, _⟩ => by simp at hh
           exact Or.inl ⟨EvalCtx.nil, .letIn t m1 m2, Steppable.hole _ _,
                         hDecomp ▸ RedexAt.norm _ _ (ChoreoRed.commute (Frame.letL t m2) a _ hNonHandle),
@@ -273,7 +273,7 @@ lemma Choreo.TypedC.next_step_eff
       | .inl ⟨ctx, Δ, hSteppable, hRedex, hDecomp⟩ =>
         -- simp [EvalCtx.boundVariables] at hSteppable
         exact Or.inl ⟨EvalCtx.ans (AnsCtx.letA t m1) ctx, Δ,
-          Steppable.ans _ _ _ _ (by simp [AnsCtx.blk, hpm1, hpt]) hSteppable,
+          Steppable.ans _ _ _ _ (by simp [AnsCtx.pn, hpm1, hpt]) hSteppable,
           by simp [EvalCtx.boundVariables]; exact hRedex,
           by simp [EvalCtx.fill, hDecomp]⟩
       | .inr (.inl ⟨ansCtxs, v, hPn, hDecomp⟩) =>
@@ -286,7 +286,7 @@ lemma Choreo.TypedC.next_step_eff
         -- m2 = ctx.fill (raise eff v); wrap with (.ans (.letA t m1) ctx)
         -- p ∉ pnTy t ✓ and p ∉ pnChoreo Γ m1 ✓ → p ∉ (letA t m1).pn Γ → Steppable.ans OK
         exact Or.inr (Or.inr (Or.inl ⟨.ans (.letA t m1) ctx, eff, v,
-          Steppable.ans _ _ _ _ (by simp only [AnsCtx.blk, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩)
+          Steppable.ans _ _ _ _ (by simp only [AnsCtx.pn, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩)
             hStep,
           hEff,
           by simp only [EvalCtx.boundHandlers]; exact hBH,
@@ -309,7 +309,7 @@ lemma Choreo.TypedC.next_step_eff
                        List.append_assoc, List.length_append, List.length_singleton]
             rwa [show ctx.boundVariables.length + 1 + j' = ctx.boundVariables.length + (j' + 1) from by omega]
           exact Or.inr (Or.inr (Or.inr ⟨.ans (.letA t m1) ctx, j',
-            Steppable.ans _ _ _ _ (by simp only [AnsCtx.blk, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩)
+            Steppable.ans _ _ _ _ (by simp only [AnsCtx.pn, Finset.mem_union, not_or]; exact ⟨hpt, hpm1⟩)
               hStep,
             hj', hPnVal',
             by simp only [EvalCtx.fill, AnsCtx.fill, EvalCtx.boundVariables,
@@ -358,7 +358,7 @@ lemma Choreo.TypedC.next_step_eff
         · obtain ⟨a, rest, rfl⟩ := List.exists_cons_of_ne_nil ha
           simp only [List.foldr] at hDecomp
           have hPnA : p ∉ a.pn Γ := hPn.1
-          have hNonHandle : ¬(∃ H, Frame.ite q m2 m_else = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) :=
+          have hNonHandle : ¬(∃ H, Frame.ite q m2 m_else = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) :=
             fun ⟨H, hh, _⟩ => by simp at hh
           exact Or.inl ⟨EvalCtx.nil, .ite q m1 m2 m_else, Steppable.hole _ _,
                         hDecomp ▸ RedexAt.norm _ _ (ChoreoRed.commute (Frame.ite q m2 m_else) a _ hNonHandle),
@@ -485,7 +485,7 @@ lemma Choreo.TypedC.next_step_eff
         · obtain ⟨a, rest, rfl⟩ := List.exists_cons_of_ne_nil ha
           simp only [List.foldr] at hDecomp
           have hPnA : p ∉ a.pn Γ := hPn.1
-          have hNonHandle : ¬(∃ H, Frame.appR v = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) :=
+          have hNonHandle : ¬(∃ H, Frame.appR v = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) :=
             fun ⟨H, hh, _⟩ => by simp at hh
           exact Or.inl ⟨EvalCtx.nil, .app v m, Steppable.hole _ _,
                         hDecomp ▸ RedexAt.norm _ _ (ChoreoRed.commute (Frame.appR v) a _ hNonHandle),
@@ -517,10 +517,10 @@ lemma Choreo.TypedC.next_step_eff
         · obtain ⟨a, rest, rfl⟩ := List.exists_cons_of_ne_nil ha
           simp only [List.foldr] at hDecomp
           have hPnA : p ∉ a.pn Γ := hPn.1
-          have hNonHandle : ¬(∃ H, Frame.handle h = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) := by
+          have hNonHandle : ¬(∃ H, Frame.handle h = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) := by
             intro ⟨H, hhH, hSub⟩
             simp only [Frame.handle.injEq] at hhH
-            exact hPnA (AnsCtx.blk_sub_pn _ a (hSub (hhH ▸ hpEffPs)))
+            exact hPnA ((hSub (hhH ▸ hpEffPs)))
           exact Or.inl ⟨EvalCtx.nil, .handle m h, Steppable.hole _ _,
             hDecomp ▸ RedexAt.norm _ _ (ChoreoRed.commute (Frame.handle h) a _ hNonHandle),
             by simp [EvalCtx.fill]⟩
@@ -543,7 +543,7 @@ lemma Choreo.TypedC.next_step_eff
                 (show p ∈ pnLbl (.parts h.eff.params.toFinset) from hpEffPs'),
               by simp [EvalCtx.fill]⟩
           · -- Case B: ctx = .ans a rest_ctx → commute Frame.handle h past a fires on M
-            have hNH : ¬(∃ H, Frame.handle h = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) := by
+            have hNH : ¬(∃ H, Frame.handle h = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) := by
               rintro ⟨H, hhH, hHSub⟩
               simp only [Frame.handle.injEq] at hhH
               exact hNotSub (hhH ▸ hHSub)

@@ -626,7 +626,7 @@ lemma ChoreoRed.preservation
             rw [hRetBody]
             exact TypedC.weaken_general F D (pnTy h.contVarTy) Γ [t_a] [h.retVarTy] h.retBody t ē hRet
 
-          simp only [AnsCtx.blk] at hPnCommute
+          simp only [AnsCtx.pn] at hPnCommute
           have hm_a' : TypedC F D Θ Γ m2_a t_a ē := by
             have hM2aPn := TypedC.pn_subset_pctx hWFF hWFD hm_a
             have hM2aNeq : pnChoreo Γ m2_a ≠ h.eff.params.toFinset := by

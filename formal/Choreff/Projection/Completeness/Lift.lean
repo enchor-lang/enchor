@@ -68,7 +68,7 @@ theorem proj_ctx_lift_step_of_holeTyped
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
       Choreo.HoleTyped F D (ctx.boundVariables ++ Γ) m0 m0' →
       True →  -- (was `StepOK`: only ever used for typing; see `ChoreoRed.preservation_fill`)
-      Choreo.SteppableA p Γ ctx →
+      Choreo.Steppable p Γ ctx →
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
       (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
         (Choreo.WFTyCtx (ctx.boundVariables ++ Γ)) →
@@ -93,7 +93,7 @@ theorem proj_ctx_lift_step_of_holeTyped
   | frame f rest ih =>
       intro Θ Γ T ē m0 m0' P P' μ hΓ hT hRed hOK hStp hpm hBase hP hP'
       simp only [Choreo.EvalCtx.fill, Choreo.EvalCtx.boundVariables] at hT hRed hpm hP hP' hBase
-      have hStp' : Choreo.SteppableA p Γ rest := by
+      have hStp' : Choreo.Steppable p Γ rest := by
         cases hStp with | frame _ _ _ h => exact h
       obtain ⟨Θ₁, T₁, ē₁, -, hTin, -⟩ :=
         Choreo.TypedC.decompose_fill (ctx := .frame f .nil) hWFF hWFD hΓ
@@ -127,7 +127,7 @@ theorem proj_ctx_lift_step_of_holeTyped
       simp only [Choreo.EvalCtx.fill] at hT hP hP'
       rw [hbv, List.append_assoc] at hRed hpm hBase
       have hOK' := hOK
-      obtain ⟨hpa, hStp'⟩ : p ∉ a.pn Γ ∧ Choreo.SteppableA p (a.binders ++ Γ) rest := by
+      obtain ⟨hpa, hStp'⟩ : p ∉ a.pn Γ ∧ Choreo.Steppable p (a.binders ++ Γ) rest := by
         cases hStp with | ans _ _ _ h1 h2 => exact ⟨h1, h2⟩
       -- `p` is steppable, so 𝒜 projects away
       have hOut := proj_ansCtx_out F D Γ p a hpa hP
@@ -168,7 +168,7 @@ theorem proj_ctx_lift_step
       Choreo.TypedC F D Θ Γ (ctx.fill m0) T ē →
       ChoreoRed F D (ctx.boundVariables ++ Γ) m0 lbl m0' →
       True →  -- (was `StepOK`: only ever used for typing; see `ChoreoRed.preservation_fill`)
-      Choreo.SteppableA p Γ ctx →
+      Choreo.Steppable p Γ ctx →
       p ∈ pnChoreo (ctx.boundVariables ++ Γ) m0 →
       (∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
         (Choreo.WFTyCtx (ctx.boundVariables ++ Γ)) →
@@ -244,9 +244,9 @@ theorem Choreo.Steppable.shift {p : PName} (Δ Γ : Choreo.TyCtx) :
           refine .ans _ _ _ _ ?_ ?_
           · cases a with
             | letA t m =>
-                simp only [Choreo.shiftAnsCtx, Choreo.AnsCtx.blk] at hpa ⊢
+                simp only [Choreo.shiftAnsCtx, Choreo.AnsCtx.pn] at hpa ⊢
                 rwa [Choreo.pnChoreo_shift Δ Γ m Γ₁]
-            | selA q r l => simpa [Choreo.shiftAnsCtx, Choreo.AnsCtx.blk] using hpa
+            | selA q r l => simpa [Choreo.shiftAnsCtx, Choreo.AnsCtx.pn] using hpa
           · have ih := Choreo.Steppable.shift Δ Γ rest (a.binders ++ Γ₁)
               (by simpa using h)
             have hb : (Choreo.shiftAnsCtx Γ₁.length Δ.length a).binders = a.binders := by

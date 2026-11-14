@@ -117,7 +117,7 @@ the directory holds its supporting lemmas and the file holds the main theorem.
 | Process determinism | `Network.ProcStep.det` | `Network/Determinism.lean` |
 | One `ChoreoRed` step preserves typing | `Choreo.ChoreoRed.preservation` | `Choreo/Preservation.lean` |
 | Typing of the `handle` rule's continuation | `Choreo.TypedC.handle_continuation` | `Choreo/Progress.lean` |
-| pn-tight: a value mentions exactly its type's processes; typing implies tightness | `Choreo.TypedC.pnVal_eq_pnTy`; `Choreo.TypedC.spineTight`, `Choreo.TypedC.tightC` | `Choreo/Typing/PNames.lean`, `Choreo/PnTight.lean` |
+| pn-tight: a value mentions exactly its type's processes; typing implies tightness | `Choreo.TypedC.pnVal_eq_pnTy`; `Choreo.TypedC.spineTight` | `Choreo/Typing/PNames.lean`, `Choreo/PnTight.lean` |
 | What a typed `M` can do next at `p` | `Choreo.TypedC.next_step_eff`, `Choreo.TypedC.next_step` | `Choreo/NextStep.lean` |
 | EPP is deterministic | `ProjChoreo.inj_eq` (+ `ProjVal`/`MergeProc`/handler variants) | `Projection/Determinism.lean` |
 | `p`'s projection is `⊥` iff `p ∉ pn(M)` | `ProjChoreo.eq_bot_iff`, `ProjVal.eq_bot_iff` | `Projection/Bot.lean` |
@@ -178,7 +178,7 @@ the directory holds its supporting lemmas and the file holds the main theorem.
 
 | Script | Use |
 |---|---|
-| `lake env lean scripts/Reach.lean` | Dead-code report: declarations no main result uses (`unreached.tsv`).  Its root list mirrors `Results.lean`.  Currently 70, all unused members of mutual blocks. |
+| `lake env lean scripts/Reach.lean` | Dead-code report: declarations no main result uses (`unreached.tsv`).  Its root list mirrors `Results.lean`.  Currently 78, all unused members of mutual blocks. |
 | `lake env lean scripts/NeededWF.lean` | `neededWF.tsv`: for each declaration with `WFEffSigs`/`WFProcDefs` arguments, whether each is really needed (used other than by passing it to an unneeded position; greatest fixpoint over proof terms).  Only `._f` auxiliaries of structural recursion are reported unneeded. |
 | `lake env lean scripts/Lint.lean` | Batteries `#lint` (accepted reports listed in the file) |
 | `lake env lean scripts/Deps.lean && python3 scripts/min_imports.py` | Recompute minimal imports; then `python3 scripts/fix_opens.py` drops stale `open` names |

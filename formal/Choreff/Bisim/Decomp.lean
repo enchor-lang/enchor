@@ -244,7 +244,7 @@ theorem decomp_shared : ∀ (ctx1 ctx2 : EvalCtx) {Γ : Choreo.TyCtx} {Δ1 Δ2 :
       obtain ⟨t, rfl, rfl⟩ := Choreo.frame_ans_fill (by simpa [EvalCtx.fill] using hEq)
       cases hs2 with | ans _ _ _ hb2 _ =>
       refine hb2 ?_
-      simp only [AnsCtx.blk]
+      simp only [AnsCtx.pn]
       exact Finset.mem_union_right _ ((Choreo.evalCtx_fill_pn Γ rest1 Δ1).2.2
         (by simpa [EvalCtx.boundVariables] using hq1))
   | .ans a1 rest1, .frame f2 rest2, Γ, Δ1, Δ2, p, q, hEq, hs1, hs2, hq1, hp2 => by
@@ -252,7 +252,7 @@ theorem decomp_shared : ∀ (ctx1 ctx2 : EvalCtx) {Γ : Choreo.TyCtx} {Δ1 Δ2 :
       obtain ⟨t, rfl, rfl⟩ := Choreo.frame_ans_fill (by simpa [EvalCtx.fill] using hEq.symm)
       cases hs1 with | ans _ _ _ hb1 _ =>
       refine hb1 ?_
-      simp only [AnsCtx.blk]
+      simp only [AnsCtx.pn]
       exact Finset.mem_union_right _ ((Choreo.evalCtx_fill_pn Γ rest2 Δ2).2.2
         (by simpa [EvalCtx.boundVariables] using hp2))
 
@@ -621,7 +621,7 @@ theorem sel_positions_agree {ctxP ctxQ : EvalCtx} {ΔQ m : Choreo} {p q : PName}
         obtain ⟨rfl, rfl, rfl, -⟩ := hfill
         subst hcomp
         cases Choreo.Steppable.comp_right ctxP hStpQ with
-        | ans _ _ _ hb _ => exact hb (by simp [Choreo.AnsCtx.blk])
+        | ans _ _ _ hb _ => exact hb (by simp [Choreo.AnsCtx.pn])
   · -- `p`'s redex strictly inside `q`'s
     exfalso
     rcases cs2 with ⟨m2, rfl⟩ | ⟨p'', m0, m1, m2, rfl, hnot, -⟩
@@ -636,7 +636,7 @@ theorem sel_positions_agree {ctxP ctxQ : EvalCtx} {ΔQ m : Choreo} {p q : PName}
           obtain ⟨rfl, rfl, rfl, -⟩ := hfill
           subst hcomp
           cases Choreo.Steppable.comp_right ctxQ hStpP with
-          | ans _ _ _ hb _ => exact hb (by simp [Choreo.AnsCtx.blk])
+          | ans _ _ _ hb _ => exact hb (by simp [Choreo.AnsCtx.pn])
     · cases cc with
       | nil => exact hcc rfl
       | frame f rest =>

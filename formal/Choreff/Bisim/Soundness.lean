@@ -105,7 +105,7 @@ theorem g_redex_label (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
     simpa [List.append_nil] using
       hRedex.mem_pn (by simpa [List.append_nil] using hNotNorm)
   obtain ⟨netCtx, -, hCtx⟩ := proj_evalCtx hWFF hWFD (projCEffSigs F) D_n hWFDn hΓ hT
-    (hStp.toA (SpineTight.fill r ctx [] Δ hTight).1) hQ
+    hStp hQ
   obtain ⟨nf, hnf, hIn, -⟩ := hCtx Δ P Θ T [] hT hQ
   have hfill : P = netCtx.fill nf := by
     have := hIn hrΔ
@@ -158,7 +158,7 @@ theorem successor_at (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) 
   have hStep : Choreo.ChoreoStep F D [] (ctx.fill m) .tau (ctx.fill m') :=
     .tau p qs ctx m m' hRed hp hStp
   have hT' := Choreo.ChoreoStep.preservation hWFF hWFD (by simp) _ _ _ hM.1 hStep
-  have hStpA := hStp.toA (SpineTight.fill p ctx [] m (hM.2 p)).1
+  have hStpA := hStp
   exact ⟨hT', fun r Q hQ => proj_step_preserves hWFF hWFD (by simp) hDn.2.1 hM.1 hStep hQ,
     fun N₁ N₂ h1 h2 => projection_completeness_parts_at hWFF hWFD hDn hWFFn hM.1 hRed
       (stepRetTight_of_typed (M' := ctx.fill m') hWFF hWFD hM.1 ctx m m' _ rfl rfl) hp hStpA
@@ -189,7 +189,7 @@ theorem sel_vs_admin {ctxP ctxQ : EvalCtx} {m' mH : Choreo} {H : Choreo.CHandler
         obtain ⟨rfl, rfl, rfl, -⟩ := hfill
         subst hcomp
         cases Choreo.Steppable.comp_right ctxP hStpQ with
-        | ans _ _ _ hb _ => exact hb (by simp [Choreo.AnsCtx.blk])
+        | ans _ _ _ hb _ => exact hb (by simp [Choreo.AnsCtx.pn])
   · cases cc with
     | nil => exact hcc rfl
     | frame f rest =>
@@ -276,7 +276,7 @@ theorem projection_soundness_com (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFPr
       · subst hsq
         rw [Function.update_self]
         obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .recvL p c) hDn hWFFn hM.1 hRedM
-          (hStpQ.toA (SpineTight.fill s ctxP [] _ (hM.2 s)).1) (by simp [pnChoreo, pnVal])
+          hStpQ (by simp [pnChoreo, pnVal])
           (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_com_redex hQa hQb).2.1 rfl), .refl _⟩) hQq
         have hdet := (Network.ProcStep.det hWFFn hWFDn hPS2 hY' (Bisim.ProjChoreo.nd hQq).offerNodup).2 rfl
         exact ⟨Q'', hQ'', hdet ▸ hc⟩
@@ -285,7 +285,7 @@ theorem projection_soundness_com (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFPr
         · subst hsp
           rw [Function.update_self]
           obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .sendL q c) hDn hWFFn hM.1 hRedM
-            (hStpP.toA (SpineTight.fill s ctxP [] _ (hM.2 s)).1) (by simp [pnChoreo, pnVal])
+            hStpP (by simp [pnChoreo, pnVal])
             (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_com_redex hQa hQb).1 rfl).2, .refl _⟩) hQp
           have hdet := (Network.ProcStep.det hWFFn hWFDn hPS1 hY'
             (Bisim.ProjChoreo.nd hQp).offerNodup).2 rfl
@@ -336,7 +336,7 @@ theorem projection_soundness_sel (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFPr
       · subst hsq
         rw [Function.update_self]
         obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .offerL p l) hDn hWFFn hM.1 hRedM
-          (hStpQ.toA (SpineTight.fill s ctxP [] _ (hM.2 s)).1) (by simp [pnChoreo])
+          hStpQ (by simp [pnChoreo])
           (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_sel_redex hQa hQb).2.1 rfl), .refl _⟩) hQq
         have hdet := (Network.ProcStep.det hWFFn hWFDn hPS2 hY' (Bisim.ProjChoreo.nd hQq).offerNodup).2 rfl
         exact ⟨Q'', hQ'', hdet ▸ hc⟩
@@ -345,7 +345,7 @@ theorem projection_soundness_sel (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFPr
         · subst hsp
           rw [Function.update_self]
           obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .selectL q l) hDn hWFFn hM.1 hRedM
-            (hStpP.toA (SpineTight.fill s ctxP [] _ (hM.2 s)).1) (by simp [pnChoreo])
+            hStpP (by simp [pnChoreo])
             (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_sel_redex hQa hQb).1 rfl).2, .refl _⟩) hQp
           have hdet := (Network.ProcStep.det hWFFn hWFDn hPS1 hY'
             (Bisim.ProjChoreo.nd hQp).offerNodup).2 rfl

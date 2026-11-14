@@ -346,7 +346,7 @@ lemma proj_redex_to_redex
             obtain ⟨Θ', ⟨t', ē', hCtx, hRaise, hWFCtxbv⟩⟩ :=
               Choreo.TypedC.decompose_fill hWFF hWFD hΓ hBody
             have hbv0 := Choreo.steppable_ctx_empty_binders F D_c hWFF hWFD _ _ _ _ _ _ _ _ hCtx hSteppable
-            have hCtxProj := proj_evalCtx hWFF hWFD (projCEffSigs F) D_n (proj_wfProcDefs hWFF hWFD hD) hΓ hBody (Choreo.Steppable.toA_of_bv_nil hbv0 (hSteppable r hps)) hM
+            have hCtxProj := proj_evalCtx hWFF hWFD (projCEffSigs F) D_n (proj_wfProcDefs hWFF hWFD hD) hΓ hBody ((hSteppable r hps)) hM
             rcases hCtxProj with ⟨PCtx, hBh, hProj⟩
             rcases hProj _ _ _ _ _ hBody hM with ⟨PRaise, hRaiseProj, hPM⟩
             have hCtxDepth : ctx.depth = 0 := by

@@ -66,7 +66,7 @@ theorem projection_completeness_parts_at (hWFF : Choreo.WFEffSigs F) (hWFD : Cho
     (hT : Choreo.TypedC F D Θ [] (ctx.fill m) T ē)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m (.parts qs) m')
     (hRT : RetTightHole (ctx.boundVariables ++ []) m (.parts qs) m')
-    (hp : p ∈ qs) (hStp : Choreo.SteppableA p [] ctx)
+    (hp : p ∈ qs) (hStp : Choreo.Steppable p [] ctx)
     (hN₁ : Projection F D (ctx.fill m) N₁)
     (hN₂ : Projection F D (ctx.fill m') N₂) :
     ∃ Y, Network.ProcStep (projCEffSigs F) D_n (N₁ p) .silent Y ∧
@@ -228,8 +228,7 @@ theorem projection_completeness (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFPro
     {μ : Choreo.EvalLabel} {N₁ N₂ : Network.Network}
     (hT : Choreo.TypedC F D Θ [] M₁ T ē) (hStep : Choreo.ChoreoStep F D [] M₁ μ M₂)
     (hN₁ : Projection F D M₁ N₁) (hN₂ : Projection F D M₂ N₂)
-    -- the annotated view is tight at every process (see `docs/history/DERIVATION_BISIM.md`)
-    (hTight : ∀ r, Choreo.TightC r [] M₁) (hRT : StepRetTight M₁ M₂) :
+    (hRT : StepRetTight M₁ M₂) :
     (∃ N', Network.NetStep (projCEffSigs F) D_n N₁ μ.toNLabel N' ∧
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
         (fun r => (projTy T r, projEffSet ē r)) N' N₂) ∨
@@ -240,18 +239,15 @@ theorem projection_completeness (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFPro
         (fun r => (projTy T r, projEffSet ē r)) N₁ N₂) := by
   cases hStep with
   | tau p qs ctx m m' hRed hp hStp =>
-      have tc := fun r => (Choreo.TightC.fill r ctx [] m (hTight r)).1
-      exact Or.inl (projection_completeness_red hWFF hWFD hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl) ⟨p, hp, hStp.toA (tc p)⟩ (by simp)
+      exact Or.inl (projection_completeness_red hWFF hWFD hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl) ⟨p, hp, hStp⟩ (by simp)
         hN₁ hN₂)
   | com p q ctx m m' hRed hSp hSq =>
-      have tc := fun r => (Choreo.TightC.fill r ctx [] m (hTight r)).1
       exact Or.inl (projection_completeness_red hWFF hWFD hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl)
-        ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp)
+        ⟨hSp, hSq⟩ (by simp)
         hN₁ hN₂)
   | sel p q l ctx m m' hRed hSp hSq =>
-      have tc := fun r => (Choreo.TightC.fill r ctx [] m (hTight r)).1
       exact Or.inl (projection_completeness_red hWFF hWFD hDn hWFFn hT hRed (hRT _ _ _ _ rfl rfl)
-        ⟨hSp.toA (tc p), hSq.toA (tc q)⟩ (by simp)
+        ⟨hSp, hSq⟩ (by simp)
         hN₁ hN₂)
   | tau_norm p ctx m m' hRed =>
       refine Or.inr ⟨rfl, ⟨ctx, m, m', rfl, hRed⟩, ?_⟩

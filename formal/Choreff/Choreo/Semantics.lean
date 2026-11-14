@@ -43,14 +43,10 @@ inductive AnsCtx : Type where
   | .letA t m, hole => .letIn t m hole
   | .selA p q l, hole => .select p q l hole
 
+-- The processes an answering context mentions, `pn(𝒜)`; they are also the ones it
+-- blocks (`Steppable`), the `let` annotation included, as in the paper.  On typed terms
+-- the annotation adds nothing (`pnTy_sub_pnChoreo`).
 def AnsCtx.pn (Γ : TyCtx): AnsCtx → Finset PName
-  | .letA t m   => pnTy t ∪ pnChoreo Γ m
-  | .selA p q _ => {p, q}
-
--- Who is *blocked* by an answering context: its mentioned processes `pn(𝒜)`, the
--- `let` annotation included (as in the paper).  On typed terms the annotation adds
--- nothing (`pnTy_sub_pnChoreo`).
-def AnsCtx.blk (Γ : TyCtx) : AnsCtx → Finset PName
   | .letA t m   => pnTy t ∪ pnChoreo Γ m
   | .selA p q _ => {p, q}
 
@@ -168,34 +164,9 @@ inductive Steppable : PName → TyCtx → EvalCtx → Prop where
       Steppable p Γ rest →
       Steppable p Γ (.frame f rest)
   | ans   : ∀ p Γ a rest,
-      p ∉ a.blk Γ →
+      p ∉ a.pn Γ →
       Steppable p (a.binders ++ Γ) rest →
       Steppable p Γ (.ans a rest)
-
-/-- Steppability with the blocking set written as `AnsCtx.pn`.  Since `AnsCtx.blk` is now
-`pn(𝒜)` too (the paper's steppability), the two coincide (`Steppable.toA`,
-`SteppableA.toSteppable`); kept because the projection-structure lemmas are stated with
-it.  (An annotation-free `blk`, consulting only `pn(M₁)`, was the semantics until
-2026-10-25.) -/
-inductive SteppableA : PName → TyCtx → EvalCtx → Prop where
-  | hole  : ∀ p Γ, SteppableA p Γ .nil
-  | frame : ∀ p Γ f rest,
-      SteppableA p Γ rest →
-      SteppableA p Γ (.frame f rest)
-  | ans   : ∀ p Γ a rest,
-      p ∉ a.pn Γ →
-      SteppableA p (a.binders ++ Γ) rest →
-      SteppableA p Γ (.ans a rest)
-
-theorem AnsCtx.blk_sub_pn (Γ : TyCtx) (a : AnsCtx) : a.blk Γ ⊆ a.pn Γ := by
-  cases a <;> simp [AnsCtx.blk, AnsCtx.pn]
-
-theorem SteppableA.toSteppable {p : PName} {Γ : TyCtx} {ctx : EvalCtx}
-    (h : SteppableA p Γ ctx) : Steppable p Γ ctx := by
-  induction h with
-  | hole => exact .hole _ _
-  | frame _ _ _ _ ih => exact .frame _ _ _ _ ih
-  | ans Γ' a _ hp _ ih => exact .ans _ _ _ _ (fun h => hp (AnsCtx.blk_sub_pn Γ' a h)) ih
 
 def SteppableAll (ps : List PName) (Γ : TyCtx) (ctx : EvalCtx) : Prop :=
   ∀ p, p ∈ ps → Steppable p Γ ctx
@@ -206,25 +177,6 @@ def SteppableAll (ps : List PName) (Γ : TyCtx) (ctx : EvalCtx) : Prop :=
 -- derivation-directed EPP of an unannotated choreography at `r` is `ProjChoreo` of a
 -- re-annotation tight at `r` (the annotation plays the role of the derivation's
 -- type for the bound variable; see `docs/history/DERIVATION_BISIM.md`).
-
-mutual
-  def TightV (r : PName) (Γ : TyCtx) : Val → Prop
-    | .lam t b => TightC r (t :: Γ) b
-    | _        => True
-
-  def TightC (r : PName) (Γ : TyCtx) : Choreo → Prop
-    | .val v           => TightV r Γ v
-    | .app v m         => TightV r Γ v ∧ TightC r Γ m
-    | .letIn t m1 m2   => (r ∉ pnChoreo Γ m1 → r ∉ pnTy t) ∧ TightC r Γ m1 ∧ TightC r (t :: Γ) m2
-    | .ite _ m m1 m2   => TightC r Γ m ∧ TightC r Γ m1 ∧ TightC r Γ m2
-    | .select _ _ _ m  => TightC r Γ m
-    | .handle m h      => TightC r Γ m ∧ TightH r Γ h
-    | .raise _ v       => TightV r Γ v
-    | .call _ _        => True
-
-  def TightH (r : PName) (Γ : TyCtx) : CHandler → Prop
-    | .mk _ tx tk be tr br => TightC r (tk :: tx :: Γ) be ∧ TightC r (tr :: Γ) br
-end
 
 /-- Tightness of the `let` layers on an evaluation path. -/
 def TightCtx (r : PName) : TyCtx → EvalCtx → Prop
@@ -278,49 +230,6 @@ theorem SpineTight.fill (r : PName) : ∀ (ctx : EvalCtx) (Γ : TyCtx) (m : Chor
       simp only [EvalCtx.fill, AnsCtx.fill, SpineTight] at h
       obtain ⟨h1, h2⟩ := SpineTight.fill r rest Γ m h
       exact ⟨h1, by simpa [EvalCtx.boundVariables, AnsCtx.binders] using h2⟩
-
-theorem TightC.fill (r : PName) : ∀ (ctx : EvalCtx) (Γ : TyCtx) (m : Choreo),
-    TightC r Γ (ctx.fill m) → TightCtx r Γ ctx ∧ TightC r (ctx.boundVariables ++ Γ) m
-  | .nil, Γ, m, h => ⟨trivial, by simpa [EvalCtx.boundVariables, EvalCtx.fill] using h⟩
-  | .frame f rest, Γ, m, h => by
-      have h' : TightC r Γ (rest.fill m) := by
-        cases f <;> simp only [EvalCtx.fill, Frame.fill, TightC] at h
-        · exact h.2
-        · exact h.1
-        · exact h.2.1
-        · exact h.1
-      obtain ⟨h1, h2⟩ := TightC.fill r rest Γ m h'
-      exact ⟨h1, by simpa [EvalCtx.boundVariables] using h2⟩
-  | .ans (.letA t m1) rest, Γ, m, h => by
-      simp only [EvalCtx.fill, AnsCtx.fill, TightC] at h
-      obtain ⟨h1, h2⟩ := TightC.fill r rest (t :: Γ) m h.2.2
-      exact ⟨⟨h.1, h1⟩, by simpa [EvalCtx.boundVariables] using h2⟩
-  | .ans (.selA p q l) rest, Γ, m, h => by
-      simp only [EvalCtx.fill, AnsCtx.fill, TightC] at h
-      obtain ⟨h1, h2⟩ := TightC.fill r rest Γ m h
-      exact ⟨h1, by simpa [EvalCtx.boundVariables] using h2⟩
-
-/-- `Steppable` gives `SteppableA` (the two coincide; the tightness hypothesis is no longer
-needed and kept only for the callers). -/
-theorem Steppable.toA {r : PName} : ∀ {Γ : TyCtx} {ctx : EvalCtx},
-    Steppable r Γ ctx → TightCtx r Γ ctx → SteppableA r Γ ctx
-  | _, .nil, _, _ => .hole _ _
-  | _, .frame f rest, .frame _ _ _ _ h, ht => .frame _ _ _ _ (Steppable.toA h ht)
-  | Γ, .ans (.letA t m) rest, .ans _ _ _ _ hb h, ht =>
-      .ans _ _ _ _ (by simpa [AnsCtx.pn, AnsCtx.blk] using hb) (Steppable.toA h ht.2)
-  | Γ, .ans (.selA p q l) rest, .ans _ _ _ _ hb h, ht =>
-      .ans _ _ _ _ (by simpa [AnsCtx.pn, AnsCtx.blk] using hb) (Steppable.toA h ht)
-
-/-- Without `let` layers (no bound variables) the two steppabilities agree. -/
-theorem Steppable.toA_of_bv_nil {r : PName} : ∀ {Γ : TyCtx} {ctx : EvalCtx},
-    ctx.boundVariables = [] → Steppable r Γ ctx → SteppableA r Γ ctx
-  | _, .nil, _, _ => .hole _ _
-  | _, .frame f rest, hbv, .frame _ _ _ _ h =>
-      .frame _ _ _ _ (Steppable.toA_of_bv_nil (by simpa [EvalCtx.boundVariables] using hbv) h)
-  | _, .ans (.letA t m) rest, hbv, _ => by simp [EvalCtx.boundVariables] at hbv
-  | _, .ans (.selA p q l) rest, hbv, .ans _ _ _ _ hb h =>
-      .ans _ _ _ _ (by simpa [AnsCtx.pn, AnsCtx.blk] using hb)
-        (Steppable.toA_of_bv_nil (by simpa [EvalCtx.boundVariables] using hbv) h)
 
 -- ─── Labels ──────────────────────────────────────────────────────────────────
 
@@ -391,7 +300,7 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   -- in the frame's contents must be lifted by a.binderCount to remain valid.
   -- For 𝒜 = selA, binderCount = 0 and shiftFrame is a no-op.
   | commute (f : Frame) (a : AnsCtx) (m : Choreo) :
-      ¬(∃ H, f = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.blk Γ) →
+      ¬(∃ H, f = Frame.handle H ∧ H.eff.params.toFinset ⊆ a.pn Γ) →
       ChoreoRed F D Γ
         (f.fill (a.fill m))
         .norm
@@ -567,12 +476,12 @@ end Choreff.Choreo
 namespace Choreff.Choreo
 
 /-- Which contexts a notion of reduction may fire under: every process that a redex with
-label `lbl` needs to be steppable (`SteppableA`) is steppable in `ctx` (for `.parts ps`,
+label `lbl` needs to be steppable (`Steppable`) is steppable in `ctx` (for `.parts ps`,
 one member). -/
 def StepOKA (Γ : TyCtx) : CLabel → EvalCtx → Prop
   | .norm,      _   => True
-  | .parts ps,  ctx => ∃ p ∈ ps, SteppableA p Γ ctx
-  | .com p q,   ctx => SteppableA p Γ ctx ∧ SteppableA q Γ ctx
-  | .sel p q _, ctx => SteppableA p Γ ctx ∧ SteppableA q Γ ctx
+  | .parts ps,  ctx => ∃ p ∈ ps, Steppable p Γ ctx
+  | .com p q,   ctx => Steppable p Γ ctx ∧ Steppable q Γ ctx
+  | .sel p q _, ctx => Steppable p Γ ctx ∧ Steppable q Γ ctx
 
 end Choreff.Choreo

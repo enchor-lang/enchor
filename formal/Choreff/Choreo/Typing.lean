@@ -90,17 +90,8 @@ theorem WFTyCtx.cons {t : Ty} {Γ : TyCtx} (ht : TyEffNodup t) (hΓ : WFTyCtx Γ
     WFTyCtx (t :: Γ) := by
   intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [ht, hΓ x hx]
 
-theorem WFTyCtx.head {t : Ty} {Γ : TyCtx} (h : WFTyCtx (t :: Γ)) : TyEffNodup t :=
-  h t List.mem_cons_self
-
-theorem WFTyCtx.tail {t : Ty} {Γ : TyCtx} (h : WFTyCtx (t :: Γ)) : WFTyCtx Γ :=
-  fun x hx => h x (List.mem_cons_of_mem _ hx)
-
 theorem WFTyCtx.append {Δ Γ : TyCtx} (hΔ : WFTyCtx Δ) (hΓ : WFTyCtx Γ) : WFTyCtx (Δ ++ Γ) := by
   intro x hx; rcases List.mem_append.mp hx with hx | hx; exacts [hΔ x hx, hΓ x hx]
-
-theorem WFTyCtx.of_append_left {Δ Γ : TyCtx} (h : WFTyCtx (Δ ++ Γ)) : WFTyCtx Δ :=
-  fun x hx => h x (List.mem_append_left _ hx)
 
 theorem WFTyCtx.of_append_right {Δ Γ : TyCtx} (h : WFTyCtx (Δ ++ Γ)) : WFTyCtx Γ :=
   fun x hx => h x (List.mem_append_right _ hx)

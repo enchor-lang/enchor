@@ -4,7 +4,7 @@ import Choreff.Choreo.Typing.Inversion
 /-!
 # pn-tight typing implies tightness
 
-Typed terms are spine-tight (`TypedC.spineTight`, `TypedC.tightC`).
+Typed terms are spine-tight (`TypedC.spineTight`).
 -/
 
 namespace Choreff.Choreo
@@ -126,7 +126,7 @@ end
 --
 -- Every typed choreography is tight at every process: `let` annotations by
 -- `pnTy_sub_pnChoreo`, handler continuation annotations by `THandle`'s `TkTight`
--- premise.  So `SpineTight`/`TightC` need never be established by re-tightening.
+-- premise.  So `SpineTight` need never be established by re-tightening.
 
 /-- `THandle`'s tightness premise (`TkTight`, `k` measured at the stub `T₂ →_p̄^∅ T`)
 gives the same bound with `k` measured at `tx`, the form `HSlack` uses: the stub only adds
@@ -230,26 +230,6 @@ lemma TypedC.spineTight (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
       · exact hpr h1
   | sub _ _ _ _ _ _ _ _ _ _ ih => exact ih
 
-lemma TypedC.tightC (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (hM : TypedC F D Θ Γ M T ē) (r : PName) : TightC r Γ M := by
-  induction hM with
-  | com | var | const | call => simp [TightC, TightV]
-  | abs _ _ _ _ _ _ _ _ _ _ _ ih => simpa [TightC, TightV] using ih
-  | raise Θ Γ sig eff v hSig hName hLen hNodup hPs hV ih => simpa [TightC] using ih
-  | sel _ _ _ _ _ _ _ _ _ _ _ ih => simpa [TightC] using ih
-  | app _ _ _ _ _ _ _ _ _ _ _ _ ih1 ih2 => exact ⟨by simpa [TightC] using ih1, ih2⟩
-  | ite _ _ _ _ _ _ _ _ _ _ _ _ ih ih1 ih2 => exact ⟨ih, ih1, ih2⟩
-  | letIn _ _ t1 _ m1 _ _ hm1 _ ih1 ih2 =>
-      exact ⟨fun hr ht => hr (pnTy_sub_pnChoreo hWFF hWFD hm1 ht), ih1, ih2⟩
-  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hT1 hTk hScope hEff hRet hm hTT ihEff ihRet ihm =>
-      obtain ⟨hIn, hTkPn⟩ := hScope
-      generalize hSigPs : sig.params = qs at hLen hT1 hTk
-      cases h with
-      | mk eff tx tk be tr br => exact ⟨ihm, ihEff, ihRet⟩
-  | sub _ _ _ _ _ _ _ _ _ _ ih => exact ih
-
--- `retEarly`'s tight successor is its plain successor: no absent parameter occurs in the
--- return type (it is the body's type, whose names all occur in the body).
 lemma retEarly_absent_not_in_retTy (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
     (hΓ : WFTyCtx Γ) (hM : TypedC F D Θ Γ (.handle m h) T ē)
     {q : PName} (hq : q ∉ pnChoreo Γ m) : q ∉ pnTy h.retVarTy := by

@@ -47,7 +47,7 @@ the parameters as `qs` (with `sig.params = qs`) and the two scope premises separ
 `ite`, `letL`, `handle`; no `raise` frame, since `raise` takes a value), answering contexts
 `AnsCtx` (`letA`, `selA`), `EvalCtx` (layers, outermost first) with `fill`, `comp`,
 `pn`, `boundVariables`, `boundHandlers`, `depth`.  `Steppable p Γ ctx` (blocked by an
-`AnsCtx` whose `pn` contains `p`), `SteppableA`, `SteppableAll`, and `StepOKA` (which
+`AnsCtx` whose `pn` contains `p`, as in the paper), `SteppableAll`, and `StepOKA` (which
 contexts a redex with a given label may fire under).  `ChoreoRed` (labels `CLabel`: `.norm`,
 `.parts ps`, `.com`, `.sel`), `ChoreoStep` (labels `EvalLabel`), and `ChoreoNormRed`
 ("zero or more `.norm` steps"), which has only `base` and `step` constructors, the latter
@@ -78,7 +78,8 @@ rule's continuation and raised value), `TypedC.progress_eff` and `TypedC.progres
 `ChoreoRed.preservation_fill` (at the hole of a context), `ChoreoStep.preservation`;
 `HoleTyped`.
 
-**PnTight.lean.**  Typed terms are tight: `TypedC.spineTight`, `TypedC.tightC`.
+**PnTight.lean.**  Typed terms are spine-tight: `TypedC.spineTight`.  At an outside observer of
+a typed handler some clause mentions the observer (`TypedC.handle_observer_clause`).
 
 **NormalForm.lean.**  `pnLbl`, `NormalForm`, `CommuteNF`, `RedexAt F D Γ p M` (`M` contains a
 redex `p` must take part in); `exists_commuteNF` (commute steps reach a commute normal form)

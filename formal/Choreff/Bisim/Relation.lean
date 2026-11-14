@@ -175,7 +175,7 @@ theorem g_active (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn
     {n n' : Choreo} {lbl : Choreo.CLabel} {r : PName} {Q : Proc} {μ : Network.PLabel}
     (hT : TypedC F D Θ [] (ctx.fill n) T ē)
     (hRed : ChoreoRed F D (ctx.boundVariables ++ []) n lbl n')
-    (hStp : Choreo.SteppableA r [] ctx) (hrm : r ∈ pnChoreo (ctx.boundVariables ++ []) n)
+    (hStp : Choreo.Steppable r [] ctx) (hrm : r ∈ pnChoreo (ctx.boundVariables ++ []) n)
     (hBase : ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : List Effect} {Q Q' : Proc},
         (Choreo.WFTyCtx (ctx.boundVariables ++ [])) →
         TypedC F D Θ' (ctx.boundVariables ++ []) n T' ē' →

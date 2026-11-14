@@ -46,11 +46,11 @@ lemma steppable_ctx_empty_binders
     obtain ⟨p, hp⟩ := pnChoreo_nonempty (hWFF := hWFF) (hWFD := hWFD) hm
     have hpΘ : p ∈ ps.toFinset := hΘ ▸ (TypedC.pn_subset_pctx hWFF hWFD hm).1 hp
     cases hSteppable p (List.mem_toFinset.mp hpΘ) with
-    | ans _ _ _ hPn' hRest' => simp [AnsCtx.blk] at hPn'; exact absurd hp hPn'.2
+    | ans _ _ _ hPn' hRest' => simp [AnsCtx.pn] at hPn'; exact absurd hp hPn'.2
   | selA Θ Γ rest Θ' p q l τ₁ τ₂ ē ē' hp hq hRest ih =>
     simp [SteppableAll] at hSteppable
     cases hSteppable p (List.mem_toFinset.mp (hΘ.symm ▸ hp)) with
-    | ans _ _ _ hPn' hRest' => simp [AnsCtx.blk] at hPn'
+    | ans _ _ _ hPn' hRest' => simp [AnsCtx.pn] at hPn'
   | hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk hScope hRestPn hEffBody hRetBody hRest hTT ih =>
     obtain ⟨hIn, hTkPn⟩ := hScope
     generalize hSigPs : sig.params = qs at hLen hT1 hTk

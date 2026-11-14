@@ -2,13 +2,12 @@ import Choreff.Choreo.PnTight
 import Choreff.Projection.Completeness
 
 /-!
-# pn-tight: the tightness premises of projection completeness are free
+# pn-tight: the tightness premise of projection completeness is free
 
-With pn-tight typing (`docs/PN_TIGHT.md`, `docs/history/PN_TIGHT_PORT.md`), every typed choreography is tight
-(`Choreo.TypedC.tightC`), and a `retEarly` step's result `let` is already tight
-(`Choreo.retEarly_absent_not_in_retTy`).  So `projection_completeness`'s two
-tightness premises are discharged from typing alone, and the step's own successor is
-the one the network reaches: no re-tightening, no tight successor.
+With pn-tight typing (`docs/PN_TIGHT.md`, `docs/history/PN_TIGHT_PORT.md`), a `retEarly`
+step's result `let` is already tight (`Choreo.retEarly_absent_not_in_retTy`).  So
+`projection_completeness`'s tightness premise is discharged from typing alone, and the
+step's own successor is the one the network reaches: no re-tightening, no tight successor.
 -/
 
 namespace Choreff
@@ -44,6 +43,6 @@ theorem projection_completeness_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo
       Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
         (fun r => (projTy T r, projEffSet ē r)) N₁ N₂) :=
   projection_completeness hWFF hWFD hDn hWFFn hT hStep hN₁ hN₂
-    (Choreo.TypedC.tightC hWFF hWFD hT) (stepRetTight_of_typed hWFF hWFD hT)
+    (stepRetTight_of_typed hWFF hWFD hT)
 
 end Choreff

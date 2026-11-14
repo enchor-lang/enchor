@@ -135,7 +135,7 @@ theorem gbisim_recv_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
       (.com p q) (.val (.const c q)) := .com p q c
   -- the receiver's step of the official projection, `⇝*` the successor's (typed) projection
   obtain ⟨Y', Q'', hY', hQ'', hc⟩ := g_active hWFF hWFD (μ := .recvL p c) hDn hWFFn hB.official.1 hRedM
-    (hStpQ.toA (SpineTight.fill q ctxP [] _ (hB.official.2 q)).1) (by simp [pnChoreo, pnVal])
+    hStpQ (by simp [pnChoreo, pnVal])
     (fun _ _ hQa hQb => ⟨_, .step _ _ [] _ ((proj_com_redex hQa hQb).2.1 rfl), .refl _⟩) hQq
   have hStepM : Choreo.ChoreoStep F D [] (ctxP.fill (.app (.com p q) (.val (.const c p))))
       (.com p q) (ctxP.fill (.val (.const c q))) := .com p q ctxP _ _ hRedM hStpP hStpQ

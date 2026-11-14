@@ -312,7 +312,7 @@ theorem proj_handle_cont_in (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDef
     simpa using Choreo.Steppable.shift [retTy] Γ ctx [] (by simpa using hStp)
   -- the projected context of the shifted context is the shifted projected context
   obtain ⟨netCtx', -, hAll⟩ :=
-    proj_evalCtx hWFF hWFD (projCEffSigs F) D_n hWFDn hΓ' hTs (Choreo.Steppable.toA_of_bv_nil hbvs hStps) hPRs
+    proj_evalCtx hWFF hWFD (projCEffSigs F) D_n hWFDn hΓ' hTs (hStps) hPRs
   have hrEff : r ∈ Choreo.pnEff h.eff := by simpa [Choreo.pnEff] using hps
   have hNet' : netCtx' = Network.shiftEvalCtx 0 1 netCtx := by
     obtain ⟨nf, hnf, hIn, -⟩ := hAll _ _ _ _ _ hTs hPRs
@@ -553,7 +553,7 @@ theorem proj_handle_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
   | handle_in _ _ _ PR nh hps hPR hh =>
       refine ⟨fun _ => ?_, fun hn => absurd (List.mem_toFinset.mpr hps) hn⟩
       -- `r` is steppable in `ctx`, so the handled body projects to `ℰ[raise …]`
-      have hStp := Choreo.Steppable.toA_of_bv_nil hbv (hStep r hps)
+      have hStp := (hStep r hps)
       obtain ⟨netCtx, hbh, hAll⟩ := proj_evalCtx hWFF hWFD (projCEffSigs F) D_n hWFDn hΓ hm hStp hPR
       obtain ⟨nf, hnf, hInn, -⟩ := hAll _ _ _ _ _ hm hPR
       rw [hbv, List.nil_append] at hnf hInn
@@ -595,7 +595,7 @@ theorem proj_handle_redex (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs 
           rw [List.getElem?_eq_getElem hilt]; simpa using hir
         exact projTy_substPNames hWFsig.1 hNodup hLen hq0 hr' hWFsig.2.2.1 hWFsig.2.2.2.2
       obtain ⟨kval, hkv, hKred⟩ := proj_handle_cont_in hWFF hWFD (Θn := Θ \ {r}) hΓ hDn hWFFn hbv hm hk
-        hPnRet hNdRet hStp.toSteppable hps hPR hh hAnnot
+        hPnRet hNdRet hStp hps hPR hh hAnnot
       obtain ⟨Q1, hZ, hK⟩ := tail hw hkv hE
       -- the three stages at the handler's own indices, then widened
       have hZ' := hZ _ _ _ (by simpa [projCtx] using hZty)
