@@ -54,13 +54,16 @@ There is no network-level progress theorem; none is planned.
 
 ### Differences from the paper
 
-Checked against the draft of 2026-10-25 (`draft.pdf`).  [TRaise] and [TDef] (`p̄ ⊆ Θ`) and
-Progress (closed terms only) now agree with it.  Besides the hypotheses the paper leaves
-implicit (`hWFF`/`hWFD`, projectability as a `ProjChoreo` derivation, `TyEffNodup`):
-- **Well-formed definitions** (`WFProcDef`): that the type and effects of `f(p̄) : T ∣ ē = M`
-  mention only `p̄` is a separate conjunct; it does not follow from typing `M`
-  (`f(P) : Int@Q = f(P)` is well typed, since a call does not check that its result is in
-  scope).  The draft does not define well-formed `𝔽`/`𝔻` yet.
+Checked against the revised draft of 2026-11 (`draft.pdf`, after branch `paper-alignment`:
+μ/fix binding only `k`, no muBot, [NTRaise] with effects, steppability on `pn(𝒜)`, total
+networks, the prophecy theorem for `⟦M⟧`).  The paper leaves implicit `hWFF`/`hWFD`,
+projectability as a `ProjChoreo` derivation, and distinct offer labels.  Remaining
+differences:
+- **`if`** carries its owner in Lean (`ite p`); the paper reads it off the scrutinee's type
+  (§6).
+- **Well-formed definitions**: Lean's `WFEffSigs`/`WFProcDefs` also require distinct names,
+  distinct parameters, a non-empty parameter list (definitions) and distinct parameters in
+  every effect of a type (`TyEffNodup`).
 - **Prophecy theorems**: `Prophecy.completeness`/`soundness` are stated for any network,
   with explicit premises (the network after the real step is typed; for soundness, offers
   have distinct labels and the target is `SelectCoherent`).  The paper's form, for
