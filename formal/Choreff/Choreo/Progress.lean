@@ -248,7 +248,6 @@ lemma TypedC.handle_continuation
   have hk : TypedC F D Θ Γ
     (Choreo.val (Val.lam (substPNamesTy qs h.eff.params sig.retType) (((shiftEvalCtx 0 1 ctx).fill (Choreo.val (Val.var (ctx.boundVariables.length)))).handle (shiftCHandler 0 1 h))))
     h.contVarTy ∅ := by
-    -- pn-tight: the continuation's annotation is part of the handler it re-installs.
     have hTP : rs ∪ pnEffSet ē ⊆ pnTy (substPNamesTy qs h.eff.params sig.retType) ∪
         pnChoreo (substPNamesTy qs h.eff.params sig.retType :: Γ)
           (((shiftEvalCtx 0 1 ctx).fill (Choreo.val (Val.var (ctx.boundVariables.length)))).handle
@@ -470,78 +469,50 @@ lemma TypedC.progress_eff
       by simp [EvalCtx.boundHandlers],
       by simp [EvalCtx.fill]⟩)
   | sel Θ Γ p q l m τ ē hp hq hm ih =>
-      exact Or.inr (Or.inl ⟨m, .sel p q l,
-        ChoreoStep.sel p q l EvalCtx.nil _ _ (ChoreoRed.select p q l m) (Steppable.hole p Γ) (Steppable.hole q Γ)⟩)
+    exact Or.inr (Or.inl ⟨m, .sel p q l,
+      ChoreoStep.sel p q l EvalCtx.nil _ _ (ChoreoRed.select p q l m) (Steppable.hole p Γ) (Steppable.hole q Γ)⟩)
   | app Θ Γ v m t t' ps ē₁ ē hm1 hē₁ hm2 ihm1 ihm2 =>
-    -- match ihm1 hΓ with
-    -- | Or.inl ⟨v, hVal⟩ =>
-      --  cases m1 with
-      -- | val v =>
-        -- simp [Choreo.val.injEq] at hVal
-        -- subst hVal
-        have hFree := TypedC.val_effectFree F D _ _ _ _ _ hm1
-        match val_arrow_inv F D Θ Γ v t t' ps ē₁ hFree with
-        | Or.inl ⟨p, q, α, hv, ht, ht'⟩ =>
-          match ihm2 hΓ with
-          | Or.inl ⟨v2, hVal2⟩ =>
-            rw [hVal2] at hm2
-            have hFree2 := TypedC.val_effectFree F D _ _ _ _ _ hm2
-            rw [ht, ← hΓ] at hFree2
-            obtain ⟨c, hv2⟩ := val_baseat_inv F D _ v2 α p hFree2
-            rw [hv, hVal2, hv2]
-            exact Or.inr (Or.inl ⟨.val (.const c q), .com p q,
-              ChoreoStep.com p q EvalCtx.nil _ _ (ChoreoRed.com p q c)
-                (Steppable.hole p Γ) (Steppable.hole q Γ)⟩)
-          | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
-            have hStep' : ChoreoStep F D Γ (.app (.com p q) m) lbl (.app (Val.com p q) M') := by
-              cases hStep with
-              | com p' q' ctx M1 M2 hRed hPStep hQStep =>
-                exact ChoreoStep.com p' q' (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.appR (Val.com p q)) ctx hPStep) (Steppable.frame q' Γ (Frame.appR (Val.com p q)) ctx hQStep)
-              | sel p' q' l ctx M1 M2 hRed hPStep hQStep =>
-                exact ChoreoStep.sel p' q' l (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.appR (Val.com p q)) ctx hPStep) (Steppable.frame q' Γ (Frame.appR (Val.com p q)) ctx hQStep)
-              | tau p' ps ctx M1 M2 hRed hP hPStep =>
-                exact ChoreoStep.tau p' ps (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed hP (Steppable.frame p' Γ (Frame.appR (Val.com p q)) ctx hPStep)
-              | tau_norm p' ctx M1 M2 hRed =>
-                exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed
-            rw [←hv] at hStep'
-            exact Or.inr (Or.inl ⟨.app v M', lbl, hStep'⟩)
-          | Or.inr (Or.inr ⟨ctx, eff', v', hEffIn', hSteppable', hUnbound', hDecomp'⟩) =>
-            exact Or.inr (Or.inr ⟨EvalCtx.frame (Frame.appR (Val.com p q)) ctx, eff', v', hEffIn',
-              by simp [SteppableAll] at *; intro p'' hp''; exact Steppable.frame p'' Γ (Frame.appR (Val.com p q)) ctx (hSteppable' p'' hp''),
-              by simp [EvalCtx.boundHandlers] at *; exact hUnbound',
-              by simp only [EvalCtx.fill, Frame.fill]; rw [← hv, hDecomp']⟩)
-        | Or.inr (Or.inl ⟨t1, body, hv_lam⟩) =>
-          rw [hv_lam] at hFree
-          obtain ⟨p, hPnVal⟩ := pnVal_nonempty (hWFF := hWFF) (hWFD := hWFD) hFree
-          rw [hv_lam]
-          exact Or.inr (Or.inl ⟨_, _, ChoreoStep.tau_norm p EvalCtx.nil _ _
-            (ChoreoRed.app t1 body m) -- (Steppable.hole p Γ) (by simp [pnChoreo, EvalCtx.boundVariables]; exact Or.inl hPnVal)
-            ⟩)
-        | Or.inr (Or.inr ⟨x, hv_var⟩) =>
-          rw [hv_var, ← hΓ] at hFree
-          exact (val_var_empty F D Θ x (t.arrow ps ē₁ t') hFree).elim
-      -- | _ => cases hVal
-    -- | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
-    --   have hStep' : ChoreoStep F D Γ (.app v m) lbl (M'.app m2) := by
-    --     cases hStep with
-    --     | com p q ctx M1 M2 hRed hPStep hQStep =>
-    --       exact ChoreoStep.com p q (EvalCtx.frame (Frame.appL m2) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.appL m2) ctx hPStep) (Steppable.frame q Γ (Frame.appL m2) ctx hQStep)
-    --     | sel p q l ctx M1 M2 hRed hPStep hQStep =>
-    --       exact ChoreoStep.sel p q l (EvalCtx.frame (Frame.appL m2) ctx) M1 M2 hRed (Steppable.frame p Γ (Frame.appL m2) ctx hPStep) (Steppable.frame q Γ (Frame.appL m2) ctx hQStep)
-    --     | tau p ps ctx M1 M2 hRed hP hPStep =>
-    --       exact ChoreoStep.tau p ps (EvalCtx.frame (Frame.appL m2) ctx) M1 M2 hRed hP (Steppable.frame p Γ (Frame.appL m2) ctx hPStep)
-    --     | tau_norm p ctx M1 M2 hRed =>
-    --       exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.appL m2) ctx) M1 M2 hRed
-    --   exact Or.inr (Or.inl ⟨M'.app m2, lbl, hStep'⟩)
-    -- | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
-    --   have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.appL m2) ctx) := by
-    --     simp [SteppableAll]
-    --     intro p hp
-    --     exact Steppable.frame p Γ (Frame.appL m2) ctx (hSteppable p hp)
-    --   have hDecomp' : (EvalCtx.frame (Frame.appL m2) ctx).fill ((Choreo.val (Val.raise eff)).app (Choreo.val v)) = m1.app m2 := by
-    --     simp [EvalCtx.fill, Frame.fill]
-    --     rw [hDecomp]
-    --   exact Or.inr (Or.inr ⟨_, eff, v, hEffIn, hSteppable', hUnbound, hDecomp'⟩)
+    have hFree := TypedC.val_effectFree F D _ _ _ _ _ hm1
+    match val_arrow_inv F D Θ Γ v t t' ps ē₁ hFree with
+    | Or.inl ⟨p, q, α, hv, ht, ht'⟩ =>
+      match ihm2 hΓ with
+      | Or.inl ⟨v2, hVal2⟩ =>
+        rw [hVal2] at hm2
+        have hFree2 := TypedC.val_effectFree F D _ _ _ _ _ hm2
+        rw [ht, ← hΓ] at hFree2
+        obtain ⟨c, hv2⟩ := val_baseat_inv F D _ v2 α p hFree2
+        rw [hv, hVal2, hv2]
+        exact Or.inr (Or.inl ⟨.val (.const c q), .com p q,
+          ChoreoStep.com p q EvalCtx.nil _ _ (ChoreoRed.com p q c)
+            (Steppable.hole p Γ) (Steppable.hole q Γ)⟩)
+      | Or.inr (Or.inl ⟨M', lbl, hStep⟩) =>
+        have hStep' : ChoreoStep F D Γ (.app (.com p q) m) lbl (.app (Val.com p q) M') := by
+          cases hStep with
+          | com p' q' ctx M1 M2 hRed hPStep hQStep =>
+            exact ChoreoStep.com p' q' (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.appR (Val.com p q)) ctx hPStep) (Steppable.frame q' Γ (Frame.appR (Val.com p q)) ctx hQStep)
+          | sel p' q' l ctx M1 M2 hRed hPStep hQStep =>
+            exact ChoreoStep.sel p' q' l (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed (Steppable.frame p' Γ (Frame.appR (Val.com p q)) ctx hPStep) (Steppable.frame q' Γ (Frame.appR (Val.com p q)) ctx hQStep)
+          | tau p' ps ctx M1 M2 hRed hP hPStep =>
+            exact ChoreoStep.tau p' ps (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed hP (Steppable.frame p' Γ (Frame.appR (Val.com p q)) ctx hPStep)
+          | tau_norm p' ctx M1 M2 hRed =>
+            exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.appR (Val.com p q)) ctx) M1 M2 hRed
+        rw [←hv] at hStep'
+        exact Or.inr (Or.inl ⟨.app v M', lbl, hStep'⟩)
+      | Or.inr (Or.inr ⟨ctx, eff', v', hEffIn', hSteppable', hUnbound', hDecomp'⟩) =>
+        exact Or.inr (Or.inr ⟨EvalCtx.frame (Frame.appR (Val.com p q)) ctx, eff', v', hEffIn',
+          by simp [SteppableAll] at *; intro p'' hp''; exact Steppable.frame p'' Γ (Frame.appR (Val.com p q)) ctx (hSteppable' p'' hp''),
+          by simp [EvalCtx.boundHandlers] at *; exact hUnbound',
+          by simp only [EvalCtx.fill, Frame.fill]; rw [← hv, hDecomp']⟩)
+    | Or.inr (Or.inl ⟨t1, body, hv_lam⟩) =>
+      rw [hv_lam] at hFree
+      obtain ⟨p, hPnVal⟩ := pnVal_nonempty (hWFF := hWFF) (hWFD := hWFD) hFree
+      rw [hv_lam]
+      exact Or.inr (Or.inl ⟨_, _, ChoreoStep.tau_norm p EvalCtx.nil _ _
+        (ChoreoRed.app t1 body m)
+        ⟩)
+    | Or.inr (Or.inr ⟨x, hv_var⟩) =>
+      rw [hv_var, ← hΓ] at hFree
+      exact (val_var_empty F D Θ x (t.arrow ps ē₁ t') hFree).elim
   | ite Θ Γ m mt me p τ ē hp hm hmt hme ihm ihmt ihme =>
     match ihm hΓ with
     | Or.inl ⟨v, hVal⟩ =>
@@ -564,7 +535,7 @@ lemma TypedC.progress_eff
         | tau p' ps ctx M1 M2 hRed hP hPStep =>
           exact ChoreoStep.tau p' ps (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed hP (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep)
         | tau_norm p' ctx M1 M2 hRed =>
-          exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed -- (Steppable.frame p' Γ (Frame.ite p mt me) ctx hPStep) hPn
+          exact ChoreoStep.tau_norm p' (EvalCtx.frame (Frame.ite p mt me) ctx) M1 M2 hRed
       exact Or.inr (Or.inl ⟨.ite p M' mt me, lbl, hStep'⟩)
     | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
       have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.ite p mt me) ctx) := by
@@ -593,7 +564,7 @@ lemma TypedC.progress_eff
         | tau p ps ctx M1 M2 hRed hP hPStep =>
           exact ChoreoStep.tau p ps (EvalCtx.frame (Frame.letL t1 m2) ctx) M1 M2 hRed hP (Steppable.frame p Γ (Frame.letL t1 m2) ctx hPStep)
         | tau_norm p ctx M1 M2 hRed =>
-          exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.letL t1 m2) ctx) M1 M2 hRed -- (Steppable.frame p Γ (Frame.letL t1 m2) ctx hPStep) hPn
+          exact ChoreoStep.tau_norm p (EvalCtx.frame (Frame.letL t1 m2) ctx) M1 M2 hRed
       exact Or.inr (Or.inl ⟨.letIn t1 M' m2, lbl, hStep'⟩)
     | Or.inr (Or.inr ⟨ctx, eff, v, hEffIn, hSteppable, hUnbound, hDecomp⟩) =>
       have hSteppable' : SteppableAll eff.params Γ (EvalCtx.frame (Frame.letL t1 m2) ctx) := by
@@ -605,7 +576,6 @@ lemma TypedC.progress_eff
         rw [hDecomp]
       exact Or.inr (Or.inr ⟨_, eff, v, hEffIn, hSteppable', hUnbound, hDecomp'⟩)
   | call Θ Γ f ps qs t ē body hDef hLen hNodup hPs =>
-    -- TODO: show ps is non-empty, and replace f with p ∈ ps
     have hP : ∃p, p ∈ ps := by
       simp [WFProcDefs] at hWFD
       rcases hWFD.2 _ hDef with ⟨hNotEmpty, _⟩
@@ -695,13 +665,5 @@ theorem TypedC.progress
   · exact Or.inl h1
   · exact Or.inr h2
   · simp at hEffMem
-
--- Helpers for other proofs --
-
--- ─── pnTyInner: inner return-type process names ─────────────────────────────
---
--- A3': TySub preserves pnTyInner exactly (equality, not just inclusion),
--- because TySub on baseat is reflexive and TySub on arrow is covariant in the
--- return type.
 
 end Choreff.Choreo

@@ -53,7 +53,6 @@ mutual
     | .recv p      => .recv p
     | .const k     => .const k
     | .bot         => .bot
-    -- | .raise e     => .raise e
 
   def shiftProc (c d : Nat) : Proc → Proc
     | .val v             => .val (shiftVal c d v)
@@ -90,7 +89,6 @@ theorem shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
   | _, .send _ => rfl
   | _, .recv _ => rfl
   | _, .const _ => rfl
-  -- | _, .raise _   => rfl
 
 theorem shiftProc_zero : ∀ (c : Nat) (m : Proc), shiftProc c 0 m = m
   | c, .val v          => by
@@ -190,7 +188,6 @@ mutual
     | .recv p      => .recv p
     | .const k     => .const k
     | .bot         => .bot
-    -- | .raise e     => .raise e
 
   def substProc (i : Nat) (v : Val) : Proc → Proc
     | .val u             => .val (substVal i v u)
@@ -223,7 +220,6 @@ mutual
     | .recv p      => .recv (substPName qs ps p)
     | .const k     => .const k
     | .bot         => .bot
-    -- | .raise e     => .raise (substPNamesEffect qs ps e)
 
   def substPNamesProc (qs ps : List PName) : Proc → Proc
     | .val v             => .val (substPNamesVal qs ps v)

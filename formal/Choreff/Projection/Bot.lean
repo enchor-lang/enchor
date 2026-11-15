@@ -14,10 +14,7 @@ open Choreo (pnTy pnChoreo pnCHandler pnVal TypedC PCtx)
 open Network  (ProcRed PLabel Proc)
 
 lemma ProjVal.eq_bot_iff
-    -- (Γ : List Choreo.Ty) (V : Choreo.Val) (p : PName)
-    (hP : ProjVal F D p Γ V v)
-    -- (hTyped : TypedC F D Θ Γ M T ē)
-    :
+    (hP : ProjVal F D p Γ V v) :
     v = .bot ↔ p ∉ pnVal Γ V := by
   constructor
   · intro hv
@@ -26,7 +23,6 @@ lemma ProjVal.eq_bot_iff
     | lam_bot Γ t body bodyP hp => simp [pnVal]; rw [not_or] at hp; exact hp
     | com_bot Γ q r hq hr => simp [pnVal]; exact ⟨hq, hr⟩
     | const_bot Γ q c h => simp [pnVal]; exact h
-      -- TODO: deduce conclusion from h
     | _ => contradiction
   · intro hp
     cases hP with
@@ -38,11 +34,7 @@ lemma ProjVal.eq_bot_iff
     | _ => rfl
 
 lemma ProjChoreo.eq_bot_iff
-    -- (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
-    -- (Γ : List Choreo.Ty) (M : Choreo.Choreo) (p : PName)
-    (hP : ProjChoreo F D p Γ M P)
-    -- (hTyped : TypedC F D Θ Γ M T ē)
-    :
+    (hP : ProjChoreo F D p Γ M P) :
     P = (.val .bot) ↔ p ∉ pnChoreo Γ M := by
   constructor
   · intro hBot
@@ -56,8 +48,6 @@ lemma ProjChoreo.eq_bot_iff
         exact not_or.mp hp'
     | letIn_in => simp at hBot
     | letIn_obs Γ T M1 M2 P2 hp' hM2 =>
-        -- hBot : P2 = .val .bot (new def: result = P2)
-        -- hM2 : ProjChoreo p (T::Γ) M2 (shiftProc 0 1 P2)
         subst hBot
         simp only [Network.shiftProc, Network.shiftVal] at hM2
         simp only [pnChoreo, Finset.notMem_union]

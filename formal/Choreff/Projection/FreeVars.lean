@@ -374,8 +374,4 @@ lemma fv_proj_choreo_mem_pnTy
     ∃ T, Γ[j]? = some T ∧ p ∈ pnTy T :=
   (fv_proj_choreo_fwd hPM j hFree).2
 
--- ─── §5.2 Lemma 4: Modularity ────────────────────────────────────────────────
-
--- Context: a choreography with a single hole in place of some subexpression.
-
 end Choreff

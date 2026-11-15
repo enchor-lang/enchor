@@ -15,7 +15,6 @@ mutual
 inductive Context: Type where
   | nil  : Context
   | sel  : PName → PName → BrLabel → Context → Context -- select p, q l (·)
-  -- | appL : Context → Choreo.Choreo → Context -- (·) M
   | appR : Choreo.Val → Context → Context -- V (·)
   | ite  : PName → Context → Choreo.Choreo → Choreo.Choreo → Context -- if_q (·) then M1 else M2
   | iteL : PName → Choreo.Choreo → Context → Choreo.Choreo → Context -- if_q M then (·) else M2
@@ -35,7 +34,6 @@ mutual
 def Context.fill : Context → Choreo.Choreo → Choreo.Choreo
   | .nil, M => M
   | .sel p q l ctx, M => .select p q l (ctx.fill M)
-  -- | .appL ctx M', M => .app (ctx.fill M) M'
   | .appR V ctx, M => .app V (ctx.fill M)
   | .ite q ctx M1 M2, M => .ite q (ctx.fill M) M1 M2
   | .iteL q M0 ctx M2, M => .ite q M0 (ctx.fill M) M2
@@ -58,7 +56,6 @@ mutual
 def Context.pn (Γ : Choreo.TyCtx) : Context → Finset PName
   | .nil => ∅
   | .sel p q _ ctx => {p, q} ∪ ctx.pn Γ
-  -- | .appL ctx M' => ctx.pn Γ ∪ pnChoreo Γ M'
   | .appR V ctx => pnVal Γ V ∪ ctx.pn Γ
   | .ite q ctx M1 M2 => {q} ∪ ctx.pn Γ ∪ pnChoreo Γ M1 ∪ pnChoreo Γ M2
   | .iteL q M0 ctx M2 => {q} ∪ pnChoreo Γ M0 ∪ ctx.pn Γ ∪ pnChoreo Γ M2
@@ -106,10 +103,6 @@ theorem context_fill_pn (Γ : Choreo.TyCtx) (C : Context) (m : Choreo.Choreo) :
   | sel p q l ctx =>
     simp [Context.binders, Context.fill, Context.pn, pnChoreo]
     rw [context_fill_pn Γ ctx m]
-  -- | appL ctx M' =>
-  --   simp [Context.binders, Context.fill, Context.pn, pnChoreo]
-  --   rw [context_fill_pn Γ ctx m]
-  --   ac_rfl
   | appR V ctx =>
     simp [Context.binders, Context.fill, Context.pn, pnChoreo]
     rw [context_fill_pn Γ ctx m]
@@ -497,7 +490,5 @@ lemma ProjHandlerOutOfScope.modularity
           simp [MergeProc.inj_eq hMerged hMerged']
 
 end
-
--- ─── §5.2 Lemma 5: Projection of answering contexts ─────────────────────────
 
 end Choreff

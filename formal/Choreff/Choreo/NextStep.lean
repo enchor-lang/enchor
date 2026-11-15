@@ -20,9 +20,7 @@ lemma pn_raise_sub_pnChoreo
 
 -- If TypedC (.handle body H) and h.eff.params ⊆ pnChoreo body, then h.eff.params ⊆ H.eff.params
 private lemma inner_handle_pctx_sub {h : CHandler}
-    -- (F : List CEffSig) (D : List CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hΓ : Choreo.WFTyCtx Γ)
-    -- (h H : CHandler) (Θ : PCtx) (Γ : TyCtx) (τ : Ty) (ē : EffSet) (body : Choreo)
     (hTy : TypedC F D Θ Γ (.handle body H) τ ē)
     (hSub : h.eff.params.toFinset ⊆ pnChoreo Γ body) :
     h.eff.params.toFinset ⊆ H.eff.params.toFinset := by
@@ -83,14 +81,10 @@ private lemma raise_ctx_decomp
       | handle H =>
         simp only [EvalCtx.boundHandlers, Finset.mem_union, Finset.mem_singleton, not_or] at hBh
         exact fun hmem => hBh.1 hmem
-      -- | appL _
       | appR _ | ite _ _ _ | letL _ _ => exact hBh
     obtain ⟨Θ', τ', ē', hTyRest⟩ : ∃ Θ' τ' ē',
         TypedC F D Θ' Γ (rest.fill (.raise h.eff w)) τ' ē' := by
       cases f with
-      -- | appL m2 =>
-      --   obtain ⟨_, _, hm1, _⟩ := Choreo.TypedC.inv_app hWFF hWFD hΓ hTy
-      --   exact ⟨Θ, _, _, hm1⟩
       | appR v' =>
         obtain ⟨_, _, _, _, _, hm2⟩ := Choreo.TypedC.inv_app hWFF hWFD hΓ hTy
         exact ⟨Θ, _, _, hm2⟩
@@ -227,7 +221,6 @@ lemma Choreo.TypedC.next_step_eff
           by simp [EvalCtx.fill, EvalCtx.boundVariables, hDecomp]⟩))
   | letIn t m1 m2 =>
     obtain ⟨_, hWFt, hm1ty, hm2ty⟩ := Choreo.TypedC.inv_letIn hWFF hWFD hΓ hM
-    -- simp only [semiANF] at hSANF
     by_cases hpm1 : p ∈ pnChoreo Γ m1
     · have hInd := Choreo.TypedC.next_step_eff F D hWFF hWFD hΓ Θ m1 t ē p hm1ty hpm1 (by simp only [Choreo.SpineTight] at hTight; exact hTight.2.1)
       match hInd with
@@ -386,14 +379,11 @@ lemma Choreo.TypedC.next_step_eff
                     by simp [EvalCtx.fill]⟩
   | app v m =>
     obtain ⟨t, ps, _, hv, _, hm⟩ := Choreo.TypedC.inv_app hWFF hWFD hΓ hM
-    -- simp only [semiANF] at hSANF
-    -- obtain ⟨v, rfl⟩ := hSANF.1
     simp [pnChoreo] at hp
     by_cases hpm1 : p ∈ pnChoreo Γ (.val v)
     · cases v with
       | var i =>
         rcases Choreo.TypedC.inv_var hv hΓ with ⟨_, hLookup, _⟩
-        -- sorry
         have hIdx : i < Γ.length := by
           simp only [List.getElem?_eq_some_iff] at hLookup
           exact hLookup.1
@@ -555,7 +545,6 @@ lemma Choreo.TypedC.next_step_eff
           · -- Case C: inner frame-AnsCtx commute fires; ctx' = frame (handle h) outer
             have hΔeq : outer.fill (f.fill (a.fill inner)) = m := by
               rw [← hDecomp]; exact hFillEq
-            -- simp [EvalCtx.boundVariables] at hCond
             exact Or.inl ⟨EvalCtx.frame (Frame.handle h) outer, f.fill (a.fill inner),
               Steppable.frame _ _ _ _ (steppable_onlyFrames hOF p Γ),
               RedexAt.norm _ _ (ChoreoRed.commute f a inner (by simp only [EvalCtx.boundVariables, onlyFrames_boundVariables hOF]; exact hCond)),
@@ -577,15 +566,6 @@ lemma Choreo.TypedC.next_step_eff
           by simp [EvalCtx.fill, EvalCtx.boundVariables, hDecomp]⟩))
     · simp [pnChoreo, hPnM] at hp
       exact Or.inl ⟨EvalCtx.nil, .handle m h, by simp [Steppable.hole], RedexAt.handle _ _ (by simp [hp, hPnM, EvalCtx.boundVariables]), by simp [EvalCtx.fill]⟩
-    -- 1. If p ∉ pn(m), then p ∈ pn(h). Hence, M is a redex at p with ctx = • and Δ = M.
-    -- 2. Otherwise, by the inductive hypothesis for m, we have three cases:
-    --   (a) m = ctx [Δ] where Δ is a redex at p, so M = (handle ctx h) [Δ].
-    --   (b) m = 𝒜₁[𝒜₂[…[v]…]] where p ∉ pn(𝒜⋆). We split into two cases.
-    --      i. If 𝒜⋆ = •, then m = v. Then M = is a redex for (return).
-    --     ii.
-    --   (c) m = ctx [raise eff V] where eff.params are steppable in ctx, eff ∈ ē, and eff ∉ ctx.boundHandlers.
-    --       If h is a handler for eff, then M is a redex for (handle).
-    --       Otherwise, M = (handle ctx h) [raise eff V] with eff.params steppable in (handle ctx h), eff ∈ ē, and eff ∉ (handle ctx h).boundHandlers.
 
 -- Choreo.TypedC.next_step (Next Step, effect-free)
 -- Let M be a closed choreography with θ ; [] ⊢ M : τ | [] and p ∈ pnChoreo [] M.

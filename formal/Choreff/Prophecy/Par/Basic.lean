@@ -988,19 +988,5 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
         exact Network.TypedN.subst_general FSig D Θ Γ₁ Γ P v t τ₂ ē ∅ hP hv
       · rw [hEq]; exact ih rfl
 
--- ═══ Internal parallel reduction ═════════════════════════════════════════════
---
--- Crary's `int⇛`: a parallel step that does not contract the redex at the
--- *active* (evaluation) position.  The active position is the hole of an
--- `EvalCtx`, so the congruences below take `ParRedInt` on the subterm the
--- evaluation frames point at and full `ParRed` everywhere else (under binders,
--- in handler clauses, in `select`/`offer` bodies, and on the non-active side of
--- an application).
---
--- Difference from Crary.  There, `int⇛` simply omits the β rule, since β is the
--- only notion of reduction.  Here `prune`, `commute`, `bottom`, `botVar` all
--- fire at the root yet are never *real* steps, so they stay available to an
--- internal step: `ProphecyRedNC` collects exactly those (and `botVar`).
-
 end Prophecy
 end Choreff

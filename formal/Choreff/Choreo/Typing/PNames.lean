@@ -53,9 +53,7 @@ lemma well_typed_tyEffNodup_effSetNodup
     exact ⟨TyEffNodup.trans _ hTySub ihInner.1, hEffSub.2.2⟩
 
 lemma TypedC.pn_subset_pctx
-    -- (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    -- (Θ : PCtx) (Γ : TyCtx) (M : Choreo) (T : Ty) (ē : EffSet)
     (hM : TypedC F D Θ Γ M T ē) :
     pnChoreo Γ M ⊆ Θ ∧ pnTy T ⊆ Θ ∧ (pnEffSet ē) ⊆ Θ := by
     induction hM with
@@ -75,7 +73,6 @@ lemma TypedC.pn_subset_pctx
       exact ⟨by simp [hp], by simp [hp], by simp⟩
     | abs Θ Γ t t' ps ē body hM hNodup hPn _ ih =>
       simp [pnChoreo, pnVal, pnEffSet]
-      -- TODO: set reasoning
       exact ⟨Finset.union_subset
           (by simp [pnTy] at hPn
               exact Finset.Subset.trans (Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right) hPn)
@@ -165,7 +162,6 @@ lemma handler_pn_tight
 
 -- pn_subset_ty_sub (Mentioned Processes of a Subtype)
 -- If τ' <: τ, then pn(τ') ⊆ pn(τ).
-
 lemma pn_subset_ty_sub
     {Θ : PCtx} (t1 t2 : Ty) (hSub : TySub Θ t1 t2) :
     pnTy t1 ⊆ pnTy t2 := by
@@ -190,7 +186,6 @@ lemma pn_subset_val
     rw [h']
     simp only [pnVal]
     have hPnBody := TypedC.pn_subset_pctx hWFF hWFD hBody
-    -- TODO: set reasoning
     exact Finset.union_subset
         (by simp [pnTy]
             exact Finset.Subset.trans Finset.subset_union_left Finset.subset_union_right)
@@ -203,8 +198,6 @@ lemma pn_subset_val
     exact Finset.Subset.trans (ihInner h') (pn_subset_ty_sub t1 t2 hTySub)
   | _ => cases h'
 
--- ─── pn-tight: the type of a term never mentions a participant the term lacks ──
---
 -- pnTy_sub_pnChoreo: if Θ ; Γ ⊢ M : τ | ē then pn(τ) ⊆ pn(M).
 -- Together with pn_subset_val this gives pn(V) = pn(τ) for values.
 lemma pnTy_sub_pnChoreo

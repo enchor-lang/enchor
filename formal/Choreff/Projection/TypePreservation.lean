@@ -377,22 +377,6 @@ theorem proj_type_preservation
   | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hEffVarTy hContVarTy hScope hEffBody hRetBody hM hTT ihEffBody ihRetBody ihM =>
     obtain ⟨hSubset, hpn⟩ := hScope
     generalize hParams : sig.params = qs at hLen hEffVarTy hContVarTy
-    -- ihEffBody : ∀ r ∈ pnTy h.contVarTy, ∃ PE, ProjChoreo ... r (h.contVarTy :: h.effVarTy :: Γ) h.effBody PE
-    --              ∧ TypedN ... (projCtx (h.contVarTy :: h.effVarTy :: Γ) r) PE (projTy t r) (projEffSet ē r)
-    -- ihRetBody : ∀ r ∈ pnTy h.contVarTy, ∃ PR, ProjChoreo ... r (h.retVarTy :: Γ) h.retBody PR
-    --              ∧ TypedN ... (projCtx (h.retVarTy :: Γ) r) PR (projTy t r) (projEffSet ē r)
-    -- ihM       : ∀ r ∈ h.eff.params.toFinset, ∃ PM_m, ProjChoreo ... r Γ m PM_m
-    --              ∧ TypedN ... (projCtx Γ r) PM_m (projTy h.retVarTy r) (projEffSet (insert h.eff ē) r)
-    -- r ∈ h.eff.params: ProjChoreo.handle_in; construct ProjHandlerInScope; TypedN.handle
-    --   projEffect h.eff r = some eff' (since r ∈ h.eff.params)
-    --   ihM applies (r ∈ h.eff.params.toFinset)
-    -- r ∉ h.eff.params ∧ r ∈ pnCHandler Γ h: ProjChoreo.handle_handler
-    --   ProjHandlerOutOfScope; TypedN.app + fixpoint construction
-    -- r ∉ h.eff.params ∧ r ∉ pnCHandler Γ h: ProjChoreo.handle_bot; PM = PM_m from ihM
-    --   NOTE: ihM requires r ∈ h.eff.params.toFinset. Since r ∉ h.eff.params here, ihM
-    --   does not directly apply. The handled term m is typed under h.eff.params.toFinset,
-    --   not Θ. We need r to also participate in m's participant set, which is a subtlety.
-    --   PENDING: this sub-case needs careful analysis.
     intro r PM hProj
     obtain ⟨_, _, _, _, _, _, _, hWFtx, hWFtr, hWFtk, _⟩ := Choreo.TypedC.inv_handle hWFF hWFD hΓ (Choreo.TypedC.handle_qs _ _ _ _ _ _ _ _ _ hSig hName hParams hLen hNodup hEffVarTy hContVarTy hSubset hpn
           hEffBody hRetBody hM hTT)

@@ -321,17 +321,4 @@ theorem sub_prophecy_star {FSig : List Network.EffSig} {D : List ProcDef} {Θ : 
       exact (sub_prophecy hWFF hWFD hv hStep hP).append
         (ih (preservation_prophecy _ _ hWFF hWFD hStep) rfl hB)
 
--- ═══ Redex level ═════════════════════════════════════════════════════════════
---
--- For each notion of reduction with a `.parts ps` label: at a process of `ps` the
--- redex's projection takes a real silent root step and then `⇝*`-reaches the
--- contractum's projection; at any other process the two projections are
--- `⇝*`-related directly.  Stated with `RedStarAt` (any indices) wherever the
--- chain does not depend on them.
-
-section Redex
-
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List ProcDef}
-
-end Redex
 end Choreff

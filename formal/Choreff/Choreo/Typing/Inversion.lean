@@ -74,8 +74,6 @@ lemma TypedC.inv_ite
 -- Returns: m1 : t | ē  ∧  m2 (under t) : τ₂ | ē
 -- Note: the type annotation t in .letIn t m1 m2 pins the type of m1 exactly.
 lemma TypedC.inv_letIn
-    -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (t : Ty) (m1 m2 : Choreo) (τ₂ : Ty) (ē : EffSet)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (hM : TypedC F D Θ Γ (.letIn t m1 m2) τ₂ ē) :
     pnTy t ⊆ Θ ∧ TyEffNodup t ∧ TypedC F D Θ Γ m1 t ē ∧ TypedC F D Θ (t :: Γ) m2 τ₂ ē := by
@@ -105,8 +103,6 @@ lemma letIn_annotation_tight
 -- TypedC.inv_sel: invert TypedC for a select expression.
 -- Returns: p ∈ Θ  ∧  q ∈ Θ  ∧  body : τ | ē
 lemma TypedC.inv_sel
-    -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (p q : PName) (l : BrLabel) (m : Choreo) (τ : Ty) (ē : EffSet)
     (hM : TypedC F D Θ Γ (.select p q l m) τ ē) :
     p ∈ Θ ∧ q ∈ Θ ∧ TypedC F D Θ Γ m τ ē := by
   generalize h : (Choreo.select p q l m) = M at hM
@@ -131,8 +127,6 @@ lemma TypedC.inv_sel
 -- (TySub tk₀ tk holds, but we need a narrowing lemma to re-type effBody under tk).
 -- Therefore TypedC.decompose_fill leaves the handle case as sorry pending that lemma.
 lemma TypedC.inv_handle
-    -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler) (τ : Ty) (ē : EffSet)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
     (hM : TypedC F D Θ Γ (.handle m h) τ ē) :
     ∃ (t : Ty) (ē₀ : EffSet) (qs : List PName) (rs : Finset PName) (sig : CEffSig),
@@ -199,7 +193,6 @@ lemma TypedC.inv_call
     obtain ⟨rfl⟩ := heq
     have hWFDef := hWFD.2 _ hDef
     simp [WFProcDef] at hWFDef
-    -- have hpn := TypedC.pn_subset_pctx F D Θ Γ (.call f ps) τ ē hM
     exact ⟨_, _, _, _, hDef, hLen, hNodup, TySub.refl _
       (Finset.Subset.trans (procsub_in_ty _ _ _ hLen hWFDef.2.2.2.1) hPs)
       (TyEffNodup.substPNames _ _ _ hNodup hLen hWFDef.2.2.2.1 hWFDef.2.2.2.2.2.1),
@@ -253,9 +246,6 @@ private theorem tySub_baseat_left {Θ : PCtx} {α : BaseTy} {p : PName} {t : Ty}
 -- Inversion for a lambda value typed at an arrow type.
 -- Uses existential return (instead of fixing arrow components) to allow induction.
 lemma TypedC.inv_lam
-    -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (ty : Ty) (body : Choreo)
-    -- (τ : Ty) (ē_outer : EffSet)
     (hM : TypedC F D Θ Γ (.val (.lam ty body)) τ ē_outer) :
     ∃ t t' ps ē, τ = .arrow t ps ē t' ∧ TyEffNodup ty ∧
     pnTy (.arrow t ps ē t') ⊆ Θ ∧ TySub Θ t ty ∧ TypedC F D (pnTy τ) (ty :: Γ) body t' ē := by
@@ -290,9 +280,6 @@ lemma TypedC.inv_lam
 -- Inversion for a communication value typed at an arrow type.
 -- Uses existential return to avoid fixing arrow index components.
 lemma TypedC.inv_com
-    -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (p q : PName)
-    -- (τ : Ty) (ē_outer : EffSet)
     (hM : TypedC F D Θ Γ (.val (.com p q)) τ ē_outer) :
     ∃ (α : BaseTy) (ps_c : Finset PName) (ē_c : EffSet),
     p ∈ Θ ∧ q ∈ Θ ∧ τ = .arrow (.baseat α p) ps_c ē_c (.baseat α q) := by

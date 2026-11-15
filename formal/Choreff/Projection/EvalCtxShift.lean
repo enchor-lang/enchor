@@ -472,7 +472,6 @@ lemma proj_evalCtx (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
       · intro N PctxN Θ T ē hTypedN hctxNProj
         obtain ⟨Θ'', T'', ē'', _, hTypedN', _⟩ :=
           Choreo.TypedC.decompose_fill (ctx := Choreo.EvalCtx.frame f Choreo.EvalCtx.nil) hWFF hWFD hΓ
-            -- (Choreo.EvalCtx.frame f Choreo.EvalCtx.nil) (ctx'.fill N) T ē
             (by simpa [Choreo.EvalCtx.fill] using hTypedN)
         simp only [Choreo.EvalCtx.boundVariables, List.nil_append] at hTypedN'
         obtain ⟨nN', hNProj', hEqIn', hStepsOut'⟩ :=
@@ -504,7 +503,6 @@ lemma proj_evalCtx (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
     simp only [EvalCtx.fill, EvalCtx.boundVariables_ans] at hProj hTypedM ⊢
     obtain ⟨Θ', T', ē', _, hTypedM', hWFCtxbv⟩ :=
       Choreo.TypedC.decompose_fill (ctx := Choreo.EvalCtx.ans a Choreo.EvalCtx.nil) hWFF hWFD hΓ
-        -- (Choreo.EvalCtx.ans a Choreo.EvalCtx.nil) (ctx'.fill M) T₀ ē₀
         (by simpa [Choreo.EvalCtx.fill] using hTypedM)
     simp only [EvalCtx.boundVariables_ans, EvalCtx.boundVariables, List.nil_append] at hTypedM'
     cases hSteppable
@@ -528,7 +526,6 @@ lemma proj_evalCtx (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
       · intro N PctxN Θ T ē hTypedN hctxNProj
         obtain ⟨Θ'', T'', ē'', _, hTypedN', _⟩ :=
           Choreo.TypedC.decompose_fill (ctx := Choreo.EvalCtx.ans a Choreo.EvalCtx.nil) hWFF hWFD hΓ
-            -- (Choreo.EvalCtx.ans a Choreo.EvalCtx.nil) (ctx'.fill N) T ē
             (by simpa [Choreo.EvalCtx.fill] using hTypedN)
         simp only [EvalCtx.boundVariables_ans, EvalCtx.boundVariables, List.nil_append] at hTypedN'
         have hNProj' := proj_ansCtx_out F D_c Γ r a hpn hctxNProj
@@ -548,7 +545,5 @@ lemma proj_evalCtx (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c)
           rw [Network.shiftProc_add] at hShifted
           rw [EvalCtx.depth_ans]
           exact hShifted
-
--- ─── Helper: projTy of an arrow when p is in pnTy ───────────────────────────
 
 end Choreff

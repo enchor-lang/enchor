@@ -670,11 +670,5 @@ theorem ncTail (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   · exact hInt
   · exact .step [] τ ē Y S P' (SilentStar.preservation hWFF hWFD hPY hP) hNC hInt
 
--- ─── Lemma 6: every parallel step is a strong parallel step ─────────────────
---
--- Crary's main lemma.  Stated at the empty context because `ncStep_postpone` is
--- (the `bottom` rule needs its argument to be closed); that costs nothing, since
--- every recursive call sits at an evaluation position, which never binds.
-
 end Prophecy
 end Choreff

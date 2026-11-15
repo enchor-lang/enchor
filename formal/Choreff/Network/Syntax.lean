@@ -8,13 +8,11 @@ import Choreff.Common
 --
 --   Process  P ::= v | P P | if P then P else P
 --                | ⊕_p l P | &_p {l:P,...}
---                | handle_p̄ P with h
 --                | f(p̄)
---   Value    v ::= #i | λ x:τ. P | μ f. λ x:τ. P | send_p | recv_p | c | ⊥ | raise_{F(p̄)}
---   (fix)    μ f. λ x:τ. P  — in P: idx 0 = x (arg), idx 1 = f (self)
---   Handler  h ::= { F(p̄) ↦ λ(τ_x, τ_k). P_eff, return ↦ λ τ_r. P_ret }
---                  P_eff under 2 binders: idx 0 = k, idx 1 = x
---                  P_ret under 1 binder:  idx 0 = x
+--                | handle P with h | raise_e P
+--                | mu τ. &_p {l:P,...}
+--   Value    v ::= #i | λ x:τ. P | send_p | recv_p | c | ⊥
+--   Handler  h ::= { e ↦ λ(τ, τ). P, return ↦ λ τ. P }
 --   Type     τ ::= τ →^ē τ | α | ⊥
 
 namespace Choreff.Network
@@ -37,7 +35,6 @@ mutual
     | recv  : PName  → Val             -- recv_p
     | const : Const  → Val             -- c
     | bot   : Val                      -- ⊥
-    -- | raise : Effect → Val             -- raise_{F(p̄)}
 
   inductive Proc : Type where
     | val    : Val → Proc

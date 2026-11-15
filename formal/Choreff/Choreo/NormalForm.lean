@@ -36,37 +36,14 @@ inductive RedexAt (F: List CEffSig) (D: List CProcDef) (Γ : TyCtx) (p : PName) 
     : RedexAt F D Γ p Δ
   | step (Δ : Choreo) (Δ' : Choreo) (lbl: CLabel) (hRed : ChoreoRed F D Γ Δ lbl Δ') (hp : p ∈ pnLbl lbl)
     : RedexAt F D Γ p Δ
-  -- | recv (q : PName) (M: Choreo) (hpq: p ≠ q)
-  --   : RedexAt F D Γ p (.app (.val (.com q p)) M)
-  -- (No `letIn` case any more: it was the *slack* β of a `let` whose annotation
-  --  mentions `p` while `M₁` does not.  On typed terms (pn-tight) that β does not
-  --  exist.)
   | ite (p' : PName) (M M1 M2: Choreo) (hp : p ∈ (pnChoreo Γ M1 ∪ pnChoreo Γ M2) \ pnChoreo Γ M)
     : RedexAt F D Γ p (.ite p' M M1 M2)
   | handle (M: Choreo) (H: CHandler) (hp : p ∈ pnCHandler Γ H \ pnChoreo Γ M)
     : RedexAt F D Γ p (.handle M H)
-  -- (There is deliberately no `app_raise` case.  It used to cover
-  --  `handle ℰ[raise F(p̄) M] with H` where `M` was not yet a value, so that `p` counted as
-  --  blocked while the other participants finished evaluating `M`.  Now that `raise` takes a
-  --  *value* argument, `ChoreoRed.handle` can always fire there, and the plain `step` case
-  --  covers it.)
   | app_com_recv (q : PName) (m2 : Choreo) (hp : p ∉ pnChoreo Γ m2)
     : RedexAt F D Γ p (.app (.com q p) m2)
-  -- (∃ (Δ' : Choreo), ChoreoNormRed F D Γ Δ Δ')
-  -- ∨ ∃ (Δ' : Choreo) (ps: Finset PName), ChoreoRed F D Γ Δ (.parts ps) Δ' ∧ p ∈ ps
-  -- ∨ ∃ (q: PName) (M: Choreo), Δ = .app (.val (.com q p)) M                -- Might not need this case; could be deleted later
-  -- ∨ ∃ (M M1 M2: Choreo), Δ = .ite M M1 M2 ∧ p ∈ (pnChoreo Γ M1 ∪ pnChoreo Γ M2) \ pnChoreo Γ M
-  -- ∨ ∃ (M: Choreo) (H: CHandler), Δ = .handle M H ∧ p ∈ pnCHandler Γ H \ pnChoreo Γ M
 
--- semiANF M: every app subterm in M has a value in function position
--- def semiANF : Choreo → Prop
---   | .val _          => True
---   | .app m1 m2      => (∃ v, m1 = .val v) ∧ semiANF m2
---   | .letIn _ m1 m2  => semiANF m1 ∧ semiANF m2
---   | .ite _ m0 m1 m2 => semiANF m0 ∧ semiANF m1 ∧ semiANF m2
---   | .select _ _ _ m => semiANF m
---   | .handle m _     => semiANF m
---   | .call _ _       => True
+
 
 -- ─── Commute potential ────────────────────────────────────────────────────────
 --
@@ -476,18 +453,5 @@ lemma exists_normalForm:
           (ChoreoRed.app ty body m') (ChoreoNormRed.base _ _))
       exact ChoreoNormRed.trans _ _ _ _
               (ChoreoNormRed.trans _ _ _ _ (normRed_from_commuteRed hCRed) hN₁_N₂) hRedN₂
-
--- ─── pn monotonicity under Γ-extension ───────────────────────────────────────
---
--- pnChoreo/pnVal/pnCHandler only ever grow when the type context is extended at the
--- end: an out-of-range .var lookup contributes ∅, so appending more entries can only
--- reveal *more* participants, never fewer. Uses def + equation-style structural
--- recursion (mutual) to work around the mutual inductive induction-tactic restriction.
-
--- Specialization at Γ = []: participants derived at the "empty" context are always
--- valid at any richer context (used to bridge RedexAt/NormalForm facts, which are
--- stated at Γ = [] throughout, into a deeper, correctly-scoped position).
-
--- ─── Auxiliary lemmas for Choreo.TypedC.next_step_eff ────────────────────────────────
 
 end Choreff

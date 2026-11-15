@@ -6,7 +6,7 @@ import Choreff.Prophecy.Par
 Inversions for `send`/`recv`, `recv_retype`, and lifting `ParRed` through contexts.
 -/
 
--- Completeness, single process (`lem:completeness-step` of the appendix).
+-- Completeness, single process.
 --
 -- Gap 1 first.  The conclusion is a *typed* `⇝*`, so the process the source
 -- reaches must be well typed — and for a `recv` step that does not follow from
@@ -479,8 +479,6 @@ theorem ParStar.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
   induction h with
   | refl => exact .refl _
   | tail _ hstep ih => exact ih.append (hstep.toStar hWFF hWFD)
-
--- ═══ The typing side of labelled postponement ═══════════════════════════════
 
 end Prophecy
 end Choreff

@@ -124,10 +124,6 @@ lemma evalCtx_fill_pnChoreo:
   | nil => simp [EvalCtx.fill, EvalCtx.pn, EvalCtx.boundVariables]
   | frame f rest ih =>
     cases f with
-    -- | appL M2 =>
-    --   simp [EvalCtx.fill, EvalCtx.pn, EvalCtx.boundVariables, Frame.fill, pnChoreo, Frame.pn, ih, EvalCtx.pn]
-    --   nth_rewrite 2 [Finset.union_comm]
-    --   rfl
     | appR V =>
       simp [EvalCtx.fill, EvalCtx.pn, EvalCtx.boundVariables, Frame.fill, pnChoreo, Frame.pn, ih, EvalCtx.pn]
       rw [←Finset.union_assoc]
@@ -163,8 +159,6 @@ lemma evalCtx_fill_pnChoreo:
 -- or a variable (whose type in Γ is `α@p`).  Generalises `val_baseat_inv`
 -- to an arbitrary term context and an arbitrary effect set.
 lemma val_baseat
-    -- (F : List CEffSig) (D : List CProcDef)
-    -- (Θ : PCtx) (Γ : TyCtx) (v : Val) (α : BaseTy) (p : PName) (ē : EffSet)
     (h : TypedC F D Θ Γ (.val v) (.baseat α p) ē) :
     (∃ c, v = .const c p) ∨ (∃ i, v = .var i) := by
   generalize hmv : (.val v : Choreo) = mv at h
@@ -259,7 +253,6 @@ lemma TypedC.effectErase_row
 -- ChoreoRed.preservation (Small Step Preservation)
 -- If Θ ; Γ ⊢ M : τ | ē  and  F D ⊢ M ↦^lbl M',
 -- then Θ ; Γ ⊢ M' : τ | ē.
--- Proof: By induction on the typing derivation hM, so that the sub case gets a usable IH.
 /-- Preservation for a single unlabeled `ChoreoRed` step (no evaluation
 context involved yet): typing is preserved across the step. -/
 lemma ChoreoRed.preservation
@@ -392,22 +385,6 @@ lemma ChoreoRed.preservation
         ⟨hm1Pn.2.2, EffSet.empty_subset _, hWF.2⟩
     | commute f a m' _ =>
       cases f with
-      -- | appL _ =>
-      --   -- .app (a.fill m') m2_f -> a.fill (.app m' m2_f)
-      --   obtain ⟨rfl⟩ := h
-      --   cases a with
-      --   | letA t_a m2_a =>
-      --     -- .app (letIn t_a m2_a m') m2 -> letIn t_a m2_a (.app m' m2)
-      --     simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill]
-      --     obtain ⟨ht_a, _, hm_a, hm'⟩ := TypedC.inv_letIn hWFF hWFD hΓ hm1
-      --     have hApp := TypedC.app Θ (t_a :: Γ) m' (shiftChoreo 0 1 m2) t t' ps ē hm' (TypedC.weaken F D Θ Γ [t_a] m2 t ē hm2)
-      --     exact TypedC.letIn Θ Γ t_a t' m2_a (.app m' (shiftChoreo 0 1 m2)) ē ht_a hm_a hApp
-      --   | selA p q l =>
-      --     -- .app (selA p q l m') m2 -> selA p q l (.app m' m2)
-      --     simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill, shiftChoreo_zero]
-      --     obtain ⟨hp, hq, hm'⟩ := TypedC.inv_sel hm1
-      --     have hApp := TypedC.app Θ Γ m' m2 t t' ps ē hm' hm2
-      --     exact TypedC.sel Θ Γ _ _ _ _ _ _ hp hq hApp
       | appR v  =>
         obtain ⟨rfl⟩ := h
         -- .app (val v) (a.fill m') -> a.fill (.app (val v) m')
@@ -564,9 +541,7 @@ lemma ChoreoRed.preservation
       simp only [Choreo.handle.injEq] at hEq
       have hm_eq : m = .val v := hEq.1
       subst hm_eq
-      -- Rewrite h_ret → h in goal so it aligns with hRet/hm which mention h
       rw [← hEq.2]
-      -- Goal: TypedC F D Θ Γ (substChoreo 0 v h.retBody) t ē
       have h' := TypedC.subst F D hWFF hWFD (pnTy h.contVarTy) _ Γ h.retBody v t h.retVarTy ē hRet (TypedC.val_effectFree F D _ _ _ _ _ hm)
       exact TypedC.mono_pctx F D _ _ _ _ _ _ h' hTkPn
     | retEarly h_e m_e hCond =>
@@ -607,7 +582,6 @@ lemma ChoreoRed.preservation
         | letA t_a m2_a =>
           -- .handle (letIn t_a m2_a m') h -> letIn t_a m2_a (.handle m' h)
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill]
-          -- simp [pnChoreo] at hPn
           obtain ⟨ht_a, _, hm_a, hm'⟩ := TypedC.inv_letIn hWFF hWFD hΓ hm
           have hSameEff : h.eff = (shiftCHandler 0 1 h).eff := by cases h with | mk eff => simp [shiftCHandler, CHandler.eff]
           have hSameEffVarTy : h.effVarTy = (shiftCHandler 0 1 h).effVarTy := by cases h with | mk eff => simp [shiftCHandler, CHandler.effVarTy]
@@ -660,12 +634,10 @@ lemma ChoreoRed.preservation
           rw [hSameContVarTy] at hTk hEff' hRet'
           have hHandle := TypedC.handle_qs Θ (t_a :: Γ) m' (shiftCHandler 0 1 h) t ē qs rs sig
             hSig hName hSigPs hLen hNodup hT1 hTk (by rw [←hSameEff, ←hSameContVarTy]; exact hIn) (by rw [←hSameContVarTy]; exact hTkPn) hEff' hRet' hm' hTT'
-            -- (TypedC.weaken_general F D Θ Γ [t'] t_a m2 t1 (insert h.eff ē) hm_a)
           exact TypedC.letIn (F := F) (D := D) Θ Γ t_a t m2_a (.handle m' (shiftCHandler 0 1 h)) ē hm_a' hHandle
         | selA p q l =>
           -- .handle (selA p q l m') h -> selA p q l (.handle m' h)
           simp [AnsCtx.fill, AnsCtx.binderCount, shiftFrame, Frame.fill, shiftCHandler_zero]
-          -- simp [pnChoreo] at hPn
           obtain ⟨hp, hq, hm'⟩ := TypedC.inv_sel hm
           have hHandle := TypedC.handle_qs Θ Γ m' h t ē qs rs sig
             hSig hName hSigPs hLen hNodup hT1 hTk hIn hTkPn hEff hRet hm' hTT
@@ -783,20 +755,5 @@ theorem fill_holeTyped
     | inl hBound => exact hBv t hBound
     | inr hΓ' => exact hΓ _ hΓ'
   exact TypedEC.fill_typed hWFF hWFD hWFTys hCtx (hH hWFTys hHole)
-
--- ─── Progress ────────────────────────────────────────────────────────────────
-
--- ─── The proposed `return` normalizing step preserves typing ────────────────
---
---   handle M with H  ↦  let x : H.retVarTy = M in H.retBody      (`.norm`)
---     when  ¬(H.eff.params ⊆ pn(M))
---
--- The side condition is `commute`'s, stated against `pn(M)` alone (no type
--- annotation): `THandle` types the body at `Θ = H.eff.params`, so it says
--- `pn(M) ⊊ H.eff.params`, which is exactly `TypedC.effectErase_row`'s hypothesis.
--- Dropping the handler is therefore sound: `M` cannot raise the handled effect,
--- so it can be re-typed without it.
-
--- ─── Changing one context entry's type ───────────────────────────────────────
 
 end Choreff.Choreo

@@ -2,11 +2,11 @@ import Choreff.Choreo.Typing
 
 -- Choreography language operational semantics.
 --
--- Frames           ℱ ::= • M | V • | if • then M else M
---                         | let T = • in M | handle • with H
--- Answering ctxs    𝒜   ::= let T = M in • | select_{p,q} l •
--- Eval contexts      ℰ  ::= • | ℱ[ℰ] | 𝒜[ℰ]
--- Steppable:  step_p(ℰ)  — process p can step inside ℰ
+-- Frames          ℱ ::= V • | if • then M else M
+--                     | let T = • in M | handle • with H
+-- Answering ctxs  𝒜 ::= let T = M in • | select_{p,q} l •
+-- Eval contexts   ℰ ::= • | ℱ[ℰ] | 𝒜[ℰ]
+-- Steppable:      step_p(ℰ)  — process p can step inside ℰ
 
 namespace Choreff.Choreo
 
@@ -14,21 +14,18 @@ namespace Choreff.Choreo
 
 -- Frames ℱ: each frame carries the set of participant processes.
 inductive Frame : Type where
-  -- | appL   : Choreo          → Frame          -- (•) M
   | appR   : Val             → Frame          -- V (•)
   | ite    : PName → Choreo → Choreo → Frame  -- if p.(•) then M else M
   | letL   : Ty → Choreo     → Frame          -- let T = (•) in M
   | handle : CHandler        → Frame          -- handle (•) with H
 
 @[reducible] def Frame.fill : Frame → Choreo → Choreo
-  -- | .appL m2,     hole => .app hole m2
   | .appR v,      hole => .app v hole
   | .ite p mt me, hole => .ite p hole mt me
   | .letL ty m2,  hole => .letIn ty hole m2
   | .handle h,    hole => .handle hole h
 
 def Frame.pn (Γ : TyCtx) : Frame → Finset PName
-  -- | .appL m2     => pnChoreo Γ m2
   | .appR v      => pnVal Γ v
   | .ite p mt me => {p} ∪ pnChoreo Γ mt ∪ pnChoreo Γ me
   | .letL ty m2  => pnTy ty ∪ pnChoreo (ty :: Γ) m2
@@ -43,9 +40,8 @@ inductive AnsCtx : Type where
   | .letA t m, hole => .letIn t m hole
   | .selA p q l, hole => .select p q l hole
 
--- The processes an answering context mentions, `pn(𝒜)`; they are also the ones it
--- blocks (`Steppable`), the `let` annotation included, as in the paper.  On typed terms
--- the annotation adds nothing (`pnTy_sub_pnChoreo`).
+-- The processes an answering context mentions, `pn(𝒜)`;
+-- they are also the ones it blocks (`Steppable`)
 def AnsCtx.pn (Γ : TyCtx): AnsCtx → Finset PName
   | .letA t m   => pnTy t ∪ pnChoreo Γ m
   | .selA p q _ => {p, q}
@@ -61,10 +57,6 @@ def AnsCtx.binders : AnsCtx → TyCtx
   | .selA _ _ _ => []
 
 -- ─── Evaluation contexts ─────────────────────────────────────────────────────
-
--- inductive EvalStep : Type where
---   | frame : Frame  → EvalStep
---   | ans   : AnsCtx → EvalStep
 
 inductive EvalCtx : Type where
   | nil : EvalCtx
@@ -139,14 +131,11 @@ theorem EvalCtx.boundVariables_comp (c1 c2 : EvalCtx) :
 -- the frame/AnsCtx contents must be lifted by 1 to account for the cont λ.
 
 def shiftFrame (c d : Nat) : Frame → Frame
-  -- | .appL m2     => .appL (shiftChoreo c d m2)
   | .appR v      => .appR (shiftVal c d v)
   | .ite p mt me   => .ite p (shiftChoreo c d mt) (shiftChoreo c d me)
-  -- letL: m2 is the body (under the let binder), so use cutoff c+1
   | .letL ty m2  => .letL ty (shiftChoreo (c + 1) d m2)
   | .handle h    => .handle (shiftCHandler c d h)
 
--- letA: m is the expression (NOT under the binder), so use cutoff c
 def shiftAnsCtx (c d : Nat) : AnsCtx → AnsCtx
   | .letA ty m  => .letA ty (shiftChoreo c d m)
   | .selA p q l => .selA p q l
@@ -337,11 +326,6 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
   -- or through the type of whatever produces it.  So the handler is inert, and the
   -- participants with no part in the body may run the return clause at once — which is
   -- exactly what their projection `handle ⊥ with ⟦H⟧` does (`ProcRed.pReturn`).
-  -- There is no condition on the return annotation `T_ret` (branch `global-tight`):
-  -- as for any `let`, the annotation stands for a choice of typing derivation, and
-  -- the choreography after a step is re-tightened (`Bisim/Global.lean`).  If `T_ret`
-  -- mentions a participant absent from the body, the `let` this step produces is
-  -- slack there until re-tightening erases it.
   | retEarly (h : CHandler) (m : Choreo) :
       ¬ (h.eff.params.toFinset ⊆ pnChoreo Γ m) →
       ChoreoRed F D Γ
@@ -350,11 +334,6 @@ inductive ChoreoRed (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo 
         (.letIn h.retVarTy m h.retBody)
 
 -- "M can be stepped to M' by zero or more `.norm` steps."
---
--- The evaluation context is folded into the step itself, exactly as
--- `ChoreoStep.tau_norm` does, so this is a plain cons-list of steps.
--- Congruence (`lift`) and transitivity (`trans`) are then derivable — see the
--- lemmas right below.
 inductive ChoreoNormRed (F : List CEffSig) (D : List CProcDef) : TyCtx → Choreo → Choreo → Prop where
   | base (Γ : TyCtx) (m : Choreo) :
       ChoreoNormRed F D Γ m m
@@ -415,8 +394,6 @@ inductive ChoreoStep (F : List CEffSig) (D : List CProcDef) (Γ : TyCtx): Choreo
   -- [c-norm]
   | tau_norm (p : PName) (ctx : EvalCtx) (m m' : Choreo) :
       ChoreoRed F D (ctx.boundVariables ++ Γ) m .norm m' →
-      -- Steppable p Γ ctx →
-      -- p ∈ pnChoreo (ctx.boundVariables ++ Γ) m →
       ChoreoStep F D Γ (ctx.fill m) .tau (ctx.fill m')
 
   -- [c-com]

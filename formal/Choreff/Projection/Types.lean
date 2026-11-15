@@ -353,7 +353,7 @@ lemma MergeProc.typed
       (fun h => hNe1 (by cases bs1 with | nil => rfl | cons a as => exact absurd h (by simp)))
       hBrs
 
--- pn-tight: `TypedC.app` only asks the function's latent row `ē₁` to be contained in the
+-- `TypedC.app` only asks the function's latent row `ē₁` to be contained in the
 -- ambient row `ē`.  On the network side the projected function type is widened from
 -- `ē₁` to `ē` by subtyping, which is unrestricted there (network types carry no
 -- participants).

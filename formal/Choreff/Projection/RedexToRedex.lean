@@ -82,7 +82,6 @@ end ChoreoSide
 its projection, then `Pδ` can itself take a `Network.ProcRed` step. The core
 lemma feeding the (not-yet-proved) EPP completeness theorem. -/
 lemma proj_redex_to_redex
-    -- (F   : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
     (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c) (hΓ : Choreo.WFTyCtx Γ)
     (D_n : List Network.ProcDef) (hD : IsProjProcDefs F D_c D_n)
     -- (Γ : List Choreo.Ty) (Δ : Choreo.Choreo) (r : PName)
@@ -127,31 +126,29 @@ lemma proj_redex_to_redex
           obtain ⟨rfl, rfl⟩ := hApp
           cases hPδ with
           | app_in _ _ _ P1 P2 hr hv h2 =>
-            -- cases h1 with
-            -- | val _ _ vP hv =>
-              cases hv with
-              | com_bot _ _ _ hrp hrq =>
-                absurd hp
-                rw [not_or]
-                exact ⟨hrp, hrq⟩
-              | com_send =>
-                cases hp with
-                | inl _ =>
-                  cases h2 with
-                  | val _ _ vP2 hv2 =>
-                    cases hv2 with
-                    | const_in => exact ⟨_, _, Network.ProcRed.send q c⟩
-                    | const_bot => contradiction
-                | inr _ => contradiction
-              | com_recv =>
-                cases hp with
-                | inl _ => contradiction
-                | inr _ =>
-                  cases h2 with
-                  | val _ _ vP2 hv2 =>
-                    cases hv2 with
-                    | const_in => contradiction
-                    | const_bot => exact ⟨_, _, Network.ProcRed.recv p c⟩
+            cases hv with
+            | com_bot _ _ _ hrp hrq =>
+              absurd hp
+              rw [not_or]
+              exact ⟨hrp, hrq⟩
+            | com_send =>
+              cases hp with
+              | inl _ =>
+                cases h2 with
+                | val _ _ vP2 hv2 =>
+                  cases hv2 with
+                  | const_in => exact ⟨_, _, Network.ProcRed.send q c⟩
+                  | const_bot => contradiction
+              | inr _ => contradiction
+            | com_recv =>
+              cases hp with
+              | inl _ => contradiction
+              | inr _ =>
+                cases h2 with
+                | val _ _ vP2 hv2 =>
+                  cases hv2 with
+                  | const_in => contradiction
+                  | const_bot => exact ⟨_, _, Network.ProcRed.recv p c⟩
           | app_bot _ _ _ P1 P2 hr h1 h2 =>
             simp [pnChoreo, pnVal] at hr
             absurd hp
@@ -166,17 +163,13 @@ lemma proj_redex_to_redex
           -- r ∈ pn(com_{q,r}), so the app cannot project to ⊥
           simp [pnVal] at hnp
         | app_in _ _ _ P1 P2 hp' hv h2 =>
-          -- cases h1 with
-          -- | val _ _ vP hv =>
-            cases hv with
-            | com_send _ _ hpq => exact absurd rfl hpq
-            | com_bot _ _ _ hq hr => exact absurd rfl hr
-            | com_recv _ hpq =>
-              obtain ⟨rfl⟩ := (ProjChoreo.eq_bot_iff h2).mpr hpm2
-              exact ⟨_, _, Network.ProcRed.recv q .unit⟩
+          cases hv with
+          | com_send _ _ hpq => exact absurd rfl hpq
+          | com_bot _ _ _ hq hr => exact absurd rfl hr
+          | com_recv _ hpq =>
+            obtain ⟨rfl⟩ := (ProjChoreo.eq_bot_iff h2).mpr hpm2
+            exact ⟨_, _, Network.ProcRed.recv q .unit⟩
     | call f ps =>
-      -- obtain ⟨qs, body, τ, ē, hDef, hLen, hNodup, _⟩ := Choreo.TypedC.inv_call hTypedΔ
-      -- rcases (hD.2 _) hDef with ⟨nd, ⟨hnd, hndProj⟩⟩
       cases hRed with
       | norm _ Δ' hRed =>
         absurd hNotNorm
@@ -474,7 +467,5 @@ lemma proj_redex_to_redex
               simp only [Network.substProc]
               exact ⟨_, _, Network.ProcRed.muOffer _ q l _ (Network.substProc 1 .bot b)
                 (Network.mem_substBrs_of_mem (List.mem_append_left _ hmem))⟩
-
--- ─── Auxiliary lemmas for NormalForm.unique_decomp ──────────────────────
 
 end Choreff

@@ -53,15 +53,6 @@ inductive TypedEC (F : List CEffSig) (D : List CProcDef)
       pnEffSet ē ⊆ Θ →
       TypedEC F D Θ Γ .nil Θ τ τ ē ē
 
-  -- [EAppL]   Θ ; Γ ⊢ M : τ₂ | ē   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → (τ₂ →_p̄^ē τ₃) | ē
-  --           ─────────────────────────────────────────────────────────────────
-  --           Θ ; Γ ⊢ ℰ M : Θ' ; τ₁ ∣ ē' → τ₃ | ē
-  -- | appL (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
-  --        (m₂ : Choreo) (ps : List PName) (τ₁ τ₂ τ₃ : Ty) (ē ē' : EffSet) :
-  --     TypedEC F D Θ Γ rest Θ' τ₁ (.arrow τ₂ ps ē τ₃) ē' ē →
-  --     TypedC F D Θ Γ m₂ τ₂ ē →
-  --     TypedEC F D Θ Γ (.frame (.appL m₂) rest) Θ' τ₁ τ₃ ē' ē
-
   -- [EAppR]   Θ ; Γ ⊢ V : τ₂ →_p̄^ē τ₃   Θ ; Γ ⊢ ℰ : Θ' ; τ₁ ∣ ē' → τ₂ | ē
   --           ─────────────────────────────────────────────────────────────────
   --           Θ ; Γ ⊢ V ℰ : Θ' ; τ₁ ∣ ē' → τ₃ | ē
@@ -165,12 +156,5 @@ theorem TypedEC.hdl_qs {F : List CEffSig} {D : List CProcDef} (Θ : PCtx) (Γ : 
   subst hSigPs
   exact .hdl Θ Γ rest Θ' h τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk ⟨hIn, hTkPn⟩
     hRestPn hEff hRet hRest hTT
-
--- ─── Section 5.1: Properties of Choreography ─────────────────────────────────
-
--- ─── Lemmas and Theorems ─────────────────────────────────────────────────────
-
--- ─── Process-name substitution monotonicity ──────────────────────────────────
--- These lemmas are needed in TypedC.pn_subset_pctx and placed here to be in scope.
 
 end Choreff.Choreo

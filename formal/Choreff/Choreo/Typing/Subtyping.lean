@@ -6,20 +6,6 @@ import Choreff.Choreo.Typing
 `TySub` is a preorder (`TySub.refl`, `TySub.trans`), monotone in the process context; effect erasure on types (`eraseEffSet`, `eraseEffTy`).
 -/
 
--- Properties of Choreography (Section 5.1)
---
--- Evaluation context typing judgment:
---   Θ ; Γ ⊢ ℰ : Θ' | τ₁ → τ₂ | ē
---
--- Convention: EvalCtx list head = OUTERMOST frame/ctx.
--- Lemmas that connect to EvalCtx.fill use ctx.reverse.fill.
---
--- Parameters:
---   Θ, Γ  — outer process/term context (whole expression)
---   Θ'    — inner process context (hole)
---   τ₁    — hole type
---   τ₂    — result type
-
 namespace Choreff.Choreo
 
 -- ─── Effect erasure ──────────────────────────────────────────────────────────

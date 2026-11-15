@@ -205,67 +205,46 @@ inductive ProjVal (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
     List Choreo.Ty → Choreo.Val → Network.Val → Prop where
 
   | var_in (Γ : List Choreo.Ty) (i : Nat)
---   (ty : Choreo.Ty)
-    --   (Θ : PCtx) (el : EffSet)
-    --   (hTyped : TypedC F D Θ Γ (.val (.var i)) ty ∅)
       (hLookup : Γ[i]? = some ty)
       (hp : p ∈ pnTy ty) :
       ProjVal F D p Γ (.var i) (.var i)
 
   | var_bot (Γ : List Choreo.Ty) (i : Nat)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
-    --   (hTyped : TypedC F D Θ Γ (.val (.var i)) ty el)
-    --   (h : ∀ ty', Γ[i]? = some ty' → p ∉ pnTy ty') :
-    --   (hTyped : TypedC F D Θ Γ (.val (.var i)) ty ∅)
       (hLookup : Γ[i]? = some ty)
       (hp : p ∉ pnTy ty) :
       ProjVal F D p Γ (.var i) .bot
 
   | lam_in (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (T : Choreo.Ty) (body : Choreo.Choreo) (bodyP : Network.Proc)
-    --   (hTyped : TypedC F D Θ Γ (.val (.lam T body)) ty ∅)
       (hp : p ∈ pnTy T ∨ p ∈ pnChoreo (T :: Γ) body)
       (hb : ProjChoreo F D p (T :: Γ) body bodyP) :
       ProjVal F D p Γ (.lam T body) (.lam (projTy T p) bodyP)
 
   | lam_bot (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (T : Choreo.Ty) (body : Choreo.Choreo) (bodyP : Network.Proc)
-    --   (hTyped : TypedC F D Θ Γ (.val (.lam T body)) ty ∅)
       (hp : ¬(p ∈ pnTy T ∨ p ∈ pnChoreo (T :: Γ) body))
       (hb : ProjChoreo F D p (T :: Γ) body bodyP) :
       ProjVal F D p Γ (.lam T body) .bot
 
   | com_send (Γ : List Choreo.Ty) (q : PName)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
-    --   (hTyped : TypedC F D Θ Γ (.val (.com p q)) ty ∅)
     (hpq : p ≠ q)
     :
       ProjVal F D p Γ (.com p q) (.send q)
 
   | com_recv (Γ : List Choreo.Ty) (q : PName)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
-    --   (hTyped : TypedC F D Θ Γ (.val (.com q r)) ty ∅)
     (hpq : p ≠ q)
     :
       ProjVal F D p Γ (.com q p) (.recv q)
 
   | com_bot (Γ : List Choreo.Ty) (q r : PName)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
-    --   (hTyped : TypedC F D Θ Γ (.val (.com q r)) ty ∅)
       (hq : p ≠ q) (hr : p ≠ r) :
       ProjVal F D p Γ (.com q r) .bot
 
   | const_in (Γ : List Choreo.Ty) (c : Const)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
-    --   (hTyped : TypedC F D Θ Γ (.val (.const c q)) ty ∅)
       :
       ProjVal F D p Γ (.const c p) (.const c)
 
   | const_bot (Γ : List Choreo.Ty) (q : PName) (c : Const)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
-    --   (hTyped : TypedC F D Θ Γ (.val (.const c q)) ty ∅)
       (h : p ≠ q) :
       ProjVal F D p Γ (.const c q) .bot
 
@@ -280,33 +259,25 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       ProjChoreo F D p Γ (.val v) (.val vP)
 
   | app_in (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (V : Choreo.Val) (M : Choreo.Choreo) (v : Network.Val) (P : Network.Proc)
-    --   (hTyped : TypedC F D Θ Γ (.app M1 M2) ty el)
       (hp : p ∈ pnVal Γ V ∨ p ∈ pnChoreo Γ M)
       (h1 : ProjVal F D p Γ V v) (h2 : ProjChoreo F D p Γ M P) :
       ProjChoreo F D p Γ (.app V M) (.app (.val v) P)
 
   | app_bot (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (V : Choreo.Val) (M : Choreo.Choreo) (v : Network.Val) (P : Network.Proc)
-    --   (hTyped : TypedC F D Θ Γ (.app M1 M2) ty el)
       (hp : ¬(p ∈ pnVal Γ V ∨ p ∈ pnChoreo Γ M))
       (h1 : ProjVal F D p Γ V v) (h2 : ProjChoreo F D p Γ M P) :
       ProjChoreo F D p Γ (.app V M) (.val .bot)
 
   | letIn_in (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (T : Choreo.Ty) (M1 M2 : Choreo.Choreo) (P1 P2 : Network.Proc)
-    --   (hTyped : TypedC F D Θ Γ (.letIn T M1 M2) ty el)
       (hp : p ∈ pnTy T ∨ p ∈ pnChoreo Γ M1)
       (h1 : ProjChoreo F D p Γ M1 P1) (h2 : ProjChoreo F D p (T :: Γ) M2 P2) :
       ProjChoreo F D p Γ (.letIn T M1 M2) (.app (.val (.lam (projTy T p) P2)) P1)
 
   | letIn_obs (Γ : List Choreo.Ty)
-      --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (T : Choreo.Ty) (M1 M2 : Choreo.Choreo) (P2 : Network.Proc)
-    --   (hTyped : TypedC F D Θ Γ (.letIn T M1 M2) ty el)
       (hp : ¬(p ∈ pnTy T ∨ p ∈ pnChoreo Γ M1))
       (h2 : ProjChoreo F D p (T :: Γ) M2 (Network.shiftProc 0 1 P2)) :
       ProjChoreo F D p Γ (.letIn T M1 M2) P2
@@ -314,11 +285,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
   -- Owner case: p is the owner, so the term is (.ite p M M1 M2).
   -- TypedC.ite requires M : Bool@p, confirming p is the owner.
   | ite_owner (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (tM : Choreo.Ty) (el : EffSet)
       (M M1 M2 : Choreo.Choreo) (PM PM1 PM2 : Network.Proc)
-      -- (hp : p ∈ pnTy tM)
-    --   (hTyped : TypedC F D Θ Γ (.ite M M1 M2) ty el)
-      -- (hTypedM : TypedC F D Θ Γ M (Choreo.Ty.baseat α p) el)
       (hM  : ProjChoreo F D p Γ M PM)
       (hM1 : ProjChoreo F D p Γ M1 PM1)
       (hM2 : ProjChoreo F D p Γ M2 PM2) :
@@ -327,11 +294,8 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
   -- Observer cases: p is not the owner but is involved in the condition M.
   -- Observer-in: p ≠ q (q is the owner), p is involved in the condition M.
   | ite_obs_in (Γ : List Choreo.Ty)
-        -- (Θ : PCtx) (ty tM : Choreo.Ty) (el : EffSet)
       (M M1 M2 : Choreo.Choreo) (PM PM1 PM2 merged : Network.Proc)
-      -- (hp: p ∉ pnTy tM)
       (hpM : p ∈ pnChoreo Γ M)
-    --   (hTyped  : TypedC F D Θ Γ (.ite q M M1 M2) ty el)
       (q: PName) (hpq : p ≠ q)
       (hM      : ProjChoreo F D p Γ M PM)
       (hM1     : ProjChoreo F D p Γ M1 PM1)
@@ -341,10 +305,8 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
 
   -- Observer-out: p ≠ q (q is the owner), p is not involved in the condition M.
   | ite_obs_out (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (M M1 M2 : Choreo.Choreo) (PM1 PM2 merged : Network.Proc)
       (hpM : p ∉ pnChoreo Γ M)
-    --   (hTyped  : TypedC F D Θ Γ (.ite q M M1 M2) ty el)
       (q : PName) (hpq : p ≠ q)
       (hM1     : ProjChoreo F D p Γ M1 PM1)
       (hM2     : ProjChoreo F D p Γ M2 PM2)
@@ -369,10 +331,8 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       ProjChoreo F D p Γ (.select q r l M) PM
 
   | handle_in (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (M : Choreo.Choreo) (h : Choreo.CHandler)
       (PM : Network.Proc) (nh : Network.Handler)
-    --   (hTyped : TypedC F D Θ Γ (.handle M h) ty el)
       (hps : p ∈ h.eff.params)
       (hM  : ProjChoreo F D p Γ M PM)
       (hh  : ProjHandlerInScope F D p Γ h nh) :
@@ -389,9 +349,7 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       ProjChoreo F D p Γ (.handle M h) P
 
   | handle_bot (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (M : Choreo.Choreo) (h : Choreo.CHandler)
-    --   (hTyped : TypedC F D Θ Γ (.handle M h) ty el)
       (hps : p ∉ h.eff.params) (hpn : p ∉ pnChoreo Γ M ∪ pnCHandler Γ h) :
       ProjChoreo F D p Γ (.handle M h) (.val .bot)
 
@@ -412,16 +370,12 @@ inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
       ProjChoreo F D p Γ (.raise eff V) (.val .bot)
 
   | call_in (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (f : String) (ps : List PName) (i : Nat)
-    --   (hTyped : TypedC F D Θ Γ (.call f ps) ty el)
       (h : ps.findIdx? (· == p) = some i) :
       ProjChoreo F D p Γ (.call f ps) (.call (mangle f i) (ps.eraseIdx i))
 
   | call_bot (Γ : List Choreo.Ty)
-    --   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
       (f : String) (ps : List PName)
-    --   (hTyped : TypedC F D Θ Γ (.call f ps) ty el)
       (h : ps.findIdx? (· == p) = none) :
       ProjChoreo F D p Γ (.call f ps) (.val .bot)
 

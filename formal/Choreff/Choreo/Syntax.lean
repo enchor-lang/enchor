@@ -4,12 +4,11 @@ import Choreff.Common
 --
 --   Choreo  M ::= V | M M | let T = M in M | if M then M else M
 --               | select_{p,q} l M | f(p̄)
---               | handle_p̄ M with H
---   Value   V ::= #i | λ T. M | com_{p,q} | c@p | raise_{F(p̄)}
---   Handler H ::= { F(p̄) ↦ λ(T_x, T_k). M_eff, return ↦ λ T_r. M_ret }
---                 M_eff under 2 binders: idx 0 = k, idx 1 = x
---                 M_ret under 1 binder:  idx 0 = x
+--               | handle M with H | raise_e V
+--   Value   V ::= #i | λ T. M | com_{p,q} | c@p
+--   Handler H ::= { e ↦ λ(T, T). M_eff, return ↦ λ T. M }
 --   Type    T ::= T →_p̄^ē T | α@p
+--   Effect  e ::= F(p̄)
 
 namespace Choreff.Choreo
 
@@ -29,7 +28,6 @@ mutual
     | lam   : Ty → Choreo → Val            -- λ T. M  (binds index 0)
     | com   : PName → PName → Val          -- com_{p,q}
     | const : Const → PName → Val          -- c@p
-    -- | raise : Effect → Val                 -- raise_{F(p̄)}
 
   @[nolint dupNamespace] inductive Choreo : Type where
     | val    : Val → Choreo

@@ -362,10 +362,4 @@ def Network.Frame.boundHandler : Network.Frame → EffSet
   | .handle h => {h.eff}
   | _         => ∅
 
--- ─── §5.2 Lemma 1 ────────────────────────────────────────────────────────────
--- Encoded in the definition: ProjVal F D returns a Network.Val.
-
--- ─── §5.2 Lemma 2: Bottom iff not-participant ────────────────────────────────
--- TODO: Replace pnChoreo with pnChoreoCtx (context-aware).
-
 end Choreff

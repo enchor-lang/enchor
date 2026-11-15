@@ -575,7 +575,5 @@ theorem ParRed.offer_track {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : 
             exact ⟨ctx' ++ [.raise eff], brs', by rw [Network.EvalCtx.fill_snoc, h']; rfl, hs⟩
         | _ => simp [Network.Frame.fill] at hP
 
--- ─── Tracking a recursive offer (branch `handler-muoffer`) ─────────────────
-
 end Prophecy
 end Choreff

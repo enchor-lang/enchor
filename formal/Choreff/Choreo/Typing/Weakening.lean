@@ -146,7 +146,7 @@ lemma TypedC.closed_any_ctx
   -- hW : TypedC F D Θ (Γ ++ ∅) (shiftChoreo 0 Γ.length M) τ ē,
   -- with Γ ++ [] reduced; need shiftChoreo 0 Γ.length M = M.
   have hFree : shiftChoreo 0 Γ.length M = M := by
-    have := TypedC.shift_eq Γ.length h   -- shiftChoreo [].length Γ.length M = M
+    have := TypedC.shift_eq Γ.length h
     simpa using this
   simpa [hFree] using hW
 
@@ -287,11 +287,5 @@ lemma TypedC.narrow_pctx_val
         ⟨by simp [pnEffSet], List.Subset.refl _, by simp [EffSetNodup]⟩
     rw [← he]; exact hResult
   | _ => cases h'
-
--- ─── Inversion lemmas (chase through TypedC.sub wrappers) ────────────────────
---
--- Each lemma inverts a specific term constructor, threading through any number
--- of TypedC.sub layers by inducting on the derivation rather than using cases.
--- The sub case applies TypedC.sub to upgrade inner types/effects to the outer ones.
 
 end Choreff.Choreo

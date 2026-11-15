@@ -111,7 +111,6 @@ inductive TySub (Θ: PCtx): Ty → Ty → Prop where
       pnTy (.arrow t1 ps e1 t1') ⊆ pnTy (.arrow t2 ps' e2 t2') →
       pnTy (.arrow t2 ps' e2 t2') ⊆ Θ →
       EffSet.Sub Θ e1 e2 →
-      -- pn-tight: subtyping never adds participants (so a value's pn equals its type's)
       pnTy (.arrow t2 ps' e2 t2') ⊆ pnTy (.arrow t1 ps e1 t1') →
       TySub Θ (.arrow t1 ps e1 t1') (.arrow t2 ps' e2 t2')
 
@@ -165,24 +164,24 @@ def TkTight (Γ : TyCtx) (h : CHandler) : Prop :=
 inductive TypedC (F : List CEffSig) (D : List CProcDef)
     : PCtx → TyCtx → Choreo → Ty → EffSet → Prop where
 
-  -- [TCom]   p, q ∈ Θ
+  -- [TCom]
   | com (Θ : PCtx) (Γ : TyCtx) (p q : PName) (α : BaseTy) :
       p ∈ Θ → q ∈ Θ →
       TypedC F D Θ Γ (.val (.com p q)) (.arrow (.baseat α p) ∅ ∅ (.baseat α q)) ∅
 
-  -- [TSel]   p, q ∈ Θ
+  -- [TSel]
   | sel (Θ : PCtx) (Γ : TyCtx) (p q : PName) (l : BrLabel) (m : Choreo) (t : Ty) (ē : EffSet) :
       p ∈ Θ → q ∈ Θ →
       TypedC F D Θ Γ m t ē →
       TypedC F D Θ Γ (.select p q l m) t ē
 
-  -- [TVar]   Γ[x] = T,  pn(T) ⊆ Θ
+  -- [TVar]
   | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (t : Ty) :
       Γ[x]? = some t →
       pnTy t ⊆ Θ →
       TypedC F D Θ Γ (.val (.var x)) t ∅
 
-  -- [TConst]   p ∈ Θ
+  -- [TConst]
   | const (Θ : PCtx) (Γ : TyCtx) (c : Const) (p : PName) :
       p ∈ Θ →
       TypedC F D Θ Γ (.val (.const c p)) (.baseat (constTy c) p) ∅
@@ -192,14 +191,10 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D (pnTy (.arrow t ps ē t')) (t :: Γ) body t' ē →
       TyEffNodup t →
       pnTy (.arrow t ps ē t') ⊆ Θ →
-      -- pn-tight: no participant slack in the annotation (neither in p̄ nor in the latent row)
       ps ∪ pnEffSet ē ⊆ pnTy t ∪ pnChoreo (t :: Γ) body →
       TypedC F D Θ Γ (.val (.lam t body)) (.arrow t ps ē t') ∅
 
   -- [TApp]
-  --   pn-tight: the function's latent row ē₁ is only required to be contained in the
-  --   ambient row ē (algorithmic), instead of being widened to ē by subtyping, which
-  --   would add participants to the function's type.
   | app (Θ : PCtx) (Γ : TyCtx) (v : Val) (m : Choreo) (t t' : Ty) (ps : Finset PName) (ē₁ ē : EffSet) :
       TypedC F D Θ Γ (.val v) (.arrow t ps ē₁ t') ē →
       ē₁ ⊆ ē →
@@ -220,9 +215,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D Θ (t1 :: Γ) m2 t2 ē →
       TypedC F D Θ Γ (.letIn t1 m1 m2) t2 ē
 
-  -- [TDef]   (f(q̄):T|ē=M) ∈ D,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
-  --          The premise p̄ ⊆ Θ (also in the paper) requires every process a call names
-  --          to be in scope, also those its type does not mention.
+  -- [TDef]
   | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)
          (ps qs : List PName) (t : Ty) (ē : EffSet) (body : Choreo) :
       ⟨f, qs, t, ē, body⟩ ∈ D →
@@ -233,11 +226,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
         (substPNamesTy qs ps t)
         (substPNamesEffSet qs ps ē)
 
-  -- [THandle]  (THandler inlined)
-  --   (F(q̄):T₁'→T₂') ∈ 𝔽 (q̄ = sig.params),  |p̄|=|q̄|,  distinct(p̄)
-  --   t₁ = T₁'[q̄:=p̄],  t₂ = T₂'[q̄:=p̄],  tk = t₂ →_r̄^ē t,  p̄ ⊆ pn(tk) ⊆ Θ,  TkTight
-  --   In h.effBody: index 0 = k (type tk), index 1 = x (type t₁)
-  --   In h.retBody: index 0 = x (type t₂)
+  -- [THandle]
   | handle (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (h : CHandler)
            (t : Ty) (ē : EffSet) (rs : Finset PName) (sig : CEffSig) :
       sig ∈ F →
@@ -250,28 +239,10 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D (pnTy h.contVarTy) (h.contVarTy :: h.effVarTy :: Γ) h.effBody t ē →
       TypedC F D (pnTy h.contVarTy) (h.retVarTy :: Γ) h.retBody t ē →
       TypedC F D h.eff.params.toFinset Γ m h.retVarTy (insert h.eff ē) →
-      -- pn-tight: no slack in the continuation annotation.
       TkTight Γ h →
       TypedC F D Θ Γ (.handle m h) t ē
 
-  -- [TRaise]  p̄ ⊆ Θ (as in the paper), not p̄ = Θ. The weaker premise is what lets Θ grow
-  --   (`TypedC.mono_pctx`), which preservation and substitution use. It types no more
-  --   handleable raises: Θ only shrinks from a term to its subterms ([TAbs], [THandle]),
-  --   and [THandle] types the handled term at Θ = p̄, so a raise of F(p̄) under a handler
-  --   of F(p̄) has p̄ ⊆ Θ ⊆ p̄. A raise typed at a larger Θ can only escape unhandled, and
-  --   the paper's results about whole programs concern programs without unhandled effects.
-  -- | raise (Θ : PCtx) (Γ : TyCtx) (ps qs : List PName)
-  --         (t1 t2 : Ty) (sig : CEffSig) (eff : Effect) :
-  --     sig ∈ F →
-  --     ps.toFinset ⊆ Θ →
-  --     sig.name = eff.name →
-  --     sig.params = qs →
-  --     eff.params = ps →
-  --     ps.length = qs.length →
-  --     ps.Nodup →
-  --     t1 = substPNamesTy qs ps sig.argType →
-  --     t2 = substPNamesTy qs ps sig.retType →
-  --     TypedC F D Θ Γ (.val (.raise eff)) (.arrow t1 [] [eff] t2) ∅
+  -- [TRaise]
   | raise (Θ : PCtx) (Γ : TyCtx) (sig : CEffSig) (eff : Effect) (v : Val) :
       sig ∈ F →
       sig.name = eff.name →
@@ -281,7 +252,7 @@ inductive TypedC (F : List CEffSig) (D : List CProcDef)
       TypedC F D Θ Γ (.val v) (substPNamesTy sig.params eff.params sig.argType) ∅ →
       TypedC F D Θ Γ (.raise eff v) (substPNamesTy sig.params eff.params sig.retType) {eff}
 
-  -- [TSub]  t ≤ t',  ē₁ ≤ ē₂
+  -- [TSub]
   | sub (Θ : PCtx) (Γ : TyCtx) (m : Choreo) (t t' : Ty) (ē1 ē2 : EffSet) :
       TypedC F D Θ Γ m t ē1 →
       TySub Θ t t' →

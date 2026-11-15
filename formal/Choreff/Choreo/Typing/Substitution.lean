@@ -40,8 +40,6 @@ lemma varSub_pn_choreo
     have hPnM := varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m V τ hV
     have hPnM1 := varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m1 V τ hV
     have hPnM2 := varSub_pn_choreo F D hWFF hWFD Θ Γ₁ Γ m2 V τ hV
-    -- goal after simp: insert p (pn(subst m) ∪ (pn(subst m1) ∪ pn(subst m2)))
-    --                ⊆ insert p (pn m ∪ (pn m1 ∪ pn m2))
     exact Finset.insert_subset_insert p
       (Finset.union_subset
         (Finset.Subset.trans hPnM Finset.subset_union_left)
@@ -114,7 +112,7 @@ lemma varSub_pn_choreo_val
 
 end
 
--- pn-tight: the converse of `varSub_pn_choreo`.  Substituting a value that mentions
+-- the converse of `varSub_pn_choreo`.  Substituting a value that mentions
 -- (at least) the participants of its type does not lose any participant.
 mutual
 
@@ -225,7 +223,6 @@ lemma TypedC.subst_general
     (hM : TypedC F D Θ (Γ₁ ++ τ₂ :: Γ) M τ ē)
     (hV : TypedC F D Θ' Γ (.val V) τ₂ ē₂) :
     TypedC F D Θ (Γ₁ ++ Γ) (substChoreo Γ₁.length V M) τ ē := by
-    -- Proof: Structural induction on hM (mutual induction on TypedC/TypedH needed).
     generalize h' : Γ₁ ++ τ₂ :: Γ = Γ' at hM
     induction hM generalizing Γ Γ₁ with
     | com Θ _ p q α hp hq =>
@@ -313,7 +310,5 @@ lemma TypedC.subst
     (hV : TypedC F D Θ' Γ (.val V) τ₂ ∅) :
     TypedC F D Θ Γ (substChoreo 0 V M) τ ē := by
   exact TypedC.subst_general F D hWFF hWFD Θ Θ' [] Γ M V τ τ₂ ē ∅ hM hV
-
--- ─── Evaluation Context Lemmas ───────────────────────────────────────────────
 
 end Choreff.Choreo

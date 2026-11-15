@@ -27,7 +27,7 @@ def substPNamesEffect (qs ps : List PName) (e : Effect) : Effect :=
 def substPNamesEffSet (qs ps : List PName) (ē : EffSet) : EffSet :=
   ē.image (substPNamesEffect qs ps)
 
--- Note: arrow type also has a set of participant process names (the p̄ in T →_p̄^ē T).
+-- Note: arrow type also has a set of proxy processes (the p̄ in T →_p̄^ē T).
 def substPNamesTy (qs ps : List PName) : Ty → Ty
   | .arrow t1 pnames ē t2 =>
       .arrow (substPNamesTy qs ps t1)
@@ -46,7 +46,6 @@ mutual
     | .lam ty body => .lam ty (shiftChoreo (c + 1) d body)
     | .com p q     => .com p q
     | .const k p   => .const k p
-    -- | .raise e     => .raise e
 
   def shiftChoreo (c d : Nat) : Choreo → Choreo
     | .val v             => .val (shiftVal c d v)
@@ -75,7 +74,6 @@ theorem shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
       exact congrArg (Val.lam t) (shiftChoreo_zero (c + 1) b)
   | _, .com _ _   => rfl
   | _, .const _ _ => rfl
-  -- | _, .raise _   => rfl
 
 theorem shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
   | c, .val v          => by
@@ -111,7 +109,6 @@ mutual
     | .lam ty body => .lam ty (substChoreo (i + 1) v body)
     | .com p q     => .com p q
     | .const k p   => .const k p
-    -- | .raise e     => .raise e
 
   def substChoreo (i : Nat) (v : Val) : Choreo → Choreo
     | .val u             => .val (substVal i v u)
@@ -136,7 +133,6 @@ mutual
     | .lam ty body => .lam (substPNamesTy qs ps ty) (substPNamesChoreo qs ps body)
     | .com p q     => .com (substPName qs ps p) (substPName qs ps q)
     | .const k p   => .const k (substPName qs ps p)
-    -- | .raise e     => .raise (substPNamesEffect qs ps e)
 
   def substPNamesChoreo (qs ps : List PName) : Choreo → Choreo
     | .val v             => .val (substPNamesVal qs ps v)

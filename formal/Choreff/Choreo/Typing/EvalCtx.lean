@@ -16,7 +16,6 @@ lemma context_pctx_monotone
     Θ' ⊆ Θ := by
   induction hCtx with
   | empty Θ Γ τ ē => simp
-  -- | appL Θ Γ rest Θ' m₂ ps τ₁ τ₂ τ₃ ē ē' hRest hm₂ ih => exact ih
   | appR Θ Γ rest Θ' v ps τ₁ τ₂ τ₃ ē₁ ē ē' hRest hv hē₁ ih => exact ih
   | ite Θ Γ rest Θ' p ps mt me τ₁ τ₂ ē ē' hp hRest hmt hme ih => exact ih
   | letL Θ Γ rest Θ' m₂ _ t τ₁ τ₂ ē ē' hRest hm₂ ih => exact ih
@@ -36,13 +35,6 @@ lemma pn_in_pctx_context
     pnTy τ₁ ⊆ Θ' ∧ pnEffSet ē₁ ⊆ Θ' ∧ pnTy τ₂ ⊆ Θ ∧ pnEffSet ē₂ ⊆ Θ := by
   induction hCtx with
   | empty Θ Γ τ ē hPnτ hPnē => exact ⟨hPnτ, hPnē, hPnτ, hPnē⟩
-  -- | appL Θ Γ rest Θ' m₂ ps τ₁ τ₂ τ₃ ē ē' hRest hm₂ ih =>
-  --   have hPnτ₃ : pnTy τ₃ ⊆ Θ := by
-  --     have ih' := ih.2.2.1
-  --     simp [pnTy] at ih'
-  --     exact Finset.Subset.trans (Finset.Subset.trans (Finset.Subset.trans
-  --       Finset.subset_union_left Finset.subset_union_right) Finset.subset_union_right) ih'
-  --   exact ⟨ih.1, ih.2.1, hPnτ₃, ih.2.2.2⟩
   | appR Θ Γ rest Θ' v ps τ₁ τ₂ τ₃ ē₁ ē ē' hRest hv hē₁ ih =>
     have hPnV := TypedC.pn_subset_pctx hWFF hWFD hv
     have hPnτ₃ : pnTy τ₃ ⊆ Θ := by
@@ -81,10 +73,6 @@ lemma TypedEC.fill_typed
   | empty Θ Γ τ ē =>
       simp [EvalCtx.fill, EvalCtx.boundVariables] at hM ⊢
       exact hM
-  -- | appL Θ Γ rest Θ' m₂ ps τ₁ τ₂ τ₃ ē ē' hRest hm₂ ih =>
-  --     -- ctx.bv = rest.bv
-  --     simp [EvalCtx.boundVariables] at hM
-  --     exact TypedC.app (F := F) (D := D) Θ Γ (rest.fill M) m₂ τ₂ τ₃ ps ē (ih hΓ hM) hm₂
   | appR Θ Γ rest Θ' v ps τ₁ τ₂ τ₃ ē₁ ē ē' hRest hv hē₁ ih =>
       -- ctx.bv = rest.bv
       simp [EvalCtx.boundVariables] at hM
@@ -145,16 +133,13 @@ lemma TypedEC.fill_typed
       have hē₁SubΘ' : EffSet.Sub Θ' ē₁' ē₁ := ⟨hPn.2.1, hē₁Sub.2⟩
       have hM' := TypedC.sub _ _ _ _ _ _ ē₁ hM hτ₁SubΘ' hē₁SubΘ'
       have hM'' := ih hΓ hM'
-      -- -- have hΘ' := context_pctx_monotone F D _ _ _ _ _ _ _ _ hInner
       exact TypedC.sub _ _ _ _ _ _  ē₂' hM'' hτ₂Sub hē₂Sub
 
 -- TypedC.decompose_fill (Effects to Contexts)
 -- If Θ ; Γ ⊢ ℰ[M] : τ | ē, then there exists θ',τ',ē' such that
 --   Θ ; Γ ⊢ ℰ : Θ' ; τ' | ē' → τ | ē   and   Θ' ; bv(ℰ) ++ Γ ⊢ M : τ' | ē'.
 lemma TypedC.decompose_fill
-    -- (F : List CEffSig) (D : List CProcDef)
     (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D) (hΓ : WFTyCtx Γ)
-    -- (Θ : PCtx) (Γ : TyCtx) (ctx : EvalCtx) (M : Choreo) (τ : Ty) (ē : EffSet)
     (hM : TypedC F D Θ Γ (ctx.fill M) τ ē) :
     ∃ (Θ' : PCtx) (τ' : Ty) (ē' : EffSet),
       TypedEC F D Θ Γ ctx Θ' τ' τ ē' ē ∧
@@ -168,12 +153,6 @@ lemma TypedC.decompose_fill
       exact ⟨Θ, τ, ē, TypedEC.empty Θ Γ τ ē hPn.2.1 hPn.2.2, hM⟩
   | frame f rest ih =>
       match f with
-      -- | .appL m₂ =>
-      --   simp only [EvalCtx.fill, Frame.fill] at hM
-      --   obtain ⟨t, ps, hm1, hm2⟩ := TypedC.inv_app hWFF hWFD hΓ hM
-      --   simp only [EvalCtx.boundVariables]
-      --   obtain ⟨Θ', τ', ē', hRest, hHole⟩ := ih hΓ hm1
-      --   exact ⟨Θ', τ', ē', TypedEC.appL Θ Γ rest Θ' m₂ ps τ' t τ ē ē' hRest hm2, hHole⟩
       | .appR v =>
         simp only [EvalCtx.fill, Frame.fill] at hM
         obtain ⟨t, ps, ē₁, hv, hē₁, hm⟩ := TypedC.inv_app hWFF hWFD hΓ hM
@@ -253,11 +232,6 @@ lemma weakening_ctx_pn
   generalize hΓ : (Γ' ++ Γ) = Γ'' at h
   induction h generalizing Γ' with
   | empty Θ Γ'' τ ē => simp [shiftEvalCtx, EvalCtx.pn]
-  -- | appL Θ Γ'' rest Θ' m₂ ps τ₁ τ₂ τ₃ ē ē' hEC hC ihRest =>
-  --   rw [←hΓ] at hC
-  --   simp [shiftEvalCtx, EvalCtx.pn, ihRest Γ' hΓ, shiftFrame, Frame.pn]
-  --   rw [←hΓ]
-  --   simp [weakening_pn_choreo F D Θ Γ Δ Γ' m₂]
   | appR Θ Γ'' rest Θ' v ps τ₁ τ₂ τ₃ ē₁ ē ē' hEC hC hē₁ ihRest =>
     rw [←hΓ] at hC
     simp [shiftEvalCtx, EvalCtx.pn, ihRest Γ' hΓ, shiftFrame, Frame.pn]
@@ -308,11 +282,6 @@ lemma TypedEC.weaken_general
   generalize hΓ : (Γ' ++ Γ) = Γ'' at h
   induction h generalizing Γ' with
   | empty Θ Γ'' τ ē hPnτ hPnē => exact TypedEC.empty Θ (Γ' ++ Δ ++ Γ) τ ē hPnτ hPnē
-  -- | appL Θ Γ'' rest Θ' m₂ ps τ₁ τ₂ τ₃ ē ē' hEC hC ihRest =>
-  --   rw [←hΓ] at hC
-  --   exact TypedEC.appL Θ (Γ' ++ Δ ++ Γ) _ Θ' _ ps τ₁ τ₂ τ₃ ē ē'
-  --     (ihRest Γ' hΓ)
-  --     (TypedC.weaken_general F D Θ Γ Δ Γ' m₂ τ₂ ē hC)
   | appR Θ Γ'' rest Θ' v ps τ₁ τ₂ τ₃ ē₁ ē ē' hEC hC hē₁ ihRest =>
     rw [←hΓ] at hC
     exact TypedEC.appR Θ (Γ' ++ Δ ++ Γ) _ Θ' _ ps τ₁ τ₂ τ₃ ē₁ ē ē'
@@ -369,7 +338,5 @@ lemma TypedEC.weaken
     (h : TypedEC F D Θ Γ ctx Θ' τ₁ τ₂ ē₁ ē₂) :
     TypedEC F D Θ (Γ' ++ Γ) (shiftEvalCtx 0 Γ'.length ctx) Θ' τ₁ τ₂ ē₁ ē₂ := by
   exact TypedEC.weaken_general F D Θ Γ Γ' [] ctx Θ' τ₁ τ₂ ē₁ ē₂ h
-
--- ─── Effect erasure lemmas ───────────────────────────────────────────────────
 
 end Choreff.Choreo

@@ -193,64 +193,52 @@ lemma proj_frame {f : Choreo.Frame}
     simp [Frame.fill] at hProj
     cases hProj with
     | app_in _ _ _ vP PM hr hVProj hMProj =>
-      -- cases hVProj with
-      -- | val _ _ vP hVProj =>
-        exists .appR vP
-        simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
-        intros N nfN Θ' t ē hTypedN hfNProj
-        simp [Choreo.Frame.fill] at hfNProj
-        cases hfNProj with
-        | app_in _ _ _ PV' PM' hr' hVProj' hMProj' =>
-          -- cases hVProj' with
-          -- | val _ _ vP' hVProj' =>
-            rw [ProjVal.inj_eq hVProj hVProj']
-            refine ⟨PM', hMProj', ?_, ?_⟩
-            · intro hIn
-              simp [Network.Frame.fill]
-            · intro hNotIn
-              simp [Network.Frame.fill]
-              exact ProcSilentSteps.refl _
-        | app_bot _ _ _ PV' PM' hr' hVProj' hMProj' =>
-          -- cases hVProj' with
-          -- | val _ _ vP' hVProj' =>
-            rw [ProjVal.inj_eq hVProj hVProj']
-            rw [not_or] at hr'
-            obtain ⟨rfl⟩ := (ProjVal.eq_bot_iff hVProj').mpr hr'.1
-            refine ⟨_, hMProj', ?_, ?_⟩
-            · intro hIn
-              absurd hIn; exact hr'.2
-            · intro hNotIn
-              simp [Network.Frame.fill]
-              rw [(ProjChoreo.eq_bot_iff hMProj').mpr hr'.2]
-              exact ProcSilentSteps.step (Network.ProcStep.ofRed Network.ProcRed.pBot) (ProcSilentSteps.refl _)
+      exists .appR vP
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      simp [Choreo.Frame.fill] at hfNProj
+      cases hfNProj with
+      | app_in _ _ _ PV' PM' hr' hVProj' hMProj' =>
+        rw [ProjVal.inj_eq hVProj hVProj']
+        refine ⟨PM', hMProj', ?_, ?_⟩
+        · intro hIn
+          simp [Network.Frame.fill]
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          exact ProcSilentSteps.refl _
+      | app_bot _ _ _ PV' PM' hr' hVProj' hMProj' =>
+        rw [ProjVal.inj_eq hVProj hVProj']
+        rw [not_or] at hr'
+        obtain ⟨rfl⟩ := (ProjVal.eq_bot_iff hVProj').mpr hr'.1
+        refine ⟨_, hMProj', ?_, ?_⟩
+        · intro hIn
+          absurd hIn; exact hr'.2
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          rw [(ProjChoreo.eq_bot_iff hMProj').mpr hr'.2]
+          exact ProcSilentSteps.step (Network.ProcStep.ofRed Network.ProcRed.pBot) (ProcSilentSteps.refl _)
     | app_bot _ _ _ vP PM hr hVProj hMProj =>
-      -- cases hVProj with
-      -- | val _ _ vP hVProj =>
-        exists .appR vP
-        simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
-        intros N nfN Θ' t ē hTypedN hfNProj
-        simp [not_or] at hr
-        obtain ⟨rfl⟩ := (ProjVal.eq_bot_iff hVProj).mpr hr.1
-        obtain ⟨rfl⟩ := (ProjChoreo.eq_bot_iff hMProj).mpr hr.2
-        cases hfNProj with
-        | app_in _ _ _ PV' PM' hr' hVProj' hMProj' =>
-          -- cases hVProj' with
-          -- | val _ _ vP' hVProj' =>
-            rw [ProjVal.inj_eq hVProj hVProj']
-            refine ⟨PM', hMProj', ?_, ?_⟩
-            · intro hIn; simp [Network.Frame.fill]
-            · intro hNotIn; simp [Network.Frame.fill]; exact ProcSilentSteps.refl _
-        | app_bot _ _ _ PV' PM' hr' hVProj' hMProj' =>
-          -- cases hVProj' with
-          -- | val _ _ vP' hVProj' =>
-            rw [ProjVal.inj_eq hVProj hVProj']
-            rw [not_or] at hr'
-            obtain ⟨rfl⟩ := (ProjVal.eq_bot_iff hVProj').mpr hr'.1
-            obtain ⟨rfl⟩ := (ProjChoreo.eq_bot_iff hMProj').mpr hr'.2
-            refine ⟨_, hMProj', ?_, ?_⟩
-            · intro hIn; absurd hIn; exact hr'.2
-            · intro hNotIn; simp [Network.Frame.fill]
-              exact ProcSilentSteps.step (Network.ProcStep.ofRed Network.ProcRed.pBot) (ProcSilentSteps.refl _)
+      exists .appR vP
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      simp [not_or] at hr
+      obtain ⟨rfl⟩ := (ProjVal.eq_bot_iff hVProj).mpr hr.1
+      obtain ⟨rfl⟩ := (ProjChoreo.eq_bot_iff hMProj).mpr hr.2
+      cases hfNProj with
+      | app_in _ _ _ PV' PM' hr' hVProj' hMProj' =>
+        rw [ProjVal.inj_eq hVProj hVProj']
+        refine ⟨PM', hMProj', ?_, ?_⟩
+        · intro hIn; simp [Network.Frame.fill]
+        · intro hNotIn; simp [Network.Frame.fill]; exact ProcSilentSteps.refl _
+      | app_bot _ _ _ PV' PM' hr' hVProj' hMProj' =>
+        rw [ProjVal.inj_eq hVProj hVProj']
+        rw [not_or] at hr'
+        obtain ⟨rfl⟩ := (ProjVal.eq_bot_iff hVProj').mpr hr'.1
+        obtain ⟨rfl⟩ := (ProjChoreo.eq_bot_iff hMProj').mpr hr'.2
+        refine ⟨_, hMProj', ?_, ?_⟩
+        · intro hIn; absurd hIn; exact hr'.2
+        · intro hNotIn; simp [Network.Frame.fill]
+          exact ProcSilentSteps.step (Network.ProcStep.ofRed Network.ProcRed.pBot) (ProcSilentSteps.refl _)
   | ite p M1 M2 =>
     simp [Frame.fill] at hProj
     cases hProj with
@@ -452,8 +440,5 @@ lemma proj_frame {f : Choreo.Frame}
         intro _
         simp only [Network.Frame.fill]
         exact ProcSilentSteps.step (Network.ProcStep.ofRed .pBot) (ProcSilentSteps.refl _)
-
--- When `p` is outside the handler entirely, the out-of-scope projection is the
--- canonical all-⊥ recursive offer `μk:⊥. ⊥`: every body projects to ⊥, so the merge is ⊥.
 
 end Choreff

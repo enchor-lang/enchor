@@ -169,7 +169,6 @@ lemma TypedC.effectErase_strong
           (Finset.Subset.trans ?_ (Finset.subset_union_right.trans hTP))
         intro x hx; rw [pnEffSet_mem_iff]; exact ⟨eff, hIn, hx⟩
       · exact Finset.subset_union_left.trans hTP
-    -- pnTy t ⊊ eff.params (since pnTy t ⊆ union ⊊ eff.params, and if pnTy t = eff.params then union ⊇ eff.params)
     have hPnT : pnTy t ⊆ eff.params.toFinset ∧ pnTy t ≠ eff.params.toFinset :=
       ⟨Finset.Subset.trans Finset.subset_union_left hPn.1,
        fun h => hPn.2 (Finset.Subset.antisymm hPn.1 (h ▸ Finset.subset_union_left))⟩
@@ -299,7 +298,5 @@ lemma TypedC.effectErase_strong
           (eraseEffSet_id_of_pn_strict eff ē hPnE.1 hPnE.2).2]
       exact TypedC.handle_qs Θ Γ m (.mk eff' tx tk body_eff tr body_ret) t ē qs rs sig
         hSig hName hSigPs hLen hNd hT1 hTk hIn hTkPn hEff hRet hm hTT
-
--- ─── Preservation ────────────────────────────────────────────────────────────
 
 end Choreff.Choreo

@@ -158,9 +158,7 @@ lemma TyEffNodup.substPNames (qs ps : List PName) (t : Ty)
       iht1 (Finset.Subset.trans (Finset.subset_union_left) (Finset.Subset.trans (Finset.subset_union_right) hSub)) hNodup.2.1,
       iht2 (Finset.Subset.trans (Finset.subset_union_left) (Finset.Subset.trans (Finset.subset_union_right) (Finset.Subset.trans (Finset.subset_union_right) hSub))) hNodup.2.2⟩
 
-lemma pnTy_substPNames (qs ps : List PName) (t : Ty)
-    -- (hqsNodup : qs.Nodup) (hpsNodup : ps.Nodup) (hLen : ps.length = qs.length)
-    :
+lemma pnTy_substPNames (qs ps : List PName) (t : Ty) :
     pnTy (substPNamesTy qs ps t) = (pnTy t).image (substPName qs ps) := by
   induction t with
   | baseat α p => simp [pnTy, substPNamesTy, Finset.image_singleton]
@@ -318,7 +316,7 @@ theorem pnCHandler_substPNames (qs ps : List PName) :
 
 end
 
--- ─── pn-tight: the continuation annotation of a handler has no slack ─────────
+-- ─── the continuation annotation of a handler has no slack ───────────────────
 --
 -- `TkTight` (defined in `Choreo/Typing.lean`) is stable under renaming.
 
@@ -360,7 +358,6 @@ lemma TypedC.substPNames
     (hM : TypedC F D Θ Γ M τ ē) →
     TypedC F D (Θ.image (substPName qs ps)) (Γ.map (substPNamesTy qs ps)) (substPNamesChoreo qs ps M) (substPNamesTy qs ps τ) (ē.image (substPNamesEffect qs ps)) := by
   intros hLen hPsNodup hQsNodup hΘ hM
-  -- generalize hΘ : qs.toFinset = Θ at hM
   induction hM with
   | com Θ Γ p q α hp hq =>
     have hp' := Finset.mem_image_of_mem (substPName qs ps) hp

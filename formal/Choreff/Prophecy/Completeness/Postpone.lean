@@ -669,7 +669,5 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig
       · obtain rfl := ParRedInt.recv_redex_source hInt rfl
         exact ⟨_, hStep, ParRed.refl hR⟩
 
--- ═══ Completeness, single process ═══════════════════════════════════════════
-
 end Prophecy
 end Choreff

@@ -420,7 +420,5 @@ theorem root_strip (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
               hNB ((Network.EvalCtx.mem_boundHandlers_snoc _ _ _).mpr (Or.inl hm))
             exact absurd (raise_in_effSet hWFF hWFD ctx₀ hd.eff v hNB₀ hQty) hNotIn
 
--- ═══ Inversions of `⇛` out of a value ═══════════════════════════════════════
-
 end Prophecy
 end Choreff
