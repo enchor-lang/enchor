@@ -112,8 +112,14 @@ let rec project_type (proc : string) (ty : core_type) : core_type =
     | None ->
       ptyp_constr ~loc:ty.ptyp_loc { txt = Lident "bot"; loc = ty.ptyp_loc } []
     | Some i ->
+      (* Keep the OCaml type arguments: [string result [@procs (C, S)]]
+         projects to [string result_0] at [C]. *)
+      let type_args = match ty.ptyp_desc with
+        | Ptyp_constr (_, args) -> args
+        | _ -> []
+      in
       ptyp_constr ~loc:ty.ptyp_loc
-        { txt = Lident (projected_name adt_name i); loc = ty.ptyp_loc } []
+        { txt = Lident (projected_name adt_name i); loc = ty.ptyp_loc } type_args
     end
 
 (** [project_pattern proc pat ty] projects the OCaml pattern [pat] for participant [proc],
@@ -207,7 +213,7 @@ let project_adt_def ~loc (rec_flag : rec_flag)
       ) ad.adt_ctors in
       type_declaration ~loc
         ~name:(Located.mk ~loc (projected_name ad.adt_name i))
-        ~params:[]
+        ~params:ad.adt_type_params
         ~cstrs:[]
         ~kind:(Ptype_variant ctors)
         ~private_:Public

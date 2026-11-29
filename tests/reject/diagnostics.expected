@@ -1,3 +1,6 @@
+=== at_latent_effect.ml
+  line 9, column 0 (in walk): Error: Choreff: Definition walk raises undeclared effects: [Yield(S)]
+    declared: []
 === com_wrong_owner.ml
   line 4, column 2 (in f): Error: Function application: argument type mismatch
     expected: @P
@@ -12,6 +15,9 @@
     scrutinee involves: P, Q
     handler declares:   P
     Hint: every process involved in the scrutinee must also be handled here
+=== local_call_foreign_arg.ml
+  line 7, column 2 (in f): Error: Choreff: argument of a local function at P has type (@P -> @P) [@via {Q}], which involves process(es) {Q}
+    Hint: a local function can only take values at P
 === local_foreign_var.ml
   line 4, column 2 (in f): Error: Choreff: local expression at P uses variable(s) whose types involve other processes:
       'x' has type '@Q' involving process(es) {Q}
@@ -26,6 +32,10 @@
     actual:   (@S -> @S) [@via {C}]
 === perform_procs_attribute.ml
   line 9, column 2 (in f): Error: Choreff: write the processes of a performed effect on its constructor, as in perform ((Eff(P, Q)) arg), not in a [@procs] attribute
+=== strict_subtyping.ml
+  line 9, column 4 (in pick): Error: Branches of if-then-else have mismatched types
+    then: (@A -> @A) [@via {B}]
+    else: (@A -> @A)
 === undeclared_effect.ml
   line 7, column 0 (in f): Error: Choreff: Definition f raises undeclared effects: [Fail(P)]
     declared: []

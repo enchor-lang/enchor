@@ -2,7 +2,8 @@
 ; accepts their projections too; run.exe executes them.
 (library
  (name accept)
- (modules editor_attributes multishot patterns proxy two_party_effect)
+ (modules bookseller_simple editor_attributes flexible_subtyping local_calls multishot patterns
+  proxy two_party_effect)
  (preprocess (pps choreff_ppx))
  (libraries choreff_runtime)
  (flags (:standard -rectypes -w -5-27-32-38-39)))
@@ -17,7 +18,10 @@
  (with-stdout-to run.output (run %{exe:run.exe})))
 
 (rule
- (deps (:src editor_attributes.ml multishot.ml patterns.ml proxy.ml two_party_effect.ml) (:epp %{bin:choreff-epp}))
+ (deps
+  (:src bookseller_simple.ml editor_attributes.ml flexible_subtyping.ml local_calls.ml
+   multishot.ml patterns.ml proxy.ml two_party_effect.ml)
+  (:epp %{bin:choreff-epp}))
  (action
   (with-stdout-to projections.output (run %{epp} %{src}))))
 

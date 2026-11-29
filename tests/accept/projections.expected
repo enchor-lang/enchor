@@ -1,9 +1,116 @@
+(* === bookseller_simple.ml *)
+open Runtime
+open Effect
+open Effect.Deep
+let checkInventory title = title <> "Out of Print"
+let getPrice _ = 42
+let pay price = Printf.printf "bookseller_simple: B pays %d\n%!" price
+let refund () = print_endline "bookseller_simple: K refunds"
+let settle () = print_endline "bookseller_simple: K settles"
+include
+  struct
+    type _ Effect.t +=  
+      | Abort_0: process * unit -> unit t 
+      | Abort_1: process * bot -> bot t 
+    let bookseller_0 (proc_S : process) (proc_K : process) (title : string) =
+      (match let _ = send proc_S title in
+             match branch proc_S with
+             | "in_stock" -> let price = recv proc_S bottom in pay price
+             | "out_of_stock" -> perform (Abort_0 (proc_S, ()))
+             | _ -> failwith "Unexpected label in branch from S"
+       with
+       | effect Abort_0 (__procs, ()),  __cont when __procs = proc_S ->
+           let _choreff_cont __arg = continue __cont __arg in
+           (select proc_K "abort"; bottom)
+       | _ -> (select proc_K "deal"; bottom) : bot)
+    and bookseller_1 (proc_B : process) (proc_K : process) (_ : bot) =
+      (match let title_S = recv proc_B bottom in
+             if checkInventory title_S
+             then
+               (select proc_B "in_stock";
+                (let _ = send proc_B (getPrice title_S) in bottom))
+             else
+               (select proc_B "out_of_stock";
+                perform (Abort_1 (proc_B, bottom)))
+       with
+       | effect Abort_1 (__procs, _),  __cont when __procs = proc_B ->
+           let _choreff_cont __arg = continue __cont __arg in bottom
+       | _ -> bottom : bot)
+    and bookseller_2 (proc_B : process) (proc_S : process) (_ : bot) =
+      (let rec _choreff_cont _ =
+         match branch proc_B with
+         | "deal" -> settle ()
+         | "abort" -> refund ()
+         | _ -> failwith "Unexpected label in branch from B" in
+       _choreff_cont bottom : unit)
+  end
 (* === editor_attributes.ml *)
 open Runtime
 include
   struct
     let relay_0 (proc_Q : process) (x : int) = (send proc_Q x : bot)
     and relay_1 (proc_P : process) (_ : bot) = (recv proc_P bottom : int)
+  end
+(* === flexible_subtyping.ml *)
+open Runtime
+include
+  struct
+    let pick_0 (proc_B : process) (c : bool) =
+      (let f =
+         if c
+         then
+           (select proc_B "double";
+            (fun (x : int) -> let _ = send proc_B x in recv proc_B bottom))
+         else (select proc_B "same"; (fun (x : int) -> x)) in
+       f 21 : int)
+    and pick_1 (proc_A : process) (_ : bot) =
+      (let f =
+         match branch proc_A with
+         | "double" ->
+             (fun (x : bot) ->
+                let y = recv proc_A bottom in send proc_A (2 * y))
+         | "same" -> bottom
+         | _ -> failwith "Unexpected label in branch from A" in
+       f bottom : bot)
+  end
+(* === local_calls.ml *)
+open Runtime
+open Effect
+open Effect.Deep
+include
+  struct
+    type _ Effect.t +=  
+      | Tick_0: unit * int -> unit t 
+    type 'a tagged_0 =
+      | Tagged_0 of 'a * bot 
+    and 'a tagged_1 =
+      | Tagged_1 of bot * string 
+    let tick_all_0 () (xs : int list) =
+      (List.iter (fun (x : int) -> perform (Tick_0 ((), x))) xs : unit)
+    let tick_all_at_0 () (xs : int list) =
+      (List.iter (fun (x : int) -> perform (Tick_0 ((), x))) xs : unit)
+    let tick_all_let_0 () (xs : int list) =
+      (let f (x : int) = perform (Tick_0 ((), x)) in List.iter f xs : 
+      unit)
+    let len_0 (proc_Q : process) (_ : bot) =
+      (String.length (recv proc_Q bottom) : int)
+    and len_1 (proc_P : process) (s : string) =
+      (bottom (send proc_P s) : bot)
+    let ident_0 () (x : 'a) = (x : 'a)
+    let sum_0 (proc_Q : process) (xs : int list) (_ : bot) =
+      (let total = ref 0 in
+       let n =
+         match let _ = tick_all_0 () xs in
+               let _ = tick_all_at_0 () xs in
+               tick_all_let_0 () (ident_0 () xs)
+         with
+         | effect Tick_0 (__procs, n),  __cont when __procs = () ->
+             let k __arg = continue __cont __arg in
+             let _ = total := ((!total) + n) in k ()
+         | _ -> !total in
+       Tagged_0 (n, bottom) : int tagged_0)
+    and sum_1 (proc_P : process) (_ : bot) (label : string) =
+      (Tagged_1 (bottom, label) : int tagged_1)
   end
 (* === multishot.ml *)
 open Runtime

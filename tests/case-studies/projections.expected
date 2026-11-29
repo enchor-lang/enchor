@@ -1,23 +1,17 @@
 (* === search.ml *)
 [@@@ocaml.text
-  " Case Study 1: Inversion of Control (Figure 13).\n\n    A server [S] walks a database and [perform]s [Yield(S)] for every record;\n    [search_db] knows nothing about the consumer.  [find_record] handles the\n    effect: each yielded record is sent to the client [C], which decides\n    whether to stop or to resume the search through the continuation, and\n    returns whether it found the target.  The driver is [main.ml].\n\n    Differences from Figure 13:\n    - [List.iter(S)] is [iter(S)], a choreographic definition below: the ppx\n      cannot apply an OCaml library function such as [List.iter] to a\n      choreographic function.  [all_records(S)] is defined below too, and\n      returns the ten records \"Record 0\" to \"Record 9\".\n    - Effects are performed as [perform ((Yield(S)) record)]: the ppx takes\n      the processes on the effect constructor, not in a [[@procs]] attribute.\n    - The argument of [all_records(S)] is located, [(() [@at S])]. "]
+  " Case Study 1: Inversion of Control (Figure 16).\n\n    A server [S] walks a database and [perform]s [Yield(S)] for every record;\n    [search_db] knows nothing about the consumer.  [find_record] handles the\n    effect: each yielded record is sent to the client [C], which decides\n    whether to stop or to resume the search through the continuation, and\n    returns whether it found the target.  The driver is [main.ml].\n\n    [List.iter(S)] calls the library function [List.iter] locally at [S]; it\n    is shorthand for [[%at S List.iter]].  Its arguments must be values at [S]\n    only, which includes the choreographic function that performs [Yield(S)].\n\n    Differences from Figure 16:\n    - The block checks effects ([[@@@effects_check]]), so [search_db] declares\n      the effect it raises, [[@effects [Yield(S)]]].\n    - The figure omits [all_records(S)], defined below; it returns the ten\n      records \"Record 0\" to \"Record 9\". "]
 open Runtime
 open Effect
 open Effect.Deep
-type string_list = string list
 include
   struct
     type _ Effect.t +=  
       | Yield_0: unit * string -> unit t 
     let all_records_0 () (_ : unit) =
-      (List.init 10 (Printf.sprintf "Record %d") : string_list)
-    let rec iter_0 () (f : string -> unit) (records : string_list) =
-      (if records = []
-       then ()
-       else (let _ = f (List.hd records) in iter_0 () f (List.tl records)) : 
-      unit)
-    let rec search_db_0 () =
-      (iter_0 () (fun (record : string) -> perform (Yield_0 ((), record)))
+      (List.init 10 (Printf.sprintf "Record %d") : string list)
+    let search_db_0 () =
+      (List.iter (fun (record : string) -> perform (Yield_0 ((), record)))
          (all_records_0 () ()) : unit)
     let find_record_0 (proc_C : process) (_ : bot) =
       (match search_db_0 () with
@@ -44,16 +38,16 @@ include
   end
 (* === file.ml *)
 [@@@ocaml.text
-  " Case Study 2: Exception Propagation.\n\n    A client [C] asks a server [S] to check a file path and then read it.\n    [print_file] propagates failures by hand: every step returns a choreographic\n    [result] that the caller matches on.  [print_file2] instead raises the\n    choreographic effect [Error(C, S)] from [check_exists2] and handles it once,\n    around the whole sequence.  The driver is [main.ml].\n\n    Differences from Figure 14:\n    - The data type [result] carries a [string] in both constructors, where\n      Figure 14 declares it with a type parameter, ['a result]. The ppx does\n      not support type parameters on choreographic data types.\n    - Both versions are in one file, so the names of the version with effects\n      end in 2 ([print_file2], [check_exists2], ...). Otherwise [print_file2]\n      is as in the figure.\n    - The figure omits the auxiliary functions; they are defined here. "]
+  " Case Study 2: Exception Propagation.\n\n    A client [C] asks a server [S] to check a file path and then read it.\n    [print_file] propagates failures by hand: every step returns a choreographic\n    [result] that the caller matches on.  [print_file2] instead raises the\n    choreographic effect [Error(C, S)] from [check_exists2] and handles it once,\n    around the whole sequence.  The driver is [main.ml].\n\n    Differences from Figure 17:\n    - Both versions are in one file, so the names of the version with effects\n      end in 2 ([print_file2], [check_exists2], ...). Otherwise [print_file2]\n      is as in the figure.\n    - The figure omits the auxiliary functions; they are defined here. "]
 open Runtime
 open Effect
 open Effect.Deep
 include
   struct
-    type result_0 =
-      | Ok_0 of string 
+    type 'a result_0 =
+      | Ok_0 of 'a 
       | Error_0 of string 
-    and result_1 =
+    and 'a result_1 =
       | Ok_1 of bot 
       | Error_1 of bot 
     let check_exists_0 (proc_S : process) (path : string) =
@@ -61,19 +55,20 @@ include
        match branch proc_S with
        | "exists" -> Ok_0 "File exists\n"
        | "not_found" -> Error_0 "File does not exist\n"
-       | _ -> failwith "Unexpected label in branch from S" : result_0)
+       | _ -> failwith "Unexpected label in branch from S" : string result_0)
     and check_exists_1 (proc_C : process) (_ : bot) =
       (let path_S = recv proc_C bottom in
        if path_S = "/valid/path"
        then (select proc_C "exists"; Ok_1 bottom)
-       else (select proc_C "not_found"; Error_1 bottom) : result_1)
+       else (select proc_C "not_found"; Error_1 bottom) : string result_1)
     let check_readable_0 (proc_S : process) (path : string) =
-      (Ok_0 "File is readable\n" : result_0)
+      (Ok_0 "File is readable\n" : string result_0)
     and check_readable_1 (proc_C : process) (_ : bot) =
-      (Ok_1 bottom : result_1)
+      (Ok_1 bottom : string result_1)
     let read_file_0 (proc_S : process) (path : string) =
-      (Ok_0 "File content\n" : result_0)
-    and read_file_1 (proc_C : process) (_ : bot) = (Ok_1 bottom : result_1)
+      (Ok_0 "File content\n" : string result_0)
+    and read_file_1 (proc_C : process) (_ : bot) =
+      (Ok_1 bottom : string result_1)
     let print_file_0 (proc_S : process) (path : string) =
       (match check_exists_0 proc_S path with
        | Error_0 err_msg -> prerr_string err_msg

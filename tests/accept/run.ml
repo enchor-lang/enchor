@@ -40,3 +40,33 @@ let () =
   Runtime.run "S" (fun () -> Proxy.notify_0 "C" 41);
   Runtime.run "C" (fun () -> let (_ : Runtime.bot) = Proxy.notify_1 "S" Runtime.bottom in ());
   Runtime.wait_all ()
+
+let () =
+  Runtime.setup [ "P"; "Q" ];
+  Runtime.run "P" (fun () ->
+      match Local_calls.sum_0 "Q" [ 1; 2; 3 ] Runtime.bottom with
+      | Local_calls.Tagged_0 (n, _) -> Printf.printf "local_calls: P sums %d\n%!" n);
+  Runtime.run "Q" (fun () -> let (_ : int Local_calls.tagged_1) = Local_calls.sum_1 "P" Runtime.bottom "label" in ());
+  Runtime.wait_all ();
+  Runtime.run "P" (fun () -> Printf.printf "local_calls: P computes length %d\n%!" (Local_calls.len_0 "Q" Runtime.bottom));
+  Runtime.run "Q" (fun () -> let (_ : Runtime.bot) = Local_calls.len_1 "P" "choreography" in ());
+  Runtime.wait_all ()
+
+let () =
+  Runtime.setup [ "A"; "B" ];
+  List.iter
+    (fun c ->
+      Runtime.run "A" (fun () -> Printf.printf "flexible_subtyping: A computes %d\n%!" (Flexible_subtyping.pick_0 "B" c));
+      Runtime.run "B" (fun () -> let (_ : Runtime.bot) = Flexible_subtyping.pick_1 "A" Runtime.bottom in ());
+      Runtime.wait_all ())
+    [ true; false ]
+
+let () =
+  Runtime.setup [ "B"; "S"; "K" ];
+  List.iter
+    (fun title ->
+      Runtime.run "B" (fun () -> let (_ : Runtime.bot) = Bookseller_simple.bookseller_0 "S" "K" title in ());
+      Runtime.run "S" (fun () -> let (_ : Runtime.bot) = Bookseller_simple.bookseller_1 "B" "K" Runtime.bottom in ());
+      Runtime.run "K" (fun () -> Bookseller_simple.bookseller_2 "B" "S" Runtime.bottom);
+      Runtime.wait_all ())
+    [ "Types and Programming Languages"; "Out of Print" ]

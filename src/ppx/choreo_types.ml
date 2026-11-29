@@ -130,7 +130,12 @@ let rec string_of_choreo_ty ty =
     binding instead; see {!Choreo_tc.def_signature}. *)
 let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
   match ty.ptyp_desc with
-  | Ptyp_constr ({ txt = Lident name; _ }, []) ->
+  (* A base type: any type constructor, with or without type arguments
+     ([string], [string list], ['a option]), a type variable ['a], or [_].
+     Only its location matters here; OCaml checks the rest.  A choreographic
+     ADT ([string result [@procs (C, S)]]) keeps its type arguments in the
+     OCaml type, which [Ppx_helpers.project_type] carries over. *)
+  | Ptyp_constr ({ txt = Lident name; _ }, _) ->
     begin match get_procs_attribute ty.ptyp_attributes with
     | Some procs -> TyADT (name, procs)
     | None ->
@@ -141,7 +146,7 @@ let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
           (Format.asprintf "%a" Pprintast.core_type ty)
       end
     end
-  | Ptyp_constr (_, []) ->
+  | Ptyp_constr (_, _) | Ptyp_var _ | Ptyp_any ->
     begin match get_at_attribute ty.ptyp_attributes with
     | Some p -> TyAt p
     | None ->
@@ -159,13 +164,17 @@ let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
     TyTuple param_choreo_tys
   | _ -> type_error "Unsupported type form: %s" (Format.asprintf "%a" Pprintast.core_type ty)
 
-(** [mentioned_procs_of_ty ty] returns the processes structurally mentioned
-    by the type.  Used to compute proxy-process sets for lambdas. *)
+(** [mentioned_procs_of_ty ty] returns the processes mentioned by the type,
+    the paper's pn(τ).  As in the paper, an arrow mentions the processes of
+    its effects too: calling a function that raises [E(S, C)] involves [C]
+    even when neither its parameter nor its result is at [C]. *)
 let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
   match ty with
   | TyAt p -> StringSet.singleton p
-  | TyFun (param, proxy, _eff, ret) ->
-    StringSet.(union (mentioned_procs_of_ty param) (union (StringSet.of_list proxy) (mentioned_procs_of_ty ret)))
+  | TyFun (param, proxy, eff, ret) ->
+    let eff_procs = StringSet.of_list (List.concat_map (fun ec -> ec.eff_proc_args) eff) in
+    StringSet.(union eff_procs
+      (union (mentioned_procs_of_ty param) (union (StringSet.of_list proxy) (mentioned_procs_of_ty ret))))
   | TyTuple tys ->
     List.fold_left (fun acc ty -> StringSet.union acc (mentioned_procs_of_ty ty)) StringSet.empty tys
   | TyADT (_, proc_args) ->
@@ -175,16 +184,37 @@ let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
 let eff_subset (e1 : eff_call list) (e2 : eff_call list) : bool =
   List.for_all (fun ec -> List.exists (fun ec2 -> compare_eff_call ec ec2 = 0) e2) e1
 
-let rec is_subtype ?(effects_check = true) t1 t2 =
+(** {2 Subtyping}
+
+    Base types are invariant ([Bool@p ≤ Bool@p] only), so subtyping only
+    matters for arrows, which may differ in their proxy processes and their
+    effect sets.  There are two modes:
+    {ul
+      {li {b strict} (the default) is the paper's rule: [τ₁ ≤ τ₂] requires
+          the two arrows to mention exactly the same processes (pn(τ₁) =
+          pn(τ₂)), so only the effect set may grow, and only by effects whose
+          processes the arrow already mentions.  This is the system the
+          formal results are proved for.}
+      {li {b flexible} ([~flexible:true], enabled by [[\@\@\@flexible_subtyping]]
+          or the ppx flag [-flexible-subtyping]) also lets a supertype
+          mention more processes, so that a function involving [P] and [Q]
+          can be used where one involving [P], [Q] and [R] is expected.}}
+    [least_common_supertype] and [greatest_common_subtype] are the
+    corresponding bounds; in strict mode two arrows have one only when they
+    mention the same processes. *)
+
+let rec is_subtype ?(effects_check = true) ?(flexible = false) t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 -> p1 = p2
   | TyFun (arg1, _, eff1, ret1), TyFun (arg2, _, eff2, ret2) ->
-    is_subtype ~effects_check arg2 arg1 (* contravariant in arg *)
-    && StringSet.subset (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2) (* proxy procs can only be added *)
-    && (not effects_check || eff_subset eff1 eff2) (* effects can only be removed *)
-    && is_subtype ~effects_check ret1 ret2 (* covariant in return *)
+    let pn1 = mentioned_procs_of_ty t1 and pn2 = mentioned_procs_of_ty t2 in
+    is_subtype ~effects_check ~flexible arg2 arg1 (* contravariant in arg *)
+    && (if flexible then StringSet.subset pn1 pn2 (* processes can only be added *)
+        else StringSet.equal pn1 pn2)
+    && (not effects_check || eff_subset eff1 eff2) (* effects can only be added *)
+    && is_subtype ~effects_check ~flexible ret1 ret2 (* covariant in return *)
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
-    List.for_all2 (is_subtype ~effects_check) tys1 tys2
+    List.for_all2 (is_subtype ~effects_check ~flexible) tys1 tys2
   | TyADT (n1, ps1), TyADT (n2, ps2) -> n1 = n2 && ps1 = ps2  (* ADTs are invariant *)
   | _ -> false
 
@@ -194,19 +224,22 @@ let merge_eff_sets (es1 : eff_set) (es2 : eff_set) ~(union : bool) : eff_set =
   else
     List.filter (fun ec -> List.exists (fun ec2 -> compare_eff_call ec ec2 = 0) es2) es1
 
-let rec least_common_supertype ?(effects_check = true) t1 t2 =
+let rec least_common_supertype ?(effects_check = true) ?(flexible = false) t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 when p1 = p2 -> Some (TyAt p1)
+  | TyFun _, TyFun _
+    when not flexible
+      && not (StringSet.equal (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2)) -> None
   | TyFun (arg1, ps1, eff1, ret1), TyFun (arg2, ps2, eff2, ret2) ->
-    let arg_super = greatest_common_subtype ~effects_check arg1 arg2 in
-    let ret_super = least_common_supertype ~effects_check ret1 ret2 in
+    let arg_super = greatest_common_subtype ~effects_check ~flexible arg1 arg2 in
+    let ret_super = least_common_supertype ~effects_check ~flexible ret1 ret2 in
     let proxy_super = List.sort_uniq compare (ps1 @ ps2) in
     let eff_super = if effects_check then merge_eff_sets eff1 eff2 ~union:true else [] in
     (match arg_super, ret_super with
     | Some arg_super, Some ret_super -> Some (TyFun (arg_super, proxy_super, eff_super, ret_super))
     | _ -> None)
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
-    let super_tys = List.map2 (least_common_supertype ~effects_check) tys1 tys2 in
+    let super_tys = List.map2 (least_common_supertype ~effects_check ~flexible) tys1 tys2 in
     if List.for_all Option.is_some super_tys then
       Some (TyTuple (List.map Option.get super_tys))
     else
@@ -214,25 +247,42 @@ let rec least_common_supertype ?(effects_check = true) t1 t2 =
   | TyADT (n1, ps1), TyADT (n2, ps2) when n1 = n2 && ps1 = ps2 -> Some (TyADT (n1, ps1))
   | _ -> None
 
-and greatest_common_subtype ?(effects_check = true) t1 t2 =
+and greatest_common_subtype ?(effects_check = true) ?(flexible = false) t1 t2 =
   match t1, t2 with
   | TyAt p1, TyAt p2 when p1 = p2 -> Some (TyAt p1)
+  | TyFun _, TyFun _
+    when not flexible
+      && not (StringSet.equal (mentioned_procs_of_ty t1) (mentioned_procs_of_ty t2)) -> None
   | TyFun (arg1, ps1, eff1, ret1), TyFun (arg2, ps2, eff2, ret2) ->
-    let arg_sub = least_common_supertype ~effects_check arg1 arg2 in
-    let ret_sub = greatest_common_subtype ~effects_check ret1 ret2 in
+    let arg_sub = least_common_supertype ~effects_check ~flexible arg1 arg2 in
+    let ret_sub = greatest_common_subtype ~effects_check ~flexible ret1 ret2 in
+    (* In strict mode both arrows mention the same processes, so the
+       intersection below cannot drop one that the result still needs. *)
     let proxy_sub = List.filter (fun p -> List.mem p ps1 && List.mem p ps2) (List.sort_uniq compare (ps1 @ ps2)) in
     let eff_sub = if effects_check then merge_eff_sets eff1 eff2 ~union:false else [] in
     (match arg_sub, ret_sub with
     | Some arg_sub, Some ret_sub -> Some (TyFun (arg_sub, proxy_sub, eff_sub, ret_sub))
     | _ -> None)
   | TyTuple tys1, TyTuple tys2 when List.length tys1 = List.length tys2 ->
-    let sub_tys = List.map2 (greatest_common_subtype ~effects_check) tys1 tys2 in
+    let sub_tys = List.map2 (greatest_common_subtype ~effects_check ~flexible) tys1 tys2 in
     if List.for_all Option.is_some sub_tys then
       Some (TyTuple (List.map Option.get sub_tys))
     else
       None
   | TyADT (n1, ps1), TyADT (n2, ps2) when n1 = n2 && ps1 = ps2 -> Some (TyADT (n1, ps1))
   | _ -> None
+
+(** [latent_effects ty] collects the effect sets of every arrow in [ty]: the
+    effects that local OCaml code may raise by calling a value of type [ty],
+    or a function it returns or receives.  Used where a choreographic value
+    is handed to code the ppx does not see into ([[%at P e]], and the
+    application of a local function). *)
+let rec latent_effects (ty : choreo_ty) : eff_set =
+  match ty with
+  | TyAt _ | TyADT _ -> []
+  | TyFun (param, _, eff, ret) ->
+    List.sort_uniq compare_eff_call (eff @ latent_effects param @ latent_effects ret)
+  | TyTuple tys -> List.sort_uniq compare_eff_call (List.concat_map latent_effects tys)
 
 (* ================================================================== *)
 (** {1 TC → EPP annotation table} *)

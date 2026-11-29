@@ -1,4 +1,4 @@
-(** Case Study 1: Inversion of Control (Figure 13).
+(** Case Study 1: Inversion of Control (Figure 16).
 
     A server [S] walks a database and [perform]s [Yield(S)] for every record;
     [search_db] knows nothing about the consumer.  [find_record] handles the
@@ -6,37 +6,29 @@
     whether to stop or to resume the search through the continuation, and
     returns whether it found the target.  The driver is [main.ml].
 
-    Differences from Figure 13:
-    - [List.iter(S)] is [iter(S)], a choreographic definition below: the ppx
-      cannot apply an OCaml library function such as [List.iter] to a
-      choreographic function.  [all_records(S)] is defined below too, and
-      returns the ten records "Record 0" to "Record 9".
-    - Effects are performed as [perform ((Yield(S)) record)]: the ppx takes
-      the processes on the effect constructor, not in a [[@procs]] attribute.
-    - The argument of [all_records(S)] is located, [(() [@at S])]. *)
+    [List.iter(S)] calls the library function [List.iter] locally at [S]; it
+    is shorthand for [[%at S List.iter]].  Its arguments must be values at [S]
+    only, which includes the choreographic function that performs [Yield(S)].
+
+    Differences from Figure 16:
+    - The block checks effects ([[@@@effects_check]]), so [search_db] declares
+      the effect it raises, [[@effects [Yield(S)]]].
+    - The figure omits [all_records(S)], defined below; it returns the ten
+      records "Record 0" to "Record 9". *)
 
 open Runtime
 open Effect
 open Effect.Deep
 
-(* A list located at a process must be named by a type abbreviation
-   ([string list [@at S]] is rejected). *)
-type string_list = string list
-
 [%%choreff
+[@@@effects_check]
 type _ Effect.t += Yield: (string [@at S]) -> (unit [@at S]) t [@procs S]
 
-let all_records(S) (_ : unit [@at S]) : string_list [@at S] =
+let all_records(S) (_ : unit [@at S]) : string list [@at S] =
   [%at S (List.init 10 (Printf.sprintf "Record %d"))]
 
-let rec iter(S) (f : (string [@at S]) -> (unit [@at S])) (records : string_list [@at S]) : unit [@at S] =
-  if [%at S (records = [])] then () [@at S]
-  else
-    (f [%at S (List.hd records)];
-     iter(S) f [%at S (List.tl records)])
-
-let rec search_db(S) : unit [@at S] =
-  iter(S)
+let [@effects [Yield(S)]] search_db(S) : unit [@at S] =
+  List.iter(S)
     (fun (record: string [@at S]) -> perform ((Yield(S)) record))
     (all_records(S) (() [@at S]))
 

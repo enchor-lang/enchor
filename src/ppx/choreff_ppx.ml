@@ -26,8 +26,11 @@
          so the expander (which must return a single [structure_item]) can
          emit many bindings.
 
-    An optional leading [[@@@effects_check]] attribute in the block turns on
-    effect checking for every definition in it. *)
+    Optional leading attributes in the block, in any order, apply to every
+    definition in it: [[@@@effects_check]] turns on effect checking, and
+    [[@@@flexible_subtyping]] the flexible subtyping of
+    {!Choreo_types.is_subtype} (also the default for every block under the
+    ppx flag [-flexible-subtyping]). *)
 
 open Ppxlib
 
@@ -56,6 +59,16 @@ let strip_merlin_attributes (items : structure_item list) : structure_item list 
   in
   mapper#structure items
 
+(** Set by the ppx flag [-flexible-subtyping]: the subtyping mode of every
+    block that does not itself say [[@@@flexible_subtyping]]. *)
+let flexible_subtyping_default = ref false
+
+let () =
+  Driver.add_arg "-flexible-subtyping" (Arg.Set flexible_subtyping_default)
+    ~doc:" Let a function type be a subtype of one that involves more \
+          processes (default: the paper's subtyping, where both involve the \
+          same processes)"
+
 (** Common expander: receives the list of [structure_item]s in the extension
     payload (either from [let%choreff] or [[%%choreff ...]]) and returns a
     single [structure_item] containing the projected bindings. *)
@@ -66,17 +79,22 @@ let expand_choreff ~ctxt (items : structure_item list) : structure_item =
       (Location.error_extensionf ~loc "%s" msg) []
   in
   let items = strip_merlin_attributes items in
-  (* Detect an optional leading [[@@@effects_check]] attribute in the block. *)
-  let effects_check, items =
+  (* Read the optional leading block attributes, in any order. *)
+  let rec block_settings ((effects_check, flexible) as acc) items =
     match items with
     | { pstr_desc = Pstr_attribute { attr_name = { txt = "effects_check"; _ }; _ }; _ }
-      :: rest -> (true, rest)
-    | _ -> (false, items)
+      :: rest -> block_settings (true, flexible) rest
+    | { pstr_desc = Pstr_attribute { attr_name = { txt = "flexible_subtyping"; _ }; _ }; _ }
+      :: rest -> block_settings (effects_check, true) rest
+    | _ -> (acc, items)
+  in
+  let (effects_check, flexible_subtyping), items =
+    block_settings (false, !flexible_subtyping_default) items
   in
   match Ast_of_ocaml.deconstruct_choreff_module items with
   | exception Ast_of_ocaml.Parse_error msg -> error msg
   | choreff_items ->
-    match Choreo_tc.typecheck_module ~loc ~effects_check choreff_items with
+    match Choreo_tc.typecheck_module ~loc ~effects_check ~flexible_subtyping choreff_items with
     | exception Choreo_types.Type_error msg -> error msg
     | output -> wrap_in_include ~loc output
 

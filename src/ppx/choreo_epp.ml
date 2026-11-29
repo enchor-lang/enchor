@@ -136,6 +136,14 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
     else epp_apply ~loc env f_epp (List.map (fun (_, a) -> epp_expr env a) args)
   | None ->
 
+  (* M.f (P) args — a library function called locally at P: [%at P M.f] args *)
+  match deconstruct_local_call expr with
+  | Some (p, f, args) ->
+    let f_epp = make_epp env (fun proc -> if proc = p then f else bottom ~loc) in
+    if List.is_empty args then f_epp
+    else epp_apply ~loc env f_epp (List.map (fun (_, a) -> epp_expr env a) args)
+  | None ->
+
   (* perform ((Eff P...) arg...) *)
   match deconstruct_perform expr with
   | Some ((eff_name, proc_args), arg_exprs) ->

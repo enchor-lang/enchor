@@ -6,10 +6,7 @@
     choreographic effect [Error(C, S)] from [check_exists2] and handles it once,
     around the whole sequence.  The driver is [main.ml].
 
-    Differences from Figure 14:
-    - The data type [result] carries a [string] in both constructors, where
-      Figure 14 declares it with a type parameter, ['a result]. The ppx does
-      not support type parameters on choreographic data types.
+    Differences from Figure 17:
     - Both versions are in one file, so the names of the version with effects
       end in 2 ([print_file2], [check_exists2], ...). Otherwise [print_file2]
       is as in the figure.
@@ -23,9 +20,9 @@ open Effect.Deep
 [@@@effects_check]
 
 (* Without Effects *)
-type [@procs (A, B)] result = Ok of (string [@at A]) | Error of (string [@at A])
+type [@procs (A, B)] 'a result = Ok of ('a [@at A]) | Error of (string [@at A])
 
-let check_exists(C, S) (path: string [@at C]) : result [@procs (C, S)] = 
+let check_exists(C, S) (path: string [@at C]) : string result [@procs (C, S)] = 
     let path_S = com (C, S) path in
     if [%at S (path_S = "/valid/path")] then
         (select (S, C) "exists";
@@ -34,8 +31,8 @@ let check_exists(C, S) (path: string [@at C]) : result [@procs (C, S)] =
         (select (S, C) "not_found";
         (Error(C, S)) ("File does not exist\n" [@at C]))
 
-let check_readable(C, S) (path: string [@at C]) : result [@procs (C, S)] = (Ok(C, S)) ("File is readable\n" [@at C])
-let read_file(C, S) (path: string [@at C]) : result [@procs (C, S)] = (Ok(C, S)) ("File content\n" [@at C])
+let check_readable(C, S) (path: string [@at C]) : string result [@procs (C, S)] = (Ok(C, S)) ("File is readable\n" [@at C])
+let read_file(C, S) (path: string [@at C]) : string result [@procs (C, S)] = (Ok(C, S)) ("File content\n" [@at C])
 
 let print_file(C, S) (path: string [@at C]) : unit [@at C] =
     match check_exists(C, S) path with

@@ -24,7 +24,8 @@ open Effect
 open Effect.Deep
 
 [%%choreff
-[@@@effects_check]          (* optional; must be the first item *)
+[@@@effects_check]          (* optional; must come first *)
+[@@@flexible_subtyping]     (* optional; must come first *)
 
 type _ Effect.t += ...      (* choreographic effects *)
 type [@procs (A, B)] t = ...  (* choreographic data types *)
@@ -45,13 +46,24 @@ definition must declare the effects it may perform (see
 [Effects](#effects)), and handled effects are checked. Without it, effect
 annotations are ignored.
 
+**Subtyping.** A function type may be used where a function type that may
+raise more effects is expected. By default, as in the paper, both function
+types must involve exactly the same processes, so an `if` cannot return a
+function that involves `B` from one branch and a function that does not from
+the other (`tests/reject/strict_subtyping.ml`). If the block starts with
+`[@@@flexible_subtyping]`, or the ppx is run with `-flexible-subtyping`
+(`(preprocess (pps choreff_ppx -- -flexible-subtyping))`), a function type may
+also be used where one involving more processes is expected
+(`tests/accept/flexible_subtyping.ml`). The formal results cover only the
+default.
+
 **Other items.** An item that is not a choreographic definition, effect or
 data type (an `open`, a plain `type`, an ordinary `let`) is copied to the output
 unchanged. The ppx flags it with a warning, because a definition that only
 *forgot* its process list ends up here too. Under dune's default profile this
 warning is an error, so blocks that mix in plain OCaml need `-w -22`. Plain
-OCaml helpers are usually best defined outside the block, as `found` and
-`not_found` are in `case-studies/search/search.ml`.
+OCaml helpers are usually best defined outside the block, as `check_inventory`
+and `get_price` are in `examples/bookseller/bookseller.ml`.
 
 ## Types
 
@@ -65,17 +77,17 @@ checked by OCaml after projection.
 | `(t1 -> t2)` | a choreographic function; its argument and result types are annotated as above |
 | `(t1 -> t2) [@effects [Eff(P); ...]]` | a function that may perform the listed effects |
 | `(t1 -> t2) [@via [R; S]]` | a function whose body also involves `R` and `S`, which appear in neither `t1` nor `t2` |
-| `t [@procs (P, Q)]` | the choreographic data type `t` instantiated at `P` and `Q` |
+| `t [@procs (P, Q)]`, `int t [@procs (P, Q)]` | the choreographic data type `t` instantiated at `P` and `Q` (with OCaml type arguments if `t` has type parameters) |
 
 Every value-carrying type in a choreography needs one of these annotations.
-A located type must be a type constructor without parameters (`int`, `string`,
-`M.t`, or a type you define). `int list [@at P]` is rejected, so define
-`type int_list = int list` outside the block and use `int_list [@at P]`.
+A located type can be any OCaml type that is not an arrow or a tuple:
+`int [@at P]`, `int list [@at P]`, `M.t [@at P]`, or a type variable,
+`'a [@at P]`.
 
 ## Definitions
 
 ```ocaml
-let rec iter (S) (f : (string [@at S]) -> (unit [@at S])) (records : string_list [@at S]) : unit [@at S] =
+let rec iter (S) (f : (string [@at S]) -> (unit [@at S])) (records : string list [@at S]) : unit [@at S] =
   ...
 ```
 
@@ -115,6 +127,7 @@ tuple of capitalised names is read as such a call.
 | `com (P, Q) e` | send the value of `e` (located at `P`) to `Q`; the result is located at `Q` |
 | `select (P, Q) "l"; rest` | `P` tells `Q` it chose branch `"l"`, then both continue with `rest` |
 | `f (P, ...) e1 ... en` | call a choreographic definition (above) |
+| `M.f (P) e1 ... en`, `[%at P f] e1 ... en` | call the OCaml function `M.f` (or `f`) locally at `P` (below) |
 | `perform ((Eff(P, ...)) e)` | perform a choreographic effect |
 | `(Ctor(P, ...)) e`, `(Ctor(P, ...))` | build a value of a choreographic data type |
 | `match e with ...` | pattern matching (on variables, `_`, tuples, constants, `()` and data constructors), or an effect handler |
@@ -128,6 +141,36 @@ It may use choreographic variables located at `P`, plus any OCaml value in
 scope outside the choreography (`Printf.printf`, helper functions, ...). Using
 a variable located at another process is an error. Constants must be located
 explicitly: `1 [@at P]`, `() [@at P]`, `[%at P "text"]`.
+
+A choreographic function in scope whose type involves only `P` counts as a
+variable located at `P`, so local code may call it:
+
+```ocaml
+let f = fun (record : string [@at S]) -> perform ((Yield(S)) record) in
+[%at S (List.iter f records)]
+```
+
+Under `[@@@effects_check]`, the effects such a function may perform count as
+performed by `[%at P e]`.
+
+**Local library calls.** An OCaml function can also be applied directly to
+choreographic arguments, as a function located at one process: `M.f (P) e1 ...
+en`, for a qualified name `M.f`, is short for `[%at P M.f] e1 ... en`. For an
+unqualified name, write `[%at P f] e1 ... en` or qualify it (`Stdlib.f (P)`);
+`f (P)` alone is a call to a choreographic definition.
+
+```ocaml
+List.iter (S)
+  (fun (record : string [@at S]) -> perform ((Yield(S)) record))
+  (all_records (S) (() [@at S]))
+```
+
+Only `P` runs the call. Each argument `ei` is an ordinary choreographic
+expression, which other processes may take part in (`String.length (P) (com
+(Q, P) s)`), but its *type* must involve only `P`: a value at `P`, or a
+choreographic function that involves no other process. The result is located
+at `P`. Under `[@@@effects_check]`, the effects of a function argument count as
+performed by the call, since `M.f` may call it.
 
 **Branching and knowledge of choice.** A condition `if c then ...` (or a
 `match` on a located value) is decided by the process `P` that holds `c`. Every
@@ -193,13 +236,14 @@ match search_db (S) with
 ## Choreographic data types
 
 ```ocaml
-type [@procs (A, B)] result = Ok of (string [@at A]) | Error of (string [@at A])
+type [@procs (A, B)] 'a result = Ok of ('a [@at A]) | Error of (string [@at A])
 ```
 
 A variant type with process parameters. Constructors are applied to concrete
 processes, `(Ok(C, S)) ("File exists\n" [@at C])`, or `(Nil(P))` without data.
 Patterns use the bare constructor: `match r with Ok x -> ... | Error e -> ...`.
-The type is written `result [@procs (C, S)]`. Recursive data types are accepted,
+The type is written `string result [@procs (C, S)]`; OCaml type parameters,
+like `'a` here, are only for base types. Recursive data types are accepted,
 but their projection is not validated. Record constructors are not supported.
 
 ## Using the projected code
@@ -249,13 +293,11 @@ that calls the projections, such as a driver, needs `-rectypes` too.
 ## Limitations
 
 - Not supported: `let rec` inside expressions, `function | ...`, labelled and
-  optional parameters, record types in choreographic data types, type
-  parameters on choreographic data types (`type [@procs (A, B)] 'a result`),
-  and partial application of choreographic definitions.
-- Outside `[%at P ...]`, choreographic code calls only choreographic
-  definitions, choreographic functions and continuations. An OCaml library
-  function such as `List.iter` cannot be applied to a choreographic function;
-  write a recursive choreographic definition instead, as
-  `case-studies/search/search.ml` does.
+  optional parameters, record types in choreographic data types, and partial
+  application of choreographic definitions.
+- An OCaml function applied to choreographic arguments runs at one process
+  (see [Local library calls](#expressions)); its arguments may not involve
+  other processes.
+- Effect constructors cannot have type parameters.
 - The ppx reports only the first error in each definition, so fixing an error may
   reveal another.

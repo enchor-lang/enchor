@@ -250,6 +250,24 @@ let deconstruct_toplevel_fun (expr : expression) : (string * string list * (arg_
       | Some procs -> Some (fun_name, procs, rest)
       | None -> None)
 
+(** [deconstruct_local_call expr] matches [M.f (P) args...], a library
+    function [M.f] run locally at the single process [P], and returns
+    [Some (P, M.f, args)].  It is shorthand for [[%at P M.f] args...].
+
+    Only qualified names are recognised: an unqualified [f (P) ...] is a
+    call to a choreographic definition (see {!deconstruct_toplevel_fun}). *)
+let deconstruct_local_call (expr : expression)
+    : (string * expression * (arg_label * expression) list) option =
+  match expr.pexp_desc with
+  | Pexp_apply ({ pexp_desc = Pexp_ident { txt = (Ldot _ | Lapply _); _ };
+                  pexp_attributes = []; _ } as f,
+                (Nolabel, procs_expr) :: rest) ->
+    begin match parse_proc_tuple procs_expr with
+    | Some [p] -> Some (p, f, rest)
+    | _ -> None
+    end
+  | _ -> None
+
 (** [deconstruct_perform expr] matches [perform (Eff (P, Q) args)] →
     [Some (("Eff", ["P"; "Q"]), args)].  Also handles single-process effects. *)
 let deconstruct_perform (expr : expression) : ((string * string list) * expression list) option =
@@ -367,6 +385,9 @@ type choreff_ctor_def = {
 (** A choreographic ADT definition, as parsed from source. *)
 type choreff_adt_def = {
   adt_name        : string;
+  adt_type_params : (core_type * (variance * injectivity)) list;
+  (** OCaml type parameters (['a] in [type [\@procs (A, B)] 'a result]),
+      kept as they are on every projected declaration. *)
   adt_proc_params : string list;
   adt_ctors       : choreff_ctor_def list;
   adt_loc         : location;
@@ -521,7 +542,8 @@ let deconstruct_choreff_module (items : structure_item list) : choreff_item list
                     in
                     { ctor_name = cd.pcd_name.txt; ctor_arg_types }
                   ) cstrs in
-                  Some { adt_name = td.ptype_name.txt; adt_proc_params = proc_params;
+                  Some { adt_name = td.ptype_name.txt; adt_type_params = td.ptype_params;
+                         adt_proc_params = proc_params;
                          adt_ctors; adt_loc = td.ptype_loc }
                 | _ ->
                   parse_error "Choreff: [@procs] is only valid on variant type definitions"

@@ -9,3 +9,10 @@ patterns: C receives -1 for 0
 patterns: C receives 105 for 5
 proxy: C receives 41
 proxy: C receives 42
+local_calls: P sums 18
+local_calls: P computes length 12
+flexible_subtyping: A computes 42
+flexible_subtyping: A computes 21
+bookseller_simple: B pays 42
+bookseller_simple: K settles
+bookseller_simple: K refunds

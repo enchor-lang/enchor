@@ -46,7 +46,7 @@ output, review the diff and accept it with `dune promote`.
 | Directory | Snapshots |
 |---|---|
 | `tests/case-studies/` | case-study output (`search.expected`, `file.expected`) and projections (`projections.expected`) |
-| `tests/accept/` | small programs for features the case studies miss (`[@multishot]`, a two-process effect, a proxy process with `[@via]`): projections, and output of `run.exe` |
+| `tests/accept/` | small programs for features the case studies miss (`[@multishot]`, a two-process effect, a proxy process with `[@via]`, local library calls and type parameters, `[@@@flexible_subtyping]`, the paper's Figure 15): projections, and output of `run.exe` |
 | `tests/reject/` | one mistake per file; the ppx's diagnostics (`diagnostics.expected`) |
 
 The projection and diagnostic snapshots come from `choreff-epp`, which runs
@@ -103,7 +103,9 @@ order. The actual layering, lowest first:
    expressions); the compiler's never does. Without this step the editor shows
    "attribute not allowed" errors that `dune build` does not
    (`tests/accept/editor_attributes.ml`).
-1. Strip a leading `[@@@effects_check]` attribute → the `effects_check` flag.
+1. Strip the leading block attributes, in any order: `[@@@effects_check]` → the
+   `effects_check` flag, `[@@@flexible_subtyping]` → the `flexible_subtyping`
+   flag (whose default the driver flag `-flexible-subtyping` sets).
 2. [`Ast_of_ocaml.deconstruct_choreff_module`](ast_of_ocaml.ml#L456) classifies
    each structure item into `ChoreffDefs | ChoreffEffectDefs | ChoreffADTDefs |
    ChoreffPassthrough`. A `Parse_error` here aborts the **entire block** and
@@ -198,7 +200,7 @@ dispatch through the same cascade of `deconstruct_*` matchers *in the same order
 before falling through to structural `pexp_desc` cases:
 
 ```
-[%at P e]  →  com (P,Q) …  →  <topdef> (P,…) …  →  perform ((Eff(P,…)) …)
+[%at P e]  →  com (P,Q) …  →  <topdef> (P,…) …  →  M.f (P) …  →  perform ((Eff(P,…)) …)
            →  (Ctor(P,…)) …  →  select (P,Q) "l"; rest  →  match/handler  →  structural
 ```
 
@@ -212,6 +214,14 @@ Consequences of this order worth remembering:
   whose head is a plain identifier and whose first argument parses as a tuple of
   capitalised constructors. So `g (A, B) x` is always read as a choreographic
   call; if `g` is a local variable you get "Top-level function g not found".
+- [`deconstruct_local_call`](ast_of_ocaml.ml) matches an application whose
+  head is a *qualified* identifier (`List.iter`) and whose first argument is a
+  single process: `M.f (P) args` is typechecked and projected exactly as
+  `[%at P M.f] args`. Unqualified heads stay with `deconstruct_toplevel_fun`.
+- Applying a value of type `TyAt p` (a local function, e.g. `[%at S List.iter]`)
+  is a case of `tc_apply`: each argument's *type* must involve only `p`, and
+  the result is `TyAt p`. EPP needs no special case, since `epp_apply` already
+  emits `f_p arg_p` at `p` and `bottom` elsewhere.
 - `select` is only recognised as the left half of a `Pexp_sequence`. A bare
   `select (P, Q) "l"` falls through to structural application and fails with
   "Unbound variable: select".
@@ -282,10 +292,32 @@ When on:
 - Effects whose process-argument count differs from the definition's participant
   count are flagged "unhandleable" with a `ppwarning` on the projected binding
   ([choreo_tc.ml:977](choreo_tc.ml#L977)).
+- Plain OCaml can call a choreographic function it is handed — a free
+  variable of `[%at P e]`, or an argument of a local function (`List.iter(S)
+  f xs`). The ppx cannot see those calls, so `tc_at_ext` and the `TyAt` case
+  of `tc_apply` add the effects in that value's type (`latent_effects`) to the
+  raised set.
 
 When `effects_check = false`, every effect set is forced to `[]` and
 `is_subtype` / `least_common_supertype` skip the effect comparison — so a program
 that typechecks without the flag may fail with it.
+
+## Subtyping
+
+`is_subtype`, `least_common_supertype` and `greatest_common_subtype` take
+`~flexible`; in `choreo_tc.ml` always go through `subtype env` / `lub env`,
+which pass the block's settings. Only arrows have proper subtypes.
+
+- **Strict (default, the paper's rule):** the two arrows must have equal
+  `mentioned_procs_of_ty`, i.e. the same pn(τ). The effect set may still grow,
+  but only by effects whose processes the arrow already mentions.
+- **Flexible (`[@@@flexible_subtyping]`):** the supertype may mention more
+  processes (`pn(τ₁) ⊆ pn(τ₂)`).
+
+`mentioned_procs_of_ty` includes the processes of an arrow's effects, as the
+paper's pn does. For inferred lambda types this changes nothing (performing an
+effect mentions its processes in the body, so they are already proxies); it
+matters for declared arrow types carrying `[@effects ...]`.
 
 ## Handler matches
 
@@ -335,6 +367,10 @@ The trickiest form; both passes special-case it.
 
 - `Pexp_let (Recursive, …)`, `function | … -> …`, labelled/optional parameters,
   and record patterns in choreographic ADTs are all rejected.
+- Effect constructors with type parameters (`Yield : ('a [@at S]) -> ...`) are
+  not supported; type parameters are supported on choreographic ADTs
+  (`adt_type_params`, copied to every projected declaration) and anywhere a
+  located type is written (`'a [@at P]`).
 - Curried application where fewer arguments are supplied than parameters is a
   standing `TODO` in [`tc_apply`](choreo_tc.ml#L326).
 - Recursive choreographic ADTs parse and project but correctness is not

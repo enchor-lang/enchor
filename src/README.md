@@ -62,8 +62,8 @@ lists where the code differs from Figure 1.
 
 | Paper | Choreography | Driver |
 |---|---|---|
-| Case Study 1 (§9.1, Figure 13): Inversion of Control | [`case-studies/search/search.ml`](../case-studies/search/search.ml) | [`case-studies/search/main.ml`](../case-studies/search/main.ml) |
-| Case Study 2 (§9.2, Figure 14): Exception Propagation | [`case-studies/file/file.ml`](../case-studies/file/file.ml) | [`case-studies/file/main.ml`](../case-studies/file/main.ml) |
+| Case Study 1 (§9.1, Figure 16): Inversion of Control | [`case-studies/search/search.ml`](../case-studies/search/search.ml) | [`case-studies/search/main.ml`](../case-studies/search/main.ml) |
+| Case Study 2 (§9.2, Figure 17): Exception Propagation | [`case-studies/file/file.ml`](../case-studies/file/file.ml) | [`case-studies/file/main.ml`](../case-studies/file/main.ml) |
 
 Each choreography file contains the case study's `[%%choreff ...]` block.
 Its driver is plain OCaml: it starts one Domain per process and runs that
@@ -169,7 +169,8 @@ by source location (`tc_annot` in `choreo_types.ml`).
 | Paper | Code |
 |---|---|
 | choreographic types `τ` (located values `t@p`, functions with effect sets, data types at processes) | `choreo_ty` in [`ppx/choreo_types.ml`](ppx/choreo_types.ml); a located value `t@p` is `TyAt p`, without `t` |
-| subtyping | `is_subtype`, `least_common_supertype` in `choreo_types.ml` |
+| subtyping (both sides involve the same processes) | `is_subtype`, `least_common_supertype` in `choreo_types.ml`; `[@@@flexible_subtyping]` relaxes it |
+| `pn(τ)` of a type, including the processes of an arrow's effects | `mentioned_procs_of_ty` in `choreo_types.ml` |
 | typing judgment `Θ;Γ ⊢ M : τ ∣ ē` | `typecheck_expr` in [`ppx/choreo_tc.ml`](ppx/choreo_tc.ml), with one `tc_*` function per rule (`tc_com`, `tc_select`, `tc_if`, `tc_perform`, `tc_handler_match`, ...) |
 | `pn(M)`, the processes involved in `M` | the `mentioned_procs` field of TC results |
 | effect sets `ē` and effect signatures `𝔽` | `raised_effects`, the `[@effects ...]` annotation, the `effectdefs` environment |
@@ -194,6 +195,21 @@ and the conventions of the generated code.
   code. A local computation `[%at P e]` may therefore be any OCaml expression.
 - **Effect checking is opt-in.** Effect sets are checked only in blocks that
   start with `[@@@effects_check]`; both case studies do.
+- **Subtyping.** By default the ppx uses the paper's subtyping, where a
+  function type and its supertype involve the same processes. A block that
+  starts with `[@@@flexible_subtyping]` (or the ppx flag `-flexible-subtyping`)
+  also lets the supertype involve more processes. The formal results cover
+  only the default. No example or case study needs the flexible mode.
+- **Local library calls.** An OCaml function can be applied to choreographic
+  arguments at one process `P`, as `List.iter (S) f xs` or
+  `[%at S List.iter] f xs`, provided every argument's type involves only `P`
+  (Figure 16 uses this). The calculus has no counterpart; it is sound for the
+  same reason as `[%at P e]`: a value whose type involves only `P` projects to
+  `⊥` at every other process.
+- **Type parameters.** Located types may be any OCaml type (`'a [@at P]`,
+  `int list [@at P]`), and choreographic data types may have OCaml type
+  parameters (`'a result`, Figure 17). These concern only base types, which
+  the calculus leaves out (it has only `Bool`).
 - **Multi-shot continuations.** Continuations are one-shot, as in OCaml, unless
   the handler case is marked `[@multishot]`. Such a case copies the continuation
   (using the `multicont` library) before each resumption. The ppx does not
@@ -201,11 +217,9 @@ and the conventions of the generated code.
   fails at run time.
 - **Not supported:** local recursive `let`, `function | ...`, labelled and
   optional parameters, partial application of choreographic definitions,
-  records in choreographic data types, type parameters on choreographic data
-  types (`'a result`), parameterised types at a process
-  (`int list [@at P]`; use a type abbreviation instead), and applying OCaml
-  library functions such as `List.iter` to choreographic functions. Recursive
-  data types are accepted, but their projection is not validated.
+  records in choreographic data types, and type parameters on effect
+  constructors. Recursive data types are accepted, but their projection is not
+  validated.
 
 ## Layout
 

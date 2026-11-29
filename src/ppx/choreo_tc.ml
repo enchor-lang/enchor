@@ -59,6 +59,12 @@ type tc_env = {
       functions without [[@effects ...]] are treated as effect-free and
       [raised_effects] is validated against the declaration at each [tc_def].
       When [false], all effect annotations and [raised_effects] are ignored. *)
+  flexible_subtyping : bool;
+  (** When [true] (enabled by [[@@@flexible_subtyping]] or the ppx flag
+      [-flexible-subtyping]), a supertype of an arrow may mention more
+      processes than the arrow itself.  When [false] (the default), subtyping
+      is the paper's: both sides mention the same processes.  See
+      {!Choreo_types.is_subtype}. *)
   annots : tc_annots;
   (** Annotation table written by the TC pass and consumed by the EPP pass. *)
   errors : (Location.t * string) list ref;
@@ -70,7 +76,7 @@ type tc_env = {
 (** A function rather than a value so that every definition gets its own
     [errors] accumulator: a shared ref would leak one definition's errors into
     every definition typechecked after it. *)
-let empty_env () = { procs = []; vars = []; topdefs = []; effectdefs = []; adtdefs = []; effects_check = false; annots = Hashtbl.create 0; errors = ref [] }
+let empty_env () = { procs = []; vars = []; topdefs = []; effectdefs = []; adtdefs = []; effects_check = false; flexible_subtyping = false; annots = Hashtbl.create 0; errors = ref [] }
 
 let add_var env x ty = { env with vars = (x, ty) :: env.vars }
 
@@ -133,6 +139,13 @@ let make_error_res ~loc (env : tc_env) msg : tc_res =
   Hashtbl.replace env.annots loc (TCError msg);
   env.errors := (loc, msg) :: !(env.errors);
   { expr_ty = TyAt "_error"; mentioned_procs = StringSet.of_list env.procs; raised_effects = [] }
+
+(** Subtyping and least upper bound under the block's settings. *)
+let subtype (env : tc_env) t1 t2 =
+  is_subtype ~effects_check:env.effects_check ~flexible:env.flexible_subtyping t1 t2
+
+let lub (env : tc_env) t1 t2 =
+  least_common_supertype ~effects_check:env.effects_check ~flexible:env.flexible_subtyping t1 t2
 
 let rec is_error_type (ty : choreo_ty) =
   match ty with
@@ -256,12 +269,28 @@ let check_local_expr_free_vars (env : tc_env) (proc : string) (base_expr : expre
       "Choreff: local expression at %s uses variable(s) whose types involve other processes:\n  %s"
       proc (String.concat "\n  " lines))
 
-(** Handle [[%at P body]]: a value localised to process [P]. *)
+(** Handle [[%at P body]]: a value localised to process [P].
+
+    [body] is plain OCaml and may call any choreographic function in scope
+    whose type involves only [P] (a lambda bound by an enclosing [let], say).
+    Those calls are invisible to the ppx, so the effects such a function may
+    raise ({!Choreo_types.latent_effects}) are counted as raised here. *)
 let tc_at_ext ~loc (env : tc_env) (proc : string) (base_expr : expression) : tc_res =
   match check_local_expr_free_vars env proc base_expr with
   | Some msg -> make_error_res ~loc env msg
   | None ->
-    { expr_ty = TyAt proc; mentioned_procs = StringSet.singleton proc; raised_effects = [] }
+    let raised_effects =
+      if not env.effects_check then []
+      else
+        free_idents_in_expr base_expr
+        |> StringSet.elements
+        |> List.concat_map (fun x ->
+             match List.assoc_opt x env.vars with
+             | Some ty -> latent_effects ty
+             | None -> [])
+        |> List.sort_uniq compare_eff_call
+    in
+    { expr_ty = TyAt proc; mentioned_procs = StringSet.singleton proc; raised_effects }
 
 (** Handle [com (P, Q)]: communication from [P] to [Q]. *)
 let tc_com ~loc:_ (_env : tc_env) p q : tc_res =
@@ -332,7 +361,7 @@ let rec tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) :
   | TyFun (param_ty, _, eff_set, ret_ty) ->
     let res =
       if is_error_res arg_res then arg_res
-      else if not (is_subtype ~effects_check:env.effects_check arg_res.expr_ty param_ty) then
+      else if not (subtype env arg_res.expr_ty param_ty) then
         make_error_res ~loc env
           (Printf.sprintf "Function application: argument type mismatch\nexpected: %s\nactual:   %s"
              (string_of_choreo_ty param_ty) (string_of_choreo_ty arg_res.expr_ty))
@@ -346,6 +375,39 @@ let rec tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) :
         { expr_ty = ret_ty; mentioned_procs = all_mentioned; raised_effects }
     in
     if List.is_empty args_res_rest then res
+    else tc_apply ~loc env res args_res_rest
+  | TyAt p ->
+    (* A local function at [p], e.g. [[%at S List.iter]] or [List.iter(S)]:
+       ordinary OCaml code run by [p] alone.  Its arguments must therefore be
+       values at [p] only (choreographic functions included, so long as they
+       involve no other process); the result is at [p].  Every other process
+       evaluates the arguments and skips the call, as in any application.
+       The local code may call a function argument, so that argument's
+       effects count as raised. *)
+    let res =
+      if is_error_res arg_res then arg_res
+      else
+        let extra = StringSet.remove p (mentioned_procs_of_ty arg_res.expr_ty) in
+        if not (StringSet.is_empty extra) then
+          make_error_res ~loc env
+            (Printf.sprintf "Choreff: argument of a local function at %s has type %s, \
+                             which involves process(es) {%s}\n\
+                             Hint: a local function can only take values at %s"
+               p (string_of_choreo_ty arg_res.expr_ty)
+               (String.concat ", " (StringSet.elements extra)) p)
+        else
+          let raised_effects =
+            if not env.effects_check then []
+            else
+              List.sort_uniq compare_eff_call
+                (f_res.raised_effects @ arg_res.raised_effects
+                 @ latent_effects arg_res.expr_ty)
+          in
+          { expr_ty = TyAt p;
+            mentioned_procs = StringSet.union f_res.mentioned_procs arg_res.mentioned_procs;
+            raised_effects }
+    in
+    if List.is_empty args_res_rest || is_error_res res then res
     else tc_apply ~loc env res args_res_rest
   | _ ->
     make_error_res ~loc env "Attempting to apply a non-function value"
@@ -371,7 +433,7 @@ let tc_let ~loc:_ (_env : tc_env)
     [cond_res] is the tc_res of the condition (must have type [TyAt p]);
     [cond_p] is that owning process [p]; [tb_res]/[fb_res] are the branch results. *)
 let tc_if ~loc (env : tc_env) (cond_res : tc_res) (tb_res : tc_res) (fb_res : tc_res) : tc_res =
-  match least_common_supertype ~effects_check:env.effects_check tb_res.expr_ty fb_res.expr_ty with
+  match lub env tb_res.expr_ty fb_res.expr_ty with
   | None ->
     make_error_res ~loc env
       (Printf.sprintf "Branches of if-then-else have mismatched types\nthen: %s\nelse: %s"
@@ -415,7 +477,7 @@ let tc_perform ~loc (env : tc_env) (eff_name : string) (proc_args : string list)
       else
         args_tys in
 
-      if List.exists2 (fun param_ty arg_ty -> not (is_subtype ~effects_check:env.effects_check arg_ty param_ty)) param_tys' args_tys then
+      if List.exists2 (fun param_ty arg_ty -> not (subtype env arg_ty param_ty)) param_tys' args_tys then
         make_error_res ~loc env
           (Printf.sprintf "Effect %s: argument type mismatch\nexpected: (%s)\nactual:   (%s)"
             eff_name
@@ -488,7 +550,7 @@ let tc_ctor_app ~loc (env : tc_env) (ctor_name : string) (proc_args : string lis
         ctor_name (List.length expected_tys) (List.length val_args_res)
     else
     let type_err =
-      List.find_opt (fun (expected, res) -> not (is_subtype ~effects_check:env.effects_check res.expr_ty expected))
+      List.find_opt (fun (expected, res) -> not (subtype env res.expr_ty expected))
         (List.combine expected_tys val_args_res)
     in
     (match type_err with
@@ -515,7 +577,7 @@ let tc_pattern_match ~loc:_ (env : tc_env) (scrutinee_res : tc_res) (cases : (pa
     | [] -> type_error "Choreff: match branches expected"
     | first :: rest ->
       List.fold_left (fun acc r ->
-        let common_ty = least_common_supertype ~effects_check:env.effects_check acc r.expr_ty in
+        let common_ty = lub env acc r.expr_ty in
         if Option.is_none common_ty then
           type_error
             "Choreff: match branches have mismatched types\nexpected: %s\nactual: %s"
@@ -579,7 +641,7 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (match_res: tc_res) h
       match acc with
       | Some _ -> (acc, common_type)
       | None ->
-        let common_ty = least_common_supertype ~effects_check:env.effects_check res.expr_ty match_res.expr_ty in
+        let common_ty = lub env res.expr_ty match_res.expr_ty in
         if Option.is_none common_ty then
           Some (Printf.sprintf "Choreff: effect handler: branch for %s has type %s but expected %s"
                   eff_name (string_of_choreo_ty res.expr_ty) (string_of_choreo_ty match_res.expr_ty)), common_type
@@ -698,7 +760,14 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
   | Some (fun_name, procs, args) ->
     begin match List.assoc_opt fun_name env.topdefs with
     | None ->
-      err "Top-level function %s not found" fun_name
+      begin match procs with
+      | [p] ->
+        err "Top-level function %s not found\n\
+             Hint: to call the OCaml function %s locally at %s, write \
+             [%%at %s %s] or a qualified name such as Stdlib.%s(%s)"
+          fun_name fun_name p p fun_name fun_name p
+      | _ -> err "Top-level function %s not found" fun_name
+      end
     | Some (proc_params, return_ty, topdef_effects) ->
       let f_res = tc_toplevel_fun ~loc env fun_name procs proc_params return_ty topdef_effects in
       if List.is_empty args then f_res
@@ -706,6 +775,16 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
         let arg_res = List.map (fun (_, a) -> typecheck_expr env a) args in
         tc_apply ~loc env f_res arg_res
     end
+  | None ->
+
+  (* M.f (P) args — a library function called locally at P: [%at P M.f] args *)
+  match deconstruct_local_call expr with
+  | Some (p, f, args) ->
+    if not (List.mem p env.procs) then err "Choreff: process %s not in scope" p
+    else
+      let f_res = tc_at_ext ~loc env p f in
+      if List.is_empty args then f_res
+      else tc_apply ~loc env f_res (List.map (fun (_, a) -> typecheck_expr env a) args)
   | None ->
 
   match deconstruct_perform expr with
@@ -1044,6 +1123,7 @@ let error_bindings_of_def ?(error_loc = None) ~loc (def : choreff_def) (msg : st
     {!error_bindings_of_def}. *)
 let tc_def
     ~effects_check
+    ~flexible_subtyping
     (topdefs    : (string * (string list * choreo_ty * eff_call list)) list)
     (effectdefs : (string * (string list * choreo_ty list * choreo_ty)) list)
     (adtdefs    : adt_def list)
@@ -1082,7 +1162,8 @@ let tc_def
     let env =
       List.fold_left (fun acc { param_pat; param_type; _ } ->
           add_vars_from_pattern acc param_pat (choreo_ty_of_core_type param_type)
-      ) { (empty_env ()) with procs = def.def_procs; topdefs; effectdefs; adtdefs; effects_check; annots }
+      ) { (empty_env ()) with procs = def.def_procs; topdefs; effectdefs; adtdefs; effects_check;
+                              flexible_subtyping; annots }
         def.def_params
     in
     let res = typecheck_expr env def.def_body in
@@ -1098,7 +1179,7 @@ let tc_def
       error_bindings_of_def ~error_loc:(Some error_loc) ~loc def error_msg
     end else
     let expected_ty = choreo_ty_of_core_type def.def_ret_type in
-    if not (is_subtype ~effects_check:env.effects_check res.expr_ty expected_ty) then
+    if not (subtype env res.expr_ty expected_ty) then
       type_error
         "Choreff: Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
           def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty)
@@ -1176,7 +1257,7 @@ let tc_effect_def (effdef : choreff_effect_def): type_extension =
     each group can see all previously defined groups, matching OCaml's
     own scoping semantics.  Errors in one definition do not abort
     typechecking of the rest. *)
-let typecheck_module ~loc ~effects_check (items : choreff_item list) : structure_item list =
+let typecheck_module ~loc ~effects_check ~flexible_subtyping (items : choreff_item list) : structure_item list =
   (* Build a topdefs entry for [def].
      - [sig_ty]: full choreographic signature (TyFun chain for defs with params,
        plain type for zero-parameter defs).
@@ -1196,8 +1277,8 @@ let typecheck_module ~loc ~effects_check (items : choreff_item list) : structure
     | ChoreffDefs (flag, defs) ->
       let topdefs' = List.map def_to_topdef defs @ topdefs in
       let all_bindings = begin match flag with
-      | Nonrecursive -> List.concat_map (tc_def ~effects_check topdefs  effectdefs adtdefs) defs
-      | _            -> List.concat_map (tc_def ~effects_check topdefs' effectdefs adtdefs) defs
+      | Nonrecursive -> List.concat_map (tc_def ~effects_check ~flexible_subtyping topdefs  effectdefs adtdefs) defs
+      | _            -> List.concat_map (tc_def ~effects_check ~flexible_subtyping topdefs' effectdefs adtdefs) defs
       end in
       acc @ [ pstr_value ~loc flag all_bindings ], topdefs', effectdefs, adtdefs
 
