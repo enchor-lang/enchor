@@ -13,6 +13,8 @@
       {li [com (P, Q) e]              — value communication from P to Q}
       {li [select (P, Q) "lbl"; rest] — label selection from P to Q}
       {li [perform (Eff (P, Q) arg)]  — choreographic effect perform}
+      {li [M.f (P) args]              — the OCaml function [M.f] called
+                                         locally at P, i.e. [[%at P M.f] args]}
     }
 
     A full [let%choreff] binding looks like:

@@ -242,11 +242,14 @@ Common errors:
 | `raises undeclared effects: [Approve(W)]` | a definition performs an effect missing from its `[@effects ...]` |
 | `effect Approve expected 1 arguments, got 2` | a handler case's `[@procs ...]` differs from the handled effect instance |
 | `bare constructor (e.g. (), true) — annotate with [@at P]` | a constant without a location: write `true [@at W]` |
+| `argument of a local function at W has type ...` | a library function called at `W` (`List.iter (W) f xs`) is given a value that involves another process |
+| `Branches of if-then-else have mismatched types`, with two function types | the branches return functions that involve different processes; see [Subtyping](../src/ppx/syntax.md#blocks) |
 
 [`tests/reject/`](../tests/reject) has one program for each of several more
 mistakes, with the ppx's messages in
 [`diagnostics.expected`](../tests/reject/diagnostics.expected).
 [`tests/accept/`](../tests/accept) shows features not used here: a
 `[@multishot]` handler that resumes twice, an effect handled at two processes,
-and more patterns. What the ppx does not support is listed in
+library functions called with choreographic arguments, type parameters, and
+more patterns. What the ppx does not support is listed in
 [`syntax.md`](../src/ppx/syntax.md#limitations).

@@ -351,7 +351,9 @@ let rec tc_lambda ~loc (env : tc_env) (params : function_param list) (param_tys 
 (** Handle [f arg1 arg2 ...]: function application.
 
     [f_res] is the tc_res for the function expression; [args_res] is the
-    list of tc_res values for each argument (in order).
+    list of tc_res values for each argument (in order).  [f] is either a
+    choreographic function ([TyFun]) or a local function at one process
+    ([TyAt p], e.g. [[%at S List.iter]]), whose arguments must be at [p].
     TODO: curried application (where [List.length param_tys < List.length args_res]). *)
 let rec tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) : tc_res =
   let arg_res = List.hd args_res in

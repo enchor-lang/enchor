@@ -69,6 +69,7 @@ Within a definition body, the following choreographic idioms are recognized:
 | Syntax | Meaning |
 |--------|---------|
 | `[%at P expr]` | Local expression evaluated only at process P |
+| `M.f (P) e₁ … eₙ` | Library function `M.f` applied locally at P, i.e. `[%at P M.f] e₁ … eₙ` |
 | `com(P, Q) e` | Communicate value `e` from P to Q |
 | `select(P, Q) "lbl"; rest` | P sends label to Q; both continue with `rest` |
 | `perform ((Eff(P,...)) arg)` | Perform choreographic effect Eff at processes P,... |

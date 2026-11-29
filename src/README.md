@@ -65,7 +65,10 @@ lists where the code differs from Figure 1.
 | Case Study 1 (§9.1, Figure 16): Inversion of Control | [`case-studies/search/search.ml`](../case-studies/search/search.ml) | [`case-studies/search/main.ml`](../case-studies/search/main.ml) |
 | Case Study 2 (§9.2, Figure 17): Exception Propagation | [`case-studies/file/file.ml`](../case-studies/file/file.ml) | [`case-studies/file/main.ml`](../case-studies/file/main.ml) |
 
-Each choreography file contains the case study's `[%%choreff ...]` block.
+Each choreography file contains the case study's `[%%choreff ...]` block,
+as in the figure; the comment at the top of the file says what the figure
+omits. Figure 15, which shows the surface syntax, is
+[`tests/accept/bookseller_simple.ml`](../tests/accept/bookseller_simple.ml).
 Its driver is plain OCaml: it starts one Domain per process and runs that
 process's projection.
 
@@ -146,8 +149,8 @@ ppx-context header.
 |---|---|
 | [`tests/case-studies/`](../tests/case-studies) | output of both case studies (on their default inputs and on a few more), and their projections |
 | [`tests/examples/`](../tests/examples) | output of the introductory example (on its default orders and one more), and its projections; output of the guide's examples, starter code and solutions, and projections of its basic examples |
-| [`tests/accept/`](../tests/accept) | programs that use features the case studies do not: a `[@multishot]` handler that resumes a continuation twice, an effect involving two processes, handled at both, a function with a proxy process (`[@via]`), constant, `()` and `_` patterns in matches and handler cases, and a `merlin.*` attribute such as editors add. They must be accepted, their projections must compile, and running them must give the expected output |
-| [`tests/reject/`](../tests/reject) | programs with one mistake each that the ppx must reject: a missing `select`, communicating a value from the wrong process, a local computation using another process's variable, an undeclared process, an undeclared effect, a handler that leaves out a process, a constant without a location, a function type without its proxy process, `perform` with a `[@procs]` attribute. The ppx's error messages are compared |
+| [`tests/accept/`](../tests/accept) | programs that use features the case studies do not: a `[@multishot]` handler that resumes a continuation twice, an effect involving two processes, handled at both, a function with a proxy process (`[@via]`), constant, `()` and `_` patterns in matches and handler cases, a `merlin.*` attribute such as editors add, library functions called locally with choreographic arguments, type parameters, `[@@@flexible_subtyping]`, and Figure 15. They must be accepted, their projections must compile, and running them must give the expected output |
+| [`tests/reject/`](../tests/reject) | programs with one mistake each that the ppx must reject: a missing `select`, communicating a value from the wrong process, a local computation using another process's variable, an undeclared process, an undeclared effect, a handler that leaves out a process, a constant without a location, a function type without its proxy process, `perform` with a `[@procs]` attribute, an effect hidden in a local computation, a local function given another process's value, branches returning functions that involve different processes. The ppx's error messages are compared |
 
 The projection and error snapshots are produced by `choreff-epp` (see
 [Inspecting the projected code](#inspecting-the-projected-code)).

@@ -8,8 +8,10 @@
       {li substitution of concrete processes for process parameters;}
       {li conversion from annotated OCaml types ([int [\@at P]], ...) and
           printing;}
-      {li subtyping, least upper and greatest lower bounds (effect sets are
-          compared only when effect checking is on);}
+      {li subtyping, least upper and greatest lower bounds, strict (the
+          paper's) or flexible (effect sets are compared only when effect
+          checking is on);}
+      {li the effects a value's type may raise when local code calls it;}
       {li the {!Type_error} exception for malformed declarations;}
       {li {!tc_annot}, the table through which TC passes type information
           to EPP.}} *)

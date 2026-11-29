@@ -9,12 +9,9 @@
     [List.iter(S)] calls the library function [List.iter] locally at [S]; it
     is shorthand for [[%at S List.iter]].  Its arguments must be values at [S]
     only, which includes the choreographic function that performs [Yield(S)].
-
-    Differences from Figure 16:
-    - The block checks effects ([[@@@effects_check]]), so [search_db] declares
-      the effect it raises, [[@effects [Yield(S)]]].
-    - The figure omits [all_records(S)], defined below; it returns the ten
-      records "Record 0" to "Record 9". *)
+    The block checks effects ([[@@@effects_check]]), so [search_db] declares
+    the effect it raises, [[@effects [Yield(S)]]].  [all_records(S)], which
+    the figure omits, returns the ten records "Record 0" to "Record 9". *)
 
 open Runtime
 open Effect
