@@ -1,124 +1,111 @@
-import Choreff.Bisim.Soundness
-import Choreff.Bisim.Measure
+import Choreff.Prophecy.Completeness
+import Choreff.Prophecy.Soundness
+import Choreff.Bisim.NetRun
 
 /-!
-# The bisimulation with handlers, plain `GRel` (branch `handler-muoffer`, pn-tight)
+# The weak bisimulation
 
-`GBisim`: a typed (hence tight, `GOfficial.of_typed`) choreography and a network, each
-process of which `⇝*`-reaches its projection.  The four halves:
+Theorem 7, for `ProjRel` (`𝒩 ⇝* ⟦M⟧` pointwise), with no side conditions left.
+Each half composes the projection theorem with the prophecy theorem for `⟦M⟧`, as the
+paper does.
 
-* `gbisim_complete` — a choreography step is matched by `→τ* →μ` on the network (or, for τ,
-  by nothing), related at the step's own successor (`global_simulation`);
-* `gbisim_normalize` — choreography τ steps (`.norm` ones) reach a normal form, the network
-  untouched;
-* `gbisim_sound` — at a normal form, a network step is matched by a choreography step (or,
-  silent, absorbed) (`g_soundness_rel`);
-* `gbisim_init` — the projection of a typed choreography is related to it.
+* `BisimRel M 𝒩`: `M` is typed (hence tight), `𝒩 ⇝* ⟦M⟧`, and every offer label in `𝒩` is
+  distinct (`Bisim.NetNd`, which holds of projections and is preserved by every network step).
+* **`weak_bisim_complete`**: a choreography step `M →μ M'` is matched by `𝒩 →τ* →μ 𝒩''`
+  (or, for a `.ε` step, by nothing), related at `M'` — `projection_completeness`,
+  then `Prophecy.completeness`.
+* **`weak_bisim_sound`**: a network step `𝒩 →μ 𝒩'` is matched by choreography τ steps and
+  then (unless it is silent and absorbed) one choreography `μ` step — normalization, then
+  `Prophecy.soundness` (distinct labels from `NetNd`) and `projection_soundness`.
+
+The relation is about the typed choreography itself, and a step's successor is its own
+result.
 -/
 
 namespace Choreff
 
-open Choreo (ChoreoRed TypedC)
-open Choreo (Choreo)
-open Network (TypedN ProcDef)
+open Choreo (TypedC)
+open Network (ProcDef)
 
-section GBisimH
+section Weak
 
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List ProcDef}
+variable {𝔽 : List Choreo.CEffSig} {𝔻 : List Choreo.CProcDef} {𝔻n : List ProcDef}
 
-variable (F D D_n) in
-/-- The bisimulation relation with handlers: an official term, and a network related to it
-by plain `GRel` (each process `⇝*` its projection). -/
-structure GBisim (Θ : Choreo.PCtx) (T : Choreo.Ty) (M : Choreo) (N : Network.Network) : Prop where
-  official : GOfficial F D Θ T ∅ M
-  rel : GRel F D D_n Θ T ∅ M N
+/-- Projected procedure bodies have distinct offer labels. -/
+theorem projDefs_ndH (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n) : ∀ d ∈ 𝔻n, Bisim.NdP d.body := by
+  intro d hd
+  obtain ⟨cd, -, hcd⟩ := (hDn.1 d).mp hd
+  cases hcd with
+  | mk _ _ _ _ hBody => exact Bisim.ProjCExp.nd hBody
 
-variable (F D) in
-/-- Choreography τ steps. -/
-def ChoreoTauStar : Choreo → Choreo → Prop :=
-  Relation.ReflTransGen (fun M M' => Choreo.ChoreoStep F D [] M .tau M')
+variable (𝔽 𝔻 𝔻n) in
+/-- The weak bisimulation relation: `TypedRel` (typed `M`, `𝒩 ⇝* ⟦M⟧`) and
+distinct offer labels throughout the network. -/
+structure BisimRel (Θ : Choreo.PCtx) (T : Choreo.Ty) (M : Choreo.CExp) (𝒩 : Network.Network) :
+    Prop where
+  typedRel : TypedRel 𝔽 𝔻 𝔻n Θ T M 𝒩
+  nd : Bisim.NetNd 𝒩
 
-/-- **Normalization.**  Each `.norm` step decreases `(lambdaCount, commutePotential)`
-lexicographically (`norm_step_measure`). -/
-theorem gbisim_normalize (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {N : Network.Network} :
-    ∀ {M : Choreo}, GBisim F D D_n Θ T M N →
-      ∃ M', ChoreoTauStar F D M M' ∧ NormalForm F D [] M' ∧
-        GBisim F D D_n Θ T M' N := by
-  suffices aux : ∀ a c (M : Choreo), lambdaCount M = a → commutePotential M = c →
-      GBisim F D D_n Θ T M N →
-      ∃ M', ChoreoTauStar F D M M' ∧ NormalForm F D [] M' ∧
-        GBisim F D D_n Θ T M' N from
-    by intro M hB; exact aux _ _ M rfl rfl hB
-  intro a
-  induction a using Nat.strong_induction_on with
-  | _ a iha =>
-  intro c
-  induction c using Nat.strong_induction_on with
-  | _ c ihc =>
-  intro M ha hc hB
-  by_cases hNF : NormalForm F D [] M
-  · exact ⟨M, .refl, hNF, hB⟩
-  simp only [NormalForm, not_forall, not_not] at hNF
-  obtain ⟨ctx, Δ, rfl, Δ', hRed⟩ := hNF
-  have hT₁ := Choreo.ChoreoRed.preservation_fill hWFF hWFD (by simp) ctx hB.official.1 hRed
-  have hB₂ : GBisim F D D_n Θ T (ctx.fill Δ') N :=
-    ⟨GOfficial.of_typed hWFF hWFD hT₁, GRel.norm hWFF hWFD hDn hWFFn hB.official.1 hB.rel hRed⟩
-  have hStep : Choreo.ChoreoStep F D [] (ctx.fill Δ) .tau (ctx.fill Δ') :=
-    .tau_norm default ctx Δ Δ' hRed
-  rcases norm_step_measure (Γ := []) hRed with hlt | ⟨heq, hlt⟩
-  · obtain ⟨M', hτ, hnf, hb⟩ := iha _ (by rw [← ha]; exact hlt) _ _ rfl rfl hB₂
-    exact ⟨M', .head hStep hτ, hnf, hb⟩
-  · obtain ⟨M', hτ, hnf, hb⟩ := ihc _ (by rw [← hc]; exact hlt) _
-      (by rw [heq, ha]) rfl hB₂
-    exact ⟨M', .head hStep hτ, hnf, hb⟩
+theorem NetNd.silentStar (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n) {𝒩 𝒩' : Network.Network}
+    (h : Network.NetTauStar (projCEffSigs 𝔽) 𝔻n 𝒩 𝒩') (hN : Bisim.NetNd 𝒩) : Bisim.NetNd 𝒩' := by
+  induction h with
+  | refl => exact hN
+  | tail _ hBC ih => exact ih.step (projDefs_ndH hDn) ⟨_, hBC⟩
 
--- ─── The halves ─────────────────────────────────────────────────────────────
+/-- **Weak bisimulation, completeness half** (Theorem 7, first direction). -/
+theorem weak_bisim_complete (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻) (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs 𝔽))
+    {Θ : Choreo.PCtx} {τ : Choreo.Ty} {M M' : Choreo.CExp} {𝒩 : Network.Network}
+    {μ : Observable}
+    (hR : BisimRel 𝔽 𝔻 𝔻n Θ τ M 𝒩) (hStep : Choreo.ChoreoStep 𝔽 𝔻 [] M μ M') :
+    (μ = .tau ∧ BisimRel 𝔽 𝔻 𝔻n Θ τ M' 𝒩) ∨
+      ∃ 𝒩₂ 𝒩'', Network.NetTauStar (projCEffSigs 𝔽) 𝔻n 𝒩 𝒩₂ ∧
+        Network.NetStep (projCEffSigs 𝔽) 𝔻n 𝒩₂ μ 𝒩'' ∧
+        BisimRel 𝔽 𝔻 𝔻n Θ τ M' 𝒩'' := by
+  have hO := hR.typedRel.typed
+  have hO' := (Choreo.ChoreoStep.preservation hWFF hWFD (by simp) M M' μ hO hStep)
+  -- the projections of `M` and of `M'`
+  obtain ⟨𝒩₁, hProj⟩ := hR.typedRel.rel.projection
+  obtain ⟨𝒩₁', hProj'⟩ := Projection.exists (M := M') (fun r =>
+    proj_step_preserves hWFF hWFD (by simp) hDn.2.1 hO hStep (hProj r))
+  have hRel := hR.typedRel.rel.toStar hProj
+  -- the projection theorem takes the step to `⟦M⟧`, the prophecy theorem to `𝒩`
+  rcases projection_completeness hWFF hWFD hDn hWFFn hO hStep hProj hProj' with
+    ⟨Ñ, hNS, hStar⟩ | ⟨hμ, -, hStar⟩
+  · obtain ⟨𝒩₂, 𝒩'', h1, h2, h3⟩ :=
+      Prophecy.completeness hWFF hWFD hDn hWFFn hO hProj hRel hNS
+    exact Or.inr ⟨𝒩₂, 𝒩'', h1, h2,
+      ⟨hO', ProjRel.pre h3 (ProjRel.pre hStar (ProjRel.ofProjection hProj'))⟩,
+      (NetNd.silentStar hDn h1 hR.nd).step (projDefs_ndH hDn) ⟨_, h2⟩⟩
+  · exact Or.inl ⟨hμ, ⟨hO', ProjRel.pre hRel (ProjRel.pre hStar (ProjRel.ofProjection hProj'))⟩, hR.nd⟩
 
-/-- **Completeness half with handlers**: a choreography step is matched by `→τ* →μ` on
-the network, or (τ) by nothing. -/
-theorem gbisim_complete (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {M M' : Choreo} {N : Network.Network}
-    {μ : Choreo.EvalLabel}
-    (hB : GBisim F D D_n Θ T M N) (hStep : Choreo.ChoreoStep F D [] M μ M') :
-    (μ = .tau ∧ GBisim F D D_n Θ T M' N) ∨
-      ∃ N₂ N'', Network.NetStepSilentStar (projCEffSigs F) D_n N N₂ ∧
-        Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N'' ∧
-        GBisim F D D_n Θ T M' N'' := by
-  obtain ⟨hOff, hrest⟩ := global_simulation hWFF hWFD hDn hWFFn hB.official hB.rel hStep
-  rcases hrest with ⟨N₂, N'', h1, h2, h3⟩ | ⟨hμ, h3⟩
-  · exact Or.inr ⟨N₂, N'', h1, h2, ⟨hOff, h3⟩⟩
-  · exact Or.inl ⟨hμ, ⟨hOff, h3⟩⟩
+/-- **Weak bisimulation, soundness half** (Theorem 7, second direction), with no
+premises: a network step is absorbed (silent) or matched by choreography τ steps and one
+choreography step with the same label. -/
+theorem weak_bisim_sound (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻) (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs 𝔽))
+    {Θ : Choreo.PCtx} {τ : Choreo.Ty} {M : Choreo.CExp} {𝒩 𝒩' : Network.Network}
+    {μ : Observable}
+    (hR : BisimRel 𝔽 𝔻 𝔻n Θ τ M 𝒩)
+    (hStep : Network.NetStep (projCEffSigs 𝔽) 𝔻n 𝒩 μ 𝒩') :
+    ∃ M₀, ChoreoTauStar 𝔽 𝔻 M M₀ ∧
+      ((μ = .tau ∧ BisimRel 𝔽 𝔻 𝔻n Θ τ M₀ 𝒩') ∨
+      ∃ M'' : Choreo.CExp,
+        Choreo.ChoreoStep 𝔽 𝔻 [] M₀ μ M'' ∧ BisimRel 𝔽 𝔻 𝔻n Θ τ M'' 𝒩') := by
+  obtain ⟨M₀, hτ, hNF, hB₀⟩ := TypedRel.normalize hWFF hWFD hDn hWFFn hR.typedRel
+  have hNd' : Bisim.NetNd 𝒩' := hR.nd.step (projDefs_ndH hDn) ⟨_, hStep⟩
+  have hO := hB₀.typed
+  obtain ⟨𝒩₁, hProj⟩ := hB₀.rel.projection
+  refine ⟨M₀, hτ, ?_⟩
+  -- the prophecy theorem takes the step to `⟦M₀⟧`, the projection theorem to `M₀`
+  rcases Prophecy.soundness hWFF hWFD hDn hWFFn hO hNF hProj (hB₀.rel.toStar hProj)
+      (fun r => (hR.nd r).offerNodup) hStep with
+    ⟨hμ, hStar⟩ | ⟨Ñ, hNS, hStar⟩
+  · exact Or.inl ⟨hμ, ⟨hO, ProjRel.pre hStar (ProjRel.ofProjection hProj)⟩, hNd'⟩
+  · obtain ⟨M'', hstep, hrel⟩ := projection_soundness hWFF hWFD hDn hWFFn hO hNF hProj hNS
+    exact Or.inr ⟨M'', hstep, ⟨(Choreo.ChoreoStep.preservation hWFF hWFD (by simp) _ _ _ hO hstep),
+      ProjRel.pre hStar hrel⟩, hNd'⟩
 
-/-- **Soundness half with handlers**: at a normal form, a network step is matched by a
-choreography step, or (silent) absorbed.  Side conditions as in `soundness`. -/
-theorem gbisim_sound (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N N' : Network.Network}
-    {μ : Network.NLabel}
-    (hB : GBisim F D D_n Θ T M N) (hNF : NormalForm F D [] M)
-    (hStep : Network.NetStep (projCEffSigs F) D_n N μ N')
-    (hTy : ∀ r, TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (N' r) (projTy T r) (projEffSet ∅ r))
-    (hNodup : ∀ r, Prophecy.OfferNodup (N r)) :
-    (μ = .silent ∧ GBisim F D D_n Θ T M N') ∨
-    ∃ (μc : Choreo.EvalLabel) (M' : Choreo), μc.toNLabel = μ ∧
-      Choreo.ChoreoStep F D [] M μc M' ∧ GBisim F D D_n Θ T M' N' := by
-  rcases g_soundness_rel hWFF hWFD hDn hWFFn hB.official hNF hB.rel hStep hTy hNodup with
-    ⟨rfl, hR⟩ | ⟨μc, M', hlbl, hstep, hR⟩
-  · exact Or.inl ⟨rfl, ⟨hB.official, hR⟩⟩
-  · exact Or.inr ⟨μc, M', hlbl, hstep,
-      ⟨GOfficial.of_typed hWFF hWFD
-        (Choreo.ChoreoStep.preservation hWFF hWFD (by simp) _ _ _ hB.official.1 hstep), hR⟩⟩
-
-/-- **Start**: the projection of a typed choreography is related to it. -/
-theorem gbisim_init (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : Choreo} {N : Network.Network}
-    (hT : TypedC F D Θ [] M T ∅) (hN : Projection F D M N) :
-    GBisim F D D_n Θ T M N := by
-  obtain ⟨hO, hR⟩ := GRel.init (D_n := D_n) hWFF hWFD hT hN
-  exact ⟨hO, hR⟩
-
-end GBisimH
+end Weak
 
 end Choreff

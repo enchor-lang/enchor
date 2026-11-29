@@ -5,13 +5,13 @@ import Choreff.Choreo.Syntax
 -- Two independent operations:
 --
 --  1. Term-variable substitution (de Bruijn):
---       shiftVal/shiftChoreo/shiftCHandler  c d t
---         — add d to every free index ≥ c in t
---       substVal/substChoreo/substCHandler  i v t
---         — replace index i with v in t; indices > i shift down by 1
+--       shiftVal/shiftCExp/shiftCHandler  c d τ
+--         — add d to every free index ≥ c in τ
+--       substVal/substCExp/substCHandler  i V τ
+--         — replace index i with V in τ; indices > i shift down by 1
 --
 --  2. Process-name substitution (pointwise, capture-free):
---       substPNamesVal/substPNamesChoreo/substPNamesCHandler  qs ps t
+--       substPNamesVal/substPNamesCExp/substPNamesCHandler  qs ps τ
 --         — replace each pname in qs with the corresponding entry in ps
 
 namespace Choreff.Choreo
@@ -27,102 +27,102 @@ def substPNamesEffect (qs ps : List PName) (e : Effect) : Effect :=
 def substPNamesEffSet (qs ps : List PName) (ē : EffSet) : EffSet :=
   ē.image (substPNamesEffect qs ps)
 
--- Note: arrow type also has a set of proxy processes (the p̄ in T →_p̄^ē T).
+-- Note: arrow type also has a set of proxy processes (the p̄ in τ →_p̄^ē τ).
 def substPNamesTy (qs ps : List PName) : Ty → Ty
-  | .arrow t1 pnames ē t2 =>
-      .arrow (substPNamesTy qs ps t1)
+  | .arrow τ₁ pnames ē τ₂ =>
+      .arrow (substPNamesTy qs ps τ₁)
              (pnames.image (substPName qs ps))
              (substPNamesEffSet qs ps ē)
-             (substPNamesTy qs ps t2)
-  | .baseat α p => .baseat α (substPName qs ps p)
+             (substPNamesTy qs ps τ₂)
+  | .boolAt p => .boolAt (substPName qs ps p)
 
 -- ─── Shifting ────────────────────────────────────────────────────────────────
 --
--- shiftVal c d v: add d to every free index ≥ c in v.
+-- shiftVal c d V: add d to every free index ≥ c in V.
 
 mutual
   def shiftVal (c d : Nat) : Val → Val
     | .var i       => .var (if i < c then i else i + d)
-    | .lam ty body => .lam ty (shiftChoreo (c + 1) d body)
+    | .lam τ body => .lam τ (shiftCExp (c + 1) d body)
     | .com p q     => .com p q
     | .const k p   => .const k p
 
-  def shiftChoreo (c d : Nat) : Choreo → Choreo
-    | .val v             => .val (shiftVal c d v)
-    | .app v m         => .app (shiftVal c d v) (shiftChoreo c d m)
-    | .letIn ty m1 m2    => .letIn ty (shiftChoreo c d m1) (shiftChoreo (c + 1) d m2)
-    | .ite p m1 m2 m3      => .ite p (shiftChoreo c d m1) (shiftChoreo c d m2) (shiftChoreo c d m3)
-    | .select p q l m    => .select p q l (shiftChoreo c d m)
-    | .handle body h     => .handle (shiftChoreo c d body) (shiftCHandler c d h)
-    | .raise e v         => .raise e (shiftVal c d v)
+  def shiftCExp (c d : Nat) : CExp → CExp
+    | .val V             => .val (shiftVal c d V)
+    | .app V M         => .app (shiftVal c d V) (shiftCExp c d M)
+    | .letIn τ M₁ M₂    => .letIn τ (shiftCExp c d M₁) (shiftCExp (c + 1) d M₂)
+    | .ite p M₁ M₂ M₃      => .ite p (shiftCExp c d M₁) (shiftCExp c d M₂) (shiftCExp c d M₃)
+    | .select p q l M    => .select p q l (shiftCExp c d M)
+    | .handle body H     => .handle (shiftCExp c d body) (shiftCHandler c d H)
+    | .raise e V         => .raise e (shiftVal c d V)
     | .call f ps         => .call f ps
 
   -- M_eff is under 2 extra binders; M_ret is under 1 extra binder.
   def shiftCHandler (c d : Nat) : CHandler → CHandler
     | .mk eff tx tk body_eff tr body_ret =>
-        .mk eff tx tk (shiftChoreo (c + 2) d body_eff) tr (shiftChoreo (c + 1) d body_ret)
+        .mk eff tx tk (shiftCExp (c + 2) d body_eff) tr (shiftCExp (c + 1) d body_ret)
 end
 
 -- ─── Shift-by-zero lemmas ─────────────────────────────────────────────────────
 
 mutual
 
-theorem shiftVal_zero : ∀ (c : Nat) (v : Val), shiftVal c 0 v = v
+theorem shiftVal_zero : ∀ (c : Nat) (V : Val), shiftVal c 0 V = V
   | c, .var i     => by simp [shiftVal]
-  | c, .lam t b   => by
-      show Val.lam t (shiftChoreo (c + 1) 0 b) = Val.lam t b
-      exact congrArg (Val.lam t) (shiftChoreo_zero (c + 1) b)
+  | c, .lam τ b   => by
+      show Val.lam τ (shiftCExp (c + 1) 0 b) = Val.lam τ b
+      exact congrArg (Val.lam τ) (shiftCExp_zero (c + 1) b)
   | _, .com _ _   => rfl
   | _, .const _ _ => rfl
 
-theorem shiftChoreo_zero : ∀ (c : Nat) (m : Choreo), shiftChoreo c 0 m = m
-  | c, .val v          => by
-      show Choreo.val (shiftVal c 0 v) = Choreo.val v
-      exact congrArg Choreo.val (shiftVal_zero c v)
-  | c, .app v m      => by simp [shiftChoreo, shiftVal_zero c v, shiftChoreo_zero c m]
-  | c, .letIn t m1 m2  => by
-      simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero (c + 1) m2]
-  | c, .ite p m1 m2 m3   => by
-      simp [shiftChoreo, shiftChoreo_zero c m1, shiftChoreo_zero c m2, shiftChoreo_zero c m3]
-  | c, .select _ _ _ m => by simp [shiftChoreo, shiftChoreo_zero c m]
-  | c, .handle body h  => by
-      simp [shiftChoreo, shiftChoreo_zero c body, shiftCHandler_zero c h]
-  | c, .raise _ v       => by simp [shiftChoreo, shiftVal_zero c v]
+theorem shiftCExp_zero : ∀ (c : Nat) (M : CExp), shiftCExp c 0 M = M
+  | c, .val V          => by
+      show CExp.val (shiftVal c 0 V) = CExp.val V
+      exact congrArg CExp.val (shiftVal_zero c V)
+  | c, .app V M      => by simp [shiftCExp, shiftVal_zero c V, shiftCExp_zero c M]
+  | c, .letIn τ M₁ M₂  => by
+      simp [shiftCExp, shiftCExp_zero c M₁, shiftCExp_zero (c + 1) M₂]
+  | c, .ite p M₁ M₂ M₃   => by
+      simp [shiftCExp, shiftCExp_zero c M₁, shiftCExp_zero c M₂, shiftCExp_zero c M₃]
+  | c, .select _ _ _ M => by simp [shiftCExp, shiftCExp_zero c M]
+  | c, .handle body H  => by
+      simp [shiftCExp, shiftCExp_zero c body, shiftCHandler_zero c H]
+  | c, .raise _ V       => by simp [shiftCExp, shiftVal_zero c V]
   | _, .call _ _       => rfl
 
-theorem shiftCHandler_zero : ∀ (c : Nat) (h : CHandler), shiftCHandler c 0 h = h
+theorem shiftCHandler_zero : ∀ (c : Nat) (H : CHandler), shiftCHandler c 0 H = H
   | c, .mk _ _ _ be _ br => by
-      simp [shiftCHandler, shiftChoreo_zero (c + 2) be, shiftChoreo_zero (c + 1) br]
+      simp [shiftCHandler, shiftCExp_zero (c + 2) be, shiftCExp_zero (c + 1) br]
 
 end
 
 -- ─── Term-variable substitution ──────────────────────────────────────────────
 --
--- substVal i v u: replace free index i in u with v.
+-- substVal i V u: replace free index i in u with V.
 
 mutual
-  def substVal (i : Nat) (v : Val) : Val → Val
+  def substVal (i : Nat) (V : Val) : Val → Val
     | .var j =>
-        if j == i then shiftVal 0 i v
+        if j == i then shiftVal 0 i V
         else if j < i then .var j
         else .var (j - 1)
-    | .lam ty body => .lam ty (substChoreo (i + 1) v body)
+    | .lam τ body => .lam τ (substCExp (i + 1) V body)
     | .com p q     => .com p q
     | .const k p   => .const k p
 
-  def substChoreo (i : Nat) (v : Val) : Choreo → Choreo
-    | .val u             => .val (substVal i v u)
-    | .app u m         => .app (substVal i v u) (substChoreo i v m)
-    | .letIn ty m1 m2    => .letIn ty (substChoreo i v m1) (substChoreo (i + 1) v m2)
-    | .ite p m1 m2 m3    => .ite p (substChoreo i v m1) (substChoreo i v m2) (substChoreo i v m3)
-    | .select p q l m    => .select p q l (substChoreo i v m)
-    | .handle    body h  => .handle (substChoreo i v body) (substCHandler i v h)
-    | .raise e u         => .raise e (substVal i v u)
+  def substCExp (i : Nat) (V : Val) : CExp → CExp
+    | .val u             => .val (substVal i V u)
+    | .app u M         => .app (substVal i V u) (substCExp i V M)
+    | .letIn τ M₁ M₂    => .letIn τ (substCExp i V M₁) (substCExp (i + 1) V M₂)
+    | .ite p M₁ M₂ M₃    => .ite p (substCExp i V M₁) (substCExp i V M₂) (substCExp i V M₃)
+    | .select p q l M    => .select p q l (substCExp i V M)
+    | .handle    body H  => .handle (substCExp i V body) (substCHandler i V H)
+    | .raise e u         => .raise e (substVal i V u)
     | .call f ps         => .call f ps
 
-  def substCHandler (i : Nat) (v : Val) : CHandler → CHandler
+  def substCHandler (i : Nat) (V : Val) : CHandler → CHandler
     | .mk eff tx tk body_eff tr body_ret =>
-        .mk eff tx tk (substChoreo (i + 2) v body_eff) tr (substChoreo (i + 1) v body_ret)
+        .mk eff tx tk (substCExp (i + 2) V body_eff) tr (substCExp (i + 1) V body_ret)
 end
 
 -- ─── Process-name substitution over terms ────────────────────────────────────
@@ -130,24 +130,24 @@ end
 mutual
   def substPNamesVal (qs ps : List PName) : Val → Val
     | .var i       => .var i
-    | .lam ty body => .lam (substPNamesTy qs ps ty) (substPNamesChoreo qs ps body)
+    | .lam τ body => .lam (substPNamesTy qs ps τ) (substPNamesCExp qs ps body)
     | .com p q     => .com (substPName qs ps p) (substPName qs ps q)
     | .const k p   => .const k (substPName qs ps p)
 
-  def substPNamesChoreo (qs ps : List PName) : Choreo → Choreo
-    | .val v             => .val (substPNamesVal qs ps v)
-    | .app v m         => .app (substPNamesVal qs ps v) (substPNamesChoreo qs ps m)
-    | .letIn ty m1 m2    => .letIn (substPNamesTy qs ps ty)
-                                   (substPNamesChoreo qs ps m1)
-                                   (substPNamesChoreo qs ps m2)
-    | .ite p m1 m2 m3    => .ite (substPName qs ps p) (substPNamesChoreo qs ps m1)
-                                  (substPNamesChoreo qs ps m2)
-                                  (substPNamesChoreo qs ps m3)
-    | .select p q l m    => .select (substPName qs ps p) (substPName qs ps q) l
-                                    (substPNamesChoreo qs ps m)
-    | .handle body h     => .handle (substPNamesChoreo qs ps body)
-                                    (substPNamesCHandler qs ps h)
-    | .raise e v         => .raise (substPNamesEffect qs ps e) (substPNamesVal qs ps v)
+  def substPNamesCExp (qs ps : List PName) : CExp → CExp
+    | .val V             => .val (substPNamesVal qs ps V)
+    | .app V M         => .app (substPNamesVal qs ps V) (substPNamesCExp qs ps M)
+    | .letIn τ M₁ M₂    => .letIn (substPNamesTy qs ps τ)
+                                   (substPNamesCExp qs ps M₁)
+                                   (substPNamesCExp qs ps M₂)
+    | .ite p M₁ M₂ M₃    => .ite (substPName qs ps p) (substPNamesCExp qs ps M₁)
+                                  (substPNamesCExp qs ps M₂)
+                                  (substPNamesCExp qs ps M₃)
+    | .select p q l M    => .select (substPName qs ps p) (substPName qs ps q) l
+                                    (substPNamesCExp qs ps M)
+    | .handle body H     => .handle (substPNamesCExp qs ps body)
+                                    (substPNamesCHandler qs ps H)
+    | .raise e V         => .raise (substPNamesEffect qs ps e) (substPNamesVal qs ps V)
     | .call f ps'        => .call f (ps'.map (substPName qs ps))
 
   def substPNamesCHandler (qs ps : List PName) : CHandler → CHandler
@@ -155,9 +155,9 @@ mutual
         .mk (substPNamesEffect qs ps eff)
             (substPNamesTy qs ps tx)
             (substPNamesTy qs ps tk)
-            (substPNamesChoreo qs ps body_eff)
+            (substPNamesCExp qs ps body_eff)
             (substPNamesTy qs ps tr)
-            (substPNamesChoreo qs ps body_ret)
+            (substPNamesCExp qs ps body_ret)
 end
 
 end Choreff.Choreo

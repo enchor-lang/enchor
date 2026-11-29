@@ -47,60 +47,60 @@ private lemma substPName_injOn (qs ps : List PName)
 -- Mirrors Choreo's TypedC.substPNames. Needed for ProcRed.pDef's
 -- preservation case.
 lemma TypedN.substPNames
-    (F : List EffSig) (D : List ProcDef)
-    (hWFF : WFEffSigs F) (hWFD : WFProcDefs F D)
-    (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ : Ty) (ē : EffSet)
+    (𝔽 : List EffSig) (𝔻 : List ProcDef)
+    (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
+    (Θ : PCtx) (Γ : TyCtx) (P : Exp) (τ : Ty) (ē : EffSet)
     (qs ps : List PName) (hLen : ps.length = qs.length) (hPsNodup : ps.Nodup)
     (hΘ : Θ ⊆ qs.toFinset)
-    (hP : TypedN F D Θ Γ P τ ē) :
-    TypedN F D (Θ.image (substPName qs ps)) (Γ.map (substPNamesTy qs ps))
-      (substPNamesProc qs ps P) (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē) := by
+    (hP : TypedN 𝔽 𝔻 Θ Γ P τ ē) :
+    TypedN 𝔽 𝔻 (Θ.image (substPName qs ps)) (Γ.map (substPNamesTy qs ps))
+      (substPNamesExp qs ps P) (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē) := by
   induction hP with
-  | bot Γ => simpa [substPNamesProc, substPNamesVal, substPNamesTy, substPNamesEffSet] using
-      TypedN.bot (F := F) (D := D) _ _
+  | bot Γ => simpa [substPNamesExp, substPNamesVal, substPNamesTy, substPNamesEffSet] using
+      TypedN.bot (𝔽 := 𝔽) (𝔻 := 𝔻) _ _
   | var Γ x t hLookup hPn =>
-      simp only [substPNamesProc, substPNamesVal]
-      refine TypedN.var (F := F) (D := D) _ _ x (substPNamesTy qs ps t) ?_ ?_
+      simp only [substPNamesExp, substPNamesVal]
+      refine TypedN.var (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ x (substPNamesTy qs ps t) ?_ ?_
       · simp [List.getElem?_map, hLookup]
       · rw [pnTy_substPNames]; exact Finset.image_subset_image hPn
   | const Γ c =>
-      simpa [substPNamesProc, substPNamesVal, substPNamesTy, substPNamesEffSet] using
-        TypedN.const (F := F) (D := D) _ _ c
+      simpa [substPNamesExp, substPNamesVal, substPNamesTy, substPNamesEffSet] using
+        TypedN.const (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ c
   | send Γ p τ hp hPn =>
-      simp only [substPNamesProc, substPNamesVal, substPNamesTy, substPNamesEffSet]
-      refine TypedN.send (F := F) (D := D) _ _ (substPName qs ps p) (substPNamesTy qs ps τ)
+      simp only [substPNamesExp, substPNamesVal, substPNamesTy, substPNamesEffSet]
+      refine TypedN.send (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ (substPName qs ps p) (substPNamesTy qs ps τ)
         (Finset.mem_image_of_mem _ hp) ?_
       rw [pnTy_substPNames]; exact Finset.image_subset_image hPn
   | recv Γ p τ hp hPn =>
-      simp only [substPNamesProc, substPNamesVal, substPNamesTy, substPNamesEffSet]
-      refine TypedN.recv (F := F) (D := D) _ _ (substPName qs ps p) (substPNamesTy qs ps τ)
+      simp only [substPNamesExp, substPNamesVal, substPNamesTy, substPNamesEffSet]
+      refine TypedN.recv (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ (substPName qs ps p) (substPNamesTy qs ps τ)
         (Finset.mem_image_of_mem _ hp) ?_
       rw [pnTy_substPNames]; exact Finset.image_subset_image hPn
   | abs Γ τ τ' ē body hBody hPn ihBody =>
-      simp only [substPNamesProc, substPNamesVal]
-      refine TypedN.abs (F := F) (D := D) _ _ _ _ _ _ ihBody ?_
+      simp only [substPNamesExp, substPNamesVal]
+      refine TypedN.abs (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ _ _ _ _ ihBody ?_
       rw [show Ty.arrow (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē)
             (substPNamesTy qs ps τ') = substPNamesTy qs ps (.arrow τ ē τ') from by
         simp [substPNamesTy]]
       rw [pnTy_substPNames]; exact Finset.image_subset_image hPn
   | app Γ P1 P2 τ τ' ē hP1 hP2 ih1 ih2 =>
-      simp only [substPNamesProc]
+      simp only [substPNamesExp]
       simp only [substPNamesTy] at ih1
-      exact TypedN.app (F := F) (D := D) _ _ _ _ _ _ _ ih1 ih2
+      exact TypedN.app (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ _ _ _ _ _ ih1 ih2
   | appBot Γ P1 P2 ē hP1 hP2 ih1 ih2 =>
-      simp only [substPNamesProc, substPNamesTy] at ih1 ih2 ⊢
-      exact TypedN.appBot (F := F) (D := D) _ _ _ _ _ ih1 ih2
+      simp only [substPNamesExp, substPNamesTy] at ih1 ih2 ⊢
+      exact TypedN.appBot (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ _ _ _ ih1 ih2
   | ite Γ P0 P1 P2 τ ē hP0 hP1 hP2 ih0 ih1 ih2 =>
-      simp only [substPNamesProc]
-      exact TypedN.ite (F := F) (D := D) _ _ _ _ _ _ _
+      simp only [substPNamesExp]
+      exact TypedN.ite (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ _ _ _ _ _
         (by simpa [substPNamesTy] using ih0) ih1 ih2
   | choose Γ p l P0 τ ē hp hP0 ih =>
-      simp only [substPNamesProc]
-      exact TypedN.choose (F := F) (D := D) _ _ (substPName qs ps p) l _ _ _
+      simp only [substPNamesExp]
+      exact TypedN.choose (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ (substPName qs ps p) l _ _ _
         (Finset.mem_image_of_mem _ hp) ih
   | offer Γ p branches τ ē hp hNe hBrs ihBrs =>
-      simp only [substPNamesProc]
-      refine TypedN.offer (F := F) (D := D) _ _ (substPName qs ps p)
+      simp only [substPNamesExp]
+      refine TypedN.offer (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ (substPName qs ps p)
         (substPNamesBrs qs ps branches) _ _ (Finset.mem_image_of_mem _ hp) ?_ ?_
       · cases branches with
         | nil => exact absurd rfl hNe
@@ -108,20 +108,13 @@ lemma TypedN.substPNames
       · intro l P0 hmem
         obtain ⟨P0', hmem', rfl⟩ := (substPNamesBrs_mem qs ps l P0 branches).mp hmem
         exact ihBrs l P0' hmem'
-  | mu Γ τk τ ē P hk hPn hB hP ihP =>
-      simp only [substPNamesProc]
-      refine TypedN.mu (F := F) (D := D) _ _ _ _ _ _ ?_ ?_ (hB.substPNames _ _) ihP
+  | fix Γ τk τ ē q brs hk hPn hP ihP =>
+      simp only [substPNamesExp]
+      refine TypedN.fix (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ _ _ _ _ _ ?_ ?_ ihP
       · rw [hk]; simp [substPNamesTy]
       · rw [pnTy_substPNames]; exact Finset.image_subset_image hPn
-  | fix Γ τ τ' ē body hBody hPn ihBody =>
-      simp only [substPNamesProc, substPNamesVal]
-      refine TypedN.fix (F := F) (D := D) _ _ _ _ _ _ ihBody ?_
-      rw [show Ty.arrow (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē)
-            (substPNamesTy qs ps τ') = substPNamesTy qs ps (.arrow τ ē τ') from by
-        simp [substPNamesTy]]
-      rw [pnTy_substPNames]; exact Finset.image_subset_image hPn
   | call Γ f ps' qs' τ' ē' body hDef hLen' hNodup' hInΘ =>
-      simp only [substPNamesProc]
+      simp only [substPNamesExp]
       have hWF := hWFD.2 _ hDef
       have hpnTy' : pnTy τ' ⊆ qs'.toFinset := hWF.2.2.1
       have hpnEff' : pnEffSet ē' ⊆ qs'.toFinset := hWF.2.2.2
@@ -137,17 +130,17 @@ lemma TypedN.substPNames
         intro p hp
         obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hp
         exact Finset.mem_image_of_mem _ (hInΘ p' hp')
-      have hCall := TypedN.call (F := F) (D := D) (Θ.image (substPName qs ps))
+      have hCall := TypedN.call (𝔽 := 𝔽) (𝔻 := 𝔻) (Θ.image (substPName qs ps))
         (Γ.map (substPNamesTy qs ps)) f (ps'.map (substPName qs ps)) qs' τ' ē' body hDef
         hLenMap hNodupMap hInMap
       rw [substPNamesTy_comm qs ps qs' ps' hLen' τ' hpnTy',
           substPNamesEffSet_comm qs ps qs' ps' hLen' ē' hpnEff']
       exact hCall
-  | handle Γ P0 h τ ē sig hSig hName hLen' hNodup' hEffTy hContTy hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
+  | handle Γ P0 H τ ē sig hSig hName hLen' hNodup' hEffTy hContTy hEffBody hRetBody hP0 ihEffBody ihRetBody ihP0 =>
       generalize hSigPs : sig.params = qs' at hLen' hEffTy hContTy
       have hSubΘ := TypedN.handle_params_subset hWFF hWFD hP0
       obtain ⟨_, hArgPn, hRetPn⟩ := hWFF.2 sig hSig
-      obtain ⟨eff, tx, tk, body_eff, tr, body_ret⟩ := h
+      obtain ⟨eff, tx, tk, body_eff, tr, body_ret⟩ := H
       simp only [Handler.eff, Handler.effVarTy, Handler.contVarTy, Handler.effBody,
                  Handler.retVarTy, Handler.retBody] at *
       have hSubQs' : ∀ p ∈ eff.params, p ∈ qs.toFinset :=
@@ -170,10 +163,10 @@ lemma TypedN.substPNames
         rw [hContTy]
         simp only [substPNamesTy]
         rw [substPNamesTy_comm qs ps qs' eff.params hLen' sig.retType (hSigPs ▸ hRetPn)]
-      exact TypedN.handle_qs (F := F) (D := D) _ _ qs' (substPNamesProc qs ps P0)
+      exact TypedN.handle_qs (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ qs' (substPNamesExp qs ps P0)
         (Handler.mk (substPNamesEffect qs ps eff) (substPNamesTy qs ps tx)
-          (substPNamesTy qs ps tk) (substPNamesProc qs ps body_eff) (substPNamesTy qs ps tr)
-          (substPNamesProc qs ps body_ret))
+          (substPNamesTy qs ps tk) (substPNamesExp qs ps body_eff) (substPNamesTy qs ps tr)
+          (substPNamesExp qs ps body_ret))
         (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē) sig
         hSig
         (by simp [substPNamesEffect, Handler.eff, hName])
@@ -208,16 +201,16 @@ lemma TypedN.substPNames
         substPNamesTy_comm qs ps sig.params eff.params hLen'.symm sig.retType hRetPn
       have hv' := ihv
       simp only [substPNamesEffSet, hT1'] at hv'
-      simp only [substPNamesProc, substPNamesEffSet, Finset.image_insert, hT2']
-      exact TypedN.raise (F := F) (D := D) _ _ sig (substPNamesEffect qs ps eff)
-        (substPNamesProc qs ps v) _ hSig
+      simp only [substPNamesExp, substPNamesEffSet, Finset.image_insert, hT2']
+      exact TypedN.raise (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ sig (substPNamesEffect qs ps eff)
+        (substPNamesExp qs ps v) _ hSig
         (by simp [substPNamesEffect, hName])
         (by simp [substPNamesEffect, hLen'])
         (by simpa [substPNamesEffect] using hNodup'')
         (by simpa [substPNamesEffect] using hPsΘ')
         (by simpa [substPNamesEffect] using hv')
   | sub Γ P0 τ1 τ2 ē1 ē2 hInner hTySub hEffSub ih =>
-      exact TypedN.sub (F := F) (D := D) _ _ _ _ _ _ _ ih
+      exact TypedN.sub (𝔽 := 𝔽) (𝔻 := 𝔻) _ _ _ _ _ _ _ ih
         (TySub.substPNames qs ps hTySub) (EffSet.Sub.substPNames qs ps hEffSub)
 
 end Choreff.Network

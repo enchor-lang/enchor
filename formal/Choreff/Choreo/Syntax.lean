@@ -1,77 +1,81 @@
 import Choreff.Common
 
--- Choreography language syntax (de Bruijn indices for term variables).
+-- Choreography language syntax (Figure 4).  Term variables are de Bruijn indices, so a
+-- binder carries only its type: the paper's `λx:τ. M` is `λ τ. M`, with `x` index 0.
 --
---   Choreo  M ::= V | M M | let T = M in M | if M then M else M
---               | select_{p,q} l M | f(p̄)
---               | handle M with H | raise_e V
---   Value   V ::= #i | λ T. M | com_{p,q} | c@p
---   Handler H ::= { e ↦ λ(T, T). M_eff, return ↦ λ T. M }
---   Type    T ::= T →_p̄^ē T | α@p
---   Effect  e ::= F(p̄)
+--   Expression             M ::= V | V M | let τ = M in M | if M then M else M
+--                              | select_{p,q} l M | f(p̄) | handle M with H | raise_e V
+--   Value                  V ::= #i | λ τ. M | com_{p,q} | c@p
+--   Constant               c ::= true | false
+--   Handler                H ::= { e ↦ λ(τ, τ). M, return ↦ λ τ. M }
+--   Type                   τ ::= τ →_p̄^ē τ | Bool@p
+--   Effect                 e ::= F(p̄)
+--   Procedure definitions  𝔻 ::= { f_i(p̄) : τ_i | ē_i = M_i }
+--   Effect signatures      𝔽 ::= { F_i(p̄) : τ_i → τ_i' }
+--
+-- Unlike the paper, `if` carries the process that owns its condition (`ite p`).
 
 namespace Choreff.Choreo
 
 -- ─── Types ────────────────────────────────────────────────────────────────────
 
 inductive Ty : Type where
-  | arrow  : Ty → Finset PName → EffSet → Ty → Ty  -- T →_p̄^ē T (participants p̄ a set)
-  | baseat : BaseTy → PName → Ty                       -- α@p
+  | arrow  : Ty → Finset PName → EffSet → Ty → Ty  -- τ →_p̄^ē τ (participants p̄ a set)
+  | boolAt : PName → Ty                                -- Bool@p
 
 -- ─── Terms (mutually recursive) ──────────────────────────────────────────────
 
--- `Choreo.Choreo`: the term type is named after its language.
-set_option linter.dupNamespace false in
 mutual
   inductive Val : Type where
     | var   : Nat → Val                    -- de Bruijn index #i
-    | lam   : Ty → Choreo → Val            -- λ T. M  (binds index 0)
+    | lam   : Ty → CExp → Val              -- λ τ. M  (binds index 0)
     | com   : PName → PName → Val          -- com_{p,q}
-    | const : Const → PName → Val          -- c@p
+    | const : Bool → PName → Val           -- c@p
 
-  @[nolint dupNamespace] inductive Choreo : Type where
-    | val    : Val → Choreo
-    | app    : Val → Choreo → Choreo
-    | letIn  : Ty → Choreo → Choreo → Choreo   -- let T = M in M  (binds index 0 in second M)
-    | ite    : PName → Choreo → Choreo → Choreo → Choreo -- if p.M then M else M
-    | select : PName → PName → BrLabel → Choreo → Choreo
-    | handle : Choreo → CHandler → Choreo
-    | raise  : Effect → Val → Choreo
-    | call   : ProcName → List PName → Choreo
+  /-- A choreographic expression `M`. -/
+  inductive CExp : Type where
+    | val    : Val → CExp
+    | app    : Val → CExp → CExp
+    | letIn  : Ty → CExp → CExp → CExp   -- let τ = M in M  (binds index 0 in second M)
+    | ite    : PName → CExp → CExp → CExp → CExp -- if p.M then M else M
+    | select : PName → PName → BrLabel → CExp → CExp
+    | handle : CExp → CHandler → CExp
+    | raise  : Effect → Val → CExp
+    | call   : ProcName → List PName → CExp
 
-  -- H = { F(p̄) ↦ λ(T_x, T_k). M_eff, return ↦ λ T_r. M_ret }
+  -- H = { e ↦ λ(τ_x, τ_k). M_eff, return ↦ λ τ_r. M_ret }
   -- In M_eff: index 0 = k (continuation), index 1 = x (effect arg)
   -- In M_ret: index 0 = x (return value)
   inductive CHandler : Type where
-    | mk : Effect   -- F(p̄)
-         → Ty       -- T_x: type of effect argument x
-         → Ty       -- T_k: type of continuation k
-         → Choreo   -- M_eff: effect branch (under 2 binders)
-         → Ty       -- T_r: type of return value
-         → Choreo   -- M_ret: return branch (under 1 binder)
+    | mk : Effect   -- e
+         → Ty       -- τ_x: type of effect argument x
+         → Ty       -- τ_k: type of continuation k
+         → CExp     -- M_eff: effect branch (under 2 binders)
+         → Ty       -- τ_r: type of return value
+         → CExp     -- M_ret: return branch (under 1 binder)
          → CHandler
 end
 
 namespace CHandler
   def eff       : CHandler → Effect  | mk e _ _ _ _ _ => e
-  def effVarTy  : CHandler → Ty      | mk _ t _ _ _ _ => t
-  def contVarTy : CHandler → Ty      | mk _ _ t _ _ _ => t
-  def effBody   : CHandler → Choreo  | mk _ _ _ b _ _ => b
-  def retVarTy  : CHandler → Ty      | mk _ _ _ _ t _ => t
-  def retBody   : CHandler → Choreo  | mk _ _ _ _ _ b => b
+  def effVarTy  : CHandler → Ty      | mk _ τ _ _ _ _ => τ
+  def contVarTy : CHandler → Ty      | mk _ _ τ _ _ _ => τ
+  def effBody   : CHandler → CExp    | mk _ _ _ b _ _ => b
+  def retVarTy  : CHandler → Ty      | mk _ _ _ _ τ _ => τ
+  def retBody   : CHandler → CExp  | mk _ _ _ _ _ b => b
 end CHandler
 
 -- ─── Global environments ─────────────────────────────────────────────────────
 
--- Procedure definition: f(q̄) : T | ē = M
+-- Procedure definition: f(q̄) : τ | ē = M
 structure CProcDef where
   name   : ProcName
   params : List PName
   ty     : Ty
   effs   : EffSet
-  body   : Choreo
+  body   : CExp
 
--- Effect signature entry: F(q̄) : T₁ → T₂
+-- Effect signature: F(q̄) : τ₁ → τ₂
 structure CEffSig where
   name     : EffName
   params   : List PName

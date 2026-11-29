@@ -1,40 +1,41 @@
 import Choreff.Network.Subst
 
--- Network language operational semantics.
+-- Network language operational semantics (Figure 9).
 --
--- Frames        ℱ ::= • P | v • | if • then P else P | handle_p̄ • with h | raise e •
--- Eval contexts ℰ ::= • | ℱ[ℰ]
--- Labels        l ::= send_p c | recv_p c | ⊕_p l | &_p l | τ
+--   Frame               ℱ ::= • P | V • | if • then P else P | handle • with H | raise_e •
+--   Evaluation context  ℰ ::= • | ℱ[ℰ]
+--   Action              a ::= ε | send_p c | recv_p c | ⊕_p l | &_p l
+--   Observable          μ ::= τ | com_{p,q} | select_{p,q} l
 --
--- Single-process notions of reduction:  P --l--> P'
--- Network evaluation:                   𝒩 --L--> 𝒩'
+-- Notion of reduction  P →^a P'  (`ProcRed`, and `ProcStep` under an ℰ) and evaluation
+-- strategy  𝒩 →^μ 𝒩'  (`NetStep`).
 
 namespace Choreff.Network
 
 -- ─── Evaluation contexts ─────────────────────────────────────────────────────
 
 inductive Frame : Type where
-  | appL   : Proc → Frame                      -- (•) P
-  | appR   : Val  → Frame                      -- v (•)
-  | ite    : Proc → Proc → Frame               -- if (•) then P else P
-  | handle : Handler → Frame                   -- handle_p̄ (•) with h
+  | appL   : Exp → Frame                       -- (•) P
+  | appR   : Val  → Frame                      -- V (•)
+  | ite    : Exp → Exp → Frame                 -- if (•) then P else P
+  | handle : Handler → Frame                   -- handle (•) with H
   | raise  : Effect → Frame                    -- raise e (•)
 
-def Frame.fill : Frame → Proc → Proc
+def Frame.fill : Frame → Exp → Exp
   | .appL p2,     hole => .app hole p2
   | .appR v,      hole => .app (.val v) hole
   | .ite pt pe,   hole => .ite hole pt pe
-  | .handle h,    hole => .handle hole h
+  | .handle H,    hole => .handle hole H
   | .raise e,     hole => .raise e hole
 
 abbrev EvalCtx := List Frame
 
-def EvalCtx.fill (ctx : EvalCtx) (p : Proc) : Proc :=
-  ctx.foldl (fun inner f => f.fill inner) p
+def EvalCtx.fill (ℰ : EvalCtx) (p : Exp) : Exp :=
+  ℰ.foldl (fun inner ℱ => ℱ.fill inner) p
 
 def EvalCtx.boundHandlers : EvalCtx → EffSet
   | []                     => ∅
-  | .handle h :: rest      => insert h.eff (EvalCtx.boundHandlers rest)
+  | .handle H :: rest      => insert H.eff (EvalCtx.boundHandlers rest)
   | _ :: rest              => EvalCtx.boundHandlers rest
 
 -- ─── Shifting for evaluation contexts ────────────────────────────────────────
@@ -42,158 +43,162 @@ def EvalCtx.boundHandlers : EvalCtx → EffSet
 -- the frame contents must be lifted by 1 to account for the continuation λ.
 
 def shiftFrame (c d : Nat) : Frame → Frame
-  | .appL p2      => .appL (shiftProc c d p2)
+  | .appL p2      => .appL (shiftExp c d p2)
   | .appR v       => .appR (shiftVal  c d v)
-  | .ite pt pe    => .ite  (shiftProc c d pt) (shiftProc c d pe)
-  | .handle h     => .handle (shiftHandler c d h)
+  | .ite pt pe    => .ite  (shiftExp c d pt) (shiftExp c d pe)
+  | .handle H     => .handle (shiftHandler c d H)
   | .raise e      => .raise e
 
-def shiftEvalCtx (c d : Nat) (ctx : EvalCtx) : EvalCtx :=
-  ctx.map (shiftFrame c d)
+def shiftEvalCtx (c d : Nat) (ℰ : EvalCtx) : EvalCtx :=
+  ℰ.map (shiftFrame c d)
 
--- ─── Labels ──────────────────────────────────────────────────────────────────
+-- ─── Actions ──────────────────────────────────────────────────────────────────
 
-inductive PLabel : Type where
-  | sendL   : PName → Const   → PLabel
-  | recvL   : PName → Const   → PLabel
-  | selectL : PName → BrLabel → PLabel
-  | offerL  : PName → BrLabel → PLabel
-  | silent  : PLabel
+/-- A network action `a` (the paper's §4.1): what a single process does in one reduction.
+One-sided: `send_p c` alone is not yet a communication; `NetStep` pairs actions into an
+`Observable`. -/
+inductive Action : Type where
+  | send   : PName → Bool → Action       -- send_p c
+  | recv   : PName → Bool → Action       -- recv_p c
+  | select : PName → BrLabel → Action    -- ⊕_p l
+  | offer  : PName → BrLabel → Action    -- &_p l
+  | ε    : Action                      -- ε, a local step
 
 -- ─── Single-process reduction ─────────────────────────────────────────────────
 --
--- Takes F (effect signatures) as well as D: the (p-handle) rule needs to look
--- up the raised effect's signature in F to compute the continuation's
+-- Takes 𝔽 (effect signatures) as well as 𝔻: the (p-handle) rule needs to look
+-- up the raised effect's signature in 𝔽 to compute the continuation's
 -- parameter type, mirroring Choreff.Choreo.ChoreoRed's analogous `handle` rule.
 
-inductive ProcRed (F : List EffSig) (D : List ProcDef) : Proc → PLabel → Proc → Prop where
+inductive ProcRed (𝔽 : List EffSig) (𝔻 : List ProcDef) : Exp → Action → Exp → Prop where
 
-  | send (p : PName) (c : Const) :
-      ProcRed F D
+  -- (send)   send_p c  →^{send_p c}  ⊥
+  | send (p : PName) (c : Bool) :
+      ProcRed 𝔽 𝔻
         (.app (.val (.send p)) (.val (.const c)))
-        (.sendL p c)
+        (.send p c)
         (.val .bot)
 
-  | recv (p : PName) (c : Const) :
-      ProcRed F D
+  -- (receive)   recv_p ⊥  →^{recv_p c}  c
+  | recv (p : PName) (c : Bool) :
+      ProcRed 𝔽 𝔻
         (.app (.val (.recv p)) (.val .bot))
-        (.recvL p c)
+        (.recv p c)
         (.val (.const c))
 
-  | choice (p : PName) (l : BrLabel) (body : Proc) :
-      ProcRed F D (.select p l body) (.selectL p l) body
+  -- (choice)   ⊕_p l P  →^{⊕_p l}  P
+  | choice (p : PName) (l : BrLabel) (body : Exp) :
+      ProcRed 𝔽 𝔻 (.select p l body) (.select p l) body
 
-  | offer (p : PName) (l : BrLabel) (branches : List (BrLabel × Proc)) (body : Proc) :
+  -- (offer)   &_p {l₁:P₁, …, lₙ:Pₙ}  →^{&_p lᵢ}  Pᵢ
+  | offer (p : PName) (l : BrLabel) (branches : List (BrLabel × Exp)) (body : Exp) :
       (l, body) ∈ branches →
-      ProcRed F D (.offer p branches) (.offerL p l) body
+      ProcRed 𝔽 𝔻 (.offer p branches) (.offer p l) body
 
-  -- (mu-offer)   μk:τ. &_p{l : B, …}  ↦^{&_p l}  B[0 := λ_:⊥. μk:τ. &_p{…}]
-  --   The recursive offer unfolds only together with the offer (branch `handler-muoffer`).
-  | muOffer (t : Ty) (p : PName) (l : BrLabel) (branches : List (BrLabel × Proc)) (body : Proc) :
+  -- (fix-offer)   fix f:τ. &_p {l₁:P₁, …, lₙ:Pₙ}  →^{&_p lᵢ}  Pᵢ[f := λ_:⊥. fix f:τ. &_p {…}]
+  --   The recursive offer unfolds only together with the offer.
+  | fixOffer (t : Ty) (p : PName) (l : BrLabel) (branches : List (BrLabel × Exp)) (body : Exp) :
       (l, body) ∈ branches →
-      ProcRed F D (.mu t (.offer p branches)) (.offerL p l)
-        (substProc 0 (.lam .bot (shiftProc 0 1 (.mu t (.offer p branches)))) body)
+      ProcRed 𝔽 𝔻 (.fix t p branches) (.offer p l)
+        (substExp 0 (.lam .bot (shiftExp 0 1 (.fix t p branches))) body)
 
-  -- (β)   (λ τ. P) v  ↦  P[0 := v]
-  | pApp (ty : Ty) (body : Proc) (v : Val) :
-      ProcRed F D
+  -- (p-app)   (λ τ. P) v  →^ε  P[0 := v]
+  | pApp (ty : Ty) (body : Exp) (v : Val) :
+      ProcRed 𝔽 𝔻
         (.app (.val (.lam ty body)) (.val v))
-        .silent
-        (substProc 0 v body)
+        .ε
+        (substExp 0 v body)
 
-  | pIfTrue (pt pe : Proc) :
-      ProcRed F D (.ite (.val (.const (.bool true)))  pt pe) .silent pt
+  -- (p-if)   if c then P_true else P_false  →^ε  P_c
+  | pIfTrue (pt pe : Exp) :
+      ProcRed 𝔽 𝔻 (.ite (.val (.const true))  pt pe) .ε pt
 
-  | pIfFalse (pt pe : Proc) :
-      ProcRed F D (.ite (.val (.const (.bool false))) pt pe) .silent pe
+  | pIfFalse (pt pe : Exp) :
+      ProcRed 𝔽 𝔻 (.ite (.val (.const false)) pt pe) .ε pe
 
+  -- (bottom)   ⊥ ⊥  →^ε  ⊥
   | pBot :
-      ProcRed F D (.app (.val .bot) (.val .bot)) .silent (.val .bot)
+      ProcRed 𝔽 𝔻 (.app (.val .bot) (.val .bot)) .ε (.val .bot)
 
-  -- (fix)   (μ f. λ x:τ. P) v  ↦  P[0 := v][1 := μ f. λ x:τ. P]
-  --   idx 0 in P = x (arg), idx 1 in P = f (self)
-  --   Substitute self first (closing idx 1), then arg (closing idx 0).
-  | pFix (tf : Ty) (ty : Ty) (body : Proc) (v : Val) :
-      ProcRed F D
-        (.app (.val (.fix tf ty body)) (.val v))
-        .silent
-        (substProc 0 v (substProc 1 (.fix tf ty body) body))
-
-  -- (def)   f(p̄)  ↦  P[q̄ := p̄]
-  | pDef (f : ProcName) (ps qs : List PName) (ty : Ty) (ē : EffSet) (body : Proc) :
-      ⟨f, qs, ty, ē, body⟩ ∈ D →
+  -- (p-def)   (f(q̄) : τ | ē = P) ∈ 𝔻  ⟹  f(p̄)  →^ε  P[q̄ := p̄]
+  | pDef (f : ProcName) (ps qs : List PName) (ty : Ty) (ē : EffSet) (body : Exp) :
+      ⟨f, qs, ty, ē, body⟩ ∈ 𝔻 →
       ps.length = qs.length →
-      ProcRed F D (.call f ps) .silent (substPNamesProc qs ps body)
+      ProcRed 𝔽 𝔻 (.call f ps) .ε (substPNamesExp qs ps body)
 
-  -- (p-handle)   mirrors Choreo's ChoreoRed.handle exactly (see
-  --   Choreo/Semantics.lean); substitute x (idx 1) first, then k (idx 0), so
-  --   the continuation's own ambient context is exactly Γ (no leftover
-  --   h.effVarTy binder), matching a single shift-by-1 of ctx/h below.
+  -- (p-handle)   (F(q̄) : τ₁ → τ₂) ∈ 𝔽   F(p̄) ∉ bh(ℰ)   (F(p̄) ↦ λ(x:τ, k:τ_k). P₁) ∈ H_{F(p̄)}
+  --              ⟹  handle ℰ[raise_{F(p̄)} v] with H_{F(p̄)}
+  --                   →^ε  P₁[x := v, k := λz:τ₂[q̄ := p̄]. handle ℰ[z] with H_{F(p̄)}]
   --
-  --   handle_p̄ ℰ[raise_{F(p̄)} v] with h
-  --     ↦  h.effBody[1 := v][0 := cont]
-  --   where cont = λ (sig.retType[sig.params := h.eff.params]).
-  --                  handle_p̄ (shiftEvalCtx ℰ)[#0] with (shiftHandler h)
-  --   In h.effBody: index 0 = k, index 1 = x.
-  --   (sig is the signature of the raised effect h.eff, looked up in F; the
-  --   continuation's parameter type is the *return* type of that effect
-  --   instantiated at h.eff's actual process-name arguments — NOT h.contVarTy
-  --   itself, which is the type of the continuation as a whole, an arrow type.
-  --   h itself must be shifted too, since it is reused one binder (cont's own
-  --   parameter) deeper than where it originally sat.)
-  | pHandle (ctx : EvalCtx) (h : Handler) (v : Val) (sig : EffSig) :
-      h.eff ∉ ctx.boundHandlers →
-      sig ∈ F →
-      sig.name = h.eff.name →
-      ProcRed F D
-        (.handle (ctx.fill (.raise h.eff (.val v))) h)
-        .silent
-        (substProc 0
-          (Val.lam (substPNamesTy sig.params h.eff.params sig.retType)
-            (.handle ((shiftEvalCtx 0 1 ctx).fill (.val (.var 0))) (shiftHandler 0 1 h)))
-          (substProc 1 v h.effBody))
+  --   As in `Choreo.ChoreoRed.handle`, but with no steppability condition.  In P₁ index 0
+  --   is k and 1 is x; x is substituted first, so the continuation lives in the ambient
+  --   context and ℰ and H are shifted by one, past the continuation's own parameter z.
+  --   The parameter's type is the effect's return type τ₂[q̄ := p̄], not h's τ_k (the
+  --   continuation's whole arrow type).
+  | pHandle (ℰ : EvalCtx) (H : Handler) (v : Val) (sig : EffSig) :
+      H.eff ∉ ℰ.boundHandlers →
+      sig ∈ 𝔽 →
+      sig.name = H.eff.name →
+      ProcRed 𝔽 𝔻
+        (.handle (ℰ.fill (.raise H.eff (.val v))) H)
+        .ε
+        (substExp 0
+          (Val.lam (substPNamesTy sig.params H.eff.params sig.retType)
+            (.handle ((shiftEvalCtx 0 1 ℰ).fill (.val (.var 0))) (shiftHandler 0 1 H)))
+          (substExp 1 v H.effBody))
 
-  -- (p-return)   handle_p̄ v with h  ↦  h.retBody[0 := v]
-  | pReturn (h : Handler) (v : Val) :
-      ProcRed F D (.handle (.val v) h) .silent (substProc 0 v h.retBody)
+  -- (p-return)   (return ↦ λy:τ'. P₂) ∈ H_{F(p̄)}  ⟹  handle v with H_{F(p̄)}  →^ε  P₂[y := v]
+  | pReturn (H : Handler) (v : Val) :
+      ProcRed 𝔽 𝔻 (.handle (.val v) H) .ε (substExp 0 v H.retBody)
 
-inductive ProcStep (F : List EffSig) (D: List ProcDef) : Proc → PLabel →  Proc → Prop where
-  | step (P P' : Proc) (ctx : EvalCtx) (l : PLabel) (hRed : ProcRed F D P l P') :
-      ProcStep F D (ctx.fill P) l (ctx.fill P')
+inductive ProcStep (𝔽 : List EffSig) (𝔻: List ProcDef) : Exp → Action →  Exp → Prop where
+  | step (P P' : Exp) (ℰ : EvalCtx) (a : Action) (hRed : ProcRed 𝔽 𝔻 P a P') :
+      ProcStep 𝔽 𝔻 (ℰ.fill P) a (ℰ.fill P')
 
--- ─── Network-level labels and evaluation ─────────────────────────────────────
+-- ─── Evaluation strategy ─────────────────────────────────────────────────────
 
-inductive NLabel : Type where
-  | silent : NLabel
-  | com    : PName → PName → NLabel
-  | sel    : PName → PName → BrLabel → NLabel
+/-- A silent process step: one step with the empty action `ε`. -/
+abbrev ProcEpsStep (𝔽 : List EffSig) (𝔻 : List ProcDef) (P P' : Exp) : Prop :=
+  ProcStep 𝔽 𝔻 P .ε P'
 
-inductive NetStep (F : List EffSig) (D : List ProcDef) : Network → NLabel → Network → Prop where
+/-- Zero or more silent process steps. -/
+abbrev ProcEpsStar (𝔽 : List EffSig) (𝔻 : List ProcDef) : Exp → Exp → Prop :=
+  Relation.ReflTransGen (ProcEpsStep 𝔽 𝔻)
 
-  | tau (p : PName) (ctx : EvalCtx) (P P' : Proc) (N : Network) :
-      N p = ctx.fill P →
-      ProcRed F D P .silent P' →
-      NetStep F D N .silent (Function.update N p (ctx.fill P'))
+inductive NetStep (𝔽 : List EffSig) (𝔻 : List ProcDef) : Network → Observable → Network → Prop where
 
-  | com (p q : PName) (ctx1 ctx2 : EvalCtx) (P1 P1' P2 P2' : Proc) (N : Network) (c : Const) :
-      N p = ctx1.fill P1 →
-      N q = ctx2.fill P2 →
-      ProcRed F D P1 (.sendL q c) P1' →
-      ProcRed F D P2 (.recvL p c) P2' →
-      NetStep F D N (.com p q)
-        (Function.update (Function.update N p (ctx1.fill P1')) q (ctx2.fill P2'))
+  -- [p-tau]   P →^ε P'  ⟹  p[ℰ[P]] | 𝒩  →^τ  p[ℰ[P']] | 𝒩
+  | tau (p : PName) (ℰ : EvalCtx) (P P' : Exp) (𝒩 : Network) :
+      𝒩 p = ℰ.fill P →
+      ProcRed 𝔽 𝔻 P .ε P' →
+      NetStep 𝔽 𝔻 𝒩 .tau (Function.update 𝒩 p (ℰ.fill P'))
 
-  | select (p q : PName) (ctx1 ctx2 : EvalCtx) (P1 P1' P2 P2' : Proc) (N : Network) (l : BrLabel) :
-      N p = ctx1.fill P1 →
-      N q = ctx2.fill P2 →
-      ProcRed F D P1 (.selectL q l) P1' →
-      ProcRed F D P2 (.offerL  p l) P2' →
-      NetStep F D N (.sel p q l)
-        (Function.update (Function.update N p (ctx1.fill P1')) q (ctx2.fill P2'))
+  -- [p-com]   P₁ →^{send_q c} P₁'   P₂ →^{recv_p c} P₂'
+  --           ⟹  p[ℰ[P₁]] | q[ℰ'[P₂]] | 𝒩  →^{com_{p,q}}  p[ℰ[P₁']] | q[ℰ'[P₂']] | 𝒩
+  | com (p q : PName) (ℰ₁ ℰ₂ : EvalCtx) (P1 P1' P2 P2' : Exp) (𝒩 : Network) (c : Bool) :
+      𝒩 p = ℰ₁.fill P1 →
+      𝒩 q = ℰ₂.fill P2 →
+      ProcRed 𝔽 𝔻 P1 (.send q c) P1' →
+      ProcRed 𝔽 𝔻 P2 (.recv p c) P2' →
+      NetStep 𝔽 𝔻 𝒩 (.com p q)
+        (Function.update (Function.update 𝒩 p (ℰ₁.fill P1')) q (ℰ₂.fill P2'))
 
-inductive NetStepSilentStar (F : List EffSig) (D : List ProcDef) : Network → Network → Prop where
-  | refl (N : Network) : NetStepSilentStar F D N N
-  | step (N1 N2 N3 : Network) :
-      NetStep F D N1 .silent N2 → NetStepSilentStar F D N2 N3 → NetStepSilentStar F D N1 N3
+  -- [p-select]   P₁ →^{⊕_q l} P₁'   P₂ →^{&_p l} P₂'
+  --              ⟹  p[ℰ[P₁]] | q[ℰ'[P₂]] | 𝒩  →^{select_{p,q} l}  p[ℰ[P₁']] | q[ℰ'[P₂']] | 𝒩
+  | select (p q : PName) (ℰ₁ ℰ₂ : EvalCtx) (P1 P1' P2 P2' : Exp) (𝒩 : Network) (l : BrLabel) :
+      𝒩 p = ℰ₁.fill P1 →
+      𝒩 q = ℰ₂.fill P2 →
+      ProcRed 𝔽 𝔻 P1 (.select q l) P1' →
+      ProcRed 𝔽 𝔻 P2 (.offer  p l) P2' →
+      NetStep 𝔽 𝔻 𝒩 (.select p q l)
+        (Function.update (Function.update 𝒩 p (ℰ₁.fill P1')) q (ℰ₂.fill P2'))
+
+/-- A silent network step. -/
+abbrev NetTauStep (𝔽 : List EffSig) (𝔻 : List ProcDef) (𝒩 𝒩' : Network) : Prop :=
+  NetStep 𝔽 𝔻 𝒩 .tau 𝒩'
+
+/-- Zero or more silent network steps. -/
+abbrev NetTauStar (𝔽 : List EffSig) (𝔻 : List ProcDef) : Network → Network → Prop :=
+  Relation.ReflTransGen (NetTauStep 𝔽 𝔻)
 
 end Choreff.Network

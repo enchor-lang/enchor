@@ -8,8 +8,8 @@ import Choreff.Projection.EvalCtx
 -/
 
 namespace Choreff
-open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedC PCtx Steppable)
-open Network  (ProcRed PLabel Proc)
+open Choreo (pnTy pnCExp pnCHandler pnVal AnsCtx Frame EvalCtx TypedC PCtx Steppable)
+open Network  (ProcRed Action Exp)
 
 -- Membership in pnTy of an arrow is equivalent to the if-condition inside projTy.
 private lemma pnTy_arrow_iff {r : PName} {t1 : Choreo.Ty} {ps : Finset PName}
@@ -46,15 +46,15 @@ lemma projEffSet_sub (Θ : PCtx) (r : PName) {ē1 ē2 : EffSet}
 -- to discharge the same Nodup caveat (see `EffSetNodup`) at every nested
 -- effect set `projTy_tySub` recurses through, not just the top one.
 -- private def TyEffNodup : Choreo.Ty → Prop
---   | .baseat _ _      => True
+--   | .boolAt _      => True
 --   | .arrow t1 _ ē t2 => EffSetNodup ē ∧ TyEffNodup t1 ∧ TyEffNodup t2
 
 lemma projTy_tySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
     Choreo.TySub Θ t t' → Choreo.TyEffNodup t → Choreo.TyEffNodup t' →
     Network.TySub (Θ \ {r}) (projTy t r) (projTy t' r)
-  | _, _, .baseat α p hp, _, _ => by
+  | _, _, .boolAt p hp, _, _ => by
       by_cases h : r = p
-      · subst h; simp only [projTy, beq_self_eq_true, ↓reduceIte]; exact .base α
+      · subst h; simp only [projTy, beq_self_eq_true, ↓reduceIte]; exact .bool
       · simp only [projTy, show (r == p) = false from beq_false_of_ne h]; exact .bot
   | _, _, .arrow t1 t1' t2 t2' ps ps' e1 e2 h1 h2 hpn hpnθ heff hpnRev, hND, hND' => by
       obtain ⟨hNDe1, hNDt1, hNDt1'⟩ := hND
@@ -67,7 +67,7 @@ lemma projTy_tySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
         have hr2 := hpn hr1
         rw [projTy_arrow_of_mem hr1, projTy_arrow_of_mem hr2]
         exact .arrow _ _ _ _ _ _ ih1 ih2 heff'
-      · -- pn-tight: subtyping never adds participants, so r is in neither arrow
+      · -- subtyping never adds participants, so r is in neither arrow
         have hr2 : r ∉ Choreo.pnTy (.arrow t2 ps' e2 t2') := fun h => hr1 (hpnRev h)
         rw [projTy_bot_of_not_mem hr1, projTy_bot_of_not_mem hr2]; exact .bot
 
@@ -79,7 +79,7 @@ lemma projTy_tySub (Θ : PCtx) (r : PName) : ∀ {t t' : Choreo.Ty},
 -- what `EffSetNodup`/`TyEffNodup` guard against.
 lemma pnTy_projTy_sub {p : PName} : ∀ {t : Choreo.Ty}, Choreo.TyEffNodup t →
     Network.pnTy (projTy t p) ⊆ Choreo.pnTy t \ {p}
-  | .baseat _ _, _ => by unfold projTy; split <;> simp [Network.pnTy]
+  | .boolAt _, _ => by unfold projTy; split <;> simp [Network.pnTy]
   | .arrow t1 ps ē t2, hND => by
       obtain ⟨hNDe, hNDt1, hNDt2⟩ := hND
       by_cases hp : p ∈ Choreo.pnTy (.arrow t1 ps ē t2)
@@ -255,7 +255,7 @@ lemma projTy_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName}
     ∀ {t : Choreo.Ty}, Choreo.pnTy t ⊆ qs.toFinset → Choreo.TyEffNodup t →
       projTy (Choreo.substPNamesTy qs ps t) r =
         Network.substPNamesTy (qs.eraseIdx i) (ps.eraseIdx i) (projTy t q0)
-  | .baseat α q => fun hContain _ => by
+  | .boolAt q => fun hContain _ => by
       have hqqs : q ∈ qs := List.mem_toFinset.mp (hContain (by simp [Choreo.pnTy]))
       have hiff : (r == Choreo.substPName qs ps q) = (q0 == q) := by
         apply Bool.eq_iff_iff.mpr
@@ -303,47 +303,47 @@ lemma projTy_substPNames {qs ps : List PName} {i : Nat} {q0 r : PName}
         rw [projTy_bot_of_not_mem hcond, projTy_bot_of_not_mem hcond0]
         simp [Network.substPNamesTy]
 
--- ─── §5.3 Auxiliary subtyping lemmas for ⊥ ───────────────────────────────────
+-- ─── Auxiliary subtyping lemmas for ⊥ ───────────────────────────────────
 
 -- If .val .bot typechecks at type τ, then ⊥ ≤ τ.
 -- Proved by tactic induction with P kept as a free variable so Lean's motive is
 -- well-formed.  The sub case chains via TySub.trans; all other constructors
 -- produce P ≠ .val .bot and are closed by simp_all from hP.
 lemma tySub_bot_of_typed_bot
-    {FN : List Network.EffSig} {DN : List Network.ProcDef}
+    {𝔽n : List Network.EffSig} {𝔻n : List Network.ProcDef}
     {Θ : Network.PCtx} {Γ : Network.TyCtx} {τ : Network.Ty} {ē : EffSet}
-    (h : Network.TypedN FN DN Θ Γ (.val .bot) τ ē) : Network.TySub Θ .bot τ := by
-  generalize hP : Network.Proc.val .bot = P at h
+    (h : Network.TypedN 𝔽n 𝔻n Θ Γ (.val .bot) τ ē) : Network.TySub Θ .bot τ := by
+  generalize hP : Network.Exp.val .bot = P at h
   induction h with
   | bot => exact .bot
   | sub _ _ _ _ _ _ _ h_tysub _ ih => exact Network.TySub.trans _ _ _ (ih hP) h_tysub
   | _ => simp_all
 
--- ─── §5.3 Theorem: Projection preserves typing ────────────────────────────────
+-- ─── Projection preserves typing ────────────────────────────────
 --
--- If  Θ ; Γ ⊢ M : T | ē  (choreo, signed F / D_c), and D_n is a valid projection
--- of D_c (via hDn : IsProjProcDefs), then for every participant p ∈ Θ there exists
+-- If  Θ ; Γ ⊢ M : T | ē  (choreo, signed 𝔽 / 𝔻), and 𝔻n is a valid projection
+-- of 𝔻 (via hDn : IsProjProcDefs), then for every participant p ∈ Θ there exists
 -- a network process PM such that:
---   (1)  ProjChoreo F D_c p Γ M PM
+--   (1)  ProjCExp 𝔽 𝔻 p Γ M PM
 --   (2)  (Θ \ {p}) ; projCtx Γ p ⊢_N PM : projTy T p | projEffSet ē p
---          (signed projCEffSigs F / D_n)
+--          (signed projCEffSigs 𝔽 / 𝔻n)
 
-/-- `MergeProc` preserves typing: merging two projected branches (e.g. from
+/-- `MergeExp` preserves typing: merging two projected branches (e.g. from
 projecting `ite`/`offer` for a non-participant) that both have type `τ | ē`
 yields a merged process of the same type. -/
-lemma MergeProc.typed
-    (hMerge : MergeProc PM1 PM2 merged)
-    (hTyped1 : Network.TypedN F D Γ Θ PM1 τ ē) (hTyped2 : Network.TypedN F D Γ Θ PM2 τ ē) :
-    Network.TypedN F D Γ Θ merged τ ē := by
+lemma MergeExp.typed
+    (hMerge : MergeExp PM1 PM2 merged)
+    (hTyped1 : Network.TypedN 𝔽 𝔻 Γ Θ PM1 τ ē) (hTyped2 : Network.TypedN 𝔽 𝔻 Γ Θ PM2 τ ē) :
+    Network.TypedN 𝔽 𝔻 Γ Θ merged τ ē := by
   cases hMerge with
   | merge_bot => exact hTyped1
   | merge_offer bs1 bs2 p hBs1 hBs2 hDisjoint =>
     -- `hTyped1 : TypedN ... (.offer p bs1) τ ē` might be derived through `.sub` layers
     -- wrapping the actual `offer` constructor, so a bare `match`/`cases` on it can't see
     -- through to `hp`/`hNe1`/`hBr1s` directly; `Network.TypedN.inv_offer` peels those off.
-    obtain ⟨hp, hNe1, hBr1s⟩ := Network.TypedN.inv_offer F D Γ Θ p bs1 τ ē hTyped1
-    obtain ⟨-, -, hBr2s⟩ := Network.TypedN.inv_offer F D Γ Θ p bs2 τ ē hTyped2
-    have hBrs : ∀ (l : BrLabel) (P : Proc), (l, P) ∈ bs1 ++ bs2 → Network.TypedN F D Γ Θ P τ ē := by
+    obtain ⟨hp, hNe1, hBr1s⟩ := Network.TypedN.inv_offer 𝔽 𝔻 Γ Θ p bs1 τ ē hTyped1
+    obtain ⟨-, -, hBr2s⟩ := Network.TypedN.inv_offer 𝔽 𝔻 Γ Θ p bs2 τ ē hTyped2
+    have hBrs : ∀ (l : BrLabel) (P : Exp), (l, P) ∈ bs1 ++ bs2 → Network.TypedN 𝔽 𝔻 Γ Θ P τ ē := by
       intro l P h
       simp only [List.mem_append] at h
       cases h with
@@ -358,11 +358,11 @@ lemma MergeProc.typed
 -- `ē₁` to `ē` by subtyping, which is unrestricted there (network types carry no
 -- participants).
 lemma proj_latent_widen
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
+    (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻)
     (hΓ : Choreo.WFTyCtx Γ)
-    {v : Choreo.Val} {m : Choreo.Choreo} {t T : Choreo.Ty} {ps : Finset PName} {ē₁ ē : EffSet}
-    (hV : Choreo.TypedC F D Θ Γ (.val v) (.arrow t ps ē₁ T) ē) (hē₁ : ē₁ ⊆ ē)
-    (hM : Choreo.TypedC F D Θ Γ m t ē) (r : PName) :
+    {V : Choreo.Val} {M : Choreo.CExp} {t T : Choreo.Ty} {ps : Finset PName} {ē₁ ē : EffSet}
+    (hV : Choreo.TypedC 𝔽 𝔻 Θ Γ (.val V) (.arrow t ps ē₁ T) ē) (hē₁ : ē₁ ⊆ ē)
+    (hM : Choreo.TypedC 𝔽 𝔻 Θ Γ M t ē) (r : PName) :
     Network.TySub (Θ \ {r}) (.arrow (projTy t r) (projEffSet ē₁ r) (projTy T r))
       (.arrow (projTy t r) (projEffSet ē r) (projTy T r)) ∧
     Network.pnEffSet (projEffSet ē r) ⊆ Θ \ {r} := by

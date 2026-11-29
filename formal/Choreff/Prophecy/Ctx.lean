@@ -16,7 +16,7 @@ mutual
 
 def Context.comp : Context → Context → Context
   | .hole,             C2 => C2
-  | .frame F C,        C2 => .frame F (C.comp C2)
+  | .frame ℱ C,        C2 => .frame ℱ (C.comp C2)
   | .degFrame df C,    C2 => .degFrame df (C.comp C2)
   | .offer p bs l C as, C2 => .offer p bs l (C.comp C2) as
   | .lam t C,          C2 => .lam t (C.comp C2)
@@ -24,8 +24,7 @@ def Context.comp : Context → Context → Context
   | .ifThen P' C P2,   C2 => .ifThen P' (C.comp C2) P2
   | .ifElse P' P1 C,   C2 => .ifElse P' P1 (C.comp C2)
   | .handle P' hc,     C2 => .handle P' (hc.comp C2)
-  | .fix tf t C,       C2 => .fix tf t (C.comp C2)
-  | .mu t p bs l C as, C2 => .mu t p bs l (C.comp C2) as
+  | .fix t p bs l C as, C2 => .fix t p bs l (C.comp C2) as
 
 def HdlContext.comp : HdlContext → Context → HdlContext
   | .handler e tx tk C tr Pr, C2 => .handler e tx tk (C.comp C2) tr Pr
@@ -35,10 +34,10 @@ end
 
 mutual
 
-theorem Context.fill_comp : ∀ (C1 C2 : Context) (P : Proc),
+theorem Context.fill_comp : ∀ (C1 C2 : Context) (P : Exp),
     (C1.comp C2).fill P = C1.fill (C2.fill P)
   | .hole,            C2, P => rfl
-  | .frame F C,       C2, P => by
+  | .frame ℱ C,       C2, P => by
       simp [Context.comp, Context.fill, Context.fill_comp C C2 P]
   | .degFrame df C,   C2, P => by
       simp [Context.comp, Context.fill, Context.fill_comp C C2 P]
@@ -54,12 +53,10 @@ theorem Context.fill_comp : ∀ (C1 C2 : Context) (P : Proc),
       simp [Context.comp, Context.fill, Context.fill_comp C C2 P]
   | .handle P' hc,    C2, P => by
       simp [Context.comp, Context.fill, HdlContext.fill_comp hc C2 P]
-  | .fix tf t C,      C2, P => by
-      simp [Context.comp, Context.fill, Context.fill_comp C C2 P]
-  | .mu t p bs l C as, C2, P => by
+  | .fix t p bs l C as, C2, P => by
       simp [Context.comp, Context.fill, Context.fill_comp C C2 P]
 
-theorem HdlContext.fill_comp : ∀ (H1 : HdlContext) (C2 : Context) (P : Proc),
+theorem HdlContext.fill_comp : ∀ (H1 : HdlContext) (C2 : Context) (P : Exp),
     (H1.comp C2).fill P = H1.fill (C2.fill P)
   | .handler e tx tk C tr Pr, C2, P => by
       simp [HdlContext.comp, HdlContext.fill, Context.fill_comp C C2 P]
@@ -75,7 +72,7 @@ mutual
 theorem Context.tyCtx_comp : ∀ (C1 C2 : Context),
     (C1.comp C2).tyCtx = C2.tyCtx ++ C1.tyCtx
   | .hole,            C2 => by simp [Context.comp, Context.tyCtx]
-  | .frame F C,       C2 => by
+  | .frame ℱ C,       C2 => by
       simp [Context.comp, Context.tyCtx, Context.tyCtx_comp C C2]
   | .degFrame df C,   C2 => by
       simp [Context.comp, Context.tyCtx, Context.tyCtx_comp C C2]
@@ -91,9 +88,7 @@ theorem Context.tyCtx_comp : ∀ (C1 C2 : Context),
       simp [Context.comp, Context.tyCtx, Context.tyCtx_comp C C2]
   | .handle P' hc,    C2 => by
       simp [Context.comp, Context.tyCtx, HdlContext.tyCtx_comp hc C2]
-  | .fix tf t C,      C2 => by
-      simp [Context.comp, Context.tyCtx, Context.tyCtx_comp C C2]
-  | .mu t p bs l C as, C2 => by
+  | .fix t p bs l C as, C2 => by
       simp [Context.comp, Context.tyCtx, Context.tyCtx_comp C C2]
 
 theorem HdlContext.tyCtx_comp : ∀ (H1 : HdlContext) (C2 : Context),
@@ -107,7 +102,7 @@ end
 
 -- ─── Congruence and closure properties ───────────────────────────────────────
 
-variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
+variable {𝔽 : List Network.EffSig} {𝔻 : List Network.ProcDef} {Θ : Network.PCtx}
 
 -- Composing typed contexts.  The `pn` hypotheses are what the `sub` case needs
 -- to reflexively re-type the inner hole; at every call site they come from
@@ -116,14 +111,14 @@ theorem TypedContext.comp
     {C2 : Context} {τ₁ : Ty} {ē₁ : EffSet}
     (hPnτ : Network.pnTy τ₁ ⊆ Θ) (hPnē : Network.pnEffSet ē₁ ⊆ Θ)
     {Γ : Network.TyCtx} {C1 : Context} {τm τ₂ : Ty} {ēm ē₂ : EffSet}
-    (h1 : TypedContext FSig D Θ Γ C1 τm ēm τ₂ ē₂) :
-    TypedContext FSig D Θ (C1.tyCtx ++ Γ) C2 τ₁ ē₁ τm ēm →
-    TypedContext FSig D Θ Γ (C1.comp C2) τ₁ ē₁ τ₂ ē₂ := by
+    (h1 : TypedContext 𝔽 𝔻 Θ Γ C1 τm ēm τ₂ ē₂) :
+    TypedContext 𝔽 𝔻 Θ (C1.tyCtx ++ Γ) C2 τ₁ ē₁ τm ēm →
+    TypedContext 𝔽 𝔻 Θ Γ (C1.comp C2) τ₁ ē₁ τ₂ ē₂ := by
   induction h1 with
   | hole Γ τ ē => intro h2; simpa [Context.comp, Context.tyCtx] using h2
-  | frame Γ Fr C _ _ _ _ _ _ _ hFr ih =>
+  | frame Γ ℱ C _ _ _ _ _ _ _ hFr ih =>
       intro h2
-      exact .frame Γ Fr _ _ _ _ _ _ _ (ih (by simpa [Context.tyCtx] using h2)) hFr
+      exact .frame Γ ℱ _ _ _ _ _ _ _ (ih (by simpa [Context.tyCtx] using h2)) hFr
   | dfSelect Γ p l C _ _ _ _ hp _ ih =>
       intro h2
       exact .dfSelect Γ p l _ _ _ _ _ hp
@@ -167,12 +162,9 @@ theorem TypedContext.comp
       exact .handleRet_qs Γ P' eff tx tk tr P_eff _ _ _ _ _ qs sig
         hSig hName hSigPs hLen hNodup hTx hTk hEff
         (ih (by simpa [Context.tyCtx, HdlContext.tyCtx] using h2)) hP'T
-  | fix Γ t τ' ē' C _ _ _ hPn ih =>
+  | fix Γ t p bs as l C _ _ _ _ ht hPn hp hBrs _ ih =>
       intro h2
-      exact .fix Γ t τ' ē' _ _ _ (ih (by simpa [Context.tyCtx] using h2)) hPn
-  | mu Γ t p bs as l C _ _ _ _ ht hPn hp hBrs _ ih =>
-      intro h2
-      exact .mu Γ t p bs as l _ _ _ _ _ ht hPn hp hBrs
+      exact .fix Γ t p bs as l _ _ _ _ _ ht hPn hp hBrs
         (ih (by simpa [Context.tyCtx] using h2))
   | sub Γ C τa τb τa' τb' ēa ēb ēa' ēb' hT1 hT2 hE1 hE2 _ ih =>
       -- Re-type the inner context's *output* from (τa', ēa') back down to
@@ -189,17 +181,17 @@ theorem TypedContext.comp
 -- Plugging a well-typed term into a well-typed context gives a well-typed
 -- whole: the `Context` analogue of `Network.TypedEC.fill_typed`.
 theorem TypedContext.fill_typed
-    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
+    (hWFF : Network.WFEffSigs 𝔽) (hWFD : Network.WFProcDefs 𝔽 𝔻)
     {Γ : Network.TyCtx} {O : Context} {τ₁ τ₂ : Ty} {ē₁ ē₂ : EffSet}
-    (hCtx : TypedContext FSig D Θ Γ O τ₁ ē₁ τ₂ ē₂) :
-    ∀ X : Proc, Network.TypedN FSig D Θ (O.tyCtx ++ Γ) X τ₁ ē₁ →
-      Network.TypedN FSig D Θ Γ (O.fill X) τ₂ ē₂ := by
+    (hCtx : TypedContext 𝔽 𝔻 Θ Γ O τ₁ ē₁ τ₂ ē₂) :
+    ∀ X : Exp, Network.TypedN 𝔽 𝔻 Θ (O.tyCtx ++ Γ) X τ₁ ē₁ →
+      Network.TypedN 𝔽 𝔻 Θ Γ (O.fill X) τ₂ ē₂ := by
   induction hCtx with
   | hole Γ τ ē => intro X hX; simpa [Context.fill, Context.tyCtx] using hX
-  | frame Γ Fr C _ _ _ _ _ _ _ hFr ih =>
+  | frame Γ ℱ C _ _ _ _ _ _ _ hFr ih =>
       intro X hX
       simp only [Context.fill]
-      have := Network.TypedEC.fill_typed FSig D hWFF hWFD Θ Γ [Fr] _ _ _ _ hFr
+      have := Network.TypedEC.fill_typed 𝔽 𝔻 hWFF hWFD Θ Γ [ℱ] _ _ _ _ hFr
         (C.fill X) (ih X (by simpa [Context.tyCtx] using hX))
       simpa [Network.EvalCtx.fill] using this
   | dfSelect Γ p l C _ _ _ _ hp _ ih =>
@@ -216,7 +208,7 @@ theorem TypedContext.fill_typed
       intro X hX
       refine .app Θ Γ _ Q t τ₂' e ?_ hQ
       -- `NTAbs` gives the λ at row `[]`; `NTApp` wants it at the ambient row.
-      have hAbs := Network.TypedN.abs (F := FSig) (D := D) Θ Γ t τ₂' e (C.fill X)
+      have hAbs := Network.TypedN.abs (𝔽 := 𝔽) (𝔻 := 𝔻) Θ Γ t τ₂' e (C.fill X)
         (ih X (by simpa [Context.tyCtx, DegenerateFrame.tyCtx] using hX)) hPn
       have hPnE : Network.pnEffSet e ⊆ Θ := by
         refine subset_trans ?_ hPn
@@ -282,12 +274,9 @@ theorem TypedContext.fill_typed
       · exact hEff
       · exact ih X (by simpa [Context.tyCtx, HdlContext.tyCtx] using hX)
       · exact hP'T
-  | fix Γ t τ' ē' C _ _ _ hPn ih =>
+  | fix Γ t p bs as l C _ _ _ _ ht hPn hp hBrs _ ih =>
       intro X hX
-      exact .fix Θ Γ t τ' ē' _ (ih X (by simpa [Context.tyCtx] using hX)) hPn
-  | mu Γ t p bs as l C _ _ _ _ ht hPn hp hBrs _ ih =>
-      intro X hX
-      refine .mu Θ Γ t _ _ _ ht hPn (by simp [Network.MuBody])
+      refine .fix Θ Γ t _ _ _ _ ht hPn
         (.offer Θ _ p _ _ _ hp (by simp) ?_)
       intro l' P' hmem
       rw [List.append_assoc, List.mem_append] at hmem
@@ -305,10 +294,10 @@ theorem TypedContext.fill_typed
 
 -- ─── Binder depth ────────────────────────────────────────────────────────────
 --
--- `depth C` = how many binders sit between the root of `C` and its hole.  This
--- is what replaces the appendix's per-binder "x = x₁ / x = k / neither" case
--- splits: a substitution reaching the hole has simply had its index raised by
--- `depth C`.
+-- `depth C` = how many binders sit between the root of `C` and its hole.  With
+-- named variables a substitution would split on "x = x₁ / x = k / neither" at
+-- every binder; here a substitution reaching the hole has simply had its index
+-- raised by `depth C`.
 
 mutual
 
@@ -322,8 +311,7 @@ def Context.depth : Context → Nat
   | .ifThen _ C _    => C.depth
   | .ifElse _ _ C    => C.depth
   | .handle _ hc     => hc.depth
-  | .fix _ _ C       => 2 + C.depth                   -- μ f. λ x. •
-  | .mu _ _ _ _ C _  => 1 + C.depth                   -- μk. &{…}
+  | .fix _ _ _ _ C _  => 1 + C.depth                   -- fix k. &{…}
 
 def HdlContext.depth : HdlContext → Nat
   | .handler _ _ _ C _ _ => 2 + C.depth               -- effect clause binds x, k
@@ -353,9 +341,7 @@ theorem Context.depth_eq_tyCtx_length : ∀ C : Context, C.depth = C.tyCtx.lengt
                                  Context.depth_eq_tyCtx_length C]
   | .handle _ hc     => by simp [Context.depth, Context.tyCtx,
                                  HdlContext.depth_eq_tyCtx_length hc]
-  | .fix _ _ C       => by simp [Context.depth, Context.tyCtx,
-                                 Context.depth_eq_tyCtx_length C, Nat.add_comm]
-  | .mu _ _ _ _ C _  => by simp [Context.depth, Context.tyCtx,
+  | .fix _ _ _ _ C _  => by simp [Context.depth, Context.tyCtx,
                                  Context.depth_eq_tyCtx_length C, Nat.add_comm]
 
 theorem HdlContext.depth_eq_tyCtx_length : ∀ H : HdlContext, H.depth = H.tyCtx.length
@@ -373,79 +359,74 @@ end
 def DegenerateFrame.subst (i : Nat) (v : Val) : DegenerateFrame → DegenerateFrame
   | .select p l  => .select p l
   | .offer p l   => .offer p l
-  | .lamapp t P' => .lamapp t (substProc i v P')
+  | .lamapp t P' => .lamapp t (substExp i v P')
 
 mutual
 
 def Context.subst (i : Nat) (v : Val) : Context → Context
   | .hole            => .hole
-  | .frame F C       => .frame (F.subst i v) (C.subst i v)
+  | .frame ℱ C       => .frame (ℱ.subst i v) (C.subst i v)
   | .degFrame df C   => .degFrame (df.subst i v) (C.subst (i + df.binderCount) v)
   | .offer p bs l C as => .offer p (substBrs i v bs) l (C.subst i v) (substBrs i v as)
   | .lam t C         => .lam t (C.subst (i + 1) v)
-  | .appR P' C       => .appR (substProc i v P') (C.subst i v)
-  | .ifThen P' C P2  => .ifThen (substProc i v P') (C.subst i v) (substProc i v P2)
-  | .ifElse P' P1 C  => .ifElse (substProc i v P') (substProc i v P1) (C.subst i v)
-  | .handle P' hc    => .handle (substProc i v P') (hc.subst i v)
-  | .fix tf t C      => .fix tf t (C.subst (i + 2) v)
-  | .mu t p bs l C as =>
-      .mu t p (substBrs (i + 1) v bs) l (C.subst (i + 1) v) (substBrs (i + 1) v as)
+  | .appR P' C       => .appR (substExp i v P') (C.subst i v)
+  | .ifThen P' C P2  => .ifThen (substExp i v P') (C.subst i v) (substExp i v P2)
+  | .ifElse P' P1 C  => .ifElse (substExp i v P') (substExp i v P1) (C.subst i v)
+  | .handle P' hc    => .handle (substExp i v P') (hc.subst i v)
+  | .fix t p bs l C as =>
+      .fix t p (substBrs (i + 1) v bs) l (C.subst (i + 1) v) (substBrs (i + 1) v as)
 
 def HdlContext.subst (i : Nat) (v : Val) : HdlContext → HdlContext
-  | .handler e tx tk C tr Pr => .handler e tx tk (C.subst (i + 2) v) tr (substProc (i + 1) v Pr)
-  | .return_ e tx tk Pe tr C => .return_ e tx tk (substProc (i + 2) v Pe) tr (C.subst (i + 1) v)
+  | .handler e tx tk C tr Pr => .handler e tx tk (C.subst (i + 2) v) tr (substExp (i + 1) v Pr)
+  | .return_ e tx tk Pe tr C => .return_ e tx tk (substExp (i + 2) v Pe) tr (C.subst (i + 1) v)
 
 end
 
-theorem DegenerateFrame.subst_fill (i : Nat) (v : Val) (df : DegenerateFrame) (P : Proc) :
-    substProc i v (df.fill P)
-      = (df.subst i v).fill (substProc (i + df.binderCount) v P) := by
+theorem DegenerateFrame.subst_fill (i : Nat) (v : Val) (df : DegenerateFrame) (P : Exp) :
+    substExp i v (df.fill P)
+      = (df.subst i v).fill (substExp (i + df.binderCount) v P) := by
   cases df <;>
     simp [DegenerateFrame.fill, DegenerateFrame.subst, DegenerateFrame.binderCount,
-          substProc, substVal, substBrs]
+          substExp, substVal, substBrs]
 
 mutual
 
-theorem Context.subst_fill : ∀ (i : Nat) (v : Val) (C : Context) (P : Proc),
-    substProc i v (C.fill P) = (C.subst i v).fill (substProc (i + C.depth) v P)
+theorem Context.subst_fill : ∀ (i : Nat) (v : Val) (C : Context) (P : Exp),
+    substExp i v (C.fill P) = (C.subst i v).fill (substExp (i + C.depth) v P)
   | i, v, .hole, P => by simp [Context.fill, Context.subst, Context.depth]
-  | i, v, .frame F C, P => by
+  | i, v, .frame ℱ C, P => by
       simp only [Context.fill, Context.subst, Context.depth]
-      rw [Network.substProc_frame_fill, Context.subst_fill i v C P]
+      rw [Network.substExp_frame_fill, Context.subst_fill i v C P]
   | i, v, .degFrame df C, P => by
       simp only [Context.fill, Context.subst, Context.depth, ← Nat.add_assoc]
       rw [DegenerateFrame.subst_fill, Context.subst_fill (i + df.binderCount) v C P]
   | i, v, .offer p bs l C as, P => by
       simp only [Context.fill, Context.subst, Context.depth,
-        substProc, Network.substBrs_append, substBrs]
+        substExp, Network.substBrs_append, substBrs]
       rw [Context.subst_fill i v C P]
   | i, v, .lam t C, P => by
       simp only [Context.fill, Context.subst, Context.depth,
-        substProc, substVal, ← Nat.add_assoc]
+        substExp, substVal, ← Nat.add_assoc]
       rw [Context.subst_fill (i + 1) v C P]
   | i, v, .appR P' C, P => by
-      simp only [Context.fill, Context.subst, Context.depth, substProc]
+      simp only [Context.fill, Context.subst, Context.depth, substExp]
       rw [Context.subst_fill i v C P]
   | i, v, .ifThen P' C P2, P => by
-      simp only [Context.fill, Context.subst, Context.depth, substProc]
+      simp only [Context.fill, Context.subst, Context.depth, substExp]
       rw [Context.subst_fill i v C P]
   | i, v, .ifElse P' P1 C, P => by
-      simp only [Context.fill, Context.subst, Context.depth, substProc]
+      simp only [Context.fill, Context.subst, Context.depth, substExp]
       rw [Context.subst_fill i v C P]
   | i, v, .handle P' hc, P => by
-      simp only [Context.fill, Context.subst, Context.depth, substProc]
+      simp only [Context.fill, Context.subst, Context.depth, substExp]
       rw [HdlContext.subst_fill i v hc P]
-  | i, v, .fix tf t C, P => by
+  | i, v, .fix t p bs l C as, P => by
       simp only [Context.fill, Context.subst, Context.depth,
-        substProc, substVal, ← Nat.add_assoc]
-      rw [Context.subst_fill (i + 2) v C P]
-  | i, v, .mu t p bs l C as, P => by
-      simp only [Context.fill, Context.subst, Context.depth,
-        substProc, Network.substBrs_append, substBrs, ← Nat.add_assoc]
+        substExp, Network.substBrs_append, substBrs, ← Nat.add_assoc]
       rw [Context.subst_fill (i + 1) v C P]
 
-theorem HdlContext.subst_fill : ∀ (i : Nat) (v : Val) (H : HdlContext) (P : Proc),
-    Network.substHandler i v (H.fill P) = (H.subst i v).fill (substProc (i + H.depth) v P)
+theorem HdlContext.subst_fill : ∀ (i : Nat) (v : Val) (H : HdlContext) (P : Exp),
+    Network.substHandler i v (H.fill P) = (H.subst i v).fill (substExp (i + H.depth) v P)
   | i, v, .handler e tx tk C tr Pr, P => by
       simp only [HdlContext.fill, HdlContext.subst, HdlContext.depth,
         substHandler, ← Nat.add_assoc]
@@ -459,86 +440,81 @@ end
 
 -- ─── Pushing a shift through a context ───────────────────────────────────────
 --
--- Same shape as `subst`, with `shiftProc`/`shiftFrame` in place of `substProc`.
--- Needed for `sub_prophecy`: `substProc i v P` inserts `shiftVal 0 i v` under
+-- Same shape as `subst`, with `shiftExp`/`shiftFrame` in place of `substExp`.
+-- Needed for `sub_prophecy`: `substExp i v P` inserts `shiftVal 0 i v` under
 -- the binders it crosses, so a prophecy step on `v` must survive shifting.
 
 def DegenerateFrame.shift (c d : Nat) : DegenerateFrame → DegenerateFrame
   | .select p l  => .select p l
   | .offer p l   => .offer p l
-  | .lamapp t P' => .lamapp t (shiftProc c d P')
+  | .lamapp t P' => .lamapp t (shiftExp c d P')
 
 mutual
 
 def Context.shift (c d : Nat) : Context → Context
   | .hole            => .hole
-  | .frame F C       => .frame (Network.shiftFrame c d F) (C.shift c d)
+  | .frame ℱ C       => .frame (Network.shiftFrame c d ℱ) (C.shift c d)
   | .degFrame df C   => .degFrame (df.shift c d) (C.shift (c + df.binderCount) d)
   | .offer p bs l C as => .offer p (shiftBrs c d bs) l (C.shift c d) (shiftBrs c d as)
   | .lam t C         => .lam t (C.shift (c + 1) d)
-  | .appR P' C       => .appR (shiftProc c d P') (C.shift c d)
-  | .ifThen P' C P2  => .ifThen (shiftProc c d P') (C.shift c d) (shiftProc c d P2)
-  | .ifElse P' P1 C  => .ifElse (shiftProc c d P') (shiftProc c d P1) (C.shift c d)
-  | .handle P' hc    => .handle (shiftProc c d P') (hc.shift c d)
-  | .fix tf t C      => .fix tf t (C.shift (c + 2) d)
-  | .mu t p bs l C as =>
-      .mu t p (shiftBrs (c + 1) d bs) l (C.shift (c + 1) d) (shiftBrs (c + 1) d as)
+  | .appR P' C       => .appR (shiftExp c d P') (C.shift c d)
+  | .ifThen P' C P2  => .ifThen (shiftExp c d P') (C.shift c d) (shiftExp c d P2)
+  | .ifElse P' P1 C  => .ifElse (shiftExp c d P') (shiftExp c d P1) (C.shift c d)
+  | .handle P' hc    => .handle (shiftExp c d P') (hc.shift c d)
+  | .fix t p bs l C as =>
+      .fix t p (shiftBrs (c + 1) d bs) l (C.shift (c + 1) d) (shiftBrs (c + 1) d as)
 
 def HdlContext.shift (c d : Nat) : HdlContext → HdlContext
-  | .handler e tx tk C tr Pr => .handler e tx tk (C.shift (c + 2) d) tr (shiftProc (c + 1) d Pr)
-  | .return_ e tx tk Pe tr C => .return_ e tx tk (shiftProc (c + 2) d Pe) tr (C.shift (c + 1) d)
+  | .handler e tx tk C tr Pr => .handler e tx tk (C.shift (c + 2) d) tr (shiftExp (c + 1) d Pr)
+  | .return_ e tx tk Pe tr C => .return_ e tx tk (shiftExp (c + 2) d Pe) tr (C.shift (c + 1) d)
 
 end
 
-theorem DegenerateFrame.shift_fill (c d : Nat) (df : DegenerateFrame) (P : Proc) :
-    shiftProc c d (df.fill P)
-      = (df.shift c d).fill (shiftProc (c + df.binderCount) d P) := by
+theorem DegenerateFrame.shift_fill (c d : Nat) (df : DegenerateFrame) (P : Exp) :
+    shiftExp c d (df.fill P)
+      = (df.shift c d).fill (shiftExp (c + df.binderCount) d P) := by
   cases df <;>
     simp [DegenerateFrame.fill, DegenerateFrame.shift, DegenerateFrame.binderCount,
-          shiftProc, shiftVal, shiftBrs]
+          shiftExp, shiftVal, shiftBrs]
 
 mutual
 
-theorem Context.shift_fill : ∀ (c d : Nat) (C : Context) (P : Proc),
-    shiftProc c d (C.fill P) = (C.shift c d).fill (shiftProc (c + C.depth) d P)
+theorem Context.shift_fill : ∀ (c d : Nat) (C : Context) (P : Exp),
+    shiftExp c d (C.fill P) = (C.shift c d).fill (shiftExp (c + C.depth) d P)
   | c, d, .hole, P => by simp [Context.fill, Context.shift, Context.depth]
-  | c, d, .frame F C, P => by
+  | c, d, .frame ℱ C, P => by
       simp only [Context.fill, Context.shift, Context.depth]
-      rw [Network.shiftProc_frame_fill, Context.shift_fill c d C P]
+      rw [Network.shiftExp_frame_fill, Context.shift_fill c d C P]
   | c, d, .degFrame df C, P => by
       simp only [Context.fill, Context.shift, Context.depth, ← Nat.add_assoc]
       rw [DegenerateFrame.shift_fill, Context.shift_fill (c + df.binderCount) d C P]
   | c, d, .offer p bs l C as, P => by
       simp only [Context.fill, Context.shift, Context.depth,
-        shiftProc, Network.shiftBrs_append, shiftBrs]
+        shiftExp, Network.shiftBrs_append, shiftBrs]
       rw [Context.shift_fill c d C P]
   | c, d, .lam t C, P => by
       simp only [Context.fill, Context.shift, Context.depth,
-        shiftProc, shiftVal, ← Nat.add_assoc]
+        shiftExp, shiftVal, ← Nat.add_assoc]
       rw [Context.shift_fill (c + 1) d C P]
   | c, d, .appR P' C, P => by
-      simp only [Context.fill, Context.shift, Context.depth, shiftProc]
+      simp only [Context.fill, Context.shift, Context.depth, shiftExp]
       rw [Context.shift_fill c d C P]
   | c, d, .ifThen P' C P2, P => by
-      simp only [Context.fill, Context.shift, Context.depth, shiftProc]
+      simp only [Context.fill, Context.shift, Context.depth, shiftExp]
       rw [Context.shift_fill c d C P]
   | c, d, .ifElse P' P1 C, P => by
-      simp only [Context.fill, Context.shift, Context.depth, shiftProc]
+      simp only [Context.fill, Context.shift, Context.depth, shiftExp]
       rw [Context.shift_fill c d C P]
   | c, d, .handle P' hc, P => by
-      simp only [Context.fill, Context.shift, Context.depth, shiftProc]
+      simp only [Context.fill, Context.shift, Context.depth, shiftExp]
       rw [HdlContext.shift_fill c d hc P]
-  | c, d, .fix tf t C, P => by
+  | c, d, .fix t p bs l C as, P => by
       simp only [Context.fill, Context.shift, Context.depth,
-        shiftProc, shiftVal, ← Nat.add_assoc]
-      rw [Context.shift_fill (c + 2) d C P]
-  | c, d, .mu t p bs l C as, P => by
-      simp only [Context.fill, Context.shift, Context.depth,
-        shiftProc, Network.shiftBrs_append, shiftBrs, ← Nat.add_assoc]
+        shiftExp, Network.shiftBrs_append, shiftBrs, ← Nat.add_assoc]
       rw [Context.shift_fill (c + 1) d C P]
 
-theorem HdlContext.shift_fill : ∀ (c d : Nat) (H : HdlContext) (P : Proc),
-    shiftHandler c d (H.fill P) = (H.shift c d).fill (shiftProc (c + H.depth) d P)
+theorem HdlContext.shift_fill : ∀ (c d : Nat) (H : HdlContext) (P : Exp),
+    shiftHandler c d (H.fill P) = (H.shift c d).fill (shiftExp (c + H.depth) d P)
   | c, d, .handler e tx tk C tr Pr, P => by
       simp only [HdlContext.fill, HdlContext.shift, HdlContext.depth,
         shiftHandler, ← Nat.add_assoc]
@@ -574,9 +550,7 @@ theorem Context.tyCtx_subst (i : Nat) (v : Val) :
                                  Context.tyCtx_subst i v C]
   | .handle _ hc     => by simp [Context.subst, Context.tyCtx,
                                  HdlContext.tyCtx_subst i v hc]
-  | .fix _ _ C       => by simp [Context.subst, Context.tyCtx,
-                                 Context.tyCtx_subst (i + 2) v C]
-  | .mu _ _ _ _ C _  => by simp [Context.subst, Context.tyCtx,
+  | .fix _ _ _ _ C _  => by simp [Context.subst, Context.tyCtx,
                                  Context.tyCtx_subst (i + 1) v C]
 
 theorem HdlContext.tyCtx_subst (i : Nat) (v : Val) :
@@ -611,9 +585,7 @@ theorem Context.tyCtx_shift (c d : Nat) :
                                  Context.tyCtx_shift c d C]
   | .handle _ hc     => by simp [Context.shift, Context.tyCtx,
                                  HdlContext.tyCtx_shift c d hc]
-  | .fix _ _ C       => by simp [Context.shift, Context.tyCtx,
-                                 Context.tyCtx_shift (c + 2) d C]
-  | .mu _ _ _ _ C _  => by simp [Context.shift, Context.tyCtx,
+  | .fix _ _ _ _ C _  => by simp [Context.shift, Context.tyCtx,
                                  Context.tyCtx_shift (c + 1) d C]
 
 theorem HdlContext.tyCtx_shift (c d : Nat) :
@@ -636,25 +608,25 @@ end Choreff.Network
 
 namespace Choreff.Prophecy
 
-open Network (Proc Val Ty Frame Handler substProc substVal substHandler substBrs
-  shiftProc shiftVal shiftHandler shiftBrs)
+open Network (Exp Val Ty Frame Handler substExp substVal substHandler substBrs
+  shiftExp shiftVal shiftHandler shiftBrs)
 
-variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
+variable {𝔽 : List Network.EffSig} {𝔻 : List Network.ProcDef} {Θ : Network.PCtx}
 
 -- A prophecy step stays a prophecy step under any surrounding *well-typed*
--- network context: the appendix's ubiquitous "by taking 𝒞 = …" move.
+-- network context (the congruence rule of the prophecy relation).
 theorem ProphecyProcRed.under
-    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} (O : Network.Context) {τ τ' : Ty} {ē ē' : EffSet} {P P' : Proc}
-    (hCtx : Network.TypedContext FSig D Θ Γ O τ ē τ' ē')
-    (h : ProphecyProcRed FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
-    ProphecyProcRed FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
+    (hWFF : Network.WFEffSigs 𝔽) (hWFD : Network.WFProcDefs 𝔽 𝔻)
+    {Γ : Network.TyCtx} (O : Network.Context) {τ τ' : Ty} {ē ē' : EffSet} {P P' : Exp}
+    (hCtx : Network.TypedContext 𝔽 𝔻 Θ Γ O τ ē τ' ē')
+    (h : ProphecyProcRed 𝔽 𝔻 Θ (O.tyCtx ++ Γ) τ ē P P') :
+    ProphecyProcRed 𝔽 𝔻 Θ Γ τ' ē' (O.fill P) (O.fill P') := by
   cases h with
   | step R R' O₂ τ₁ ē₁ hCtx₂ hR hStep =>
-      have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ _ R τ₁ ē₁ hR
+      have hPn := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ _ R τ₁ ē₁ hR
       have hAssoc : (O.comp O₂).tyCtx ++ Γ = O₂.tyCtx ++ (O.tyCtx ++ Γ) := by
         rw [Network.Context.tyCtx_comp, List.append_assoc]
-      have hstep := ProphecyProcRed.step (FSig := FSig) (D := D) (Θ := Θ) (Γ := Γ)
+      have hstep := ProphecyProcRed.step (𝔽 := 𝔽) (𝔻 := 𝔻) (Θ := Θ) (Γ := Γ)
         (τ := τ') (ē := ē') R R' (O.comp O₂) τ₁ ē₁
         (Network.TypedContext.comp hPn.1 hPn.2 hCtx hCtx₂)
         (by rw [hAssoc]; exact hR)
@@ -663,27 +635,27 @@ theorem ProphecyProcRed.under
 
 -- Widening the type/effect index of a step, via `Network.TypedContext.sub`.
 theorem ProphecyProcRed.sub
-    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : EffSet} {P P' : Proc}
+    (hWFF : Network.WFEffSigs 𝔽) (hWFD : Network.WFProcDefs 𝔽 𝔻)
+    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : EffSet} {P P' : Exp}
     (hT : Network.TySub Θ τ τ') (hE : Network.EffSet.Sub Θ ē ē')
-    (h : ProphecyProcRed FSig D Θ Γ τ ē P P') :
-    ProphecyProcRed FSig D Θ Γ τ' ē' P P' := by
+    (h : ProphecyProcRed 𝔽 𝔻 Θ Γ τ ē P P') :
+    ProphecyProcRed 𝔽 𝔻 Θ Γ τ' ē' P P' := by
   cases h with
   | step R R' O τ₁ ē₁ hCtx hR hStep =>
-      have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ _ R τ₁ ē₁ hR
+      have hPn := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ _ R τ₁ ē₁ hR
       refine .step R R' O τ₁ ē₁ ?_ hR hStep
       exact .sub _ O τ₁ τ τ₁ τ' ē₁ ē ē₁ ē'
         (Network.TySub.refl Θ τ₁ hPn.1) hT ⟨EffSet.subset_refl _, hPn.2⟩ hE hCtx
 
 theorem ProphecyProcRedStar.sub
-    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : EffSet} {P P' : Proc}
+    (hWFF : Network.WFEffSigs 𝔽) (hWFD : Network.WFProcDefs 𝔽 𝔻)
+    {Γ : Network.TyCtx} {τ τ' : Ty} {ē ē' : EffSet} {P P' : Exp}
     (hT : Network.TySub Θ τ τ') (hE : Network.EffSet.Sub Θ ē ē')
-    (h : ProphecyProcRedStar FSig D Θ Γ τ ē P P') :
-    ProphecyProcRedStar FSig D Θ Γ τ' ē' P P' := by
-  induction h with
-  | refl A => exact .refl _
-  | trans A B C hStep _ ih => exact .trans _ _ _ (hStep.sub hWFF hWFD hT hE) ih
+    (h : ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ ē P P') :
+    ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ' ē' P P' := by
+  induction h using Relation.ReflTransGen.head_induction_on with
+  | refl => exact .refl
+  | @head A B hStep _ ih => exact .head (hStep.sub hWFF hWFD hT hE) ih
 
 -- A `hole` context can only widen its effect set (the `sub` rule), so the row at
 -- the hole is contained in the outer one.  Needed to move a `commute` side
@@ -696,28 +668,28 @@ theorem ProphecyProcRedStar.sub
 -- indices.  Holding the ends fixed while the middle floats is what needs
 -- `TySub.refl` on the middle, hence `TypedN.pn_subset_pctx`.
 
--- `lam`/`fix` contexts produce a *value*, so their core derivation sits at the
+-- `lam` contexts produce a *value*, so their core derivation sits at the
 -- empty effect set; a `sub` wrapper can only widen it.  Re-deriving at row `[]`
--- is what lets `raise_prophecy` state its `v ⇝* v'` clause there, which is what
+-- is what lets `raise_prophecy` state its `V ⇝* V'` clause there, which is what
 -- `sub_prophecy` consumes.
 
 -- `botVar` is the only prophecy rule with a value on the left: `compute` needs a
 -- `ProcRed` (and no silent rule reduces a value), `prune` an `offer`, `commute` a
 -- frame fill, and `bottom` an application.  It lands on `⊥`.
 theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : EffSet}
-    {w : Network.Val} {X : Proc} (h : ProphecyRed FSig D Θ Γ ē (.val w) X) :
+    {w : Network.Val} {X : Exp} (h : ProphecyRed 𝔽 𝔻 Θ Γ ē (.val w) X) :
     (∃ i, w = .var i ∧ Γ[i]? = some .bot) ∧ X = .val .bot := by
-  generalize hS : (Proc.val w) = S at h
+  generalize hS : (Exp.val w) = S at h
   cases h with
   | compute R R' hRed => subst hS; cases hRed
   | prune q brs brs' _ _ => simp at hS
-  | commute Fr B P _ => cases Fr <;> simp [Network.Frame.fill] at hS
+  | commute ℱ B P _ => cases ℱ <;> simp [Network.Frame.fill] at hS
   | bottom _ => simp at hS
   | handleRet _ _ _ => simp at hS
-  | muUnfold _ _ _ => simp at hS
-  | botVar i hΓ => simp only [Proc.val.injEq] at hS; exact ⟨⟨i, hS, hΓ⟩, rfl⟩
+  | fixUnfold _ _ _ => simp at hS
+  | botVar i hΓ => simp only [Exp.val.injEq] at hS; exact ⟨⟨i, hS, hΓ⟩, rfl⟩
 
--- If a context's fill is a value then the context is `lam`/`fix`, or the redex
+-- If a context's fill is a value then the context is `lam`, or the redex
 -- is a `⊥`-typed variable (`botVar`); either way filling with the contractum is
 -- again a value.
 
@@ -728,29 +700,15 @@ theorem ProphecyRed.from_val {Γ : Network.TyCtx} {ē : EffSet}
 -- (τb, ēb) are exposed with their subtyping, and the caller widens afterwards
 -- with `ProphecyProcRedStar.sub`.
 
-theorem ProphecyProcRedStar.single {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
-    (h : ProphecyProcRed FSig D Θ Γ τ ē P P') :
-    ProphecyProcRedStar FSig D Θ Γ τ ē P P' :=
-  .trans P P' P' h (.refl P')
-
-theorem ProphecyProcRedStar.append {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet}
-    {P P' P'' : Proc}
-    (h1 : ProphecyProcRedStar FSig D Θ Γ τ ē P P')
-    (h2 : ProphecyProcRedStar FSig D Θ Γ τ ē P' P'') :
-    ProphecyProcRedStar FSig D Θ Γ τ ē P P'' := by
-  induction h1 with
-  | refl _ => exact h2
-  | trans A B C hStep _ ih => exact .trans A B P'' hStep (ih h2)
-
 theorem ProphecyProcRedStar.under
-    (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Γ : Network.TyCtx} (O : Network.Context) {τ τ' : Ty} {ē ē' : EffSet} {P P' : Proc}
-    (hCtx : Network.TypedContext FSig D Θ Γ O τ ē τ' ē')
-    (h : ProphecyProcRedStar FSig D Θ (O.tyCtx ++ Γ) τ ē P P') :
-    ProphecyProcRedStar FSig D Θ Γ τ' ē' (O.fill P) (O.fill P') := by
-  induction h with
-  | refl A => exact .refl _
-  | trans A B C hStep _ ih => exact .trans _ _ _ (hStep.under hWFF hWFD O hCtx) ih
+    (hWFF : Network.WFEffSigs 𝔽) (hWFD : Network.WFProcDefs 𝔽 𝔻)
+    {Γ : Network.TyCtx} (O : Network.Context) {τ τ' : Ty} {ē ē' : EffSet} {P P' : Exp}
+    (hCtx : Network.TypedContext 𝔽 𝔻 Θ Γ O τ ē τ' ē')
+    (h : ProphecyProcRedStar 𝔽 𝔻 Θ (O.tyCtx ++ Γ) τ ē P P') :
+    ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ' ē' (O.fill P) (O.fill P') := by
+  induction h using Relation.ReflTransGen.head_induction_on with
+  | refl => exact .refl
+  | @head A B hStep _ ih => exact .head (hStep.under hWFF hWFD O hCtx) ih
 
 end Choreff.Prophecy
 
@@ -758,11 +716,11 @@ namespace Choreff.Network
 
 open Prophecy (ProphecyRed)
 
-variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
+variable {𝔽 : List Network.EffSig} {𝔻 : List Network.ProcDef} {Θ : Network.PCtx}
 
 theorem Context.fill_val_of_fill_val {Γ : Network.TyCtx} {ē : EffSet}
-    {C : Context} {R R' : Proc} {w : Network.Val}
-    (hStep : ProphecyRed FSig D Θ Γ ē R R') (hw : C.fill R = .val w) :
+    {C : Context} {R R' : Exp} {w : Network.Val}
+    (hStep : ProphecyRed 𝔽 𝔻 Θ Γ ē R R') (hw : C.fill R = .val w) :
     ∃ w' : Network.Val, C.fill R' = .val w' := by
   cases C with
   | hole =>
@@ -770,8 +728,7 @@ theorem Context.fill_val_of_fill_val {Γ : Network.TyCtx} {ē : EffSet}
       subst hw
       exact ⟨.bot, by simp [Context.fill, (ProphecyRed.from_val hStep).2]⟩
   | lam t C' => exact ⟨.lam t (C'.fill R'), rfl⟩
-  | fix tf t C' => exact ⟨.fix tf t (C'.fill R'), rfl⟩
-  | frame Fr' C'' => cases Fr' <;> simp [Context.fill, Network.Frame.fill] at hw
+  | frame ℱ' C'' => cases ℱ' <;> simp [Context.fill, Network.Frame.fill] at hw
   | degFrame df' C'' => cases df' <;> simp [Context.fill, DegenerateFrame.fill] at hw
   | _ => simp [Context.fill] at hw
 

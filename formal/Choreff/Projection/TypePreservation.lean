@@ -5,33 +5,31 @@ import Choreff.Projection.Types
 /-!
 # Projection preserves typing
 
-`proj_type_preservation` (§5.3), `proj_wfProcDefs` and `proj_wfEffSigs` (`⟦𝔽⟧` is
+`proj_type_preservation` (Theorem 4), `proj_wfProcDefs` and `proj_wfEffSigs` (`⟦𝔽⟧` is
 well-formed when `𝔽` is).
 -/
 
 namespace Choreff
-open Choreo (pnTy pnChoreo pnCHandler pnVal AnsCtx Frame EvalCtx TypedC PCtx Steppable)
-open Network  (ProcRed PLabel Proc)
+open Choreo (pnTy pnCExp pnCHandler pnVal AnsCtx Frame EvalCtx TypedC PCtx Steppable)
+open Network  (ProcRed Action Exp)
 
 /-- **EPP preserves typing.** If a choreography `M` is well-typed with
 `T | ē`, then for every participant `p` its projection `PM` (via
-`ProjChoreo`) is a well-typed Network process at the projected type and
+`ProjCExp`) is a well-typed Network process at the projected type and
 effect set (`projTy T p | projEffSet ē p`), against the projected global
-environment `D_n`. This is the central correctness result for endpoint
+environment `𝔻n`. This is the central correctness result for endpoint
 projection at the type level. -/
 theorem proj_type_preservation
-    (F : List Choreo.CEffSig) (D_c : List Choreo.CProcDef)
-    (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D_c) (hΓ : Choreo.WFTyCtx Γ)
-    (D_n : List Network.ProcDef)
-    (hDn : IsProjProcDefs F D_c D_n)
-    -- (Θ : PCtx) (Γ : List Choreo.Ty) (M : Choreo.Choreo)
-    -- (T : Choreo.Ty) (ē : EffSet)
-    (hTyped : TypedC F D_c Θ Γ M T ē) :
-    ∀ p, ∀ PM : Network.Proc, ProjChoreo F D_c p Γ M PM →
-      Network.TypedN (projCEffSigs F) D_n (Θ \ {p})
-        (projCtx Γ p) PM (projTy T p) (projEffSet ē p) := by
+    (𝔽 : List Choreo.CEffSig) (𝔻 : List Choreo.CProcDef)
+    (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻) (hΓ : Choreo.WFTyCtx Γ)
+    (𝔻n : List Network.ProcDef)
+    (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n)
+    (hTyped : TypedC 𝔽 𝔻 Θ Γ M τ ē) :
+    ∀ p, ∀ PM : Network.Exp, ProjCExp 𝔽 𝔻 p Γ M PM →
+      Network.TypedN (projCEffSigs 𝔽) 𝔻n (Θ \ {p})
+        (projCtx Γ p) PM (projTy τ p) (projEffSet ē p) := by
   induction hTyped with
-  | com Θ Γ p q α hp hq =>
+  | com Θ Γ p q hp hq =>
     intro r PM hProj
     have hEff : projEffSet ∅ r = ∅ := by simp [projEffSet]
     cases hProj with
@@ -39,25 +37,25 @@ theorem proj_type_preservation
       cases hv with
       | com_send _ _ hpq =>
         -- r unified with p (sender); PM = .val (.send q); hpq : p ≠ q
-        have hTy : projTy (.arrow (.baseat α p) ∅ ∅ (.baseat α q)) p =
-            .arrow (.base α) ∅ .bot := by
+        have hTy : projTy (.arrow (.boolAt p) ∅ ∅ (.boolAt q)) p =
+            .arrow .bool ∅ .bot := by
           simp [projTy, Choreo.pnTy, projEffSet, hpq]
         rw [hTy, hEff]
-        exact Network.TypedN.send _ _ q (.base α)
+        exact Network.TypedN.send _ _ q .bool
           (by simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hq, hpq.symm⟩)
           (by simp [Network.pnTy])
       | com_recv _ _ hpq =>
         -- r unified with q (receiver); PM = .val (.recv p); hpq : q ≠ p
-        have hTy : projTy (.arrow (.baseat α p) ∅ ∅ (.baseat α q)) q =
-            .arrow .bot ∅ (.base α) := by
+        have hTy : projTy (.arrow (.boolAt p) ∅ ∅ (.boolAt q)) q =
+            .arrow .bot ∅ .bool := by
           simp [projTy, Choreo.pnTy, projEffSet, hpq]
         rw [hTy, hEff]
-        exact Network.TypedN.recv _ _ p (.base α)
+        exact Network.TypedN.recv _ _ p .bool
           (by simp only [Finset.mem_sdiff, Finset.mem_singleton]; exact ⟨hp, hpq.symm⟩)
           (by simp [Network.pnTy])
       | com_bot _ _ _ hq' hr' =>
         -- r stays (observer); PM = .val .bot; hq' : r ≠ p, hr' : r ≠ q
-        have hTy : projTy (.arrow (.baseat α p) ∅ ∅ (.baseat α q)) r = .bot := by
+        have hTy : projTy (.arrow (.boolAt p) ∅ ∅ (.boolAt q)) r = .bot := by
           simp [projTy, Choreo.pnTy, hq', hr']
         rw [hTy, hEff]
         exact Network.TypedN.bot _ _
@@ -114,30 +112,30 @@ theorem proj_type_preservation
     | val _ _ _ hv =>
       cases hv with
       | const_in _ _ =>
-        -- r = q unified; projTy (.baseat (constTy c) q) q = .base (constTy c)
-        have hTy : projTy (.baseat (constTy c) q) q = .base (constTy c) := by
+        -- r = q unified; projTy (.boolAt q) q = .bool
+        have hTy : projTy (.boolAt q) q = .bool := by
           simp [projTy]
         rw [hTy, hEff]; exact Network.TypedN.const _ _ _
       | const_bot _ _ _ heq =>
-        -- heq : r ≠ q; projTy (.baseat (constTy c) q) r = .bot
-        have hpn : r ∉ Choreo.pnTy (.baseat (constTy c) q) := by simp [Choreo.pnTy, heq]
-        have hTy : projTy (.baseat (constTy c) q) r = .bot := projTy_bot_of_not_mem hpn
+        -- heq : r ≠ q; projTy (.boolAt q) r = .bot
+        have hpn : r ∉ Choreo.pnTy (.boolAt q) := by simp [Choreo.pnTy, heq]
+        have hTy : projTy (.boolAt q) r = .bot := projTy_bot_of_not_mem hpn
         rw [hTy, hEff]; exact Network.TypedN.bot _ _
   | abs Θ Γ t t' ps ē body hBody hNodup hpn hTight ihm =>
     intro r PM hProj
     have hEff : projEffSet ∅ r = ∅ := by simp [projEffSet]
-    -- TypedC.pn_subset_pctx: pnChoreo (t :: Γ) body ⊆ pnTy (.arrow t ps ē t')
+    -- TypedC.pn_subset_pctx: pnCExp (t :: Γ) body ⊆ pnTy (.arrow t ps ē t')
     have hpnChoreo := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hBody).1
     cases hProj with
     | val _ _ _ hv =>
       cases hv with
       | lam_in _ _ _ _ hp hb =>
-        -- hp : r ∈ pnTy t ∨ r ∈ pnChoreo (t :: Γ) body
-        -- hb : ProjChoreo ... r (t :: Γ) body bodyP
+        -- hp : r ∈ pnTy t ∨ r ∈ pnCExp (t :: Γ) body
+        -- hb : ProjCExp ... r (t :: Γ) body bodyP
         -- PM = .val (.lam (projTy t r) bodyP)
         -- In both sub-cases r ∈ pnTy (.arrow t ps ē t'):
         --   r ∈ pnTy t : directly (pnTy t ⊆ pnTy (.arrow ...) via union)
-        --   r ∈ pnChoreo body : from hpnChoreo
+        --   r ∈ pnCExp body : from hpnChoreo
         have hrpn : r ∈ Choreo.pnTy (.arrow t ps ē t') := by
           rcases hp with h | h
           · simp only [Choreo.pnTy, Finset.mem_union]
@@ -150,11 +148,7 @@ theorem proj_type_preservation
         rw [hCtx] at hIH
         rw [projTy_arrow_of_mem hrpn, hEff]
         obtain ⟨hWFt', hWFē⟩ := Choreo.well_typed_tyEffNodup_effSetNodup hWFF hWFD hBody (by simp; exact ⟨hNodup, hΓ⟩)
-        -- apply Network.TypedN.abs
-        -- Need TypedN (Θ \ {r}) (projTy t r :: projCtx Γ r) bodyP (projTy t' r) (projEffSet ē r)
-        -- hIH gives (pnTy (.arrow t ps ē t') \ {r}); need monotonicity since
-        -- pnTy (.arrow t ps ē t') \ {r} ⊆ Θ \ {r} (from hpn)
-        -- TODO: requires TypedN_mono : Θ₁ ⊆ Θ₂ → TypedN F D Θ₁ Γ P τ ē → TypedN F D Θ₂ Γ P τ ē
+        -- hIH is at pnTy (.arrow t ps ē t') \ {r}; widen it to Θ \ {r} (`TypedN.mono_pctx`)
         have hPn : Choreo.pnTy (.arrow t ps ē t') \ {r} ⊆ Θ \ {r} := by
           exact Finset.sdiff_subset_sdiff hpn (Finset.Subset.refl _)
         have h := Network.TypedN.mono_pctx _ _ _ _ _ _ _ _ hIH hPn
@@ -165,11 +159,11 @@ theorem proj_type_preservation
             exact (pnTy_projTy_sub (by simp [Choreo.TyEffNodup]; exact ⟨hWFē, hNodup, hWFt'⟩)).trans
               (Finset.sdiff_subset_sdiff hpn (Finset.Subset.refl _)))
       | lam_bot _ _ _ _ hp hb =>
-        -- hp : ¬(r ∈ pnTy t ∨ r ∈ pnChoreo (t :: Γ) body)
+        -- hp : ¬(r ∈ pnTy t ∨ r ∈ pnCExp (t :: Γ) body)
         -- PM = .val .bot
         rw [hEff]
         rw [not_or] at hp
-        -- pn-tight: the λ mentions exactly its type's participants, so r is not in its type
+        -- tightness: the λ mentions exactly its type's participants, so r is not in its type
         have hrpn : r ∉ Choreo.pnTy (.arrow t ps ē t') := by
           rw [← Choreo.TypedC.pnVal_eq_pnTy hWFF hWFD
             (TypedC.abs Θ Γ t t' ps ē body hBody hNodup hpn hTight)]
@@ -182,11 +176,11 @@ theorem proj_type_preservation
     cases hProj with
     | app_in _ _ _ vP mP hp h1 h2 =>
       -- PM = .app P1 P2
-      have hP1 := ihm1 hΓ r _ (ProjChoreo.val _ _ _ h1)
+      have hP1 := ihm1 hΓ r _ (ProjCExp.val _ _ _ h1)
       have hP2 := ihm2 hΓ r _ h2
       by_cases hrpn : r ∈ Choreo.pnTy (.arrow t ps ē₁ t')
       · rw [projTy_arrow_of_mem hrpn] at hP1
-        -- pn-tight: the latent row ē₁ ⊆ ē is widened on the *network* side.
+        -- the latent row ē₁ ⊆ ē is widened on the *network* side.
         obtain ⟨hSub, hRowPn⟩ := proj_latent_widen hWFF hWFD hΓ hm1 hē₁ hm2 r
         exact Network.TypedN.app _ _ _ _ _ _ _
           (Network.TypedN.sub _ _ _ _ _ _ _ hP1 hSub ⟨EffSet.subset_refl _, hRowPn⟩) hP2
@@ -204,41 +198,41 @@ theorem proj_type_preservation
         exact Network.TypedN.appBot _ _ _ _ _
           (Network.TypedN.sub _ _ _ _ _ _ _ hP1 .bot ⟨EffSet.subset_refl _, hEffPn⟩) hP2
     | app_bot _ _ _ vP mP hp h1 h2 =>
-      -- PM = .val .bot; r ∉ pnChoreo Γ m1, r ∉ pnChoreo Γ m2
-      have hP1 := ihm1 hΓ r _ (ProjChoreo.val _ _ _ h1)
+      -- PM = .val .bot; r ∉ pnCExp Γ M₁, r ∉ pnCExp Γ M₂
+      have hP1 := ihm1 hΓ r _ (ProjCExp.val _ _ _ h1)
       have hP2 := ihm2 hΓ r _ h2
       rw [not_or] at hp
       rw [(ProjVal.eq_bot_iff h1).mpr hp.1] at hP1
-      rw [(ProjChoreo.eq_bot_iff h2).mpr hp.2] at hP2
+      rw [(ProjCExp.eq_bot_iff h2).mpr hp.2] at hP2
       have hWFm2 := Choreo.well_typed_tyEffNodup_effSetNodup hWFF hWFD hm2 hΓ
       have hEffPn : Network.pnEffSet (projEffSet ē r) ⊆ Θ \ {r} := by
         have hEffSub := (Choreo.TypedC.pn_subset_pctx hWFF hWFD hm1).2.2
         -- GAP: needs `EffSetNodup ē` (see the note on `EffSetNodup`).
         exact (pnEffSet_projEffSet_sub hWFm2.2).trans
           (Finset.sdiff_subset_sdiff hEffSub (Finset.Subset.refl _))
-      -- pn-tight: the function mentions exactly its type's participants
+      -- tightness: the function mentions exactly its type's participants
       have hrpn : r ∉ Choreo.pnTy (.arrow t ps ē₁ t') := by
         rw [← Choreo.TypedC.pnVal_eq_pnTy hWFF hWFD hm1]; exact hp.1
       simp [pnTy] at hrpn
       rw [projTy_bot_of_not_mem hrpn.2.2.1]
       exact Network.TypedN.sub _ _ _ _ _ _ _ (Network.TypedN.bot _ _) (Network.TySub.bot)
         ⟨EffSet.empty_subset _, hEffPn⟩
-  | ite Θ Γ m m1 m2 q t ē hqΘ hCond hBranch1 hBranch2 ihCond ih1 ih2 =>
+  | ite Θ Γ m M₁ M₂ q t ē hqΘ hCond hBranch1 hBranch2 ihCond ih1 ih2 =>
     intro r PM hProj
     cases hProj with
     | ite_owner _ _ _ _ PM_c PM1 PM2 hM hM1 hM2 =>
       -- q is the condition owner (r unified with q)
-      have hcondTy : projTy (.baseat "Bool" q) q = .base "Bool" := by simp [projTy]
+      have hcondTy : projTy (.boolAt q) q = .bool := by simp [projTy]
       have hTN_c := ihCond hΓ q PM_c hM; rw [hcondTy] at hTN_c
       exact Network.TypedN.ite _ _ PM_c PM1 PM2 _ _ hTN_c (ih1 hΓ q PM1 hM1) (ih2 hΓ q PM2 hM2)
     | ite_obs_in _ _ _ _ PM_c PM1 PM2 merged hpM q' hpq hM hM1 hM2 hMerge =>
-      -- r ≠ condition owner; r ∈ pnChoreo Γ m; PM = .app (.val (.lam .bot (shift merged))) PM_c
-      have hcondBot : projTy (.baseat "Bool" q) r = .bot :=
+      -- r ≠ condition owner; r ∈ pnCExp Γ m; PM = .app (.val (.lam .bot (shift merged))) PM_c
+      have hcondBot : projTy (.boolAt q) r = .bot :=
         projTy_bot_of_not_mem (by simp [Choreo.pnTy]; exact hpq)
       have hTNc := ihCond hΓ r PM_c hM
       rw [hcondBot] at hTNc
-      have hMergedTyped := MergeProc.typed hMerge (ih1 hΓ r PM1 hM1) (ih2 hΓ r PM2 hM2)
-      have hWeaken := Network.TypedN.weaken_general (projCEffSigs F) D_n (Θ \ {r})
+      have hMergedTyped := MergeExp.typed hMerge (ih1 hΓ r PM1 hM1) (ih2 hΓ r PM2 hM2)
+      have hWeaken := Network.TypedN.weaken_general (projCEffSigs 𝔽) 𝔻n (Θ \ {r})
         (projCtx Γ r) [Network.Ty.bot] [] merged (projTy t r) (projEffSet ē r) hMergedTyped
       simp only [List.nil_append, List.length_nil, List.singleton_append, List.length_cons,
         Nat.zero_add] at hWeaken
@@ -263,9 +257,9 @@ theorem proj_type_preservation
           (Network.TySub.refl _ _ hAbsPn) ⟨EffSet.empty_subset _, hEffPn⟩)
         hTNc
     | ite_obs_out _ _ _ _ PM1 PM2 merged hpM q' hpq hM1 hM2 hMerge =>
-      -- r ∉ pnChoreo Γ m; PM = merged; need TypedN merged (projTy t r) (projEffSet ē r)
-      exact MergeProc.typed hMerge (ih1 hΓ r PM1 hM1) (ih2 hΓ r PM2 hM2)
-  | letIn Θ Γ t1 t2 m1 m2 ē hm1 hm2 ihm1 ihm2 =>
+      -- r ∉ pnCExp Γ m; PM = merged; need TypedN merged (projTy t r) (projEffSet ē r)
+      exact MergeExp.typed hMerge (ih1 hΓ r PM1 hM1) (ih2 hΓ r PM2 hM2)
+  | letIn Θ Γ t1 t2 M₁ M₂ ē hm1 hm2 ihm1 ihm2 =>
     intro r PM hProj
     have hWFm1 := Choreo.well_typed_tyEffNodup_effSetNodup hWFF hWFD hm1 hΓ
     have hCtx : projCtx (t1 :: Γ) r = projTy t1 r :: projCtx Γ r := by simp [projCtx]
@@ -289,7 +283,7 @@ theorem proj_type_preservation
                 (pnTy_projTy_sub hWFm2.1).trans (Finset.sdiff_subset_sdiff hpnT2 (Finset.Subset.refl _))⟩,
               hEffPn⟩
       -- abs: typed under projCtx Γ r at [] effects (a lambda value itself raises none)
-      have hAbs : Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) (projCtx Γ r)
+      have hAbs : Network.TypedN (projCEffSigs 𝔽) 𝔻n (Θ \ {r}) (projCtx Γ r)
           (.val (.lam (projTy t1 r) P2)) (.arrow (projTy t1 r) (projEffSet ē r) (projTy t2 r)) ∅ :=
         Network.TypedN.abs _ _ _ _ _ _ hP2 hAbsPn
       -- sub: lift [] to projEffSet ē r so it matches hP1's effect set
@@ -298,9 +292,9 @@ theorem proj_type_preservation
       have hP1 := ihm1 hΓ r P1 h1
       exact Network.TypedN.app _ _ _ _ _ _ _ hAbsSub hP1
     | letIn_obs _ _ _ _ _ hp h2 =>
-      -- r ∉ pnTy t1 (so projTy t1 r = .bot) and r ∉ pnChoreo Γ m1.
-      -- ihm2 gives (shiftProc 0 1 PM) typed under .bot :: projCtx Γ r; the extra binder
-      -- is never used (it's exactly what `letIn_obs`'s shiftProc-shape hypothesis
+      -- r ∉ pnTy t1 (so projTy t1 r = .bot) and r ∉ pnCExp Γ M₁.
+      -- ihm2 gives (shiftExp 0 1 PM) typed under .bot :: projCtx Γ r; the extra binder
+      -- is never used (it's exactly what `letIn_obs`'s shiftExp-shape hypothesis
       -- witnesses), so substituting `.bot` for it and cancelling the shift recovers PM
       -- typed under the smaller context — no new "binder-removal" lemma needed, the
       -- combination of `TypedN.subst` + `subst_shift_cancel` already suffices.
@@ -311,12 +305,12 @@ theorem proj_type_preservation
       rwa [Network.subst_shift_cancel 0 .bot PM] at hSub
   | call Θ Γ f ps qs t ē body hInD hLen hNodup hps =>
     -- Choreography: .call f ps, type = substPNamesTy qs ps t, effs = substPNamesEffSet qs ps ē
-    -- r ∈ ps at position i: ProjChoreo.call_in → .call (mangle f i) (ps.eraseIdx i)
-    --   Need network ProcDef with name (mangle f i) in D_n, obtained from hDn.
+    -- r ∈ ps at position i: ProjCExp.call_in → .call (mangle f i) (ps.eraseIdx i)
+    --   Need network ProcDef with name (mangle f i) in 𝔻n, obtained from hDn.
     --   Key auxiliary lemma needed:
     --     projTy (substPNamesTy qs ps t) r = substPNamesTy (qs.eraseIdx i) (ps.eraseIdx i) (projTy t r)
     --     (projection commutes with process-name substitution)
-    -- r ∉ ps: ProjChoreo.call_bot → .val .bot; MISMATCH
+    -- r ∉ ps: ProjCExp.call_bot → .val .bot; MISMATCH
     intro r PM hProj
     cases hProj with
     | call_in _ _ _ i hIdx =>
@@ -333,7 +327,7 @@ theorem proj_type_preservation
       have hNDt : Choreo.TyEffNodup t := (hWFD.2 _ hInD).2.2.2.2.2.1
       have hNDē : Choreo.EffSetNodup ē := (hWFD.2 _ hInD).2.2.2.2.2.2
       obtain ⟨Pbody, hBodyProj⟩ := hDn.2.1 ⟨f, qs, t, ē, body⟩ hInD i q0 hq0
-      have hNdMem : (⟨mangle f i, qs.eraseIdx i, projTy t q0, projEffSet ē q0, Pbody⟩ : Network.ProcDef) ∈ D_n :=
+      have hNdMem : (⟨mangle f i, qs.eraseIdx i, projTy t q0, projEffSet ē q0, Pbody⟩ : Network.ProcDef) ∈ 𝔻n :=
         (hDn.1 _).mpr ⟨⟨f, qs, t, ē, body⟩, hInD, ProjCProcDef.mk _ i q0 Pbody hq0 hBodyProj⟩
       have hLenErase : (ps.eraseIdx i).length = (qs.eraseIdx i).length := by
         rw [List.length_eraseIdx, List.length_eraseIdx, if_pos hilt, if_pos hiltq, hLen]
@@ -374,7 +368,7 @@ theorem proj_type_preservation
             (List.mem_toFinset.mp (hPnE (mem_pnEffSet_iff.mpr ⟨e0, he0, hq0mem⟩))) hLen))
       rw [hty, heff]
       exact Network.TypedN.bot _ _
-  | handle Θ Γ m h t ē rs sig hSig hName hLen hNodup hEffVarTy hContVarTy hScope hEffBody hRetBody hM hTT ihEffBody ihRetBody ihM =>
+  | handle Θ Γ m H t ē rs sig hSig hName hLen hNodup hEffVarTy hContVarTy hScope hEffBody hRetBody hM hTT ihEffBody ihRetBody ihM =>
     obtain ⟨hSubset, hpn⟩ := hScope
     generalize hParams : sig.params = qs at hLen hEffVarTy hContVarTy
     intro r PM hProj
@@ -383,7 +377,7 @@ theorem proj_type_preservation
     clear hTT
     have hWFret := Choreo.well_typed_tyEffNodup_effSetNodup hWFF hWFD hRetBody (by simp; exact ⟨hWFtr, hΓ⟩)
     cases hProj with
-    | handle_in _ _ _ PM_m h hps hM hHandler =>
+    | handle_in _ _ _ PM_m H hps hM hHandler =>
       have ihM := ihM hΓ r PM_m hM
       cases hHandler with
       | mk _ eff tx tk tr effBody retBody neff PeffBody PretBody heff hProjEff hProjRet =>
@@ -454,7 +448,7 @@ theorem proj_type_preservation
         · simp only [Network.Handler.eff, Network.Handler.contVarTy]
     | handle_handler _ _ _ fixPoint hps _ hpnHandler hHandler =>
       cases hHandler with
-      | mk _ eff tx tk tr effBody retBody bodyEff bodyRet merged hProjEff hProjRet hMerge hNe =>
+      | mk _ eff tx tk tr effBody retBody bodyEff bodyRet q brs hProjEff hProjRet hMerge =>
         simp only [Choreo.CHandler.eff, Choreo.CHandler.effVarTy, Choreo.CHandler.contVarTy,
           Choreo.CHandler.retVarTy, Choreo.CHandler.retBody, Choreo.CHandler.effBody] at *
         -- WF facts about the effect signature (mirrors handle_in).
@@ -473,11 +467,11 @@ theorem proj_type_preservation
         -- Key insight: every route by which r can participate at all (m, the effect's own
         -- params, effBody, retBody) factors through pnTy tk, so hpnHandler forces r ∈ pnTy tk
         -- unconditionally — there is no "r involved elsewhere but not via tk" sub-case.
-        have hPnEffBodySub : pnChoreo (tk :: tx :: Γ) effBody ⊆ pnTy tk :=
+        have hPnEffBodySub : pnCExp (tk :: tx :: Γ) effBody ⊆ pnTy tk :=
           (Choreo.TypedC.pn_subset_pctx hWFF hWFD hEffBody).1
-        have hPnRetBodySub : pnChoreo (tr :: Γ) retBody ⊆ pnTy tk :=
+        have hPnRetBodySub : pnCExp (tr :: Γ) retBody ⊆ pnTy tk :=
           (Choreo.TypedC.pn_subset_pctx hWFF hWFD hRetBody).1
-        have hPnMSub : pnChoreo Γ m ⊆ pnTy tk :=
+        have hPnMSub : pnCExp Γ m ⊆ pnTy tk :=
           (Choreo.TypedC.pn_subset_pctx hWFF hWFD hM).1.trans hSubset
         have hPnCHandlerSub : pnCHandler Γ (Choreo.CHandler.mk eff tx tk effBody tr retBody) ⊆ pnTy tk := by
           simp only [Choreo.pnCHandler, Choreo.pnEff, Finset.union_subset_iff]
@@ -508,12 +502,12 @@ theorem proj_type_preservation
         rw [hTxBot] at hEffBodyMono
         rw [hTrBot] at hRetBodyMono
         -- the return clause takes the effect argument's slot, under `k`
-        have hRetBodyShift := Network.TypedN.weaken_general (projCEffSigs F) D_n (Θ \ {r})
+        have hRetBodyShift := Network.TypedN.weaken_general (projCEffSigs 𝔽) 𝔻n (Θ \ {r})
           (Network.Ty.bot :: projCtx Γ r) [projTy tk r] [] bodyRet (projTy t r) (projEffSet ē r)
           hRetBodyMono
         simp only [List.nil_append, List.singleton_append, List.length_nil,
           List.length_singleton] at hRetBodyShift
-        have hMergedTyped := MergeProc.typed hMerge hEffBodyMono hRetBodyShift
+        have hMergedTyped := MergeExp.typed hMerge hEffBodyMono hRetBodyShift
         have hPnTContain : Choreo.pnTy t ⊆ Θ := by
           have hcv := hpn; rw [hContVarTy] at hcv
           intro x hx; apply hcv; simp only [Choreo.pnTy, Finset.mem_union]; tauto
@@ -529,23 +523,23 @@ theorem proj_type_preservation
           rw [hTkEq]
           exact Finset.union_subset (Finset.union_subset (by simp [Network.pnTy]) hTPn) hEffSetPn
         -- the effect argument `x : ⊥` is substituted away
-        have hMergedSubst := Network.TypedN.subst_general (projCEffSigs F) D_n (Θ \ {r})
-          [projTy tk r] (projCtx Γ r) merged .bot (projTy t r) .bot (projEffSet ē r) ∅
+        have hMergedSubst := Network.TypedN.subst_general (projCEffSigs 𝔽) 𝔻n (Θ \ {r})
+          [projTy tk r] (projCtx Γ r) (.offer q brs) .bot (projTy t r) .bot (projEffSet ē r) ∅
           (by simpa using hMergedTyped) (.bot _ _)
-        exact Network.TypedN.mu _ _ _ _ _ _ hTkEq hSelfPn ((MergeProc.muBody hMerge hNe).subst 1 .bot)
-          (by simpa using hMergedSubst)
+        exact Network.TypedN.fix _ _ _ _ _ _ _ hTkEq hSelfPn
+          (by simpa [Network.substExp] using hMergedSubst)
     | handle_bot _ _ _ hps hpnBot =>
-      cases h with
+      cases H with
       | mk eff tx tk effBody tr retBody =>
         simp only [Choreo.CHandler.eff, Choreo.CHandler.effVarTy, Choreo.CHandler.contVarTy,
           Choreo.CHandler.retVarTy, Choreo.CHandler.retBody] at *
-        have hrNotRetBody : r ∉ pnChoreo (tr :: Γ) retBody := by
+        have hrNotRetBody : r ∉ pnCExp (tr :: Γ) retBody := by
           intro hmem
           apply hpnBot
           apply Finset.mem_union.mpr
           right
           simp [Choreo.pnCHandler, Finset.mem_union, hmem]
-        have hBotProj := ProjChoreo.bot_of_not_mem hRetBody hWFF hWFD (by simp; exact ⟨hWFtr, hΓ⟩) hrNotRetBody
+        have hBotProj := ProjCExp.bot_of_not_mem hRetBody hWFF hWFD (by simp; exact ⟨hWFtr, hΓ⟩) hrNotRetBody
         have hTN := ihRetBody (by simp; exact ⟨hWFtr, hΓ⟩) r _ hBotProj
         have hBotSub := tySub_bot_of_typed_bot hTN
         have hPnMono : pnTy tk \ {r} ⊆ Θ \ {r} := Finset.sdiff_subset_sdiff hpn (Finset.Subset.refl _)
@@ -583,9 +577,9 @@ theorem proj_type_preservation
       have hProjEffSet : projEffSet {eff} r =
           {{ name := mangle eff.name i, params := eff.params.eraseIdx i }} :=
         projEffSet_singleton_of_some (projEffect_eq_some_iff.mpr ⟨i, hIdx, rfl⟩)
-      have hArg := ihV hΓ r (.val v) (ProjChoreo.val _ _ _ hv)
+      have hArg := ihV hΓ r (.val v) (ProjCExp.val _ _ _ hv)
       rw [projTy_substPNames hqsNodup hNodup hLen.symm hq0 hr hArgSub hArgNodup] at hArg
-      have hmain := Network.TypedN.raise (F := projCEffSigs F) (D := D_n) (Θ \ {r}) (projCtx Γ r)
+      have hmain := Network.TypedN.raise (𝔽 := projCEffSigs 𝔽) (𝔻 := 𝔻n) (Θ \ {r}) (projCtx Γ r)
         (projCEffSigAt sig i)
         { name := mangle eff.name i, params := eff.params.eraseIdx i } (.val v) ∅
         (projCEffSigAt_mem_projCEffSigs hSig i hiltq)
@@ -614,7 +608,7 @@ theorem proj_type_preservation
       rw [hprojTy, hEffSetNil]
       exact Network.TypedN.bot _ _
   | sub Θ Γ m t t' ē1 ē2 hm hTySub hEffSub ihm =>
-    -- ihm : ∀ r ∈ Θ, ∃ PM, ProjChoreo ... r Γ m PM ∧ TypedN ... PM (projTy t r) (projEffSet ē1 r)
+    -- ihm : ∀ r ∈ Θ, ∃ PM, ProjCExp ... r Γ m PM ∧ TypedN ... PM (projTy t r) (projEffSet ē1 r)
     intro r PM hProj
     have hTN := ihm hΓ r PM hProj
     have hWFm := Choreo.well_typed_tyEffNodup_effSetNodup hWFF hWFD hm hΓ
@@ -640,12 +634,12 @@ private lemma mem_eraseIdx_of_mem_of_ne {l : List PName} {i : Nat} {p x : PName}
   exact hxne (Option.some.inj h1).symm
 
 /-- **EPP preserves procedure-definition well-formedness.** Projecting a
-well-formed Choreo procedure environment `D` (`Choreo.WFProcDefs`) yields a
-well-formed Network procedure environment `D_n` (`Network.WFProcDefs`), for
+well-formed Choreo procedure environment `𝔻` (`Choreo.WFProcDefs`) yields a
+well-formed Network procedure environment `𝔻n` (`Network.WFProcDefs`), for
 any valid projection witness `IsProjProcDefs`. -/
-theorem proj_wfProcDefs (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    (hProj: IsProjProcDefs F D D_n):
-    Network.WFProcDefs (projCEffSigs F) D_n := by
+theorem proj_wfProcDefs (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻)
+    (hProj: IsProjProcDefs 𝔽 𝔻 𝔻n):
+    Network.WFProcDefs (projCEffSigs 𝔽) 𝔻n := by
   have ⟨hDNamesNodup, hWFEach⟩ := hWFD
   refine ⟨?_, ?_⟩
   · refine hProj.2.2.map_on (fun nd1 h1 nd2 h2 heq => ?_)
@@ -661,7 +655,7 @@ theorem proj_wfProcDefs (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F 
         subst hiEq
         have hpEq : p1 = p2 := Option.some.inj (hIdx1.symm.trans hIdx2)
         subst hpEq
-        have hPbodyEq : Pbody1 = Pbody2 := ProjChoreo.inj_eq hBody1 hBody2
+        have hPbodyEq : Pbody1 = Pbody2 := ProjCExp.inj_eq hBody1 hBody2
         subst hPbodyEq
         rfl
   · intro nd hnd
@@ -670,7 +664,7 @@ theorem proj_wfProcDefs (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F 
     | mk i p Pbody hIdx hBody =>
       obtain ⟨hNE, hND, hTyped, hpnTy, hpnEff, hTyNodup, hEffNodup⟩ := hWFEach cd hcdD
       have hΓnil : Choreo.WFTyCtx ([] : List Choreo.Ty) := by simp
-      have hTN := proj_type_preservation F D hWFF hWFD hΓnil D_n hProj hTyped p Pbody hBody
+      have hTN := proj_type_preservation 𝔽 𝔻 hWFF hWFD hΓnil 𝔻n hProj hTyped p Pbody hBody
       have hCtxNil : projCtx ([] : List Choreo.Ty) p = [] := by simp [projCtx]
       rw [hCtxNil] at hTN
       have hSubCtx : cd.params.toFinset \ {p} ⊆ (cd.params.eraseIdx i).toFinset := by
@@ -704,14 +698,14 @@ private lemma projCEffSig_eq_map (sig : Choreo.CEffSig) :
     simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
 
 /-- If 𝔽 is well-formed, then so is its projection ⟦𝔽⟧. -/
-theorem proj_wfEffSigs (hWFF : Choreo.WFEffSigs F) :
-    Network.WFEffSigs (projCEffSigs F) := by
+theorem proj_wfEffSigs (hWFF : Choreo.WFEffSigs 𝔽) :
+    Network.WFEffSigs (projCEffSigs 𝔽) := by
   obtain ⟨hNames, hEach⟩ := hWFF
-  have hEq : projCEffSigs F =
-      F.flatMap (fun sig => (List.range sig.params.length).map (projCEffSigAt sig)) := by
+  have hEq : projCEffSigs 𝔽 =
+      𝔽.flatMap (fun sig => (List.range sig.params.length).map (projCEffSigAt sig)) := by
     unfold projCEffSigs
     rw [foldl_append_eq_flatMap, List.nil_append]
-    exact congrArg (F.flatMap ·) (funext projCEffSig_eq_map)
+    exact congrArg (𝔽.flatMap ·) (funext projCEffSig_eq_map)
   rw [hEq]
   refine ⟨?_, ?_⟩
   · rw [List.map_flatMap, List.nodup_flatMap]

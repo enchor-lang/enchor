@@ -1,197 +1,195 @@
 import Choreff.Bisim.Decomp
-import Choreff.Projection.CompletenessTyped
+import Choreff.Bisim.Measure
+import Choreff.Projection.Completeness
 
 /-!
 # The relation
 
-`GOfficial`, `GRel` (`𝒩 ⇝* ⟦M⟧`), and `global_simulation` (the completeness half).
+`ProjStar` (`𝒩 ⇝* ⟦M⟧` at a projection network), `ProjRel` (each process `⇝*` its projection
+of `M`) and its closure lemmas, and `proj_step_passive`/`proj_step_active` (a process that does
+not / does act in a choreography step).  `TypedRel` packages a typed choreography with a
+related network: `TypedRel.normalize` (choreography τ steps reach a normal form, the
+network untouched) and `TypedRel.init` (the projection of a typed choreography is related to it).
 -/
 
 namespace Choreff
-open Choreo (ChoreoRed pnChoreo pnVal pnTy EvalCtx AnsCtx TypedC Steppable SpineTight)
-open Choreo (Choreo)
-open Network (Proc Ty TypedN ProcDef)
+open Choreo (ChoreoRed pnCExp pnVal pnTy EvalCtx AnsCtx TypedC Steppable SpineTight)
+open Choreo (CExp)
+open Network (Exp Ty TypedN ProcDef)
 open Prophecy (ProphecyProcRedStar)
 
 section Core
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
+variable {𝔽 : List Choreo.CEffSig} {𝔻 : List Choreo.CProcDef}
 
-variable (F D) in
-/-- The official state: typed, and tight on the evaluation spine at every process.
-Handlers allowed. -/
-def GOfficial (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : EffSet) (M : Choreo.Choreo) : Prop :=
-  Choreo.TypedC F D Θ [] M T ē ∧ ∀ r, Choreo.SpineTight r [] M
+/-- `𝒩 ⇝* ⟦M⟧` at the projected types, for an effect-free `M` of type `T`: process `r` at
+`Θ \ {r}` and `⟦T⟧_r`.  The relation of the prophecy theorem. -/
+abbrev ProjStar (𝔽 : List Choreo.CEffSig) (𝔻n : List ProcDef) (Θ : Choreo.PCtx) (T : Choreo.Ty)
+    (𝒩 𝒩₁ : Network.Network) : Prop :=
+  Prophecy.NetProphecyStar (projCEffSigs 𝔽) 𝔻n (fun r => Θ \ {r})
+    (fun r => (projTy T r, projEffSet ∅ r)) 𝒩 𝒩₁
 
-variable (F D D_n) in
+variable (𝔽 𝔻 𝔻n) in
 /-- **One** term for every process: each process `⇝*`-reaches its projection of `M`. -/
-def GRel (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : EffSet) (M : Choreo.Choreo)
-    (N : Network.Network) : Prop :=
-  ∀ r, ∃ Q, ProjChoreo F D r [] M Q ∧
-    ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffSet ē r) (N r) Q
+def ProjRel (Θ : Choreo.PCtx) (T : Choreo.Ty) (ē : EffSet) (M : Choreo.CExp)
+    (𝒩 : Network.Network) : Prop :=
+  ∀ r, ∃ Q, ProjCExp 𝔽 𝔻 r [] M Q ∧
+    ProphecyProcRedStar (projCEffSigs 𝔽) 𝔻n (Θ \ {r}) [] (projTy T r) (projEffSet ē r) (𝒩 r) Q
 
-theorem GRel.pre {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : Choreo.Choreo}
-    {N N' : Network.Network}
-    (hS : Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-      (fun r => (projTy T r, projEffSet ē r)) N N')
-    (h : GRel F D D_n Θ T ē M N') : GRel F D D_n Θ T ē M N := fun r => by
+theorem ProjRel.pre {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : Choreo.CExp}
+    {𝒩 𝒩' : Network.Network}
+    (hS : Prophecy.NetProphecyStar (projCEffSigs 𝔽) 𝔻n (fun r => Θ \ {r})
+      (fun r => (projTy T r, projEffSet ē r)) 𝒩 𝒩')
+    (h : ProjRel 𝔽 𝔻 𝔻n Θ T ē M 𝒩') : ProjRel 𝔽 𝔻 𝔻n Θ T ē M 𝒩 := fun r => by
   obtain ⟨Q, hQ, hc'⟩ := h r
-  exact ⟨Q, hQ, (hS r).append hc'⟩
-
-/-- pn-tight: a typed choreography is official. -/
-theorem GOfficial.of_typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : Choreo}
-    (hT : TypedC F D Θ [] M T ē) : GOfficial F D Θ T ē M :=
-  ⟨hT, fun r => Choreo.TypedC.spineTight hWFF hWFD hT r⟩
+  exact ⟨Q, hQ, (hS r).trans hc'⟩
 
 /-- The projection network is related to its choreography. -/
-theorem GRel.ofProjection {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : Choreo}
-    {N₁ : Network.Network} (hV : Projection F D M N₁) :
-    GRel F D D_n Θ T ē M N₁ :=
-  fun r => ⟨N₁ r, hV r, .refl _⟩
+theorem ProjRel.ofProjection {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : CExp}
+    {𝒩₁ : Network.Network} (hProj : Projection 𝔽 𝔻 M 𝒩₁) :
+    ProjRel 𝔽 𝔻 𝔻n Θ T ē M 𝒩₁ :=
+  fun r => ⟨𝒩₁ r, hProj r, .refl⟩
 
 /-- A related network `⇝*`-reaches the projection network, pointwise. -/
-theorem GRel.toStar {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : Choreo}
-    {N N₁ : Network.Network} (hR : GRel F D D_n Θ T ē M N)
-    (hV : Projection F D M N₁) :
-    Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-      (fun r => (projTy T r, projEffSet ē r)) N N₁ := by
+theorem ProjRel.toStar {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : CExp}
+    {𝒩 𝒩₁ : Network.Network} (hR : ProjRel 𝔽 𝔻 𝔻n Θ T ē M 𝒩)
+    (hProj : Projection 𝔽 𝔻 M 𝒩₁) :
+    Prophecy.NetProphecyStar (projCEffSigs 𝔽) 𝔻n (fun r => Θ \ {r})
+      (fun r => (projTy T r, projEffSet ē r)) 𝒩 𝒩₁ := by
   intro r
   obtain ⟨Q, hQ, hc⟩ := hR r
-  obtain rfl := ProjChoreo.inj_eq hQ (hV r)
+  obtain rfl := ProjCExp.inj_eq hQ (hProj r)
   exact hc
 
-/-- A related official term has a projection network. -/
-theorem GRel.projection {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : Choreo}
-    {N : Network.Network} (hR : GRel F D D_n Θ T ē M N) :
-    ∃ N₁, Projection F D M N₁ :=
+/-- A related choreography has a projection network. -/
+theorem ProjRel.projection {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : CExp}
+    {𝒩 : Network.Network} (hR : ProjRel 𝔽 𝔻 𝔻n Θ T ē M 𝒩) :
+    ∃ 𝒩₁, Projection 𝔽 𝔻 M 𝒩₁ :=
   Projection.exists (fun r => by obtain ⟨Q, hQ, -⟩ := hR r; exact ⟨Q, hQ⟩)
 
-/-- **Start**: the projection of a typed choreography is related to it. -/
-theorem GRel.init (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D)
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : Choreo} {N : Network.Network}
-    (hT : TypedC F D Θ [] M T ē) (hN : Projection F D M N) :
-    GOfficial F D Θ T ē M ∧ GRel F D D_n Θ T ē M N :=
-  ⟨GOfficial.of_typed hWFF hWFD hT, GRel.ofProjection hN⟩
-
-/-- A `.norm` step keeps the relation, with the network untouched: every process's
+/-- A `.ε` step keeps the relation, with the network untouched: every process's
 projection `⇝*`-reaches the successor's (`projection_normal`). -/
-theorem GRel.norm (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ctx : Choreo.EvalCtx} {m m' : Choreo}
-    {N : Network.Network}
-    (hT : TypedC F D Θ [] (ctx.fill m) T ∅)
-    (hR : GRel F D D_n Θ T ∅ (ctx.fill m) N)
-    (hRed : ChoreoRed F D (ctx.boundVariables ++ []) m .norm m') :
-    GRel F D D_n Θ T ∅ (ctx.fill m') N := by
+theorem ProjRel.norm (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻) (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs 𝔽))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ℰ : Choreo.EvalCtx} {M M' : CExp}
+    {𝒩 : Network.Network}
+    (hT : TypedC 𝔽 𝔻 Θ [] (ℰ.fill M) T ∅)
+    (hR : ProjRel 𝔽 𝔻 𝔻n Θ T ∅ (ℰ.fill M) 𝒩)
+    (hRed : ChoreoRed 𝔽 𝔻 (ℰ.boundVariables ++ []) M .ε M') :
+    ProjRel 𝔽 𝔻 𝔻n Θ T ∅ (ℰ.fill M') 𝒩 := by
   intro r
   obtain ⟨Q, hQ, hc⟩ := hR r
   obtain ⟨Q', hQ'⟩ := proj_succ_exists hWFF hWFD hDn hT hRed hQ
-  exact ⟨Q', hQ', hc.append (projection_normal hWFF hWFD (by simp) hT
-    (.step [] ctx m m' _ hRed (.base _ _)) hQ hQ' hDn hWFFn)⟩
-
-/-- Finish a matched step: `completeness` pushes the prophecy chain past it. -/
-theorem gfinish (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M' : Choreo.Choreo}
-    {N N₁ Ñ : Network.Network} {lbl : Network.NLabel}
-    (hT' : Choreo.TypedC F D Θ [] M' T ē)
-    (hRel : Prophecy.NetProphecyStar (projCEffSigs F) D_n (fun r => Θ \ {r})
-      (fun r => (projTy T r, projEffSet ē r)) N N₁)
-    (hStep : Network.NetStep (projCEffSigs F) D_n N₁ lbl Ñ)
-    (hPost : GRel F D D_n Θ T ē M' Ñ) :
-    ∃ N₂ N', Network.NetStepSilentStar (projCEffSigs F) D_n N N₂ ∧
-      Network.NetStep (projCEffSigs F) D_n N₂ lbl N' ∧ GRel F D D_n Θ T ē M' N' := by
-  have hWFDn := proj_wfProcDefs hWFF hWFD hDn
-  have hTy : ∀ r, Network.TypedN (projCEffSigs F) D_n (Θ \ {r}) [] (Ñ r)
-      (projTy T r) (projEffSet ē r) := by
-    intro r
-    obtain ⟨Q, hQ, hc⟩ := hPost r
-    exact hc.source_typed hWFFn hWFDn (by
-      simpa [projCtx] using proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT' r Q hQ)
-  obtain ⟨N₂, N', h1, h2, h3⟩ := Prophecy.completeness hWFFn hWFDn hRel hStep hTy
-  exact ⟨N₂, N', h1, h2, GRel.pre (N' := Ñ) h3 hPost⟩
-
-/-- **Weak simulation with one official term, handlers included.**  A step of the
-official choreography is matched by `→τ* →μ` of the network (or by nothing, for a
-`.norm` step), and the relation is re-established with the spine-re-tightened
-successor. -/
-theorem global_simulation (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M M' : Choreo.Choreo}
-    {μ : Choreo.EvalLabel} {N : Network.Network}
-    (hM : GOfficial F D Θ T ē M) (hR : GRel F D D_n Θ T ē M N)
-    (hStep : Choreo.ChoreoStep F D [] M μ M') :
-    GOfficial F D Θ T ē M' ∧
-    ((∃ N₂ N', Network.NetStepSilentStar (projCEffSigs F) D_n N N₂ ∧
-      Network.NetStep (projCEffSigs F) D_n N₂ μ.toNLabel N' ∧
-      GRel F D D_n Θ T ē M' N') ∨
-    (μ = .tau ∧ GRel F D D_n Θ T ē M' N)) := by
-  have hT' := Choreo.ChoreoStep.preservation hWFF hWFD (by simp) M M' μ hM.1 hStep
-  have hO'' := GOfficial.of_typed hWFF hWFD hT'
-  refine ⟨hO'', ?_⟩
-  -- the projections of `M` and of `M'`
-  have hProjM : ∀ r, ∃ Q, ProjChoreo F D r [] M Q := fun r => by
-    obtain ⟨Q, hQ, -⟩ := hR r; exact ⟨Q, hQ⟩
-  obtain ⟨N₁, hN₁⟩ := Projection.exists hProjM
-  obtain ⟨N₂', hN₂'⟩ := Projection.exists (M := M') (fun r => by
-    obtain ⟨Q, hQ⟩ := hProjM r
-    exact proj_step_preserves hWFF hWFD (by simp) hDn.2.1 hM.1 hStep hQ)
-  -- the network is related to `⟦M⟧`
-  have hRel := hR.toStar hN₁
-  have hPost : GRel F D D_n Θ T ē M' N₂' := GRel.ofProjection hN₂'
-  rcases projection_completeness_typed hWFF hWFD hDn hWFFn hM.1 hStep hN₁ hN₂' with
-    ⟨Ñ, hNS, hStar⟩ | ⟨hτ, -, hStar⟩
-  · exact Or.inl (gfinish hWFF hWFD hDn hWFFn hO''.1 hRel hNS (GRel.pre hStar hPost))
-  · exact Or.inr ⟨hτ, GRel.pre hRel (GRel.pre hStar hPost)⟩
+  exact ⟨Q', hQ', hc.trans (projection_normal hWFF hWFD (by simp) hT
+    (.single (.mk ℰ M M' hRed)) hQ hQ' hDn hWFFn)⟩
 
 /-- A process that does not act: its projection `⇝*`-reaches the projection of the
-re-tightened successor. -/
-theorem g_passive (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {ctx : Choreo.EvalCtx}
-    {n n' : Choreo} {lbl : Choreo.CLabel} {r : PName} {Q : Proc}
-    (hT : TypedC F D Θ [] (ctx.fill n) T ē)
-    (hRed : ChoreoRed F D (ctx.boundVariables ++ []) n lbl n')
-    (hHole : r ∈ pnChoreo (ctx.boundVariables ++ []) n →
-      ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Proc},
-        (Choreo.WFTyCtx (ctx.boundVariables ++ [])) →
-        TypedC F D Θ' (ctx.boundVariables ++ ∅) n T' ē' →
-        ProjChoreo F D r (ctx.boundVariables ++ []) n Q →
-        ProjChoreo F D r (ctx.boundVariables ++ []) n' Q' →
-        ProphecyProcRedStar (projCEffSigs F) D_n (Θ' \ {r})
-          (projCtx (ctx.boundVariables ++ []) r) (projTy T' r) (projEffSet ē' r) Q Q')
-    (hQ : ProjChoreo F D r [] (ctx.fill n) Q) :
-    ∃ Q'', ProjChoreo F D r [] (ctx.fill n') Q'' ∧
-      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffSet ē r) Q Q'' := by
+successor. -/
+theorem proj_step_passive (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻) (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs 𝔽))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {ℰ : Choreo.EvalCtx}
+    {n n' : CExp} {a : Choreo.CAction} {r : PName} {Q : Exp}
+    (hT : TypedC 𝔽 𝔻 Θ [] (ℰ.fill n) T ē)
+    (hRed : ChoreoRed 𝔽 𝔻 (ℰ.boundVariables ++ []) n a n')
+    (hHole : r ∈ pnCExp (ℰ.boundVariables ++ []) n →
+      ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Exp},
+        (Choreo.WFTyCtx (ℰ.boundVariables ++ [])) →
+        TypedC 𝔽 𝔻 Θ' (ℰ.boundVariables ++ ∅) n T' ē' →
+        ProjCExp 𝔽 𝔻 r (ℰ.boundVariables ++ []) n Q →
+        ProjCExp 𝔽 𝔻 r (ℰ.boundVariables ++ []) n' Q' →
+        ProphecyProcRedStar (projCEffSigs 𝔽) 𝔻n (Θ' \ {r})
+          (projCtx (ℰ.boundVariables ++ []) r) (projTy T' r) (projEffSet ē' r) Q Q')
+    (hQ : ProjCExp 𝔽 𝔻 r [] (ℰ.fill n) Q) :
+    ∃ Q'', ProjCExp 𝔽 𝔻 r [] (ℰ.fill n') Q'' ∧
+      ProphecyProcRedStar (projCEffSigs 𝔽) 𝔻n (Θ \ {r}) [] (projTy T r) (projEffSet ē r) Q Q'' := by
   obtain ⟨Q', hQ'⟩ := proj_succ_exists hWFF hWFD hDn hT hRed hQ
-  have h1 := proj_proc_passive hWFF hWFD hDn hWFFn (by simp) hT hRed trivial hHole hQ hQ'
+  have h1 := proj_proc_passive hWFF hWFD hDn hWFFn (by simp) hT hRed hHole hQ hQ'
   exact ⟨Q', hQ', by simpa [projCtx] using h1⟩
 
 /-- A process that acts: one real step, then `⇝*` to the projection of the
-re-tightened successor. -/
-theorem g_active (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    (hWFFn : Network.WFEffSigs (projCEffSigs F))
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {ctx : Choreo.EvalCtx}
-    {n n' : Choreo} {lbl : Choreo.CLabel} {r : PName} {Q : Proc} {μ : Network.PLabel}
-    (hT : TypedC F D Θ [] (ctx.fill n) T ē)
-    (hRed : ChoreoRed F D (ctx.boundVariables ++ []) n lbl n')
-    (hStp : Choreo.Steppable r [] ctx) (hrm : r ∈ pnChoreo (ctx.boundVariables ++ []) n)
-    (hBase : ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Proc},
-        (Choreo.WFTyCtx (ctx.boundVariables ++ [])) →
-        TypedC F D Θ' (ctx.boundVariables ++ ∅) n T' ē' →
-        ProjChoreo F D r (ctx.boundVariables ++ []) n Q →
-        ProjChoreo F D r (ctx.boundVariables ++ []) n' Q' →
-        ∃ X, Network.ProcStep (projCEffSigs F) D_n Q μ X ∧
-          ProphecyProcRedStar (projCEffSigs F) D_n (Θ' \ {r})
-            (projCtx (ctx.boundVariables ++ []) r) (projTy T' r) (projEffSet ē' r) X Q')
-    (hQ : ProjChoreo F D r [] (ctx.fill n) Q) :
-    ∃ Y Q'', Network.ProcStep (projCEffSigs F) D_n Q μ Y ∧
-      ProjChoreo F D r [] (ctx.fill n') Q'' ∧
-      ProphecyProcRedStar (projCEffSigs F) D_n (Θ \ {r}) [] (projTy T r) (projEffSet ē r) Y Q'' := by
+successor. -/
+theorem proj_step_active (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻) (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs 𝔽))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {ℰ : Choreo.EvalCtx}
+    {n n' : CExp} {a : Choreo.CAction} {r : PName} {Q : Exp} {a' : Network.Action}
+    (hT : TypedC 𝔽 𝔻 Θ [] (ℰ.fill n) T ē)
+    (hRed : ChoreoRed 𝔽 𝔻 (ℰ.boundVariables ++ []) n a n')
+    (hStp : Choreo.Steppable r [] ℰ) (hrm : r ∈ pnCExp (ℰ.boundVariables ++ []) n)
+    (hBase : ∀ {Θ' : Choreo.PCtx} {T' : Choreo.Ty} {ē' : EffSet} {Q Q' : Exp},
+        (Choreo.WFTyCtx (ℰ.boundVariables ++ [])) →
+        TypedC 𝔽 𝔻 Θ' (ℰ.boundVariables ++ ∅) n T' ē' →
+        ProjCExp 𝔽 𝔻 r (ℰ.boundVariables ++ []) n Q →
+        ProjCExp 𝔽 𝔻 r (ℰ.boundVariables ++ []) n' Q' →
+        ∃ X, Network.ProcStep (projCEffSigs 𝔽) 𝔻n Q a' X ∧
+          ProphecyProcRedStar (projCEffSigs 𝔽) 𝔻n (Θ' \ {r})
+            (projCtx (ℰ.boundVariables ++ []) r) (projTy T' r) (projEffSet ē' r) X Q')
+    (hQ : ProjCExp 𝔽 𝔻 r [] (ℰ.fill n) Q) :
+    ∃ Y Q'', Network.ProcStep (projCEffSigs 𝔽) 𝔻n Q a' Y ∧
+      ProjCExp 𝔽 𝔻 r [] (ℰ.fill n') Q'' ∧
+      ProphecyProcRedStar (projCEffSigs 𝔽) 𝔻n (Θ \ {r}) [] (projTy T r) (projEffSet ē r) Y Q'' := by
   obtain ⟨Q', hQ'⟩ := proj_succ_exists hWFF hWFD hDn hT hRed hQ
-  obtain ⟨Y, hY, h1⟩ := proj_ctx_lift_step hWFF hWFD hDn hWFFn ctx (by simp) hT hRed trivial hStp hrm hBase hQ hQ'
+  obtain ⟨Y, hY, h1⟩ := proj_ctx_lift_step hWFF hWFD hDn hWFFn ℰ (by simp) hT hRed hStp hrm hBase hQ hQ'
   exact ⟨Y, Q', hY, hQ', by simpa [projCtx] using h1⟩
 
 end Core
+
+section TypedRel
+
+variable {𝔽 : List Choreo.CEffSig} {𝔻 : List Choreo.CProcDef} {𝔻n : List ProcDef}
+
+variable (𝔽 𝔻 𝔻n) in
+/-- A typed, effect-free choreography and a network related to it by `ProjRel` (each process
+`⇝*` its projection). -/
+structure TypedRel (Θ : Choreo.PCtx) (T : Choreo.Ty) (M : CExp) (𝒩 : Network.Network) : Prop where
+  typed : Choreo.TypedC 𝔽 𝔻 Θ [] M T ∅
+  rel : ProjRel 𝔽 𝔻 𝔻n Θ T ∅ M 𝒩
+
+variable (𝔽 𝔻) in
+/-- Choreography τ steps. -/
+def ChoreoTauStar : CExp → CExp → Prop :=
+  Relation.ReflTransGen (fun M M' => Choreo.ChoreoStep 𝔽 𝔻 [] M .tau M')
+
+/-- **Normalization.**  Each `.ε` step decreases `(lambdaCount, commutePotential)`
+lexicographically (`norm_step_measure`). -/
+theorem TypedRel.normalize (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻) (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n)
+    (hWFFn : Network.WFEffSigs (projCEffSigs 𝔽))
+    {Θ : Choreo.PCtx} {T : Choreo.Ty} {𝒩 : Network.Network} :
+    ∀ {M : CExp}, TypedRel 𝔽 𝔻 𝔻n Θ T M 𝒩 →
+      ∃ M', ChoreoTauStar 𝔽 𝔻 M M' ∧ NormalForm 𝔽 𝔻 [] M' ∧
+        TypedRel 𝔽 𝔻 𝔻n Θ T M' 𝒩 := by
+  suffices aux : ∀ a c (M : CExp), lambdaCount M = a → commutePotential M = c →
+      TypedRel 𝔽 𝔻 𝔻n Θ T M 𝒩 →
+      ∃ M', ChoreoTauStar 𝔽 𝔻 M M' ∧ NormalForm 𝔽 𝔻 [] M' ∧
+        TypedRel 𝔽 𝔻 𝔻n Θ T M' 𝒩 from
+    by intro M hB; exact aux _ _ M rfl rfl hB
+  intro a
+  induction a using Nat.strong_induction_on with
+  | _ a iha =>
+  intro c
+  induction c using Nat.strong_induction_on with
+  | _ c ihc =>
+  intro M ha hc hB
+  by_cases hNF : NormalForm 𝔽 𝔻 [] M
+  · exact ⟨M, .refl, hNF, hB⟩
+  simp only [NormalForm, not_forall, not_not] at hNF
+  obtain ⟨ℰ, Δ, rfl, Δ', hRed⟩ := hNF
+  have hT₁ := Choreo.ChoreoRed.preservation_fill hWFF hWFD (by simp) ℰ hB.typed hRed
+  have hB₂ : TypedRel 𝔽 𝔻 𝔻n Θ T (ℰ.fill Δ') 𝒩 :=
+    ⟨hT₁, ProjRel.norm hWFF hWFD hDn hWFFn hB.typed hB.rel hRed⟩
+  have hStep : Choreo.ChoreoStep 𝔽 𝔻 [] (ℰ.fill Δ) .tau (ℰ.fill Δ') :=
+    .tau_norm ℰ Δ Δ' hRed
+  rcases norm_step_measure (Γ := []) hRed with hlt | ⟨heq, hlt⟩
+  · obtain ⟨M', hτ, hnf, hb⟩ := iha _ (by rw [← ha]; exact hlt) _ _ rfl rfl hB₂
+    exact ⟨M', .head hStep hτ, hnf, hb⟩
+  · obtain ⟨M', hτ, hnf, hb⟩ := ihc _ (by rw [← hc]; exact hlt) _
+      (by rw [heq, ha]) rfl hB₂
+    exact ⟨M', .head hStep hτ, hnf, hb⟩
+
+/-- **Start**: the projection of a typed choreography is related to it. -/
+theorem TypedRel.init {Θ : Choreo.PCtx} {T : Choreo.Ty} {M : CExp} {𝒩 : Network.Network}
+    (hT : TypedC 𝔽 𝔻 Θ [] M T ∅) (hN : Projection 𝔽 𝔻 M 𝒩) :
+    TypedRel 𝔽 𝔻 𝔻n Θ T M 𝒩 :=
+  ⟨hT, ProjRel.ofProjection hN⟩
+
+end TypedRel
 
 end Choreff

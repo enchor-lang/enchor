@@ -9,7 +9,7 @@ import Choreff.Network.Typing
 
 namespace Choreff.Network
 
-inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
+inductive TypedEC (𝔽 : List EffSig) (𝔻 : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
     : EvalCtx → Ty → Ty → EffSet → EffSet → Prop where
 
   -- [EEmpty]
@@ -18,125 +18,123 @@ inductive TypedEC (F : List EffSig) (D : List ProcDef) (Θ : PCtx) (Γ : TyCtx)
   -- available when inverting a context typing through its `sub` wrappers.
   | empty (τ : Ty) (ē : EffSet) :
       pnTy τ ⊆ Θ → pnEffSet ē ⊆ Θ →
-      TypedEC F D Θ Γ [] τ τ ē ē
+      TypedEC 𝔽 𝔻 Θ Γ [] τ τ ē ē
 
   -- [EAppL]   P₂ : τ₂ | ē     rest : τ₃ ∣ ē → τresult | ēresult
   --           ─────────────────────────────────────────────────────
   --           (appL P₂ :: rest) : (τ₂ →^ē τ₃) ∣ ē → τresult | ēresult
-  | appL (rest : EvalCtx) (P2 : Proc) (τ2 τ3 τresult : Ty) (ē ēresult : EffSet) :
-      TypedN F D Θ Γ P2 τ2 ē →
-      TypedEC F D Θ Γ rest τ3 τresult ē ēresult →
-      TypedEC F D Θ Γ (.appL P2 :: rest) (.arrow τ2 ē τ3) τresult ē ēresult
+  | appL (rest : EvalCtx) (P2 : Exp) (τ2 τ3 τresult : Ty) (ē ēresult : EffSet) :
+      TypedN 𝔽 𝔻 Θ Γ P2 τ2 ē →
+      TypedEC 𝔽 𝔻 Θ Γ rest τ3 τresult ē ēresult →
+      TypedEC 𝔽 𝔻 Θ Γ (.appL P2 :: rest) (.arrow τ2 ē τ3) τresult ē ēresult
 
   -- [EAppR]   v : τ₂ →^ē τ₃     rest : τ₃ ∣ ē → τresult | ēresult
   --           ─────────────────────────────────────────────────────
   --           (appR v :: rest) : τ₂ ∣ ē → τresult | ēresult
   | appR (rest : EvalCtx) (v : Val) (τ2 τ3 τresult : Ty) (ē ēresult : EffSet) :
-      TypedN F D Θ Γ (.val v) (.arrow τ2 ē τ3) ∅ →
-      TypedEC F D Θ Γ rest τ3 τresult ē ēresult →
-      TypedEC F D Θ Γ (.appR v :: rest) τ2 τresult ē ēresult
+      TypedN 𝔽 𝔻 Θ Γ (.val v) (.arrow τ2 ē τ3) ∅ →
+      TypedEC 𝔽 𝔻 Θ Γ rest τ3 τresult ē ēresult →
+      TypedEC 𝔽 𝔻 Θ Γ (.appR v :: rest) τ2 τresult ē ēresult
 
   -- [EAppLBot]   P₂ : ⊥ | ē     rest : ⊥ ∣ ē → τresult | ēresult
-  | appLBot (rest : EvalCtx) (P2 : Proc) (τresult : Ty) (ē ēresult : EffSet) :
-      TypedN F D Θ Γ P2 .bot ē →
-      TypedEC F D Θ Γ rest .bot τresult ē ēresult →
-      TypedEC F D Θ Γ (.appL P2 :: rest) .bot τresult ē ēresult
+  | appLBot (rest : EvalCtx) (P2 : Exp) (τresult : Ty) (ē ēresult : EffSet) :
+      TypedN 𝔽 𝔻 Θ Γ P2 .bot ē →
+      TypedEC 𝔽 𝔻 Θ Γ rest .bot τresult ē ēresult →
+      TypedEC 𝔽 𝔻 Θ Γ (.appL P2 :: rest) .bot τresult ē ēresult
 
   -- [EAppRBot]   v : ⊥     rest : ⊥ ∣ ē → τresult | ēresult
   | appRBot (rest : EvalCtx) (v : Val) (τresult : Ty) (ē ēresult : EffSet) :
-      TypedN F D Θ Γ (.val v) .bot ∅ →
-      TypedEC F D Θ Γ rest .bot τresult ē ēresult →
-      TypedEC F D Θ Γ (.appR v :: rest) .bot τresult ē ēresult
+      TypedN 𝔽 𝔻 Θ Γ (.val v) .bot ∅ →
+      TypedEC 𝔽 𝔻 Θ Γ rest .bot τresult ē ēresult →
+      TypedEC 𝔽 𝔻 Θ Γ (.appR v :: rest) .bot τresult ē ēresult
 
   -- [EIf]   Pt : τ2 | ē     Pe : τ2 | ē     rest : τ2 ∣ ē → τresult | ēresult
   --         ─────────────────────────────────────────────────────────────────
   --         (ite Pt Pe :: rest) : Bool ∣ ē → τresult | ēresult
-  | ite (rest : EvalCtx) (Pt Pe : Proc) (τ2 τresult : Ty) (ē ēresult : EffSet) :
-      TypedN F D Θ Γ Pt τ2 ē →
-      TypedN F D Θ Γ Pe τ2 ē →
-      TypedEC F D Θ Γ rest τ2 τresult ē ēresult →
-      TypedEC F D Θ Γ (.ite Pt Pe :: rest) (.base "Bool") τresult ē ēresult
+  | ite (rest : EvalCtx) (Pt Pe : Exp) (τ2 τresult : Ty) (ē ēresult : EffSet) :
+      TypedN 𝔽 𝔻 Θ Γ Pt τ2 ē →
+      TypedN 𝔽 𝔻 Θ Γ Pe τ2 ē →
+      TypedEC 𝔽 𝔻 Θ Γ rest τ2 τresult ē ēresult →
+      TypedEC 𝔽 𝔻 Θ Γ (.ite Pt Pe :: rest) .bool τresult ē ēresult
 
-  -- [EHandle]   h well-formed handler for effect F(p̄); τ2 = handler's result type
+  -- [EHandle]   H well-formed handler for effect F(p̄); τ2 = handler's result type
   --             effBody : τ2 | ē     retBody : τ2 | ē
   --             rest : τ2 ∣ ē → τresult | ēresult
   --             ────────────────────────────────────────────────────────────────
-  --             (handle h :: rest) : τ2 ∣ (F(p̄) :: ē) → τresult | ēresult
-  | handle (rest : EvalCtx) (h : Handler) (τ2 τresult : Ty) (ē ēresult : EffSet) (sig : EffSig) :
-      sig ∈ F →
-      sig.name = h.eff.name →
-      h.eff.params.length = sig.params.length →
-      h.eff.params.Nodup →
-      h.effVarTy = substPNamesTy sig.params h.eff.params sig.argType →
-      h.contVarTy = .arrow (substPNamesTy sig.params h.eff.params sig.retType) ē τ2 →
-      h.eff.params.toFinset ⊆ Θ →
+  --             (handle H :: rest) : τ2 ∣ (F(p̄) :: ē) → τresult | ēresult
+  | handle (rest : EvalCtx) (H : Handler) (τ2 τresult : Ty) (ē ēresult : EffSet) (sig : EffSig) :
+      sig ∈ 𝔽 →
+      sig.name = H.eff.name →
+      H.eff.params.length = sig.params.length →
+      H.eff.params.Nodup →
+      H.effVarTy = substPNamesTy sig.params H.eff.params sig.argType →
+      H.contVarTy = .arrow (substPNamesTy sig.params H.eff.params sig.retType) ē τ2 →
+      H.eff.params.toFinset ⊆ Θ →
       -- as with `empty`, the hole's type is otherwise unconstrained here (it is
       -- the handled body's type, and the body is the hole)
-      pnTy h.retVarTy ⊆ Θ →
-      TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ2 ē →
-      TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ2 ē →
-      TypedEC F D Θ Γ rest τ2 τresult ē ēresult →
-      TypedEC F D Θ Γ (.handle h :: rest) h.retVarTy τresult (insert h.eff ē) ēresult
+      pnTy H.retVarTy ⊆ Θ →
+      TypedN 𝔽 𝔻 Θ (H.contVarTy :: H.effVarTy :: Γ) H.effBody τ2 ē →
+      TypedN 𝔽 𝔻 Θ (H.retVarTy :: Γ) H.retBody τ2 ē →
+      TypedEC 𝔽 𝔻 Θ Γ rest τ2 τresult ē ēresult →
+      TypedEC 𝔽 𝔻 Θ Γ (.handle H :: rest) H.retVarTy τresult (insert H.eff ē) ēresult
 
   -- [ERaise]   the hole is the raise's argument, typed at the effect's argument
   --            type; the frame *adds* `eff` going outward.
   | raise (rest : EvalCtx) (τresult : Ty) (ē ēresult : EffSet)
           (sig : EffSig) (eff : Effect) :
-      sig ∈ F →
+      sig ∈ 𝔽 →
       sig.name = eff.name →
       sig.params.length = eff.params.length →
       eff.params.Nodup →
       eff.params.toFinset ⊆ Θ →
-      TypedEC F D Θ Γ rest (substPNamesTy sig.params eff.params sig.retType)
+      TypedEC 𝔽 𝔻 Θ Γ rest (substPNamesTy sig.params eff.params sig.retType)
         τresult (insert eff ē) ēresult →
-      TypedEC F D Θ Γ (.raise eff :: rest)
+      TypedEC 𝔽 𝔻 Θ Γ (.raise eff :: rest)
         (substPNamesTy sig.params eff.params sig.argType) τresult ē ēresult
 
   -- [ESub]
-  | sub (ctx : EvalCtx) (τ1 τ2 τ1' τ2' : Ty) (ē1 ē2 ē1' ē2' : EffSet) :
+  | sub (ℰ : EvalCtx) (τ1 τ2 τ1' τ2' : Ty) (ē1 ē2 ē1' ē2' : EffSet) :
       TySub Θ τ1' τ1 →
       TySub Θ τ2 τ2' →
       EffSet.Sub Θ ē1' ē1 →
       EffSet.Sub Θ ē2 ē2' →
-      TypedEC F D Θ Γ ctx τ1 τ2 ē1 ē2 →
-      TypedEC F D Θ Γ ctx τ1' τ2' ē1' ē2'
+      TypedEC 𝔽 𝔻 Θ Γ ℰ τ1 τ2 ē1 ē2 →
+      TypedEC 𝔽 𝔻 Θ Γ ℰ τ1' τ2' ē1' ē2'
 
 /-- [EHandle] with the signature's parameters named `qs` (as `TypedN.handle_qs`). -/
-theorem TypedEC.handle_qs {F : List EffSig} {D : List ProcDef} {Θ : PCtx} {Γ : TyCtx}
-    (rest : EvalCtx) (h : Handler) (τ2 τresult : Ty) (ē ēresult : EffSet)
+theorem TypedEC.handle_qs {𝔽 : List EffSig} {𝔻 : List ProcDef} {Θ : PCtx} {Γ : TyCtx}
+    (rest : EvalCtx) (H : Handler) (τ2 τresult : Ty) (ē ēresult : EffSet)
     (qs : List PName) (sig : EffSig)
-    (hSig : sig ∈ F) (hName : sig.name = h.eff.name) (hSigPs : sig.params = qs)
-    (hLen : h.eff.params.length = qs.length) (hNodup : h.eff.params.Nodup)
-    (hEffTy : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
-    (hContTy : h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) ē τ2)
-    (hΘ : h.eff.params.toFinset ⊆ Θ) (hPnRet : pnTy h.retVarTy ⊆ Θ)
-    (hEff : TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ2 ē)
-    (hRet : TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ2 ē)
-    (hRest : TypedEC F D Θ Γ rest τ2 τresult ē ēresult) :
-    TypedEC F D Θ Γ (.handle h :: rest) h.retVarTy τresult (insert h.eff ē) ēresult := by
+    (hSig : sig ∈ 𝔽) (hName : sig.name = H.eff.name) (hSigPs : sig.params = qs)
+    (hLen : H.eff.params.length = qs.length) (hNodup : H.eff.params.Nodup)
+    (hEffTy : H.effVarTy = substPNamesTy qs H.eff.params sig.argType)
+    (hContTy : H.contVarTy = .arrow (substPNamesTy qs H.eff.params sig.retType) ē τ2)
+    (hΘ : H.eff.params.toFinset ⊆ Θ) (hPnRet : pnTy H.retVarTy ⊆ Θ)
+    (hEff : TypedN 𝔽 𝔻 Θ (H.contVarTy :: H.effVarTy :: Γ) H.effBody τ2 ē)
+    (hRet : TypedN 𝔽 𝔻 Θ (H.retVarTy :: Γ) H.retBody τ2 ē)
+    (hRest : TypedEC 𝔽 𝔻 Θ Γ rest τ2 τresult ē ēresult) :
+    TypedEC 𝔽 𝔻 Θ Γ (.handle H :: rest) H.retVarTy τresult (insert H.eff ē) ēresult := by
   subst hSigPs
-  exact .handle rest h τ2 τresult ē ēresult sig hSig hName hLen hNodup hEffTy hContTy hΘ hPnRet
+  exact .handle rest H τ2 τresult ē ēresult sig hSig hName hLen hNodup hEffTy hContTy hΘ hPnRet
     hEff hRet hRest
 
 -- ─── Values are effect-free ───────────────────────────────────────────────────
 
 lemma TypedN.val_effectFree
-    (F : List EffSig) (D : List ProcDef)
+    (𝔽 : List EffSig) (𝔻 : List ProcDef)
     (Θ : PCtx) (Γ : TyCtx) (V : Val) (τ : Ty) (ē : EffSet)
-    (h : TypedN F D Θ Γ (.val V) τ ē) :
-    TypedN F D Θ Γ (.val V) τ ∅ := by
-  generalize h' : (Proc.val V) = p at h
+    (h : TypedN 𝔽 𝔻 Θ Γ (.val V) τ ē) :
+    TypedN 𝔽 𝔻 Θ Γ (.val V) τ ∅ := by
+  generalize h' : (Exp.val V) = p at h
   induction h generalizing V with
-  | bot Γ => simpa [h'] using TypedN.bot (F := F) (D := D) Θ Γ
-  | var Γ x t hx hPn => simpa [h'] using TypedN.var (F := F) (D := D) Θ Γ x t hx hPn
-  | const Γ c => simpa [h'] using TypedN.const (F := F) (D := D) Θ Γ c
-  | send Γ p τ hp hPn => simpa [h'] using TypedN.send (F := F) (D := D) Θ Γ p τ hp hPn
-  | recv Γ p τ hp hPn => simpa [h'] using TypedN.recv (F := F) (D := D) Θ Γ p τ hp hPn
+  | bot Γ => simpa [h'] using TypedN.bot (𝔽 := 𝔽) (𝔻 := 𝔻) Θ Γ
+  | var Γ x t hx hPn => simpa [h'] using TypedN.var (𝔽 := 𝔽) (𝔻 := 𝔻) Θ Γ x t hx hPn
+  | const Γ c => simpa [h'] using TypedN.const (𝔽 := 𝔽) (𝔻 := 𝔻) Θ Γ c
+  | send Γ p τ hp hPn => simpa [h'] using TypedN.send (𝔽 := 𝔽) (𝔻 := 𝔻) Θ Γ p τ hp hPn
+  | recv Γ p τ hp hPn => simpa [h'] using TypedN.recv (𝔽 := 𝔽) (𝔻 := 𝔻) Θ Γ p τ hp hPn
   | abs Γ τ τ' ē body hBody hPn =>
-      simpa [h'] using TypedN.abs (F := F) (D := D) Θ Γ τ τ' ē body hBody hPn
-  | mu => cases h'
-  | fix Γ τ τ' ē body hBody hPn =>
-      simpa [h'] using TypedN.fix (F := F) (D := D) Θ Γ τ τ' ē body hBody hPn
+      simpa [h'] using TypedN.abs (𝔽 := 𝔽) (𝔻 := 𝔻) Θ Γ τ τ' ē body hBody hPn
+  | fix => cases h'
   | app => cases h'
   | appBot => cases h'
   | ite => cases h'
@@ -153,7 +151,7 @@ lemma TypedN.val_effectFree
 -- The global invariant that lets us reconstruct TySub-reflexivity witnesses:
 -- every type/effect-row appearing in a valid TypedN judgement respects Θ.
 -- (This mirrors Choreff.Choreo.TypedC.pn_subset_pctx; it needed the extra pn side
--- conditions just added to var/send/recv/abs/fix/offer/WFEffSig/WFProcDef.)
+-- conditions just added to var/send/recv/abs/offer/WFEffSig/WFProcDef.)
 
 lemma pnEffSet_mem_iff (ē : EffSet) (p : PName) :
     p ∈ pnEffSet ē ↔ ∃ e ∈ ē, p ∈ pnEff e := Finset.mem_biUnion
@@ -193,7 +191,7 @@ lemma procsub_in_ty (qs ps : List PName) (τ : Ty)
     (hLen : ps.length = qs.length) (hPnContain : pnTy τ ⊆ qs.toFinset) :
     pnTy (substPNamesTy qs ps τ) ⊆ ps.toFinset := by
   induction τ with
-  | base α => simp [pnTy, substPNamesTy]
+  | bool => simp [pnTy, substPNamesTy]
   | bot => simp [pnTy, substPNamesTy]
   | arrow τ1 ē τ2 iht1 iht2 =>
     simp only [pnTy, substPNamesTy]
@@ -209,7 +207,7 @@ lemma procsub_in_ty (qs ps : List PName) (τ : Ty)
       (procsub_in_effrow qs ps ē hLen hē)
 
 -- Unconditional (no length/Nodup hypotheses needed): pnTy/pnEffSet commute
--- exactly with substPNames, since substitution is applied pointwise to names.
+-- exactly with MergeExp.substPNames, since substitution is applied pointwise to names.
 lemma pnEff_substPNames (qs ps : List PName) (eff : Effect) :
     pnEff (substPNamesEffect qs ps eff) = (pnEff eff).image (substPName qs ps) := by
   simp only [pnEff, substPNamesEffect]
@@ -231,7 +229,7 @@ lemma pnEffSet_substPNames (qs ps : List PName) (ē : EffSet) :
 lemma pnTy_substPNames (qs ps : List PName) (τ : Ty) :
     pnTy (substPNamesTy qs ps τ) = (pnTy τ).image (substPName qs ps) := by
   induction τ with
-  | base α => simp [pnTy, substPNamesTy]
+  | bool => simp [pnTy, substPNamesTy]
   | bot => simp [pnTy, substPNamesTy]
   | arrow τ1 ē τ2 iht1 iht2 =>
       simp only [pnTy, substPNamesTy, iht1, iht2, pnEffSet_substPNames,
@@ -242,7 +240,7 @@ lemma pnTy_substPNames (qs ps : List PName) (τ : Ty) :
 -- ps'' = ps'.map (substPName qs ps), as long as the inner substitution's
 -- domain (qs') covers everything being renamed. Needed for the `call`/
 -- `handle`/`raise` cases of TypedN.substPNames, where the term already
--- embeds one process-name substitution (from D or F) before we apply ours.
+-- embeds one process-name substitution (from 𝔻 or 𝔽) before we apply ours.
 
 private lemma substPName_comm (qs ps qs' ps' : List PName)
     (hLen' : ps'.length = qs'.length) {p : PName} (hp : p ∈ qs') :
@@ -284,7 +282,7 @@ lemma substPNamesTy_comm (qs ps qs' ps' : List PName)
     substPNamesTy qs ps (substPNamesTy qs' ps' τ) =
     substPNamesTy qs' (ps'.map (substPName qs ps)) τ := by
   induction τ with
-  | base α => simp [substPNamesTy]
+  | bool => simp [substPNamesTy]
   | bot => simp [substPNamesTy]
   | arrow τ1 ē τ2 ih1 ih2 =>
       simp only [pnTy] at hpnTy
@@ -296,7 +294,7 @@ lemma substPNamesTy_comm (qs ps qs' ps' : List PName)
       simp only [substPNamesTy, Ty.arrow.injEq]
       exact ⟨ih1 ht1, substPNamesEffSet_comm qs ps qs' ps' hLen' ē hEffSet, ih2 ht2⟩
 
--- substPNames preserves TySub/EffSet.sub.
+-- MergeExp.substPNames preserves TySub/EffSet.sub.
 lemma EffSet.Sub.substPNames (qs ps : List PName) {Θ : PCtx} {ē1 ē2 : EffSet}
     (h : EffSet.Sub Θ ē1 ē2) :
     EffSet.Sub (Θ.image (substPName qs ps)) (substPNamesEffSet qs ps ē1)
@@ -306,7 +304,7 @@ lemma EffSet.Sub.substPNames (qs ps : List PName) {Θ : PCtx} {ē1 ē2 : EffSet}
 lemma TySub.substPNames (qs ps : List PName) {Θ : PCtx} {τ1 τ2 : Ty} (h : TySub Θ τ1 τ2) :
     TySub (Θ.image (substPName qs ps)) (substPNamesTy qs ps τ1) (substPNamesTy qs ps τ2) := by
   induction h with
-  | base α => simpa [substPNamesTy] using TySub.base α
+  | bool => simpa [substPNamesTy] using TySub.bool
   | bot => simpa [substPNamesTy] using TySub.bot
   | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo =>
       simpa only [substPNamesTy] using
@@ -316,7 +314,7 @@ lemma TySub.substPNames (qs ps : List PName) {Θ : PCtx} {τ1 τ2 : Ty} (h : TyS
 lemma TySub.pn_both (Θ : PCtx) {τ1 τ2 : Ty} (h : TySub Θ τ1 τ2) :
     pnTy τ1 ⊆ Θ ∧ pnTy τ2 ⊆ Θ := by
   induction h with
-  | base α => exact ⟨by simp [pnTy], by simp [pnTy]⟩
+  | bool => exact ⟨by simp [pnTy], by simp [pnTy]⟩
   | bot => exact ⟨by simp [pnTy], by simp [pnTy]⟩
   | arrow t2 t1 t1' t2' e1 e2 hCont hCo hEffSub ihCont ihCo =>
       have he1 : pnEffSet e1 ⊆ Θ := (pnEffSet_mono hEffSub.1).trans hEffSub.2
@@ -333,7 +331,7 @@ lemma TySub.inv_arrow_left {Θ : PCtx} {t1 t1' : Ty} {e1 : EffSet} {X : Ty}
     ∃ t2 e2 t2', X = .arrow t2 e2 t2' ∧ TySub Θ t2 t1 ∧ TySub Θ t1' t2' ∧ EffSet.Sub Θ e1 e2 := by
   generalize hEq : (Ty.arrow t1 e1 t1') = Y at h
   induction h generalizing t1 e1 t1' with
-  | base α => cases hEq
+  | bool => cases hEq
   | bot => cases hEq
   | arrow t2 t1'' t1''' t2' e1' e2 hCont hCo hEffSub =>
       simp only [Ty.arrow.injEq] at hEq

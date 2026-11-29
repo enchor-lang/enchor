@@ -56,33 +56,35 @@ for path in glob.glob('.lake/build/lib/lean/Choreff/**/*.ilean', recursive=True)
         nn = new_name(c)
         if nn is None:
             continue
-        sites = [(mod, u) for u in info.get('usages', [])]
+        sites = [(mod, u, False) for u in info.get('usages', [])]
         if info.get('definition') and os.path.exists(k['c']['m'].replace('.', '/') + '.lean'):
-            sites.append((k['c']['m'], info['definition']))
-        for m, (l0, c0, l1, c1, *_) in sites:
+            sites.append((k['c']['m'], info['definition'], True))
+        for m, (l0, c0, l1, c1, *_), isdef in sites:
             if l0 != l1:
                 skipped.append((m, l0, c, 'multiline')); continue
             f = m.replace('.', '/') + '.lean'
-            edits[f].add((l0, c0, c1, c, nn))
+            edits[f].add((l0, c0, c1, c, nn, isdef))
 
 total = 0
 for f, es in edits.items():
     lines = open(f).read().split('\n')
     # apply right-to-left per line
-    for (l0, c0, c1, c, nn) in sorted(es, key=lambda e: (e[0], -e[1])):
-        pass
     by_line = defaultdict(list)
     for e in es:
         by_line[e[0]].append(e)
     for l0, lst in by_line.items():
         line = lines[l0]
-        for (_, c0, c1, c, nn) in sorted(set(lst), key=lambda e: -e[1]):
+        for (_, c0, c1, c, nn, isdef) in sorted(set(lst), key=lambda e: -e[1]):
             i0, i1 = utf16_to_idx(line, c0), utf16_to_idx(line, c1)
             w = line[i0:i1].lstrip('@')
             off = len(line[i0:i1]) - len(w)
             wc, cc, nc = comps(w), comps(c), comps(nn)
             if w.startswith('_root_.'):
                 rep = '_root_.' + nn
+            elif w.startswith('.') and len(comps(w)) == 2:
+                rep = '.' + nc[-1]                            # `.ctor` (range includes the dot)
+            elif isdef and len(wc) == 1:
+                rep = nc[-1]                                  # definition site of a ctor/field
             elif cc[-len(wc):] != wc:
                 skipped.append((f, l0 + 1, c, f'written {w!r}')); continue
             elif len(wc) == 1 and i0 > 0 and line[i0 - 1] == '.':

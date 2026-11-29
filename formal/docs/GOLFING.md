@@ -52,10 +52,10 @@ The 30 longest proofs:
 | `Choreo.ChoreoRed.preservation` | 411 | `Choreo/Preservation.lean` |
 | `Prophecy.ParRedInt.raise_inv` | 408 | `Prophecy/Par.lean` |
 | `proj_redex_to_redex` | 395 | `Projection/RedexToRedex.lean` |
-| `Prophecy.ParRed.strip` | 356 | `Prophecy/Soundness.lean` |
+| `Prophecy.ParRed.strip` | 356 | `Prophecy/Soundness/Net.lean` |
 | `Prophecy.ParRed.raise_fwd` | 350 | `Prophecy/Soundness/RaiseFwd.lean` |
 | `proj_substPNames` | 335 | `Projection/Rename.lean` |
-| `ProjChoreo.modularity` | 286 | `Projection/Modularity.lean` |
+| `ProjCExp.modularity` | 286 | `Projection/Modularity.lean` |
 | `Prophecy.ParRedInt.postpone` | 282 | `Prophecy/Par.lean` |
 | `proj_frame` | 276 | `Projection/EvalCtx.lean` |
 | `proj_frame_shift` | 274 | `Projection/EvalCtxShift.lean` |

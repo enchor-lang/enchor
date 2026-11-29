@@ -85,7 +85,7 @@ Branch `pn-tight-rowfree`, WIP.  With a row-free `pnTy` and pn-preserving `TySub
    comes from `f`'s type.  `TypedC.effectErase_strong` fails at exactly this point.  The
    same applies to the `return` normalizing step (`lem_handle_to_let_typed`).
    - Repair: state commute's side condition with a row-inclusive "may raise" pn on
-     terms, i.e. a second `pnChoreoAll`.  This is the "who must wait ≠ who could raise"
+     terms, i.e. a second `pnCExpAll`.  This is the "who must wait ≠ who could raise"
      distinction.
    - This is argued on paper, not machine-checked.
 

@@ -1,19 +1,18 @@
 import Choreff.Common
 
--- Network language syntax (de Bruijn indices for term variables).
+-- Network language syntax (Figure 8).  Term variables are de Bruijn indices, so binders
+-- (`λ`, handler clauses, `fix`) carry only their type; process names are strings.  The
+-- paper writes network expressions `M`, as for choreographies; here they are `P`.
 --
--- Term variables are represented as de Bruijn indices (Nat).
--- Binders (lam, fix, handle) do NOT store variable names.
--- Process names remain as strings (no binding structure).
+--   Expression  P ::= V | P P | if P then P else P | ⊕_p l P | &_p {l₁:P₁, …, lₙ:Pₙ}
+--                   | f(p̄) | handle P with H | raise_e P | fix f:τ. &_p {l₁:P₁, …, lₙ:Pₙ}
+--   Value       V ::= #i | λ τ. P | send_p | recv_p | c | ⊥
+--   Constant    c ::= true | false
+--   Handler     H ::= { e ↦ λ(τ, τ). P, return ↦ λ τ. P }
+--   Type        τ ::= τ →^ē τ | Bool | ⊥
+--   Network     𝒩 ::= p[P] | (𝒩 | 𝒩)     (here a total function, below)
 --
---   Process  P ::= v | P P | if P then P else P
---                | ⊕_p l P | &_p {l:P,...}
---                | f(p̄)
---                | handle P with h | raise_e P
---                | mu τ. &_p {l:P,...}
---   Value    v ::= #i | λ x:τ. P | send_p | recv_p | c | ⊥
---   Handler  h ::= { e ↦ λ(τ, τ). P, return ↦ λ τ. P }
---   Type     τ ::= τ →^ē τ | α | ⊥
+-- Effects e, procedure definitions 𝔻 and effect signatures 𝔽 are as for choreographies.
 
 namespace Choreff.Network
 
@@ -21,7 +20,7 @@ namespace Choreff.Network
 
 inductive Ty : Type where
   | arrow : Ty → EffSet → Ty → Ty   -- τ →^ē τ'
-  | base  : BaseTy → Ty                  -- α
+  | bool  : Ty                           -- Bool
   | bot   : Ty                           -- ⊥
 
 -- ─── Terms (mutually recursive) ──────────────────────────────────────────────
@@ -29,38 +28,39 @@ inductive Ty : Type where
 mutual
   inductive Val : Type where
     | var   : Nat    → Val              -- de Bruijn index #i
-    | lam   : Ty     → Proc → Val      -- λ x:τ. P  (binds index 0)
-    | fix   : Ty     → Ty     → Proc → Val      -- μ fτ. λ x:τ. P; in P: idx 0 = x, idx 1 = f
+    | lam   : Ty     → Exp → Val      -- λ τ. P  (binds index 0)
     | send  : PName  → Val             -- send_p
     | recv  : PName  → Val             -- recv_p
-    | const : Const  → Val             -- c
+    | const : Bool  → Val             -- c
     | bot   : Val                      -- ⊥
 
-  inductive Proc : Type where
-    | val    : Val → Proc
-    | app    : Proc → Proc → Proc
-    | ite    : Proc → Proc → Proc → Proc
-    | select : PName → BrLabel → Proc → Proc            -- ⊕_p l P
-    | offer  : PName → List (BrLabel × Proc) → Proc     -- &_p {l:P,...}
-    | handle : Proc → Handler → Proc                    -- handle P with h
-    | raise  : Effect → Proc → Proc                     -- raise e P
-    | call   : ProcName → List PName → Proc             -- f(p̄)
-    -- μk:τk. P — a recursive *offer* (branch `handler-muoffer`): an outside observer's
-    -- handler loop.  Binds idx 0 = k (continuation, τk); the effect's argument, `⊥` at an
-    -- outside observer, is substituted at projection time.  It moves only together with
-    -- an offer in `P`, unfolding `k := λ_:⊥. μk:τk. P`.
-    | mu     : Ty → Proc → Proc
+  /-- A network expression `P`: the program of one process. -/
+  inductive Exp : Type where
+    | val    : Val → Exp
+    | app    : Exp → Exp → Exp
+    | ite    : Exp → Exp → Exp → Exp
+    | select : PName → BrLabel → Exp → Exp            -- ⊕_p l P
+    | offer  : PName → List (BrLabel × Exp) → Exp     -- &_p {l:P,...}
+    | handle : Exp → Handler → Exp                    -- handle P with H
+    | raise  : Effect → Exp → Exp                     -- raise e P
+    | call   : ProcName → List PName → Exp             -- f(p̄)
+    -- fix f:τ. &_p {l₁:P₁, …} — a recursive offer (the paper's fixpoint operator), an
+    -- outside observer's handler loop.  Binds index 0 = f (at type τ) in every branch;
+    -- in a projected handler f is the continuation k.  The effect's argument, `⊥` at an
+    -- outside observer, is substituted at projection time.  It never unrolls on its own:
+    -- (fix-offer) unrolls it together with the offer, `f := λ_:⊥. fix f:τ. &_p {…}`.
+    | fix    : Ty → PName → List (BrLabel × Exp) → Exp
 
-  -- h = { F(p̄) ↦ λ(τ_x, τ_k). P_eff,  return ↦ λ τ_r. P_ret }
+  -- H = { e ↦ λ(τ_x, τ_k). P_eff,  return ↦ λ τ_r. P_ret }
   -- In P_eff: index 0 = k (continuation), index 1 = x (effect arg)
   -- In P_ret: index 0 = x (return value)
   inductive Handler : Type where
-    | mk : Effect   -- F(p̄)
+    | mk : Effect   -- e
          → Ty       -- τ_x: type of effect argument x
          → Ty       -- τ_k: type of continuation k
-         → Proc     -- P_eff: effect branch (under 2 binders)
+         → Exp      -- P_eff: effect branch (under 2 binders)
          → Ty       -- τ_r: type of return value
-         → Proc     -- P_ret: return branch (under 1 binder)
+         → Exp      -- P_ret: return branch (under 1 binder)
          → Handler
 end
 
@@ -68,9 +68,9 @@ namespace Handler
   def eff       : Handler → Effect  | mk e _ _ _ _ _ => e
   def effVarTy  : Handler → Ty      | mk _ t _ _ _ _ => t
   def contVarTy : Handler → Ty      | mk _ _ t _ _ _ => t
-  def effBody   : Handler → Proc    | mk _ _ _ b _ _ => b
+  def effBody   : Handler → Exp    | mk _ _ _ b _ _ => b
   def retVarTy  : Handler → Ty      | mk _ _ _ _ t _ => t
-  def retBody   : Handler → Proc    | mk _ _ _ _ _ b => b
+  def retBody   : Handler → Exp    | mk _ _ _ _ _ b => b
 end Handler
 
 -- ─── Network ─────────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ end Handler
 -- assign the same process to every name, so parallel composition is unordered.
 
 set_option linter.dupNamespace false in
-@[nolint dupNamespace] abbrev Network := PName → Proc
+@[nolint dupNamespace] abbrev Network := PName → Exp
 
 -- ─── Global environments ─────────────────────────────────────────────────────
 
@@ -90,7 +90,7 @@ structure ProcDef where
   params : List PName
   ty     : Ty
   effs   : EffSet
-  body   : Proc
+  body   : Exp
 
 structure EffSig where
   name     : EffName

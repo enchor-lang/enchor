@@ -13,38 +13,38 @@ namespace Choreff.Choreo
 def eraseEffSet (eff : Effect) (ē : EffSet) : EffSet :=
   ē.filter (· ≠ eff)
 
--- erase_{F(p̄)}(T): remove effect F(p̄) from all effect sets in T.
+-- erase_{F(p̄)}(τ): remove effect F(p̄) from all effect sets in τ.
 -- When F(p̄) ∈ ē for an arrow type, we compensate the pnTy loss by migrating
 -- eff.params into the ps field, so that pnTy (eraseEffTy eff τ) = pnTy τ always.
 def eraseEffTy (eff : Effect) : Ty → Ty
-  | .baseat α p       => .baseat α p
-  | .arrow t1 ps ē t2 =>
-      .arrow (eraseEffTy eff t1)
+  | .boolAt p       => .boolAt p
+  | .arrow τ₁ ps ē τ₂ =>
+      .arrow (eraseEffTy eff τ₁)
              (if eff ∈ ē then ps ∪ eff.params.toFinset else ps)
              (eraseEffSet eff ē)
-             (eraseEffTy eff t2)
+             (eraseEffTy eff τ₂)
 
 -- ─── TySub reflexivity ───────────────────────────────────────────────────────
 
-theorem TySub.refl {Θ : PCtx} : ∀ (t : Ty), pnTy t ⊆ Θ → TyEffNodup t → TySub Θ t t := by
-  intro t hPn hNodup
-  induction t with
-  | baseat α p =>
+theorem TySub.refl {Θ : PCtx} : ∀ (τ : Ty), pnTy τ ⊆ Θ → TyEffNodup τ → TySub Θ τ τ := by
+  intro τ hPn hNodup
+  induction τ with
+  | boolAt p =>
     simp only [pnTy, Finset.singleton_subset_iff] at hPn
-    exact TySub.baseat α p hPn
-  | arrow t1 ps ē t2 ih1 ih2 =>
+    exact TySub.boolAt p hPn
+  | arrow τ₁ ps ē τ₂ ih1 ih2 =>
     have hPn' := hPn
     simp only [pnTy, Finset.union_subset_iff] at hPn
     obtain ⟨⟨⟨hPs, hT1⟩, hT2⟩, hE⟩ := hPn
     simp [TyEffNodup] at hNodup
-    exact TySub.arrow t1 t2 t1 t2 ps ps ē ē (ih1 hT1 hNodup.2.1) (ih2 hT2 hNodup.2.2)
+    exact TySub.arrow τ₁ τ₂ τ₁ τ₂ ps ps ē ē (ih1 hT1 hNodup.2.1) (ih2 hT2 hNodup.2.2)
       (Finset.Subset.refl _) hPn' ⟨hE, EffSet.subset_refl _, hNodup.1⟩ (Finset.Subset.refl _)
 
 -- ─── TySub transitivity ───────────────────────────────────────────────────────
 
 def Ty.depth : Ty → Nat
-  | .baseat _ _ => 0
-  | .arrow t1 _ _ t2 => 1 + t1.depth + t2.depth
+  | .boolAt _ => 0
+  | .arrow τ₁ _ _ τ₂ => 1 + τ₁.depth + τ₂.depth
 
 theorem TySub.trans {Θ : PCtx} : ∀ (t₁ t₂ t₃ : Ty), TySub Θ t₁ t₂ → TySub Θ t₂ t₃ → TySub Θ t₁ t₃ := by
   suffices h : ∀ n (t₁ t₂ t₃ : Ty), t₁.depth + t₂.depth + t₃.depth ≤ n →
@@ -55,20 +55,20 @@ theorem TySub.trans {Θ : PCtx} : ∀ (t₁ t₂ t₃ : Ty), TySub Θ t₁ t₂ 
   | zero =>
     intro t₁ t₂ t₃ hd h12 _
     cases h12 with
-    | baseat => assumption
+    | boolAt => assumption
     | arrow => simp [Ty.depth] at hd
   | succ n ih =>
     intro t₁ t₂ t₃ hd h12 h23
     cases h12 with
-    | baseat => exact h23
-    | arrow t1 t1' t2 t2' ps12 ps12' e12 e12' hd12 ho12 hps12 hTheta12 he12 hpt12 =>
+    | boolAt => exact h23
+    | arrow t1 τ₁' t2 τ₂' ps12 ps12' e12 e12' hd12 ho12 hps12 hTheta12 he12 hpt12 =>
       cases h23 with
-      | arrow _ _ t3 t3' _ ps3 _ e3 hd23 ho23 hps23 hTheta23 he23 hpt23 =>
+      | arrow _ _ t3 τ₃' _ ps3 _ e3 hd23 ho23 hps23 hTheta23 he23 hpt23 =>
         have hd1 : t3.depth + t2.depth + t1.depth ≤ n := by simp [Ty.depth] at hd; omega
-        have hd2 : t1'.depth + t2'.depth + t3'.depth ≤ n := by simp [Ty.depth] at hd; omega
-        exact .arrow t1 t1' t3 t3' ps12 ps3 e12 e3
+        have hd2 : τ₁'.depth + τ₂'.depth + τ₃'.depth ≤ n := by simp [Ty.depth] at hd; omega
+        exact .arrow t1 τ₁' t3 τ₃' ps12 ps3 e12 e3
           (ih t3 t2 t1 hd1 hd23 hd12)
-          (ih t1' t2' t3' hd2 ho12 ho23)
+          (ih τ₁' τ₂' τ₃' hd2 ho12 ho23)
           (Finset.Subset.trans hps12 hps23)
           hTheta23
           ⟨he23.1, EffSet.subset_trans he12.2.1 he23.2.1, he23.2.2⟩
@@ -82,15 +82,15 @@ lemma pnEffSet_mem_iff' (ē : EffSet) (p : PName) :
 
 -- ─── TySub: extract right-side process-name bound ────────────────────────────
 
-theorem TySub.pnTy_right_subset {Θ : PCtx} {t1 t2 : Ty} (h : TySub Θ t1 t2) : pnTy t2 ⊆ Θ := by
+theorem TySub.pnTy_right_subset {Θ : PCtx} {τ₁ τ₂ : Ty} (h : TySub Θ τ₁ τ₂) : pnTy τ₂ ⊆ Θ := by
   cases h with
-  | baseat α p hp => simp only [pnTy, Finset.singleton_subset_iff]; exact hp
+  | boolAt p hp => simp only [pnTy, Finset.singleton_subset_iff]; exact hp
   | arrow _ _ _ _ _ _ _ _ _ _ _ hTheta _ _ => exact hTheta
 
--- pn-tight: subtyping preserves the participants of a type.
-theorem TySub.pnTy_eq {Θ : PCtx} {t1 t2 : Ty} (h : TySub Θ t1 t2) : pnTy t1 = pnTy t2 := by
+-- Subtyping preserves the participants of a type.
+theorem TySub.pnTy_eq {Θ : PCtx} {τ₁ τ₂ : Ty} (h : TySub Θ τ₁ τ₂) : pnTy τ₁ = pnTy τ₂ := by
   cases h with
-  | baseat => rfl
+  | boolAt => rfl
   | arrow _ _ _ _ _ _ _ _ _ _ hpn _ _ hpt => exact Finset.Subset.antisymm hpn hpt
 
 theorem EffSet.Sub.pnEffSet_right {Θ : PCtx} {ē1 ē2 : EffSet} (h : EffSet.Sub Θ ē1 ē2) :
@@ -100,30 +100,30 @@ theorem EffSet.Sub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {ē1 ē2 : EffSet}
     (h : EffSet.Sub Θ ē1 ē2) : EffSet.Sub Θ' ē1 ē2 :=
   ⟨Finset.Subset.trans h.1 hSub, h.2⟩
 
-theorem TySub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {t1 t2 : Ty}
-    (h : TySub Θ t1 t2) : TySub Θ' t1 t2 := by
+theorem TySub.mono {Θ Θ' : PCtx} (hSub : Θ ⊆ Θ') {τ₁ τ₂ : Ty}
+    (h : TySub Θ τ₁ τ₂) : TySub Θ' τ₁ τ₂ := by
   induction h with
-  | baseat α p hp => exact TySub.baseat α p (hSub hp)
-  | arrow t1 t1' t2 t2' ps ps' e1 e2 _ _ hpn hTheta he hpt ih1 ih2 =>
-    exact TySub.arrow t1 t1' t2 t2' ps ps' e1 e2 ih1 ih2 hpn
+  | boolAt p hp => exact TySub.boolAt p (hSub hp)
+  | arrow τ₁ τ₁' τ₂ τ₂' ps ps' e1 e2 _ _ hpn hTheta he hpt ih1 ih2 =>
+    exact TySub.arrow τ₁ τ₁' τ₂ τ₂' ps ps' e1 e2 ih1 ih2 hpn
       (Finset.Subset.trans hTheta hSub) (EffSet.Sub.mono hSub he) hpt
 
--- Given TySub Θ t1 t2, we can retract the context to pnTy t2 (the minimal context for t2).
-theorem TySub.self_ctx {Θ : PCtx} {t1 t2 : Ty} (h : TySub Θ t1 t2) :
-    TySub (pnTy t2) t1 t2 := by
+-- Given TySub Θ τ₁ τ₂, we can retract the context to pnTy τ₂ (the minimal context for τ₂).
+theorem TySub.self_ctx {Θ : PCtx} {τ₁ τ₂ : Ty} (h : TySub Θ τ₁ τ₂) :
+    TySub (pnTy τ₂) τ₁ τ₂ := by
   induction h with
-  | baseat α p _ => exact TySub.baseat α p (by simp [pnTy])
-  | arrow t1 t1' t2 t2' ps ps' e1 e2 _ _ hpn _ he hpt ih_d ih_o =>
+  | boolAt p _ => exact TySub.boolAt p (by simp [pnTy])
+  | arrow τ₁ τ₁' τ₂ τ₂' ps ps' e1 e2 _ _ hpn _ he hpt ih_d ih_o =>
     apply TySub.arrow
-    · -- need TySub (pnTy (.arrow t2 ps' e2 t2')) t2 t1; have ih_d : TySub (pnTy t1) t2 t1
-      -- pnTy t1 ⊆ pnTy (.arrow t1 ps e1 t1') ⊆ pnTy (.arrow t2 ps' e2 t2')
+    · -- need TySub (pnTy (.arrow τ₂ ps' e2 τ₂')) τ₂ τ₁; have ih_d : TySub (pnTy τ₁) τ₂ τ₁
+      -- pnTy τ₁ ⊆ pnTy (.arrow τ₁ ps e1 τ₁') ⊆ pnTy (.arrow τ₂ ps' e2 τ₂')
       apply TySub.mono _ ih_d
       exact Finset.Subset.trans
         (Finset.Subset.trans (Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left)
           Finset.subset_union_left)
         hpn
-    · -- need TySub (pnTy (.arrow t2 ps' e2 t2')) t1' t2'; have ih_o : TySub (pnTy t2') t1' t2'
-      -- pnTy t2' ⊆ pnTy (.arrow t2 ps' e2 t2')
+    · -- need TySub (pnTy (.arrow τ₂ ps' e2 τ₂')) τ₁' τ₂'; have ih_o : TySub (pnTy τ₂') τ₁' τ₂'
+      -- pnTy τ₂' ⊆ pnTy (.arrow τ₂ ps' e2 τ₂')
       apply TySub.mono _ ih_o
       simp only [pnTy]
       exact Finset.Subset.trans Finset.subset_union_right Finset.subset_union_left

@@ -4,20 +4,20 @@ import Choreff.Prophecy.Ctx
 
 namespace Choreff
 
-open Network (Proc Ty TypedN EffSig ProcDef WFProcDefs WFEffSigs)
+open Network (Exp Ty TypedN EffSig ProcDef WFProcDefs WFEffSigs)
 open Prophecy (ProphecyRed ProphecyProcRed)
 
-variable {FSig : List EffSig} {D : List ProcDef} {Θ : Network.PCtx}
+variable {𝔽 : List EffSig} {𝔻 : List ProcDef} {Θ : Network.PCtx}
 
 -- A `⊥`-typed variable can be retyped as `⊥` itself: its derivation is `var`
 -- (at exactly `⊥`) followed by `sub`s, and `bot` starts from the same `⊥ | []`.
 lemma var_bot_retype {Γ : Network.TyCtx} {i : Nat} {τ : Ty} {ē : EffSet}
-    (hΓ : Γ[i]? = some .bot) (h : TypedN FSig D Θ Γ (.val (.var i)) τ ē) :
-    TypedN FSig D Θ Γ (.val .bot) τ ē := by
-  generalize hS : (Proc.val (.var i)) = S at h
+    (hΓ : Γ[i]? = some .bot) (h : TypedN 𝔽 𝔻 Θ Γ (.val (.var i)) τ ē) :
+    TypedN 𝔽 𝔻 Θ Γ (.val .bot) τ ē := by
+  generalize hS : (Exp.val (.var i)) = S at h
   induction h with
   | var Γ' x τ' hx _ =>
-      simp only [Proc.val.injEq, Network.Val.var.injEq] at hS
+      simp only [Exp.val.injEq, Network.Val.var.injEq] at hS
       subst hS
       have : τ' = .bot := Option.some.inj (hx.symm.trans hΓ)
       subst this
@@ -26,31 +26,31 @@ lemma var_bot_retype {Γ : Network.TyCtx} {i : Nat} {τ : Ty} {ē : EffSet}
   | _ => simp at hS
 
 -- One notion of reduction preserves typing.  `compute` is `ProcRed.preservation`;
--- `prune` and `bottom` are the appendix's short arguments; `commute` is the case
+-- `prune` and `bottom` are short; `commute` is the case
 -- the effect-based side condition exists for.
 theorem prophecyRed_preservation
-    (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {R R' : Proc}
-    (hR : TypedN FSig D Θ Γ R τ ē)
-    (hStep : ProphecyRed FSig D Θ Γ ē R R') :
-    TypedN FSig D Θ Γ R' τ ē := by
+    (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {R R' : Exp}
+    (hR : TypedN 𝔽 𝔻 Θ Γ R τ ē)
+    (hStep : ProphecyRed 𝔽 𝔻 Θ Γ ē R R') :
+    TypedN 𝔽 𝔻 Θ Γ R' τ ē := by
   cases hStep with
   | compute R R' hRed =>
-      exact Network.ProcRed.preservation FSig D hWFF hWFD Θ Γ R R' τ ē hR hRed
+      exact Network.ProcRed.preservation 𝔽 𝔻 hWFF hWFD Θ Γ R R' τ ē hR hRed
   | prune q brs brs' hSub hNe =>
       -- every branch already has type τ | ē, so dropping some is harmless —
       -- provided at least one survives (`NTOffer` needs a non-empty list).
-      obtain ⟨hp, -, hBrs⟩ := Network.TypedN.inv_offer FSig D Θ Γ q brs τ ē hR
+      obtain ⟨hp, -, hBrs⟩ := Network.TypedN.inv_offer 𝔽 𝔻 Θ Γ q brs τ ē hR
       exact .offer Θ Γ q brs' τ ē hp hNe (fun l P hmem => hBrs l P (hSub.subset hmem))
-  | muUnfold t q brs => exact Network.mu_unfold_typed FSig D hWFF hWFD hR
+  | fixUnfold t q brs => exact Network.fix_unfold_typed 𝔽 𝔻 hWFF hWFD hR
   | bottom P0 =>
       -- ⊥ P₀ : τ | ē  ⟹  (λ x:⊥. ⊥) P₀ : τ | ē
-      rcases Network.TypedN.inv_app FSig D hWFF hWFD Θ Γ (.val .bot) P0 τ ē hR with
+      rcases Network.TypedN.inv_app 𝔽 𝔻 hWFF hWFD Θ Γ (.val .bot) P0 τ ē hR with
         ⟨t, hBot, -⟩ | ⟨rfl, -, hP0⟩
-      · cases Network.TySub.bot_left (Network.TypedN.inv_bot FSig D Θ Γ _ ē hBot) rfl
-      have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ _ ē hR
+      · cases Network.TySub.bot_left (Network.TypedN.inv_bot 𝔽 𝔻 Θ Γ _ ē hBot) rfl
+      have hPn := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ _ ē hR
       -- λ x:⊥. ⊥  :  ⊥ →^[] ⊥ | []
-      have hLam : TypedN FSig D Θ Γ (.val (.lam .bot (.val .bot))) (.arrow .bot ∅ .bot) ∅ :=
+      have hLam : TypedN 𝔽 𝔻 Θ Γ (.val (.lam .bot (.val .bot))) (.arrow .bot ∅ .bot) ∅ :=
         .abs Θ Γ .bot .bot ∅ _ (.bot Θ _) (by simp [Network.pnTy, Network.pnEffSet])
       -- …widened to  ⊥ →^ē ⊥ | ē
       refine .app Θ Γ _ P0 .bot .bot ē ?_ hP0
@@ -58,16 +58,16 @@ theorem prophecyRed_preservation
         (.arrow .bot .bot .bot .bot ∅ ē .bot .bot ⟨EffSet.empty_subset _, hPn.2⟩)
         ⟨EffSet.empty_subset _, hPn.2⟩
   | handleRet P0 hd hSide =>
-      -- an inert handler is its return clause: `handle P h : τ | ē` gives
+      -- an inert handler is its return clause: `handle P H : τ | ē` gives
       -- `retBody : τ0 | ē0` under `retVarTy :: Γ` with `τ0 ≤ τ`, `ē0 ⊆ ē`, and the
       -- side condition types `P` without the handled effect
       obtain ⟨τ0, ē0, qs, sig, hτ0, hē0, -, -, -, -, -, -, -, -, -, hRet, hP⟩ :=
-        Network.TypedN.inv_handle FSig D hWFF hWFD Θ Γ P0 hd τ ē hR
+        Network.TypedN.inv_handle 𝔽 𝔻 hWFF hWFD Θ Γ P0 hd τ ē hR
       obtain ⟨ē', hē'sub, -, hP'⟩ := hSide
-      have hPnR := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ τ ē hR
-      have hPnP := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ hd.retVarTy ē' hP'
-      have hPnRet := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ _ _ τ0 ē0 hRet
-      have hLam : TypedN FSig D Θ Γ (.val (.lam hd.retVarTy hd.retBody))
+      have hPnR := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ τ ē hR
+      have hPnP := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ hd.retVarTy ē' hP'
+      have hPnRet := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ _ _ τ0 ē0 hRet
+      have hLam : TypedN 𝔽 𝔻 Θ Γ (.val (.lam hd.retVarTy hd.retBody))
           (.arrow hd.retVarTy ē0 τ0) ∅ := by
         refine .abs Θ Γ hd.retVarTy τ0 ē0 hd.retBody hRet ?_
         intro x hx
@@ -82,13 +82,13 @@ theorem prophecyRed_preservation
       · exact .sub Θ Γ P0 _ _ ē' ē hP' (Network.TySub.refl Θ _ hPnP.1)
           ⟨hē'sub, hPnR.2⟩
   | botVar i hΓ => exact var_bot_retype hΓ hR
-  | commute Fr B P hSide =>
+  | commute ℱ B P hSide =>
       -- Split the frame off as a singleton `TypedEC`, then rebuild around ℬ.
-      have hFill : (Network.EvalCtx.fill [Fr] (B.fill P)) = Fr.fill (B.fill P) := rfl
+      have hFill : (Network.EvalCtx.fill [ℱ] (B.fill P)) = ℱ.fill (B.fill P) := rfl
       obtain ⟨τ', ē', hEC, hInner⟩ :=
-        Network.TypedN.decompose_fill FSig D hWFF hWFD Θ Γ [Fr] τ ē (B.fill P)
+        Network.TypedN.decompose_fill 𝔽 𝔻 hWFF hWFD Θ Γ [ℱ] τ ē (B.fill P)
           (by rw [hFill]; exact hR)
-      have hPnR := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ τ ē hR
+      have hPnR := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ τ ē hR
       cases B with
       | select p l =>
           -- ℬ binds nothing and does not touch the row: just swap the two layers.
@@ -96,43 +96,43 @@ theorem prophecyRed_preservation
           simp only [Network.DegenerateFrame.binderCount, Network.shiftFrame_zero]
           obtain ⟨hp, hP⟩ := Network.TypedN.inv_choose Θ Γ p l P τ' ē' hInner
           exact .choose Θ Γ p l _ τ ē hp
-            (Network.TypedEC.fill_typed FSig D hWFF hWFD Θ Γ [Fr] _ _ _ _ hEC P hP)
+            (Network.TypedEC.fill_typed 𝔽 𝔻 hWFF hWFD Θ Γ [ℱ] _ _ _ _ hEC P hP)
       | offer p l =>
           simp only [Network.DegenerateFrame.fill] at hInner ⊢
           simp only [Network.DegenerateFrame.binderCount, Network.shiftFrame_zero]
-          obtain ⟨hp, -, hBrs⟩ := Network.TypedN.inv_offer FSig D Θ Γ p [(l, P)] τ' ē' hInner
+          obtain ⟨hp, -, hBrs⟩ := Network.TypedN.inv_offer 𝔽 𝔻 Θ Γ p [(l, P)] τ' ē' hInner
           refine .offer Θ Γ p _ τ ē hp (by simp) ?_
           intro l' P' hmem
           simp only [List.mem_singleton, Prod.mk.injEq] at hmem
           obtain ⟨-, rfl⟩ := hmem
-          exact Network.TypedEC.fill_typed FSig D hWFF hWFD Θ Γ [Fr] _ _ _ _ hEC P
+          exact Network.TypedEC.fill_typed 𝔽 𝔻 hWFF hWFD Θ Γ [ℱ] _ _ _ _ hEC P
             (hBrs l P (by simp))
       | lamapp t Q =>
           -- The hole crosses ℬ's binder, so the frame is weakened to `t :: Γ`.
           simp only [Network.DegenerateFrame.fill] at hInner ⊢
           simp only [Network.DegenerateFrame.binderCount]
           obtain ⟨ta, hLam, hQ⟩ :=
-            Network.TypedN.inv_app_val FSig D hWFF hWFD Θ Γ (.lam t P) Q τ' ē' hInner
+            Network.TypedN.inv_app_val 𝔽 𝔻 hWFF hWFD Θ Γ (.lam t P) Q τ' ē' hInner
           obtain ⟨ēb, τb, hArrSub, hP⟩ :=
-            Network.TypedN.inv_lam FSig D Θ Γ t P (.arrow ta ē' τ') ē' hLam
+            Network.TypedN.inv_lam 𝔽 𝔻 Θ Γ t P (.arrow ta ē' τ') ē' hLam
           obtain ⟨t2, e2, t2', hEqArr, hDomSub, hCoSub, hEffSub⟩ :=
             Network.TySub.inv_arrow_left hArrSub
           simp only [Ty.arrow.injEq] at hEqArr
           obtain ⟨rfl, rfl, rfl⟩ := hEqArr
           -- P at the hole's type/row, in the extended context
-          have hP' : TypedN FSig D Θ (t :: Γ) P τ' ē' :=
+          have hP' : TypedN 𝔽 𝔻 Θ (t :: Γ) P τ' ē' :=
             .sub Θ (t :: Γ) P τb τ' ēb ē' hP hCoSub hEffSub
           -- the frame, weakened past ℬ's binder
-          have hEC' := Network.TypedEC.weaken FSig D Θ Γ [t] [Fr] τ' τ ē' ē hEC
+          have hEC' := Network.TypedEC.weaken 𝔽 𝔻 Θ Γ [t] [ℱ] τ' τ ē' ē hEC
           simp only [List.map_cons, List.map_nil, List.length_cons, List.length_nil,
             List.singleton_append] at hEC'
-          have hBody := Network.TypedEC.fill_typed FSig D hWFF hWFD Θ (t :: Γ)
-            [Network.shiftFrame 0 1 Fr] τ' τ ē' ē hEC' P hP'
+          have hBody := Network.TypedEC.fill_typed 𝔽 𝔻 hWFF hWFD Θ (t :: Γ)
+            [Network.shiftFrame 0 1 ℱ] τ' τ ē' ē hEC' P hP'
           -- `Q` at the *outer* row: this is what the side condition supplies
-          -- when `Fr` is a handler, and `TypedEC.effSet` otherwise.
+          -- when `ℱ` is a handler, and `TypedEC.effSet` otherwise.
           have hPnT : Network.pnTy t ⊆ Θ := (Network.TySub.pn_both Θ hDomSub).2
-          have hQ' : TypedN FSig D Θ Γ Q t ē := by
-            cases Fr with
+          have hQ' : TypedN 𝔽 𝔻 Θ Γ Q t ē := by
+            cases ℱ with
             | handle hd =>
                 obtain ⟨ē'', hSubset, -, hQty⟩ := hSide hd rfl t Q rfl
                 exact .sub Θ Γ Q t t ē'' ē hQty (Network.TySub.refl Θ t hPnT)
@@ -162,8 +162,8 @@ theorem prophecyRed_preservation
                 · exact h1
                 · simp [Network.EvalCtx.boundHandlers] at h2
           refine .app Θ Γ _ Q t τ ē ?_ hQ'
-          have hAbs : TypedN FSig D Θ Γ
-              (.val (.lam t ((Network.shiftFrame 0 1 Fr).fill P))) (.arrow t ē τ) ∅ := by
+          have hAbs : TypedN 𝔽 𝔻 Θ Γ
+              (.val (.lam t ((Network.shiftFrame 0 1 ℱ).fill P))) (.arrow t ē τ) ∅ := by
             refine .abs Θ Γ t τ ē _ hBody ?_
             simp only [Network.pnTy]
             exact Finset.union_subset (Finset.union_subset hPnT hPnR.1) hPnR.2
@@ -179,10 +179,10 @@ theorem prophecyRed_preservation
 -- type-erasure reasoning, which is what the effect-based `commute` side
 -- condition buys.
 theorem preservation_prophecy
-    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} (P P' : Proc)
-    (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    (hRed : ProphecyProcRed FSig D Θ Γ τ ē P P') :
-    TypedN FSig D Θ Γ P' τ ē := by
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} (P P' : Exp)
+    (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
+    (hRed : ProphecyProcRed 𝔽 𝔻 Θ Γ τ ē P P') :
+    TypedN 𝔽 𝔻 Θ Γ P' τ ē := by
   cases hRed with
   | step R R' O τ₁ ē₁ hCtx hP hStep =>
       exact Network.TypedContext.fill_typed hWFF hWFD hCtx R'
@@ -190,13 +190,13 @@ theorem preservation_prophecy
 
 -- …and along a whole reduction sequence.
 theorem preservation_prophecy_star
-    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
-    (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    (h : Prophecy.ProphecyProcRedStar FSig D Θ Γ τ ē P P')
-    (hT : TypedN FSig D Θ Γ P τ ē) :
-    TypedN FSig D Θ Γ P' τ ē := by
-  induction h with
-  | refl A => exact hT
-  | trans A B C hStep _ ih => exact ih (preservation_prophecy A B hWFF hWFD hStep)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Exp}
+    (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
+    (h : Prophecy.ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ ē P P')
+    (hT : TypedN 𝔽 𝔻 Θ Γ P τ ē) :
+    TypedN 𝔽 𝔻 Θ Γ P' τ ē := by
+  induction h using Relation.ReflTransGen.head_induction_on with
+  | refl => exact hT
+  | @head A B hStep _ ih => exact ih (preservation_prophecy A B hWFF hWFD hStep)
 
 end Choreff

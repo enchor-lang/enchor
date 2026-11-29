@@ -1,64 +1,58 @@
 import Choreff.Bisim.Nodup
-import Choreff.Projection.Completeness.Lift
 
 /-!
 # Deadlock freedom: network-side facts
 
-Helpers for `deadlock_freedom` (`Bisim/DeadlockFreedom.lean`): single network steps (`NStep`),
-all-values networks (`AllVal`, terminal), distinct offer labels as a network invariant
-(`NetNd`), silently reaching values (`silent_to_value`), and the typing of a projection
-network (`Projection.typed`).
-
-(The earlier handler-free `deadlock_freedom`, by per-process views and random descent,
-branch `derivation-epp`, is superseded by `deadlock_freedom` and was removed with the
-views machinery; see `docs/history/PN_TIGHT_PORT.md`.)
+Helpers for `deadlock_freedom` (`Bisim/DeadlockFreedom.lean`): single network steps (`NetStepAny`),
+all-values networks (`NetValues`, terminal), distinct offer labels as a network invariant
+(`NetNd`), and silently reaching values (`silent_to_value`).
 -/
 
 namespace Choreff.Bisim
 
-open Network (Proc Network)
-open Prophecy (IsVal NetProphecyStar ProphecyProcRedStar SilentStar)
+open Network (Exp Network)
+open Prophecy (IsVal NetProphecyStar ProphecyProcRedStar)
 
 /-- One network step, any label. -/
-def NStep (FSig : List Network.EffSig) (D : List Network.ProcDef) (A B : Network) : Prop :=
-  ∃ l, Network.NetStep FSig D A l B
+def NetStepAny (𝔽 : List Network.EffSig) (𝔻 : List Network.ProcDef) (A B : Network) : Prop :=
+  ∃ μ, Network.NetStep 𝔽 𝔻 A μ B
 
-def AllVal (N : Network) : Prop := ∀ p, IsVal (N p)
+def NetValues (𝒩 : Network) : Prop := ∀ p, IsVal (𝒩 p)
 
-def NetNd (N : Network) : Prop := ∀ p, NdP (N p)
+def NetNd (𝒩 : Network) : Prop := ∀ p, NdP (𝒩 p)
 
 section Net
 
-variable {FSig : List Network.EffSig} {D : List Network.ProcDef}
+variable {𝔽 : List Network.EffSig} {𝔻 : List Network.ProcDef}
 
-theorem NetNd.insert {N : Network} (h : NetNd N) {p : PName} {X : Proc} (hX : NdP X) :
-    NetNd (Function.update N p X) := by
+theorem NetNd.insert {𝒩 : Network} (h : NetNd 𝒩) {p : PName} {X : Exp} (hX : NdP X) :
+    NetNd (Function.update 𝒩 p X) := by
   intro q
   by_cases hqp : q = p
   · subst hqp; simpa using hX
   · rw [Function.update_of_ne hqp]; exact h q
 
-theorem NetNd.step (hD : ∀ d ∈ D, NdP d.body) {N N' : Network} (h : NetNd N)
-    (hs : NStep FSig D N N') : NetNd N' := by
-  obtain ⟨l, hs⟩ := hs
+theorem NetNd.step (hD : ∀ d ∈ 𝔻, NdP d.body) {𝒩 𝒩' : Network} (h : NetNd 𝒩)
+    (hs : NetStepAny 𝔽 𝔻 𝒩 𝒩') : NetNd 𝒩' := by
+  obtain ⟨μ, hs⟩ := hs
   cases hs with
-  | tau p ctx P P' _ hLk hRed =>
-      exact h.insert (NdP.procStep hD (.step P P' ctx _ hRed) (hLk ▸ h p))
-  | com p q ctx1 ctx2 P1 P1' P2 P2' _ c h1 h2 hR1 hR2 =>
-      exact (h.insert (NdP.procStep hD (.step _ _ ctx1 _ hR1) (h1 ▸ h p))).insert
-        (NdP.procStep hD (.step _ _ ctx2 _ hR2) (h2 ▸ h q))
-  | select p q ctx1 ctx2 P1 P1' P2 P2' _ l h1 h2 hR1 hR2 =>
-      exact (h.insert (NdP.procStep hD (.step _ _ ctx1 _ hR1) (h1 ▸ h p))).insert
-        (NdP.procStep hD (.step _ _ ctx2 _ hR2) (h2 ▸ h q))
+  | tau p ℰ P P' _ hLk hRed =>
+      exact h.insert (NdP.procStep hD (.step P P' ℰ _ hRed) (hLk ▸ h p))
+  | com p q ℰ₁ ℰ₂ P1 P1' P2 P2' _ c h1 h2 hR1 hR2 =>
+      exact (h.insert (NdP.procStep hD (.step _ _ ℰ₁ _ hR1) (h1 ▸ h p))).insert
+        (NdP.procStep hD (.step _ _ ℰ₂ _ hR2) (h2 ▸ h q))
+  | select p q ℰ₁ ℰ₂ P1 P1' P2 P2' _ l h1 h2 hR1 hR2 =>
+      exact (h.insert (NdP.procStep hD (.step _ _ ℰ₁ _ hR1) (h1 ▸ h p))).insert
+        (NdP.procStep hD (.step _ _ ℰ₂ _ hR2) (h2 ▸ h q))
 
 /-- A process related by `⇝*` to a value silently reaches a value. -/
-theorem silent_to_value (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {Θ : Network.PCtx} {τ : Network.Ty} {ē : EffSet} {P : Proc} {w : Network.Val}
-    (h : ProphecyProcRedStar FSig D Θ [] τ ē P (.val w)) :
-    ∃ S, SilentStar FSig D P S ∧ IsVal S := by
+theorem silent_to_value (hWFF : Network.WFEffSigs 𝔽) (hWFD : Network.WFProcDefs 𝔽 𝔻)
+    {Θ : Network.PCtx} {τ : Network.Ty} {ē : EffSet} {P : Exp} {w : Network.Val}
+    (h : ProphecyProcRedStar 𝔽 𝔻 Θ [] τ ē P (.val w)) :
+    ∃ S, Network.ProcEpsStar 𝔽 𝔻 P S ∧ IsVal S := by
   obtain ⟨S, hPS, hSw⟩ := Prophecy.ParStar.bifurcate hWFF hWFD (Prophecy.ParStar.ofProphecyStar hWFF hWFD h)
   refine ⟨S, hPS, ?_⟩
-  have key : ∀ {A B}, Prophecy.ParIntStar FSig D Θ [] τ ē A B → (IsVal A ↔ IsVal B) := by
+  have key : ∀ {A B}, Prophecy.ParIntStar 𝔽 𝔻 Θ [] τ ē A B → (IsVal A ↔ IsVal B) := by
     intro A B hAB
     induction hAB with
     | refl => exact Iff.rfl
@@ -66,19 +60,5 @@ theorem silent_to_value (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDe
   exact (key hSw).mpr (by simp [IsVal])
 
 end Net
-
-section Main
-
-variable {F : List Choreo.CEffSig} {D : List Choreo.CProcDef} {D_n : List Network.ProcDef}
-
-theorem Projection.typed (hWFF : Choreo.WFEffSigs F) (hWFD : Choreo.WFProcDefs F D) (hDn : IsProjProcDefs F D D_n)
-    {Θ : Choreo.PCtx} {T : Choreo.Ty} {ē : EffSet} {M : Choreo.Choreo} {N : Network}
-    (hT : Choreo.TypedC F D Θ [] M T ē) (h : Projection F D M N) :
-    ∀ p, Network.TypedN (projCEffSigs F) D_n ((fun r => Θ \ {r}) p) ∅
-        (N p) ((fun r => (projTy T r, projEffSet ē r)) p).1
-        ((fun r => (projTy T r, projEffSet ē r)) p).2 :=
-  fun p => proj_type_preservation F D hWFF hWFD (by simp) D_n hDn hT p _ (h p)
-
-end Main
 
 end Choreff.Bisim

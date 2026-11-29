@@ -1,23 +1,20 @@
 import Choreff.Network.Subst
 
--- Network language typing rules.
+-- Network language typing rules (Figure 10).
 --
--- Judgment:  Θ ; Γ ⊢ P : τ | ē
---   Θ : List PName   — process names in scope
---   Γ : List Ty      — term context (de Bruijn; index 0 = head)
---   P : Proc
---   τ : Ty
---   ē : EffSet  — effect set
+--   Θ ; Γ ⊢ P : τ | ē    (`TypedN 𝔽 𝔻 Θ Γ P τ ē`)
+--   Θ ⊢ τ₁ ≤ τ₂          (`TySub Θ τ₁ τ₂`)
+--   Θ ⊢ ē₁ ≤ ē₂          (`EffSet.Sub Θ ē₁ ē₂`)
+--
+-- The paper's handler judgment (NTHandler) is inlined into [NTHandle].
+--
+-- Θ : Finset PName   — process context
+-- Γ : List Ty        — term context (de Bruijn; index 0 = head)
 
 namespace Choreff.Network
 
 abbrev TyCtx := List Ty
 abbrev PCtx  := Finset PName
-
--- Canonical type of a constant (type(c) = α)
-def constTy : Const → BaseTy
-  | .bool _ => "Bool"
-  | .unit   => "Unit"
 
 -- ─── Process names mentioned in terms ────────────────────────────────────────
 
@@ -37,28 +34,26 @@ theorem pnEffSet_insert (e : Effect) (ē : EffSet) :
 
 def pnTy : Ty → Finset PName
   | .arrow t1 ē t2 => pnTy t1 ∪ pnTy t2 ∪ pnEffSet ē
-  | .base _        => ∅
+  | .bool          => ∅
   | .bot           => ∅
 
 -- ─── Effect subtyping ─────────────────────────────────────────────────────────
 --
--- ē₁ ≤ ē₂  iff  ē₁ ⊆ ē₂  (effect sets are sets)
+--   ē₁ ⊆ ē₂   pn(ē₂) ⊆ Θ  ⟹  Θ ⊢ ē₁ ≤ ē₂
 
 def EffSet.Sub (Θ : PCtx) (e1 e2 : EffSet) : Prop := e1 ⊆ e2 ∧ pnEffSet e2 ⊆ Θ
 
 -- ─── Type subtyping ───────────────────────────────────────────────────────────
 --
---   α ≤ α
---   ⊥ ≤ ⊥
---   T₂ ≤ T₁   T₁' ≤ T₂'   ē₁ ≤ ē₂
---   ────────────────────────────────
---   T₁ →^ē₁ T₁'  ≤  T₂ →^ē₂ T₂'
+--   Θ ⊢ Bool ≤ Bool        Θ ⊢ ⊥ ≤ ⊥
+--   Θ ⊢ τ₂ ≤ τ₁   Θ ⊢ τ₁' ≤ τ₂'   Θ ⊢ ē₁ ≤ ē₂  ⟹  Θ ⊢ τ₁ →^ē₁ τ₁' ≤ τ₂ →^ē₂ τ₂'
+--   Θ ⊢ τ₁ ≤ τ₂   Θ ⊢ τ₂ ≤ τ₃  ⟹  Θ ⊢ τ₁ ≤ τ₃
 --
 -- ⊥ is related only to itself: applying ⊥ is typed by [NTAppBot], not by
 -- unfolding ⊥ to an arrow type, so no arrow type has ⊥ as a value.
 
 inductive TySub (Θ : PCtx) : Ty → Ty → Prop where
-  | base  (α : BaseTy) : TySub Θ (.base α) (.base α)
+  | bool : TySub Θ .bool .bool
   | bot   : TySub Θ .bot .bot
   | arrow (t2 t1 t1' t2' : Ty) (e1 e2 : EffSet) :
       TySub Θ t2 t1 →
@@ -72,7 +67,7 @@ inductive TySub (Θ : PCtx) : Ty → Ty → Prop where
 
 theorem TySub.refl (Θ : PCtx) (t : Ty) (h : pnTy t ⊆ Θ) : TySub Θ t t :=
   match t with
-  | .base α => TySub.base α
+  | .bool => TySub.bool
   | .bot     => TySub.bot
   | .arrow t1 e t2 => by
       simp [pnTy] at h
@@ -83,164 +78,145 @@ theorem TySub.refl (Θ : PCtx) (t : Ty) (h : pnTy t ⊆ Θ) : TySub Θ t t :=
 
 -- ─── Typing judgment ──────────────────────────────────────────────────────────
 --
--- TypedN F D Θ Γ P τ ē  :=  Θ ; Γ ⊢_F,D  P : τ | ē
+-- TypedN 𝔽 𝔻 Θ Γ P τ ē  :=  Θ ; Γ ⊢ P : τ | ē
 
-/-- The body of a `μ` (branch `handler-muoffer`): an offer.  (A merge of two `⊥` clauses
-cannot arise: at an outside observer of a typed handler, at least one clause mentions
-it, by [THandle]'s tightness premise.) -/
-def MuBody : Proc → Prop
-  | .offer _ _  => True
-  | _           => False
+inductive TypedN (𝔽 : List EffSig) (𝔻 : List ProcDef)
+    : PCtx → TyCtx → Exp → Ty → EffSet → Prop where
 
-theorem MuBody.shift {P : Proc} (c d : Nat) (h : MuBody P) : MuBody (shiftProc c d P) := by
-  match P, h with
-  | .offer _ _, _ => simp [shiftProc, MuBody]
-
-theorem MuBody.subst {P : Proc} (i : Nat) (v : Val) (h : MuBody P) :
-    MuBody (substProc i v P) := by
-  match P, h with
-  | .offer _ _, _ => simp [substProc, MuBody]
-
-theorem MuBody.substPNames {P : Proc} (qs ps : List PName) (h : MuBody P) :
-    MuBody (substPNamesProc qs ps P) := by
-  match P, h with
-  | .offer _ _, _ => simp [substPNamesProc, MuBody]
-
-inductive TypedN (F : List EffSig) (D : List ProcDef)
-    : PCtx → TyCtx → Proc → Ty → EffSet → Prop where
-
-  -- [NTBot]
+  -- [NTBot]   Θ ; Γ ⊢ ⊥ : ⊥ | ∅
   | bot (Θ : PCtx) (Γ : TyCtx) :
-      TypedN F D Θ Γ (.val .bot) .bot ∅
+      TypedN 𝔽 𝔻 Θ Γ (.val .bot) .bot ∅
 
-  -- [NTVar]
+  -- [NTVar]   x:τ ∈ Γ  ⟹  Θ ; Γ ⊢ x : τ | ∅   (Lean also asks pn(τ) ⊆ Θ)
   | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (τ : Ty) :
       Γ[x]? = some τ →
       pnTy τ ⊆ Θ →
-      TypedN F D Θ Γ (.val (.var x)) τ ∅
+      TypedN 𝔽 𝔻 Θ Γ (.val (.var x)) τ ∅
 
-  -- [NTConst]
-  | const (Θ : PCtx) (Γ : TyCtx) (c : Const) :
-      TypedN F D Θ Γ (.val (.const c)) (.base (constTy c)) ∅
+  -- [NTConst]   Θ ; Γ ⊢ c : Bool | ∅
+  | const (Θ : PCtx) (Γ : TyCtx) (c : Bool) :
+      TypedN 𝔽 𝔻 Θ Γ (.val (.const c)) .bool ∅
 
-  -- [NTSend]
+  -- [NTSend]   p ∈ Θ   pn(τ) ⊆ Θ  ⟹  Θ ; Γ ⊢ send_p : τ →^∅ ⊥ | ∅
   | send (Θ : PCtx) (Γ : TyCtx) (p : PName) (τ : Ty) :
       p ∈ Θ →
       pnTy τ ⊆ Θ →
-      TypedN F D Θ Γ (.val (.send p)) (.arrow τ ∅ .bot) ∅
+      TypedN 𝔽 𝔻 Θ Γ (.val (.send p)) (.arrow τ ∅ .bot) ∅
 
-  -- [NTRecv]
+  -- [NTRecv]   p ∈ Θ   pn(τ) ⊆ Θ  ⟹  Θ ; Γ ⊢ recv_p : ⊥ →^∅ τ | ∅
   | recv (Θ : PCtx) (Γ : TyCtx) (p : PName) (τ : Ty) :
       p ∈ Θ →
       pnTy τ ⊆ Θ →
-      TypedN F D Θ Γ (.val (.recv p)) (.arrow .bot ∅ τ) ∅
+      TypedN 𝔽 𝔻 Θ Γ (.val (.recv p)) (.arrow .bot ∅ τ) ∅
 
-  -- [NTAbs]
-  | abs (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : EffSet) (body : Proc) :
-      TypedN F D Θ (τ :: Γ) body τ' ē →
+  -- [NTAbs]   Θ ; Γ, x:τ ⊢ P : τ' | ē   pn(τ →^ē τ') ⊆ Θ  ⟹  Θ ; Γ ⊢ λx:τ. P : τ →^ē τ' | ∅
+  | abs (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : EffSet) (body : Exp) :
+      TypedN 𝔽 𝔻 Θ (τ :: Γ) body τ' ē →
       pnTy (.arrow τ ē τ') ⊆ Θ →
-      TypedN F D Θ Γ (.val (.lam τ body)) (.arrow τ ē τ') ∅
+      TypedN 𝔽 𝔻 Θ Γ (.val (.lam τ body)) (.arrow τ ē τ') ∅
 
-  -- [NTApp]
-  | app (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (τ τ' : Ty) (ē : EffSet) :
-      TypedN F D Θ Γ P1 (.arrow τ ē τ') ē →
-      TypedN F D Θ Γ P2 τ ē →
-      TypedN F D Θ Γ (.app P1 P2) τ' ē
+  -- [NTApp]   Θ ; Γ ⊢ P₁ : τ →^ē τ' | ē   Θ ; Γ ⊢ P₂ : τ | ē  ⟹  Θ ; Γ ⊢ P₁ P₂ : τ' | ē
+  | app (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Exp) (τ τ' : Ty) (ē : EffSet) :
+      TypedN 𝔽 𝔻 Θ Γ P1 (.arrow τ ē τ') ē →
+      TypedN 𝔽 𝔻 Θ Γ P2 τ ē →
+      TypedN 𝔽 𝔻 Θ Γ (.app P1 P2) τ' ē
 
-  -- [NTAppBot]
-  | appBot (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Proc) (ē : EffSet) :
-      TypedN F D Θ Γ P1 .bot ē →
-      TypedN F D Θ Γ P2 .bot ē →
-      TypedN F D Θ Γ (.app P1 P2) .bot ē
+  -- [NTAppBot]   Θ ; Γ ⊢ P₁ : ⊥ | ē   Θ ; Γ ⊢ P₂ : ⊥ | ē  ⟹  Θ ; Γ ⊢ P₁ P₂ : ⊥ | ē
+  | appBot (Θ : PCtx) (Γ : TyCtx) (P1 P2 : Exp) (ē : EffSet) :
+      TypedN 𝔽 𝔻 Θ Γ P1 .bot ē →
+      TypedN 𝔽 𝔻 Θ Γ P2 .bot ē →
+      TypedN 𝔽 𝔻 Θ Γ (.app P1 P2) .bot ē
 
-  -- [NTIf]
-  | ite (Θ : PCtx) (Γ : TyCtx) (P P1 P2 : Proc) (τ : Ty) (ē : EffSet) :
-      TypedN F D Θ Γ P (.base "Bool") ē →
-      TypedN F D Θ Γ P1 τ ē →
-      TypedN F D Θ Γ P2 τ ē →
-      TypedN F D Θ Γ (.ite P P1 P2) τ ē
+  -- [NTIf]   Θ ; Γ ⊢ P : Bool | ē   Θ ; Γ ⊢ P₁ : τ | ē   Θ ; Γ ⊢ P₂ : τ | ē
+  --          ⟹  Θ ; Γ ⊢ if P then P₁ else P₂ : τ | ē
+  | ite (Θ : PCtx) (Γ : TyCtx) (P P1 P2 : Exp) (τ : Ty) (ē : EffSet) :
+      TypedN 𝔽 𝔻 Θ Γ P .bool ē →
+      TypedN 𝔽 𝔻 Θ Γ P1 τ ē →
+      TypedN 𝔽 𝔻 Θ Γ P2 τ ē →
+      TypedN 𝔽 𝔻 Θ Γ (.ite P P1 P2) τ ē
 
-  -- [NTCho]
-  | choose (Θ : PCtx) (Γ : TyCtx) (p : PName) (l : BrLabel) (P : Proc) (τ : Ty) (ē : EffSet) :
+  -- [NTChoice]   p ∈ Θ   Θ ; Γ ⊢ P : τ | ē  ⟹  Θ ; Γ ⊢ ⊕_p l P : τ | ē
+  | choose (Θ : PCtx) (Γ : TyCtx) (p : PName) (l : BrLabel) (P : Exp) (τ : Ty) (ē : EffSet) :
       p ∈ Θ →
-      TypedN F D Θ Γ P τ ē →
-      TypedN F D Θ Γ (.select p l P) τ ē
+      TypedN 𝔽 𝔻 Θ Γ P τ ē →
+      TypedN 𝔽 𝔻 Θ Γ (.select p l P) τ ē
 
-  -- [NTOff]
-  | offer (Θ : PCtx) (Γ : TyCtx) (p : PName) (branches : List (BrLabel × Proc))
+  -- [NTOffer]   p ∈ Θ   Θ ; Γ ⊢ Pᵢ : τ | ē (1 ≤ i ≤ n, n ≥ 1)  ⟹  Θ ; Γ ⊢ &_p {l₁:P₁, …, lₙ:Pₙ} : τ | ē
+  | offer (Θ : PCtx) (Γ : TyCtx) (p : PName) (branches : List (BrLabel × Exp))
           (τ : Ty) (ē : EffSet) :
       p ∈ Θ →
       branches ≠ [] →
-      (∀ l P, (l, P) ∈ branches → TypedN F D Θ Γ P τ ē) →
-      TypedN F D Θ Γ (.offer p branches) τ ē
+      (∀ l P, (l, P) ∈ branches → TypedN 𝔽 𝔻 Θ Γ P τ ē) →
+      TypedN 𝔽 𝔻 Θ Γ (.offer p branches) τ ē
 
-  -- [NTMu]
-  | mu (Θ : PCtx) (Γ : TyCtx) (τk τ : Ty) (ē : EffSet) (P : Proc) :
+  -- [NTFix]   τ_f = ⊥ →^ē τ   pn(τ_f) ⊆ Θ   Θ ; Γ, f:τ_f ⊢ &_p {l₁:P₁, …} : τ | ē
+  --           ⟹  Θ ; Γ ⊢ fix f:τ_f. &_p {l₁:P₁, …} : τ | ē
+  | fix (Θ : PCtx) (Γ : TyCtx) (τk τ : Ty) (ē : EffSet) (p : PName)
+        (branches : List (BrLabel × Exp)) :
       τk = .arrow .bot ē τ →
       pnTy τk ⊆ Θ →
-      MuBody P →
-      TypedN F D Θ (τk :: Γ) P τ ē →
-      TypedN F D Θ Γ (.mu τk P) τ ē
+      TypedN 𝔽 𝔻 Θ (τk :: Γ) (.offer p branches) τ ē →
+      TypedN 𝔽 𝔻 Θ Γ (.fix τk p branches) τ ē
 
-  -- [NTFix]
-  | fix (Θ : PCtx) (Γ : TyCtx) (τ τ' : Ty) (ē : EffSet) (body : Proc) :
-      TypedN F D Θ (τ :: .arrow τ ē τ' :: Γ) body τ' ē →
-      pnTy (.arrow τ ē τ') ⊆ Θ →
-      TypedN F D Θ Γ (.val (.fix (.arrow τ ē τ') τ body)) (.arrow τ ē τ') ∅
-
-  -- [NTDef]
+  -- [NTDef]   (f(q̄) : τ | ē = P) ∈ 𝔻   distinct(p̄)   p̄ ⊆ Θ  ⟹  Θ ; Γ ⊢ f(p̄) : τ[q̄ := p̄] | ē[q̄ := p̄]
+  --   (Lean also asks |p̄| = |q̄|.)
   | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)
-         (ps qs : List PName) (τ : Ty) (ē : EffSet) (body : Proc) :
-      ⟨f, qs, τ, ē, body⟩ ∈ D →
+         (ps qs : List PName) (τ : Ty) (ē : EffSet) (body : Exp) :
+      ⟨f, qs, τ, ē, body⟩ ∈ 𝔻 →
       ps.length = qs.length →
       ps.Nodup →
       (∀ p, p ∈ ps → p ∈ Θ) →
-      TypedN F D Θ Γ (.call f ps) (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē)
+      TypedN 𝔽 𝔻 Θ Γ (.call f ps) (substPNamesTy qs ps τ) (substPNamesEffSet qs ps ē)
 
-  -- [NTHandle]
-  | handle (Θ : PCtx) (Γ : TyCtx) (P : Proc) (h : Handler)
+  -- [NTHandle], with [NTHandler] inlined:
+  --   (F(q̄) : τ₁' → τ₂') ∈ 𝔽   distinct(p̄)   |p̄| = |q̄|   τ₁ = τ₁'[q̄ := p̄]   τ₂ = τ₂'[q̄ := p̄]
+  --   τ_k = τ₂ →^ē τ   Θ ; Γ, x:τ₁, k:τ_k ⊢ P₁ : τ | ē   Θ ; Γ, y:τ_r ⊢ P₂ : τ | ē
+  --   Θ ; Γ ⊢ P : τ_r | ē ∪ {F(p̄)}
+  --   ⟹  Θ ; Γ ⊢ handle P with {F(p̄) ↦ λ(x:τ₁, k:τ_k). P₁, return ↦ λy:τ_r. P₂} : τ | ē
+  | handle (Θ : PCtx) (Γ : TyCtx) (P : Exp) (H : Handler)
            (τ : Ty)(ē : EffSet) (sig : EffSig) :
-      sig ∈ F →
-      sig.name = h.eff.name →
-      h.eff.params.length = sig.params.length →
-      h.eff.params.Nodup →
-      h.effVarTy = substPNamesTy sig.params h.eff.params sig.argType →
-      h.contVarTy = .arrow (substPNamesTy sig.params h.eff.params sig.retType) ē τ →
-      TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ ē →
-      TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ ē →
-      TypedN F D Θ Γ P h.retVarTy (insert h.eff ē) →
-      TypedN F D Θ Γ (.handle P h) τ ē
+      sig ∈ 𝔽 →
+      sig.name = H.eff.name →
+      H.eff.params.length = sig.params.length →
+      H.eff.params.Nodup →
+      H.effVarTy = substPNamesTy sig.params H.eff.params sig.argType →
+      H.contVarTy = .arrow (substPNamesTy sig.params H.eff.params sig.retType) ē τ →
+      TypedN 𝔽 𝔻 Θ (H.contVarTy :: H.effVarTy :: Γ) H.effBody τ ē →
+      TypedN 𝔽 𝔻 Θ (H.retVarTy :: Γ) H.retBody τ ē →
+      TypedN 𝔽 𝔻 Θ Γ P H.retVarTy (insert H.eff ē) →
+      TypedN 𝔽 𝔻 Θ Γ (.handle P H) τ ē
 
-  -- [NTRaise]   (F(q̄):τ₁→τ₂) ∈ 𝔽,  |p̄|=|q̄|,  distinct(p̄),  p̄ ⊆ Θ
-  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (P : Proc) (ē : EffSet) :
-      sig ∈ F →
+  -- [NTRaise]   (F(q̄) : τ₁ → τ₂) ∈ 𝔽   distinct(p̄)   |p̄| = |q̄|   p̄ ⊆ Θ   Θ ; Γ ⊢ P : τ₁[q̄ := p̄] | ē
+  --           ⟹  Θ ; Γ ⊢ raise_{F(p̄)} P : τ₂[q̄ := p̄] | ē ∪ {F(p̄)}
+  | raise (Θ : PCtx) (Γ : TyCtx) (sig : EffSig) (eff : Effect) (P : Exp) (ē : EffSet) :
+      sig ∈ 𝔽 →
       sig.name = eff.name →
       sig.params.length = eff.params.length →
       eff.params.Nodup →
       eff.params.toFinset ⊆ Θ →
-      TypedN F D Θ Γ P (substPNamesTy sig.params eff.params sig.argType) ē →
-      TypedN F D Θ Γ (.raise eff P) (substPNamesTy sig.params eff.params sig.retType) (insert eff ē)
+      TypedN 𝔽 𝔻 Θ Γ P (substPNamesTy sig.params eff.params sig.argType) ē →
+      TypedN 𝔽 𝔻 Θ Γ (.raise eff P) (substPNamesTy sig.params eff.params sig.retType) (insert eff ē)
 
-  -- [Sub]   T₁ ≤ T₂,  ē₁ ≤ ē₂
-  | sub (Θ : PCtx) (Γ : TyCtx) (P : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
-      TypedN F D Θ Γ P τ₁ ē₁ →
+  -- [NTSub]   Θ ; Γ ⊢ P : τ₁ | ē₁   Θ ⊢ τ₁ ≤ τ₂   Θ ⊢ ē₁ ≤ ē₂  ⟹  Θ ; Γ ⊢ P : τ₂ | ē₂
+  | sub (Θ : PCtx) (Γ : TyCtx) (P : Exp) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
+      TypedN 𝔽 𝔻 Θ Γ P τ₁ ē₁ →
       TySub Θ τ₁ τ₂ →
       EffSet.Sub Θ ē₁ ē₂ →
-      TypedN F D Θ Γ P τ₂ ē₂
+      TypedN 𝔽 𝔻 Θ Γ P τ₂ ē₂
 
 /-- [NTHandle] with the signature's parameters named `qs`: the shape most proofs build it
 in. -/
-theorem TypedN.handle_qs {F : List EffSig} {D : List ProcDef} (Θ : PCtx) (Γ : TyCtx)
-    (qs : List PName) (P : Proc) (h : Handler) (τ : Ty) (ē : EffSet) (sig : EffSig)
-    (hSig : sig ∈ F) (hName : sig.name = h.eff.name) (hSigPs : sig.params = qs)
-    (hLen : h.eff.params.length = qs.length) (hNodup : h.eff.params.Nodup)
-    (hEffTy : h.effVarTy = substPNamesTy qs h.eff.params sig.argType)
-    (hContTy : h.contVarTy = .arrow (substPNamesTy qs h.eff.params sig.retType) ē τ)
-    (hEff : TypedN F D Θ (h.contVarTy :: h.effVarTy :: Γ) h.effBody τ ē)
-    (hRet : TypedN F D Θ (h.retVarTy :: Γ) h.retBody τ ē)
-    (hP : TypedN F D Θ Γ P h.retVarTy (insert h.eff ē)) : TypedN F D Θ Γ (.handle P h) τ ē := by
+theorem TypedN.handle_qs {𝔽 : List EffSig} {𝔻 : List ProcDef} (Θ : PCtx) (Γ : TyCtx)
+    (qs : List PName) (P : Exp) (H : Handler) (τ : Ty) (ē : EffSet) (sig : EffSig)
+    (hSig : sig ∈ 𝔽) (hName : sig.name = H.eff.name) (hSigPs : sig.params = qs)
+    (hLen : H.eff.params.length = qs.length) (hNodup : H.eff.params.Nodup)
+    (hEffTy : H.effVarTy = substPNamesTy qs H.eff.params sig.argType)
+    (hContTy : H.contVarTy = .arrow (substPNamesTy qs H.eff.params sig.retType) ē τ)
+    (hEff : TypedN 𝔽 𝔻 Θ (H.contVarTy :: H.effVarTy :: Γ) H.effBody τ ē)
+    (hRet : TypedN 𝔽 𝔻 Θ (H.retVarTy :: Γ) H.retBody τ ē)
+    (hP : TypedN 𝔽 𝔻 Θ Γ P H.retVarTy (insert H.eff ē)) : TypedN 𝔽 𝔻 Θ Γ (.handle P H) τ ē := by
   subst hSigPs
-  exact .handle Θ Γ P h τ ē sig hSig hName hLen hNodup hEffTy hContTy hEff hRet hP
+  exact .handle Θ Γ P H τ ē sig hSig hName hLen hNodup hEffTy hContTy hEff hRet hP
 
 -- ─── Well-Formedness of Definitions ──────────────────────────────────────────
 
@@ -252,20 +228,20 @@ def WFEffSig (sig : EffSig) : Prop :=
 
 -- Well-formedness of all effect signatures.
 -- Requires distinct effect names so that lookup by name is unambiguous.
-def WFEffSigs (F : List EffSig) : Prop :=
-  (F.map (·.name)).Nodup ∧ ∀ sig ∈ F, WFEffSig sig
+def WFEffSigs (𝔽 : List EffSig) : Prop :=
+  (𝔽.map (·.name)).Nodup ∧ ∀ sig ∈ 𝔽, WFEffSig sig
 
 -- Well-formedness of a single procedure definition:
 -- Declared parameters are non-empty and distinct, the body is closed and
 -- well-typed under the declared parameter list, and all process names in the
 -- result type and effect set are among the declared parameters.
-def WFProcDef (F : List EffSig) (D : List ProcDef) (d : ProcDef) : Prop :=
-  d.params.Nodup ∧ TypedN F D d.params.toFinset [] d.body d.ty d.effs ∧
+def WFProcDef (𝔽 : List EffSig) (𝔻 : List ProcDef) (d : ProcDef) : Prop :=
+  d.params.Nodup ∧ TypedN 𝔽 𝔻 d.params.toFinset [] d.body d.ty d.effs ∧
   pnTy d.ty ⊆ d.params.toFinset ∧ pnEffSet d.effs ⊆ d.params.toFinset
 
 -- Well-formedness of all procedure definitions.
 -- Requires distinct procedure names so that lookup by name is unambiguous.
-def WFProcDefs (F : List EffSig) (D : List ProcDef) : Prop :=
-  (D.map (·.name)).Nodup ∧ ∀ d ∈ D, WFProcDef F D d
+def WFProcDefs (𝔽 : List EffSig) (𝔻 : List ProcDef) : Prop :=
+  (𝔻.map (·.name)).Nodup ∧ ∀ d ∈ 𝔻, WFProcDef 𝔽 𝔻 d
 
 end Choreff.Network

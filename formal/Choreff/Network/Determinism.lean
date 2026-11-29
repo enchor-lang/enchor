@@ -13,23 +13,23 @@ This is what makes the network step relation confluent (`Diamond.lean`).
 
 namespace Choreff.Network
 
-open Network (Proc)
+open Network (Exp)
 open Prophecy (IsVal OfferNodup)
 
-variable {FSig : List Network.EffSig} {D : List Network.ProcDef}
+variable {𝔽 : List Network.EffSig} {𝔻 : List Network.ProcDef}
 
 /-- Two labels denote the same action of a process: equal, except for the value a
 `recv` receives and the label an `offer` accepts (both chosen by the partner). -/
-def SameAct : Network.PLabel → Network.PLabel → Prop
-  | .silent,       .silent        => True
-  | .sendL p c,    .sendL p' c'   => p = p' ∧ c = c'
-  | .recvL p _,    .recvL p' _    => p = p'
-  | .selectL p l,  .selectL p' l' => p = p' ∧ l = l'
-  | .offerL p _,   .offerL p' _   => p = p'
+def SameAct : Network.Action → Network.Action → Prop
+  | .ε,       .ε        => True
+  | .send p c,    .send p' c'   => p = p' ∧ c = c'
+  | .recv p _,    .recv p' _    => p = p'
+  | .select p l,  .select p' l' => p = p' ∧ l = l'
+  | .offer p _,   .offer p' _   => p = p'
   | _,             _              => False
 
-theorem branch_unique {brs : List (BrLabel × Proc)} (hnd : (brs.map Prod.fst).Nodup)
-    {l : BrLabel} {b₁ b₂ : Proc} (h₁ : (l, b₁) ∈ brs) (h₂ : (l, b₂) ∈ brs) : b₁ = b₂ := by
+theorem branch_unique {brs : List (BrLabel × Exp)} (hnd : (brs.map Prod.fst).Nodup)
+    {l : BrLabel} {b₁ b₂ : Exp} (h₁ : (l, b₁) ∈ brs) (h₂ : (l, b₂) ∈ brs) : b₁ = b₂ := by
   induction brs with
   | nil => cases h₁
   | cons x rest ih =>
@@ -43,11 +43,11 @@ theorem branch_unique {brs : List (BrLabel × Proc)} (hnd : (brs.map Prod.fst).N
       · exact ih hnd.2 h₁ h₂
 
 /-- Determinism at a root redex. -/
-theorem root_det (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {R R' X : Proc} {l₁ l₂ : Network.PLabel}
-    (hRed : Network.ProcRed FSig D R l₁ R') (hStep : Network.ProcStep FSig D R l₂ X)
-    (hN : OfferNodup R) : SameAct l₁ l₂ ∧ (l₁ = l₂ → X = R') := by
-  have silent : l₁ = .silent → SameAct l₁ l₂ ∧ (l₁ = l₂ → X = R') := by
+theorem root_det (hWFF : Network.WFEffSigs 𝔽) (hWFD : Network.WFProcDefs 𝔽 𝔻)
+    {R R' X : Exp} {a₁ a₂ : Network.Action}
+    (hRed : Network.ProcRed 𝔽 𝔻 R a₁ R') (hStep : Network.ProcStep 𝔽 𝔻 R a₂ X)
+    (hN : OfferNodup R) : SameAct a₁ a₂ ∧ (a₁ = a₂ → X = R') := by
+  have silent : a₁ = .ε → SameAct a₁ a₂ ∧ (a₁ = a₂ → X = R') := by
     intro h; subst h
     obtain ⟨rfl, rfl⟩ := Prophecy.ProcStep.root_silent_det hWFF hWFD hRed hStep
     exact ⟨trivial, fun _ => rfl⟩
@@ -68,10 +68,10 @@ theorem root_det (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig
           refine ⟨rfl, fun hl => ?_⟩
           cases hl
           exact branch_unique (hN.1 [] p brs rfl) hmem' hmem
-  | muOffer t p l brs body hmem =>
-      have h := Prophecy.ProcStep.mu_red hStep
+  | fixOffer t p l brs body hmem =>
+      have h := Prophecy.ProcStep.fix_red hStep
       cases h with
-      | muOffer _ _ l' _ body' hmem' =>
+      | fixOffer _ _ l' _ body' hmem' =>
           refine ⟨rfl, fun hl => ?_⟩
           cases hl
           rw [branch_unique (hN.2 [] t p brs rfl) hmem' hmem]
@@ -79,42 +79,41 @@ theorem root_det (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig
   | pIfTrue => exact silent rfl
   | pIfFalse => exact silent rfl
   | pBot => exact silent rfl
-  | pFix => exact silent rfl
   | pDef => exact silent rfl
   | pHandle => exact silent rfl
   | pReturn => exact silent rfl
 
-theorem det_aux (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D) :
-    ∀ (ctx : Network.EvalCtx) {R R' : Proc} {l₁ : Network.PLabel},
-      Network.ProcRed FSig D R l₁ R' →
-      ∀ {l₂ : Network.PLabel} {X : Proc}, Network.ProcStep FSig D (ctx.fill R) l₂ X →
-        OfferNodup (ctx.fill R) → SameAct l₁ l₂ ∧ (l₁ = l₂ → X = ctx.fill R') := by
-  intro ctx
-  induction ctx using List.reverseRecOn with
+theorem det_aux (hWFF : Network.WFEffSigs 𝔽) (hWFD : Network.WFProcDefs 𝔽 𝔻) :
+    ∀ (ℰ : Network.EvalCtx) {R R' : Exp} {a₁ : Network.Action},
+      Network.ProcRed 𝔽 𝔻 R a₁ R' →
+      ∀ {a₂ : Network.Action} {X : Exp}, Network.ProcStep 𝔽 𝔻 (ℰ.fill R) a₂ X →
+        OfferNodup (ℰ.fill R) → SameAct a₁ a₂ ∧ (a₁ = a₂ → X = ℰ.fill R') := by
+  intro ℰ
+  induction ℰ using List.reverseRecOn with
   | nil =>
-      intro R R' l₁ hRed l₂ X hStep hN
+      intro R R' a₁ hRed a₂ X hStep hN
       simp only [Network.EvalCtx.fill_nil] at hStep hN ⊢
       exact root_det hWFF hWFD hRed hStep hN
-  | append_singleton rest f ih =>
-      intro R R' l₁ hRed l₂ X hStep hN
+  | append_singleton rest ℱ ih =>
+      intro R R' a₁ hRed a₂ X hStep hN
       rw [Network.EvalCtx.fill_snoc] at hStep hN ⊢
       have hNV : ¬ IsVal (Network.EvalCtx.fill rest R) :=
         Prophecy.EvalCtx.fill_not_isVal (Prophecy.ProcRed.not_isVal hRed)
       rcases Prophecy.ProcStep.frame_decomp hStep hNV with ⟨X₁, rfl, hX₁⟩ | hRoot
-      · obtain ⟨hs, he⟩ := ih hRed hX₁ (OfferNodup.frame_inv f hN)
+      · obtain ⟨hs, he⟩ := ih hRed hX₁ (OfferNodup.frame_inv ℱ hN)
         exact ⟨hs, fun h => by rw [he h]⟩
-      · obtain ⟨hd, ctx', v, rfl, hX, hNB⟩ := Prophecy.ProcRed.frame_root hRoot hNV
-        have hs : Network.ProcStep FSig D (Network.EvalCtx.fill rest R) l₁
-            (Network.EvalCtx.fill rest R') := .step R R' rest l₁ hRed
+      · obtain ⟨hd, ℰ', v, rfl, hX, hNB⟩ := Prophecy.ProcRed.frame_root hRoot hNV
+        have hs : Network.ProcStep 𝔽 𝔻 (Network.EvalCtx.fill rest R) a₁
+            (Network.EvalCtx.fill rest R') := .step R R' rest a₁ hRed
         rw [hX] at hs
-        exact absurd hs (Prophecy.ProcStep.raise_stuck ctx' hNB)
+        exact absurd hs (Prophecy.ProcStep.raise_stuck ℰ' hNB)
 
 /-- **A process has at most one action.** -/
-theorem ProcStep.det (hWFF : Network.WFEffSigs FSig) (hWFD : Network.WFProcDefs FSig D)
-    {P P₁ P₂ : Proc} {l₁ l₂ : Network.PLabel}
-    (h₁ : Network.ProcStep FSig D P l₁ P₁) (h₂ : Network.ProcStep FSig D P l₂ P₂)
-    (hN : OfferNodup P) : SameAct l₁ l₂ ∧ (l₁ = l₂ → P₂ = P₁) := by
+theorem ProcStep.det (hWFF : Network.WFEffSigs 𝔽) (hWFD : Network.WFProcDefs 𝔽 𝔻)
+    {P P₁ P₂ : Exp} {a₁ a₂ : Network.Action}
+    (h₁ : Network.ProcStep 𝔽 𝔻 P a₁ P₁) (h₂ : Network.ProcStep 𝔽 𝔻 P a₂ P₂)
+    (hN : OfferNodup P) : SameAct a₁ a₂ ∧ (a₁ = a₂ → P₂ = P₁) := by
   cases h₁ with
-  | step R R' ctx _ hRed => exact det_aux hWFF hWFD ctx hRed h₂ hN
+  | step R R' ℰ _ hRed => exact det_aux hWFF hWFD ℰ hRed h₂ hN
 
 end Choreff.Network

@@ -1,9 +1,9 @@
 import Choreff.Choreo.NormalForm
 
 /-!
-# A measure for the `.norm` steps
+# A measure for the `.ε` steps
 
-`.norm` steps (app-β and commute) are invisible to the network, so the deadlock
+`.ε` steps (app-β and commute) are invisible to the network, so the deadlock
 freedom argument cannot count network steps for them.  It counts
 `(lambdaCount, commutePotential)` instead: β decreases the first, commute keeps it
 and decreases the second.
@@ -11,21 +11,20 @@ and decreases the second.
 
 namespace Choreff
 
-open Choreo (Choreo ChoreoRed EvalCtx TyCtx)
+open Choreo (CExp ChoreoRed EvalCtx TyCtx)
 
-/-- A `.norm` step decreases `(lambdaCount, commutePotential)` lexicographically. -/
-theorem norm_step_measure {F : List Choreo.CEffSig} {D : List Choreo.CProcDef}
-    {Γ : TyCtx} {ctx : EvalCtx} {m m' : Choreo}
-    (hRed : ChoreoRed F D (ctx.boundVariables ++ Γ) m .norm m') :
-    lambdaCount (ctx.fill m') < lambdaCount (ctx.fill m) ∨
-      (lambdaCount (ctx.fill m') = lambdaCount (ctx.fill m) ∧
-        commutePotential (ctx.fill m') < commutePotential (ctx.fill m)) := by
+/-- A `.ε` step decreases `(lambdaCount, commutePotential)` lexicographically. -/
+theorem norm_step_measure {𝔽 : List Choreo.CEffSig} {𝔻 : List Choreo.CProcDef}
+    {Γ : TyCtx} {ℰ : EvalCtx} {M M' : CExp}
+    (hRed : ChoreoRed 𝔽 𝔻 (ℰ.boundVariables ++ Γ) M .ε M') :
+    lambdaCount (ℰ.fill M') < lambdaCount (ℰ.fill M) ∨
+      (lambdaCount (ℰ.fill M') = lambdaCount (ℰ.fill M) ∧
+        commutePotential (ℰ.fill M') < commutePotential (ℰ.fill M)) := by
   cases hRed with
-  | app ty body m0 => exact Or.inl (lambdaCount_app_step_lt ctx ty body m0)
-  | commute f a inner hCond =>
-      refine Or.inr ⟨?_, commutePotential_decreases ctx ⟨f, a, inner, rfl, rfl, hCond⟩⟩
-      exact (lambdaCount_commuteRed_eq (D := D)
-        (Choreo.ChoreoCommuteRed.lift Γ ctx _ _
-          (.step _ _ _ _ ⟨f, a, inner, rfl, rfl, hCond⟩ (.base _ _)))).symm
+  | app ty body M₀ => exact Or.inl (lambdaCount_app_step_lt ℰ ty body M₀)
+  | commute ℱ 𝒜 inner hCond =>
+      refine Or.inr ⟨?_, commutePotential_decreases ℰ ⟨ℱ, 𝒜, inner, rfl, rfl, hCond⟩⟩
+      exact (lambdaCount_commuteStar_eq
+        (.single (.mk ℰ _ _ ⟨ℱ, 𝒜, inner, rfl, rfl, hCond⟩))).symm
 
 end Choreff

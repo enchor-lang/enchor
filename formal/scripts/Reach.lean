@@ -6,20 +6,21 @@ open Lean Meta Elab Command
 
 /-- Root names, matched as a suffix of the full name (`ChoreoStep.preservation`). -/
 def rootShort : List String :=
-  ["ChoreoStep.preservation", "TypedC.progress", "TypedC.progress_eff",
+  ["TypedEC.fill_typed", "TypedC.decompose_fill",
+   "ChoreoStep.preservation", "TypedC.progress", "TypedC.progress_eff",
    "ProcRed.preservation", "ProcStep.preservation",
-   "ProjChoreo.modularity", "proj_wfEffSigs",
-   "projection_completeness", "projection_completeness_typed", "projection_soundness",
+   "ProjCExp.modularity", "proj_type_preservation", "proj_wfProcDefs", "proj_wfEffSigs",
+   "projection_normal",
+   "projection_completeness", "projection_soundness",
    "Prophecy.completeness", "Prophecy.soundness",
-   "Prophecy.completeness_proj", "Prophecy.soundness_proj",
    -- back the paper's claim that an outside observer's merged clauses form an offer
-   "MergeProc.observer_ne_bot",
+   "MergeExp.observer_ne_bot",
    "weak_bisim_complete", "weak_bisim_sound", "deadlock_freedom",
    -- stated in the submitted paper draft; under review
    "exists_normalForm", "exists_commuteNF", "NormalForm.unique_decomp"]
 
-/-- Modules all of whose theorems are roots (the counterexamples). -/
-def rootModules : List Name := [`Choreff.Counterexamples.PnTight]
+/-- Modules all of whose theorems are roots (the examples). -/
+def rootModules : List Name := [`Choreff.Examples.Tightness]
 
 def isChoreff (env : Environment) (n : Name) : Bool :=
   match env.getModuleIdxFor? n with

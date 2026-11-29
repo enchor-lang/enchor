@@ -3,10 +3,10 @@ import Choreff.Prophecy.Substitution
 /-!
 # Parallel prophecy reduction
 
-`ParRed`, typed parallel prophecy reduction: reflexivity, typing, `ParRed.toStar` (`⇛ ⊆ ⇝*`), shifting and `ParRed.subst` (Crary's Lemma 1).
+`ParRed`, typed parallel prophecy reduction: reflexivity, typing, `ParRed.toStar` (`⇛ ⊆ ⇝*`), shifting and `ParRed.subst` (Lemma 7 of the appendix).
 -/
 
--- Purpose: the network-level completeness theorem (thm:prophecy-completeness)
+-- Purpose: the network-level completeness theorem (`net_completeness`)
 -- pushes a `⇝*` chain through a sequence of real steps.  That induction is not
 -- well-founded on (chain length, sequence length): absorbing one `⇝` step into a
 -- real `τ` step lengthens the sequence, while pushing one through lengthens the
@@ -21,140 +21,135 @@ import Choreff.Prophecy.Substitution
 -- for `commute` also a parallel reduction on `Frame`s.  Instead `ParRed` has ONE
 -- contraction constructor, `step`: a top-level `ProphecyRed` followed by a
 -- parallel step.  Every rule is then reused as-is, and the pairs Crary's rules
--- generate are still related (e.g. `(λx.M) v ⇛ M'[v']` holds via `step` on the
+-- generate are still related (e.g. `(λx.M) V ⇛ M'[V']` holds via `step` on the
 -- β-redex plus `ParRed.subst`).
 --
 -- `ParRed` is typed, for the same reason `ProphecyRed` is: `commute`'s side
--- condition needs the ambient row, and under a `lam`/`fix` that row is not
+-- condition needs the ambient row, and under a `lam` that row is not
 -- syntactic.  So the congruence constructors mirror `TypedN`'s rules.
 
 namespace Choreff
 
-open Network (Proc Ty TyCtx PCtx TypedN EffSig ProcDef WFProcDefs WFEffSigs)
+open Network (Exp Ty TyCtx PCtx TypedN EffSig ProcDef WFProcDefs WFEffSigs)
 open Prophecy (ProphecyRed ProphecyProcRed ProphecyProcRedStar)
 
 namespace Prophecy
 
-variable {FSig : List Network.EffSig} {D : List Network.ProcDef} {Θ : Network.PCtx}
+variable {𝔽 : List Network.EffSig} {𝔻 : List Network.ProcDef} {Θ : Network.PCtx}
 
-inductive ParRed (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : Network.PCtx) :
-    Network.TyCtx → Ty → EffSet → Proc → Proc → Prop where
+inductive ParRed (𝔽 : List Network.EffSig) (𝔻 : List Network.ProcDef) (Θ : Network.PCtx) :
+    Network.TyCtx → Ty → EffSet → Exp → Exp → Prop where
 
   -- ── congruences (one per `TypedN` rule) ───────────────────────────────────
 
   | bot (Γ : Network.TyCtx) :
-      ParRed FSig D Θ Γ .bot ∅ (.val .bot) (.val .bot)
+      ParRed 𝔽 𝔻 Θ Γ .bot ∅ (.val .bot) (.val .bot)
 
   | var (Γ : Network.TyCtx) (x : Nat) (τ : Ty) :
       Γ[x]? = some τ → Network.pnTy τ ⊆ Θ →
-      ParRed FSig D Θ Γ τ ∅ (.val (.var x)) (.val (.var x))
+      ParRed 𝔽 𝔻 Θ Γ τ ∅ (.val (.var x)) (.val (.var x))
 
-  | const (Γ : Network.TyCtx) (c : Const) :
-      ParRed FSig D Θ Γ (.base (Network.constTy c)) ∅ (.val (.const c)) (.val (.const c))
+  | const (Γ : Network.TyCtx) (c : Bool) :
+      ParRed 𝔽 𝔻 Θ Γ .bool ∅ (.val (.const c)) (.val (.const c))
 
   | send (Γ : Network.TyCtx) (p : PName) (τ : Ty) :
       p ∈ Θ → Network.pnTy τ ⊆ Θ →
-      ParRed FSig D Θ Γ (.arrow τ ∅ .bot) ∅ (.val (.send p)) (.val (.send p))
+      ParRed 𝔽 𝔻 Θ Γ (.arrow τ ∅ .bot) ∅ (.val (.send p)) (.val (.send p))
 
   | recv (Γ : Network.TyCtx) (p : PName) (τ : Ty) :
       p ∈ Θ → Network.pnTy τ ⊆ Θ →
-      ParRed FSig D Θ Γ (.arrow .bot ∅ τ) ∅ (.val (.recv p)) (.val (.recv p))
+      ParRed 𝔽 𝔻 Θ Γ (.arrow .bot ∅ τ) ∅ (.val (.recv p)) (.val (.recv p))
 
-  | abs (Γ : Network.TyCtx) (τ τ' : Ty) (ē : EffSet) (body body' : Proc) :
-      ParRed FSig D Θ (τ :: Γ) τ' ē body body' →
+  | abs (Γ : Network.TyCtx) (τ τ' : Ty) (ē : EffSet) (body body' : Exp) :
+      ParRed 𝔽 𝔻 Θ (τ :: Γ) τ' ē body body' →
       Network.pnTy (.arrow τ ē τ') ⊆ Θ →
-      ParRed FSig D Θ Γ (.arrow τ ē τ') ∅ (.val (.lam τ body)) (.val (.lam τ body'))
+      ParRed 𝔽 𝔻 Θ Γ (.arrow τ ē τ') ∅ (.val (.lam τ body)) (.val (.lam τ body'))
 
-  | app (Γ : Network.TyCtx) (P1 P1' P2 P2' : Proc) (τ τ' : Ty) (ē : EffSet) :
-      ParRed FSig D Θ Γ (.arrow τ ē τ') ē P1 P1' →
-      ParRed FSig D Θ Γ τ ē P2 P2' →
-      ParRed FSig D Θ Γ τ' ē (.app P1 P2) (.app P1' P2')
+  | app (Γ : Network.TyCtx) (P1 P1' P2 P2' : Exp) (τ τ' : Ty) (ē : EffSet) :
+      ParRed 𝔽 𝔻 Θ Γ (.arrow τ ē τ') ē P1 P1' →
+      ParRed 𝔽 𝔻 Θ Γ τ ē P2 P2' →
+      ParRed 𝔽 𝔻 Θ Γ τ' ē (.app P1 P2) (.app P1' P2')
 
-  | appBot (Γ : Network.TyCtx) (P1 P1' P2 P2' : Proc) (ē : EffSet) :
-      ParRed FSig D Θ Γ .bot ē P1 P1' →
-      ParRed FSig D Θ Γ .bot ē P2 P2' →
-      ParRed FSig D Θ Γ .bot ē (.app P1 P2) (.app P1' P2')
+  | appBot (Γ : Network.TyCtx) (P1 P1' P2 P2' : Exp) (ē : EffSet) :
+      ParRed 𝔽 𝔻 Θ Γ .bot ē P1 P1' →
+      ParRed 𝔽 𝔻 Θ Γ .bot ē P2 P2' →
+      ParRed 𝔽 𝔻 Θ Γ .bot ē (.app P1 P2) (.app P1' P2')
 
-  | ite (Γ : Network.TyCtx) (P P' P1 P1' P2 P2' : Proc) (τ : Ty) (ē : EffSet) :
-      ParRed FSig D Θ Γ (.base "Bool") ē P P' →
-      ParRed FSig D Θ Γ τ ē P1 P1' →
-      ParRed FSig D Θ Γ τ ē P2 P2' →
-      ParRed FSig D Θ Γ τ ē (.ite P P1 P2) (.ite P' P1' P2')
+  | ite (Γ : Network.TyCtx) (P P' P1 P1' P2 P2' : Exp) (τ : Ty) (ē : EffSet) :
+      ParRed 𝔽 𝔻 Θ Γ .bool ē P P' →
+      ParRed 𝔽 𝔻 Θ Γ τ ē P1 P1' →
+      ParRed 𝔽 𝔻 Θ Γ τ ē P2 P2' →
+      ParRed 𝔽 𝔻 Θ Γ τ ē (.ite P P1 P2) (.ite P' P1' P2')
 
-  | choose (Γ : Network.TyCtx) (p : PName) (l : BrLabel) (P P' : Proc)
+  | choose (Γ : Network.TyCtx) (p : PName) (l : BrLabel) (P P' : Exp)
            (τ : Ty) (ē : EffSet) :
       p ∈ Θ →
-      ParRed FSig D Θ Γ τ ē P P' →
-      ParRed FSig D Θ Γ τ ē (.select p l P) (.select p l P')
+      ParRed 𝔽 𝔻 Θ Γ τ ē P P' →
+      ParRed 𝔽 𝔻 Θ Γ τ ē (.select p l P) (.select p l P')
 
-  | offer (Γ : Network.TyCtx) (p : PName) (brs brs' : List (BrLabel × Proc))
+  | offer (Γ : Network.TyCtx) (p : PName) (brs brs' : List (BrLabel × Exp))
           (τ : Ty) (ē : EffSet) :
       -- Pointwise, by index: `List.Forall₂` is a nested inductive and cannot be
       -- used with a local relation here.
       p ∈ Θ → brs ≠ [] →
       (∀ i : Nat, (brs[i]?).map Prod.fst = (brs'[i]?).map Prod.fst) →
-      (∀ (i : Nat) (l : BrLabel) (P P' : Proc),
-        brs[i]? = some (l, P) → brs'[i]? = some (l, P') → ParRed FSig D Θ Γ τ ē P P') →
-      ParRed FSig D Θ Γ τ ē (.offer p brs) (.offer p brs')
+      (∀ (i : Nat) (l : BrLabel) (P P' : Exp),
+        brs[i]? = some (l, P) → brs'[i]? = some (l, P') → ParRed 𝔽 𝔻 Θ Γ τ ē P P') →
+      ParRed 𝔽 𝔻 Θ Γ τ ē (.offer p brs) (.offer p brs')
 
-  | fix (Γ : Network.TyCtx) (τ τ' : Ty) (ē : EffSet) (body body' : Proc) :
-      ParRed FSig D Θ (τ :: .arrow τ ē τ' :: Γ) τ' ē body body' →
-      Network.pnTy (.arrow τ ē τ') ⊆ Θ →
-      ParRed FSig D Θ Γ (.arrow τ ē τ') ∅
-        (.val (.fix (.arrow τ ē τ') τ body)) (.val (.fix (.arrow τ ē τ') τ body'))
 
   | call (Γ : Network.TyCtx) (f : ProcName) (ps qs : List PName) (τ : Ty)
-         (ē : EffSet) (body : Proc) :
-      ⟨f, qs, τ, ē, body⟩ ∈ D →
+         (ē : EffSet) (body : Exp) :
+      ⟨f, qs, τ, ē, body⟩ ∈ 𝔻 →
       ps.length = qs.length →
       ps.Nodup →
       (∀ p, p ∈ ps → p ∈ Θ) →
-      ParRed FSig D Θ Γ (Network.substPNamesTy qs ps τ) (Network.substPNamesEffSet qs ps ē)
+      ParRed 𝔽 𝔻 Θ Γ (Network.substPNamesTy qs ps τ) (Network.substPNamesEffSet qs ps ē)
         (.call f ps) (.call f ps)
 
-  | handle (Γ : Network.TyCtx) (P P' : Proc)
-           (eff : Effect) (tx tk tr : Ty) (eb eb' rb rb' : Proc)
+  | handle (Γ : Network.TyCtx) (P P' : Exp)
+           (eff : Effect) (tx tk tr : Ty) (eb eb' rb rb' : Exp)
            (τ : Ty) (ē : EffSet) (sig : Network.EffSig) :
-      sig ∈ FSig →
+      sig ∈ 𝔽 →
       sig.name = eff.name →
       eff.params.length = sig.params.length →
       eff.params.Nodup →
       tx = Network.substPNamesTy sig.params eff.params sig.argType →
       tk = .arrow (Network.substPNamesTy sig.params eff.params sig.retType) ē τ →
-      ParRed FSig D Θ (tk :: tx :: Γ) τ ē eb eb' →
-      ParRed FSig D Θ (tr :: Γ) τ ē rb rb' →
-      ParRed FSig D Θ Γ tr (insert eff ē) P P' →
-      ParRed FSig D Θ Γ τ ē
+      ParRed 𝔽 𝔻 Θ (tk :: tx :: Γ) τ ē eb eb' →
+      ParRed 𝔽 𝔻 Θ (tr :: Γ) τ ē rb rb' →
+      ParRed 𝔽 𝔻 Θ Γ tr (insert eff ē) P P' →
+      ParRed 𝔽 𝔻 Θ Γ τ ē
         (.handle P (.mk eff tx tk eb tr rb)) (.handle P' (.mk eff tx tk eb' tr rb'))
 
-  | raise (Γ : Network.TyCtx) (sig : Network.EffSig) (eff : Effect) (P P' : Proc)
+  | raise (Γ : Network.TyCtx) (sig : Network.EffSig) (eff : Effect) (P P' : Exp)
       (ē : EffSet) :
-      sig ∈ FSig →
+      sig ∈ 𝔽 →
       sig.name = eff.name →
       sig.params.length = eff.params.length →
       eff.params.Nodup →
       eff.params.toFinset ⊆ Θ →
-      ParRed FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.argType) ē P P' →
-      ParRed FSig D Θ Γ (Network.substPNamesTy sig.params eff.params sig.retType) (insert eff ē)
+      ParRed 𝔽 𝔻 Θ Γ (Network.substPNamesTy sig.params eff.params sig.argType) ē P P' →
+      ParRed 𝔽 𝔻 Θ Γ (Network.substPNamesTy sig.params eff.params sig.retType) (insert eff ē)
         (.raise eff P) (.raise eff P')
 
-  -- μk:τk. &_q{…} (branch `handler-muoffer`): the offer at the head is fixed (the μ's own
-  -- rules read it), only the branches reduce, under the μ's two binders
-  | mu (Γ : Network.TyCtx) (τk τ : Ty) (ē : EffSet) (q : PName)
-       (brs brs' : List (BrLabel × Proc)) :
+  -- fix k:τk. &_q{…}: the offer at the head is fixed (the `fix`'s own
+  -- rules read it), only the branches reduce, under the `fix`'s binder `k`
+  | fix (Γ : Network.TyCtx) (τk τ : Ty) (ē : EffSet) (q : PName)
+       (brs brs' : List (BrLabel × Exp)) :
       τk = .arrow .bot ē τ → Network.pnTy τk ⊆ Θ →
       q ∈ Θ → brs ≠ [] →
       (∀ i : Nat, (brs[i]?).map Prod.fst = (brs'[i]?).map Prod.fst) →
-      (∀ (i : Nat) (l : BrLabel) (P P' : Proc),
+      (∀ (i : Nat) (l : BrLabel) (P P' : Exp),
         brs[i]? = some (l, P) → brs'[i]? = some (l, P') →
-          ParRed FSig D Θ (τk :: Γ) τ ē P P') →
-      ParRed FSig D Θ Γ τ ē (.mu τk (.offer q brs)) (.mu τk (.offer q brs'))
+          ParRed 𝔽 𝔻 Θ (τk :: Γ) τ ē P P') →
+      ParRed 𝔽 𝔻 Θ Γ τ ē (.fix τk q brs) (.fix τk q brs')
 
-  | sub (Γ : Network.TyCtx) (P P' : Proc) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
-      ParRed FSig D Θ Γ τ₁ ē₁ P P' →
+  | sub (Γ : Network.TyCtx) (P P' : Exp) (τ₁ τ₂ : Ty) (ē₁ ē₂ : EffSet) :
+      ParRed 𝔽 𝔻 Θ Γ τ₁ ē₁ P P' →
       Network.TySub Θ τ₁ τ₂ →
       Network.EffSet.Sub Θ ē₁ ē₂ →
-      ParRed FSig D Θ Γ τ₂ ē₂ P P'
+      ParRed 𝔽 𝔻 Θ Γ τ₂ ē₂ P P'
 
   -- ── contraction: one top-level notion of reduction, then a parallel step ──
   --
@@ -162,24 +157,24 @@ inductive ParRed (FSig : List Network.EffSig) (D : List Network.ProcDef) (Θ : N
   -- reduction rule.  `hP` keeps the relation typed at the redex, which is what
   -- `commute`'s side condition is stated against.
 
-  | step (Γ : Network.TyCtx) (τ : Ty) (ē : EffSet) (P P₁ P' : Proc) :
-      Network.TypedN FSig D Θ Γ P τ ē →
-      ProphecyRed FSig D Θ Γ ē P P₁ →
-      ParRed FSig D Θ Γ τ ē P₁ P' →
-      ParRed FSig D Θ Γ τ ē P P'
+  | step (Γ : Network.TyCtx) (τ : Ty) (ē : EffSet) (P P₁ P' : Exp) :
+      Network.TypedN 𝔽 𝔻 Θ Γ P τ ē →
+      ProphecyRed 𝔽 𝔻 Θ Γ ē P P₁ →
+      ParRed 𝔽 𝔻 Θ Γ τ ē P₁ P' →
+      ParRed 𝔽 𝔻 Θ Γ τ ē P P'
 
 /-- `ParRed.handle` with the signature's parameters named `qs`. -/
-theorem ParRed.handle_qs {FSig : List Network.EffSig} {D : List Network.ProcDef}
-    {Θ : Network.PCtx} (Γ : Network.TyCtx) (qs : List PName) (P P' : Proc)
-    (eff : Effect) (tx tk tr : Ty) (eb eb' rb rb' : Proc) (τ : Ty) (ē : EffSet)
-    (sig : Network.EffSig) (hSig : sig ∈ FSig) (hName : sig.name = eff.name)
+theorem ParRed.handle_qs {𝔽 : List Network.EffSig} {𝔻 : List Network.ProcDef}
+    {Θ : Network.PCtx} (Γ : Network.TyCtx) (qs : List PName) (P P' : Exp)
+    (eff : Effect) (tx tk tr : Ty) (eb eb' rb rb' : Exp) (τ : Ty) (ē : EffSet)
+    (sig : Network.EffSig) (hSig : sig ∈ 𝔽) (hName : sig.name = eff.name)
     (hSigPs : sig.params = qs) (hLen : eff.params.length = qs.length) (hNodup : eff.params.Nodup)
     (hTx : tx = Network.substPNamesTy qs eff.params sig.argType)
     (hTk : tk = .arrow (Network.substPNamesTy qs eff.params sig.retType) ē τ)
-    (hEff : ParRed FSig D Θ (tk :: tx :: Γ) τ ē eb eb')
-    (hRet : ParRed FSig D Θ (tr :: Γ) τ ē rb rb')
-    (hBody : ParRed FSig D Θ Γ tr (insert eff ē) P P') :
-    ParRed FSig D Θ Γ τ ē
+    (hEff : ParRed 𝔽 𝔻 Θ (tk :: tx :: Γ) τ ē eb eb')
+    (hRet : ParRed 𝔽 𝔻 Θ (tr :: Γ) τ ē rb rb')
+    (hBody : ParRed 𝔽 𝔻 Θ Γ tr (insert eff ē) P P') :
+    ParRed 𝔽 𝔻 Θ Γ τ ē
       (.handle P (.mk eff tx tk eb tr rb)) (.handle P' (.mk eff tx tk eb' tr rb')) := by
   subst hSigPs
   exact .handle Γ P P' eff tx tk tr eb eb' rb rb' τ ē sig hSig hName hLen hNodup hTx hTk
@@ -187,11 +182,11 @@ theorem ParRed.handle_qs {FSig : List Network.EffSig} {D : List Network.ProcDef}
 
 -- ─── Sanity: `ParRed` is reflexive on typed terms, and lands inside `⇝*` ─────
 
-private theorem ParRed.refl_aux {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P : Proc}
-    (h : Network.TypedN FSig D Θ Γ P τ ē) :
-    ParRed FSig D Θ Γ τ ē P P ∧
-      -- an offer's branches one by one: what the `μ` congruence consumes
-      ∀ q brs, P = .offer q brs → ∀ l b, (l, b) ∈ brs → ParRed FSig D Θ Γ τ ē b b := by
+private theorem ParRed.refl_aux {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P : Exp}
+    (h : Network.TypedN 𝔽 𝔻 Θ Γ P τ ē) :
+    ParRed 𝔽 𝔻 Θ Γ τ ē P P ∧
+      -- an offer's branches one by one: what the `fix` congruence consumes
+      ∀ q brs, P = .offer q brs → ∀ l b, (l, b) ∈ brs → ParRed 𝔽 𝔻 Θ Γ τ ē b b := by
   induction h with
   | bot Γ => exact ⟨.bot Γ, fun _ _ h => by cases h⟩
   | var Γ x τ hx hPn => exact ⟨.var Γ x τ hx hPn, fun _ _ h => by cases h⟩
@@ -213,36 +208,33 @@ private theorem ParRed.refl_aux {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P 
         cases hP'
         exact (ih l P (List.mem_of_getElem? hP)).1
       · intro q bs hEq l b hmem
-        simp only [Network.Proc.offer.injEq] at hEq
+        simp only [Network.Exp.offer.injEq] at hEq
         obtain ⟨rfl, rfl⟩ := hEq
         exact (ih l b hmem).1
-  | fix Γ τ τ' ē body _ hPn ih => exact ⟨.fix Γ τ τ' ē body body ih.1 hPn, fun _ _ h => by cases h⟩
   | call Γ f ps qs τ ē body hD hLen hNodup hΘ =>
       exact ⟨.call Γ f ps qs τ ē body hD hLen hNodup hΘ, fun _ _ h => by cases h⟩
-  | handle Γ P h τ ē sig hSig hName hLen hNodup hTx hTk _ _ hPbody ihEff ihRet ihP =>
+  | handle Γ P H τ ē sig hSig hName hLen hNodup hTx hTk _ _ hPbody ihEff ihRet ihP =>
       generalize hPs : sig.params = qs at hLen hTx hTk
-      cases h with
+      cases H with
       | mk eff tx tk eb tr rb =>
           exact ⟨.handle_qs Γ qs P P eff tx tk tr eb eb rb rb τ ē sig hSig hName hPs hLen hNodup
             hTx hTk ihEff.1 ihRet.1 ihP.1, fun _ _ h => by cases h⟩
   | raise Γ sig eff P ē0 hSig hName hLen hNodup hPs _ ih =>
       exact ⟨.raise Γ sig eff P P _ hSig hName hLen hNodup hPs ih.1, fun _ _ h => by cases h⟩
-  | mu Γ τk τ ē P hk hPn hMB hB ih =>
+  | fix Γ τk τ ē q brs hk hPn hB ih =>
       refine ⟨?_, fun _ _ h => by cases h⟩
-      match P, hMB with
-      | .offer q brs, _ =>
-          obtain ⟨hq, hNe, -⟩ := Network.TypedN.inv_offer FSig D Θ _ q brs τ ē hB
-          refine .mu Γ τk τ ē q brs brs hk hPn hq hNe (fun _ => rfl) ?_
-          intro i l P P' hP hP'
-          rw [hP] at hP'
-          cases hP'
-          exact ih.2 q brs rfl l P (List.mem_of_getElem? hP)
+      obtain ⟨hq, hNe, -⟩ := Network.TypedN.inv_offer 𝔽 𝔻 Θ _ q brs τ ē hB
+      refine .fix Γ τk τ ē q brs brs hk hPn hq hNe (fun _ => rfl) ?_
+      intro i l P P' hP hP'
+      rw [hP] at hP'
+      cases hP'
+      exact ih.2 q brs rfl l P (List.mem_of_getElem? hP)
   | sub Γ P τ₁ τ₂ ē₁ ē₂ _ hT hE ih =>
       exact ⟨.sub Γ P P τ₁ τ₂ ē₁ ē₂ ih.1 hT hE,
         fun q brs hEq l b hmem => .sub Γ b b τ₁ τ₂ ē₁ ē₂ (ih.2 q brs hEq l b hmem) hT hE⟩
 
-theorem ParRed.refl {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P : Proc}
-    (h : Network.TypedN FSig D Θ Γ P τ ē) : ParRed FSig D Θ Γ τ ē P P :=
+theorem ParRed.refl {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P : Exp}
+    (h : Network.TypedN 𝔽 𝔻 Θ Γ P τ ē) : ParRed 𝔽 𝔻 Θ Γ τ ē P P :=
   (ParRed.refl_aux h).1
 
 -- Both ends of a parallel step are well typed at its indices.  The congruence
@@ -250,8 +242,8 @@ theorem ParRed.refl {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P : Proc}
 -- its own `hP` on the left and `prophecyRed_preservation` on the right.
 
 theorem ParRed.typed_left
-    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
-    (h : ParRed FSig D Θ Γ τ ē P P') : Network.TypedN FSig D Θ Γ P τ ē := by
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Exp}
+    (h : ParRed 𝔽 𝔻 Θ Γ τ ē P P') : Network.TypedN 𝔽 𝔻 Θ Γ P τ ē := by
   induction h with
   | bot Γ => exact .bot _ _
   | var Γ x τ hx hPn => exact .var _ _ x τ hx hPn
@@ -263,7 +255,6 @@ theorem ParRed.typed_left
   | appBot Γ P1 P1' P2 P2' ē _ _ ih1 ih2 => exact .appBot _ _ _ _ ē ih1 ih2
   | ite Γ P P' P1 P1' P2 P2' t ē _ _ _ ih ih1 ih2 => exact .ite _ _ _ _ _ t ē ih ih1 ih2
   | choose Γ p l P P' t ē hp _ ih => exact .choose _ _ p l _ t ē hp ih
-  | fix Γ t τ' ē body body' _ hPn ih => exact .fix _ _ t τ' ē _ ih hPn
   | call Γ f ps qs t ē body hD hLen hNodup hΘ => exact .call _ _ f ps qs t ē body hD hLen hNodup hΘ
   | handle Γ P P' eff tx tk tr eb eb' rb rb' t ē sig hSig hName hLen hNodup hTx hTk _ _ _ ihEff ihRet ihP =>
       generalize hPs : sig.params = qs at hLen hTx hTk
@@ -284,8 +275,8 @@ theorem ParRed.typed_left
           rw [hb'] at hlbl
           have : b'.1 = l := by simpa using hlbl.symm
           exact ih i l P b'.2 hi (by rw [hb', ← this])
-  | mu Γ τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
-      refine .mu _ _ τk t ē _ hk hPn (by simp [Network.MuBody]) (.offer _ _ p brs t ē hp hNe ?_)
+  | fix Γ τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
+      refine .fix _ _ τk t ē _ _ hk hPn (.offer _ _ p brs t ē hp hNe ?_)
       intro l P hMem
       obtain ⟨i, hi⟩ := List.getElem?_of_mem hMem
       have hlbl := hLbl i
@@ -299,8 +290,8 @@ theorem ParRed.typed_left
   | step Γ t ē P P₁ P' hP _ _ _ => exact hP
 
 theorem ParRed.typed_right
-    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
-    (h : ParRed FSig D Θ Γ τ ē P P') : Network.TypedN FSig D Θ Γ P' τ ē := by
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Exp}
+    (h : ParRed 𝔽 𝔻 Θ Γ τ ē P P') : Network.TypedN 𝔽 𝔻 Θ Γ P' τ ē := by
   induction h with
   | bot Γ => exact .bot _ _
   | var Γ x τ hx hPn => exact .var _ _ x τ hx hPn
@@ -312,7 +303,6 @@ theorem ParRed.typed_right
   | appBot Γ P1 P1' P2 P2' ē _ _ ih1 ih2 => exact .appBot _ _ _ _ ē ih1 ih2
   | ite Γ P P' P1 P1' P2 P2' t ē _ _ _ ih ih1 ih2 => exact .ite _ _ _ _ _ t ē ih ih1 ih2
   | choose Γ p l P P' t ē hp _ ih => exact .choose _ _ p l _ t ē hp ih
-  | fix Γ t τ' ē body body' _ hPn ih => exact .fix _ _ t τ' ē _ ih hPn
   | call Γ f ps qs t ē body hD hLen hNodup hΘ => exact .call _ _ f ps qs t ē body hD hLen hNodup hΘ
   | handle Γ P P' eff tx tk tr eb eb' rb rb' t ē sig hSig hName hLen hNodup hTx hTk _ _ _ ihEff ihRet ihP =>
       generalize hPs : sig.params = qs at hLen hTx hTk
@@ -339,8 +329,8 @@ theorem ParRed.typed_right
             rw [hb] at hlbl
             have : b.1 = l := by simpa using hlbl
             exact ih i l b.2 P' (by rw [hb, ← this]) hi
-  | mu Γ τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
-      refine .mu _ _ τk t ē _ hk hPn (by simp [Network.MuBody]) (.offer _ _ p brs' t ē hp ?_ ?_)
+  | fix Γ τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
+      refine .fix _ _ τk t ē _ _ hk hPn (.offer _ _ p brs' t ē hp ?_ ?_)
       · -- `brs ≠ []` transfers along the pointwise label premise
         intro hNil
         have := hLbl 0
@@ -362,15 +352,15 @@ theorem ParRed.typed_right
 
 -- The `offer` congruence, branch by branch: `before` holds the branches already
 -- rewritten, the tail still the originals — the walk `sub_prophecy_brs` performs.
-private theorem toStar_brs (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+private theorem toStar_brs (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
     {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {p : PName} (hp : p ∈ Θ) :
-    ∀ (brs before brs' : List (BrLabel × Proc)),
-      (∀ l P, (l, P) ∈ before → Network.TypedN FSig D Θ Γ P τ ē) →
+    ∀ (brs before brs' : List (BrLabel × Exp)),
+      (∀ l P, (l, P) ∈ before → Network.TypedN 𝔽 𝔻 Θ Γ P τ ē) →
       (∀ i : Nat, (brs[i]?).map Prod.fst = (brs'[i]?).map Prod.fst) →
-      (∀ (i : Nat) (l : BrLabel) (P P' : Proc),
+      (∀ (i : Nat) (l : BrLabel) (P P' : Exp),
         brs[i]? = some (l, P) → brs'[i]? = some (l, P') →
-        ProphecyProcRedStar FSig D Θ Γ τ ē P P' ∧ Network.TypedN FSig D Θ Γ P τ ē) →
-      ProphecyProcRedStar FSig D Θ Γ τ ē
+        ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ ē P P' ∧ Network.TypedN 𝔽 𝔻 Θ Γ P τ ē) →
+      ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ ē
         (.offer p (before ++ brs)) (.offer p (before ++ brs'))
   | [], before, brs', _, hLbl, _ => by
       -- no branches left, so `brs'` is empty too
@@ -381,7 +371,7 @@ private theorem toStar_brs (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         | nil => rfl
         | cons a rest => simp at h0
       subst this
-      exact .refl _
+      exact .refl
   | (l, b) :: rest, before, brs', hBefore, hLbl, hIH => by
       -- peel the head off `brs'` too, with the same label
       cases brs' with
@@ -392,7 +382,7 @@ private theorem toStar_brs (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           have hb'1 : b'p.1 = l := (Option.some.inj hlbl0).symm
           -- typing of the branches that stay put in this step
           have hTyRest : ∀ l' P', (l', P') ∈ rest →
-              Network.TypedN FSig D Θ Γ P' τ ē := by
+              Network.TypedN 𝔽 𝔻 Θ Γ P' τ ē := by
             intro l' P' hMem
             obtain ⟨i, hi⟩ := List.getElem?_of_mem hMem
             have hLbl' := hLbl (i + 1)
@@ -419,7 +409,7 @@ private theorem toStar_brs (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 · exact hTyRest l' P' h2)
               (.hole _ _ _))
             (by simpa [Network.Context.tyCtx] using hHead.1)
-          have hHeadTy' : Network.TypedN FSig D Θ Γ b'p.2 τ ē :=
+          have hHeadTy' : Network.TypedN 𝔽 𝔻 Θ Γ b'p.2 τ ē :=
             preservation_prophecy_star hWFF hWFD hHead.1 hHead.2
           have tail := toStar_brs hWFF hWFD hp rest (before ++ [(l, b'p.2)]) rest'
             (by
@@ -435,19 +425,19 @@ private theorem toStar_brs (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           have : b'p = (l, b'p.2) := by
             rw [← hb'1]
           rw [this]
-          exact head.append tail
+          exact head.trans tail
 
-private theorem toStar_brs_mu (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
+private theorem toStar_brs_fix (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
     {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {p : PName} (hp : p ∈ Θ)
     {τk : Ty} (hk : τk = .arrow .bot ē τ) (hPnk : Network.pnTy τk ⊆ Θ) :
-    ∀ (brs before brs' : List (BrLabel × Proc)),
-      (∀ l P, (l, P) ∈ before → Network.TypedN FSig D Θ (τk :: Γ) P τ ē) →
+    ∀ (brs before brs' : List (BrLabel × Exp)),
+      (∀ l P, (l, P) ∈ before → Network.TypedN 𝔽 𝔻 Θ (τk :: Γ) P τ ē) →
       (∀ i : Nat, (brs[i]?).map Prod.fst = (brs'[i]?).map Prod.fst) →
-      (∀ (i : Nat) (l : BrLabel) (P P' : Proc),
+      (∀ (i : Nat) (l : BrLabel) (P P' : Exp),
         brs[i]? = some (l, P) → brs'[i]? = some (l, P') →
-        ProphecyProcRedStar FSig D Θ (τk :: Γ) τ ē P P' ∧ Network.TypedN FSig D Θ (τk :: Γ) P τ ē) →
-      ProphecyProcRedStar FSig D Θ Γ τ ē
-        (.mu τk (.offer p (before ++ brs))) (.mu τk (.offer p (before ++ brs')))
+        ProphecyProcRedStar 𝔽 𝔻 Θ (τk :: Γ) τ ē P P' ∧ Network.TypedN 𝔽 𝔻 Θ (τk :: Γ) P τ ē) →
+      ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ ē
+        (.fix τk p (before ++ brs)) (.fix τk p (before ++ brs'))
   | [], before, brs', _, hLbl, _ => by
       -- no branches left, so `brs'` is empty too
       have h0 := hLbl 0
@@ -457,7 +447,7 @@ private theorem toStar_brs_mu (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         | nil => rfl
         | cons a rest => simp at h0
       subst this
-      exact .refl _
+      exact .refl
   | (l, b) :: rest, before, brs', hBefore, hLbl, hIH => by
       -- peel the head off `brs'` too, with the same label
       cases brs' with
@@ -468,7 +458,7 @@ private theorem toStar_brs_mu (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           have hb'1 : b'p.1 = l := (Option.some.inj hlbl0).symm
           -- typing of the branches that stay put in this step
           have hTyRest : ∀ l' P', (l', P') ∈ rest →
-              Network.TypedN FSig D Θ (τk :: Γ) P' τ ē := by
+              Network.TypedN 𝔽 𝔻 Θ (τk :: Γ) P' τ ē := by
             intro l' P' hMem
             obtain ⟨i, hi⟩ := List.getElem?_of_mem hMem
             have hLbl' := hLbl (i + 1)
@@ -486,8 +476,8 @@ private theorem toStar_brs_mu (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
             rw [← hb'1])
           -- the head reduces under `&_p {before} ∪ {l : •} ∪ {rest}`
           have head := ProphecyProcRedStar.under hWFF hWFD
-            (O := .mu τk p before l .hole rest)
-            (.mu Γ τk p before rest l .hole τ τ ē ē hk hPnk hp
+            (O := .fix τk p before l .hole rest)
+            (.fix Γ τk p before rest l .hole τ τ ē ē hk hPnk hp
               (by
                 intro l' P' hMem
                 rcases List.mem_append.mp hMem with h1 | h2
@@ -495,9 +485,9 @@ private theorem toStar_brs_mu (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
                 · exact hTyRest l' P' h2)
               (.hole _ _ _))
             (by simpa [Network.Context.tyCtx] using hHead.1)
-          have hHeadTy' : Network.TypedN FSig D Θ (τk :: Γ) b'p.2 τ ē :=
+          have hHeadTy' : Network.TypedN 𝔽 𝔻 Θ (τk :: Γ) b'p.2 τ ē :=
             preservation_prophecy_star hWFF hWFD hHead.1 hHead.2
-          have tail := toStar_brs_mu hWFF hWFD hp hk hPnk rest (before ++ [(l, b'p.2)]) rest'
+          have tail := toStar_brs_fix hWFF hWFD hp hk hPnk rest (before ++ [(l, b'p.2)]) rest'
             (by
               intro l' P' hMem
               rcases List.mem_append.mp hMem with h1 | h2
@@ -511,37 +501,32 @@ private theorem toStar_brs_mu (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
           have : b'p = (l, b'p.2) := by
             rw [← hb'1]
           rw [this]
-          exact head.append tail
+          exact head.trans tail
 
 -- `ParRed` is sound for `⇝*`: each congruence is `ProphecyProcRedStar.under` at
 -- the matching network context, and `step` prefixes one `⇝` at the hole.
-theorem ParRed.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
-    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
-    (h : ParRed FSig D Θ Γ τ ē P P') :
-    ProphecyProcRedStar FSig D Θ Γ τ ē P P' := by
+theorem ParRed.toStar (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
+    {Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Exp}
+    (h : ParRed 𝔽 𝔻 Θ Γ τ ē P P') :
+    ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ ē P P' := by
   induction h with
-  | bot Γ => exact .refl _
-  | var Γ x τ hx hPn => exact .refl _
-  | const Γ c => exact .refl _
-  | send Γ p τ hp hPn => exact .refl _
-  | recv Γ p τ hp hPn => exact .refl _
-  | call Γ f ps qs t ē body hD hLen hNodup hΘ => exact .refl _
+  | bot Γ => exact .refl
+  | var Γ x τ hx hPn => exact .refl
+  | const Γ c => exact .refl
+  | send Γ p τ hp hPn => exact .refl
+  | recv Γ p τ hp hPn => exact .refl
+  | call Γ f ps qs t ē body hD hLen hNodup hΘ => exact .refl
   | sub Γ P P' τ₁ τ' ē₁ ē' _ hT hE ih => exact ih.sub hWFF hWFD hT hE
   | abs Γ t τ' ē body body' _ hPn ih =>
       have hU := ProphecyProcRedStar.under hWFF hWFD (.lam t .hole)
         (.lam Γ t τ' ē .hole τ' ē (.hole _ _ _) hPn)
         (by simpa [Network.Context.tyCtx] using ih)
       simpa [Network.Context.fill] using hU
-  | fix Γ t τ' ē body body' _ hPn ih =>
-      have hU := ProphecyProcRedStar.under hWFF hWFD (.fix (.arrow t ē τ') t .hole)
-        (.fix Γ t τ' ē .hole τ' ē (.hole _ _ _) hPn)
-        (by simpa [Network.Context.tyCtx] using ih)
-      simpa [Network.Context.fill] using hU
   | app Γ P1 P1' P2 P2' t τ' ē h1 h2 ih1 ih2 =>
       have hT1 := h1.typed_left
       have hT1' := h1.typed_right
       have hT2 := h2.typed_left
-      have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ τ' ē
+      have hPn := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ τ' ē
         (Network.TypedN.app Θ Γ P1 P2 t τ' ē hT1 hT2)
       have s1 := ProphecyProcRedStar.under hWFF hWFD (.frame (.appL P2) .hole)
         (.frame Γ (Network.Frame.appL P2) .hole _ _ _ _ _ _ (.hole _ _ _)
@@ -550,16 +535,16 @@ theorem ParRed.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       have s2 := ProphecyProcRedStar.under hWFF hWFD (.appR P1' .hole)
         (.appR Γ P1' .hole t t τ' ē ē hT1' (.hole _ _ _))
         (by simpa [Network.Context.tyCtx] using ih2)
-      have s1' : ProphecyProcRedStar FSig D Θ Γ τ' ē (.app P1 P2) (.app P1' P2) := by
+      have s1' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ' ē (.app P1 P2) (.app P1' P2) := by
         simpa [Network.Context.fill, Network.Frame.fill] using s1
-      have s2' : ProphecyProcRedStar FSig D Θ Γ τ' ē (.app P1' P2) (.app P1' P2') := by
+      have s2' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ τ' ē (.app P1' P2) (.app P1' P2') := by
         simpa [Network.Context.fill] using s2
-      exact s1'.append s2'
+      exact s1'.trans s2'
   | appBot Γ P1 P1' P2 P2' ē h1 h2 ih1 ih2 =>
       have hT1 := h1.typed_left
       have hT1' := h1.typed_right
       have hT2 := h2.typed_left
-      have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ .bot ē
+      have hPn := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ .bot ē
         (Network.TypedN.appBot Θ Γ P1 P2 ē hT1 hT2)
       have s1 := ProphecyProcRedStar.under hWFF hWFD (.frame (.appL P2) .hole)
         (.frame Γ (Network.Frame.appL P2) .hole _ _ _ _ _ _ (.hole _ _ _)
@@ -568,18 +553,18 @@ theorem ParRed.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       have s2 := ProphecyProcRedStar.under hWFF hWFD (.appR P1' .hole)
         (.appRBot Γ P1' .hole .bot ē ē hT1' (.hole _ _ _))
         (by simpa [Network.Context.tyCtx] using ih2)
-      have s1' : ProphecyProcRedStar FSig D Θ Γ .bot ē (.app P1 P2) (.app P1' P2) := by
+      have s1' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ .bot ē (.app P1 P2) (.app P1' P2) := by
         simpa [Network.Context.fill, Network.Frame.fill] using s1
-      have s2' : ProphecyProcRedStar FSig D Θ Γ .bot ē (.app P1' P2) (.app P1' P2') := by
+      have s2' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ .bot ē (.app P1' P2) (.app P1' P2') := by
         simpa [Network.Context.fill] using s2
-      exact s1'.append s2'
+      exact s1'.trans s2'
   | ite Γ Pc Pc' P1 P1' P2 P2' t ē hc h1 h2 ihc ih1 ih2 =>
       have hTc := hc.typed_left
       have hTc' := hc.typed_right
       have hT1 := h1.typed_left
       have hT1' := h1.typed_right
       have hT2 := h2.typed_left
-      have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ t ē
+      have hPn := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ t ē
         (Network.TypedN.ite Θ Γ Pc P1 P2 t ē hTc hT1 hT2)
       have s1 := ProphecyProcRedStar.under hWFF hWFD (.frame (.ite P1 P2) .hole)
         (.frame Γ (Network.Frame.ite P1 P2) .hole _ _ _ _ _ _ (.hole _ _ _)
@@ -591,13 +576,13 @@ theorem ParRed.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       have s3 := ProphecyProcRedStar.under hWFF hWFD (.ifElse Pc' P1' .hole)
         (.ifElse Γ Pc' P1' .hole t t ē ē hTc' hT1' (.hole _ _ _))
         (by simpa [Network.Context.tyCtx] using ih2)
-      have s1' : ProphecyProcRedStar FSig D Θ Γ t ē (.ite Pc P1 P2) (.ite Pc' P1 P2) := by
+      have s1' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ t ē (.ite Pc P1 P2) (.ite Pc' P1 P2) := by
         simpa [Network.Context.fill, Network.Frame.fill] using s1
-      have s2' : ProphecyProcRedStar FSig D Θ Γ t ē (.ite Pc' P1 P2) (.ite Pc' P1' P2) := by
+      have s2' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ t ē (.ite Pc' P1 P2) (.ite Pc' P1' P2) := by
         simpa [Network.Context.fill] using s2
-      have s3' : ProphecyProcRedStar FSig D Θ Γ t ē (.ite Pc' P1' P2) (.ite Pc' P1' P2') := by
+      have s3' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ t ē (.ite Pc' P1' P2) (.ite Pc' P1' P2') := by
         simpa [Network.Context.fill] using s3
-      exact (s1'.append s2').append s3'
+      exact (s1'.trans s2').trans s3'
   | choose Γ p l P P' t ē hp _ ih =>
       have hU := ProphecyProcRedStar.under hWFF hWFD (.degFrame (.select p l) .hole)
         (.dfSelect Γ p l .hole t t ē ē hp (.hole _ _ _))
@@ -605,7 +590,7 @@ theorem ParRed.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       simpa [Network.Context.fill, Network.DegenerateFrame.fill] using hU
   | raise Γ sig eff P P' ē0 hSig hName hLen hNodup hPs hp ih =>
       have hT := hp.typed_left
-      have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ _ _
+      have hPn := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ _ _
         (Network.TypedN.raise Θ Γ sig eff P _ hSig hName hLen hNodup hPs hT)
       have hU := ProphecyProcRedStar.under hWFF hWFD (.frame (.raise eff) .hole)
         (.frame Γ (Network.Frame.raise eff) .hole _ _ _ _ _ _ (.hole _ _ _)
@@ -620,11 +605,11 @@ theorem ParRed.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
       have hTrb := hRet.typed_left
       have hTb := hBody.typed_left
       have hTb' := hBody.typed_right
-      have hPn := Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ t ē
+      have hPn := Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ t ē
         (Network.TypedN.handle_qs Θ Γ qs Pb (.mk eff tx tk eb tr rb) t ē sig
           hSig hName hPs hLen hNodup hTx hTk hTeb hTrb hTb)
       have hPnRet : Network.pnTy tr ⊆ Θ :=
-        (Network.TypedN.pn_subset_pctx FSig D hWFF hWFD Θ Γ _ tr (insert eff ē) hTb).1
+        (Network.TypedN.pn_subset_pctx 𝔽 𝔻 hWFF hWFD Θ Γ _ tr (insert eff ē) hTb).1
       -- the handled body first, then the effect clause, then the return clause
       have s1 := ProphecyProcRedStar.under hWFF hWFD
         (.frame (.handle (.mk eff tx tk eb tr rb)) .hole)
@@ -645,59 +630,59 @@ theorem ParRed.toStar (hWFF : WFEffSigs FSig) (hWFD : WFProcDefs FSig D)
         (.handleRet_qs Γ Pb' eff tx tk tr eb' .hole t t ē ē qs sig
           hSig hName hPs hLen hNodup hTx hTk hTeb' (.hole _ _ _) hTb')
         (by simpa [Network.Context.tyCtx] using ihRet)
-      have s1' : ProphecyProcRedStar FSig D Θ Γ t ē
+      have s1' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ t ē
           (.handle Pb (.mk eff tx tk eb tr rb)) (.handle Pb' (.mk eff tx tk eb tr rb)) := by
         simpa [Network.Context.fill, Network.Frame.fill] using s1
-      have s2' : ProphecyProcRedStar FSig D Θ Γ t ē
+      have s2' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ t ē
           (.handle Pb' (.mk eff tx tk eb tr rb)) (.handle Pb' (.mk eff tx tk eb' tr rb)) := by
         simpa [Network.Context.fill, Network.HdlContext.fill] using s2
-      have s3' : ProphecyProcRedStar FSig D Θ Γ t ē
+      have s3' : ProphecyProcRedStar 𝔽 𝔻 Θ Γ t ē
           (.handle Pb' (.mk eff tx tk eb' tr rb)) (.handle Pb' (.mk eff tx tk eb' tr rb')) := by
         simpa [Network.Context.fill, Network.HdlContext.fill] using s3
-      exact (s1'.append s2').append s3'
+      exact (s1'.trans s2').trans s3'
   | offer Γ p brs brs' t ē hp hNe hLbl hBrs ih =>
       have hWalk := toStar_brs hWFF hWFD hp brs [] brs'
         (by intro l P hMem; simp at hMem)
         hLbl
         (fun i l P P' h1 h2 => ⟨ih i l P P' h1 h2, (hBrs i l P P' h1 h2).typed_left⟩)
       simpa using hWalk
-  | mu Γ τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
-      have hWalk := toStar_brs_mu hWFF hWFD hp hk hPn brs [] brs'
+  | fix Γ τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
+      have hWalk := toStar_brs_fix hWFF hWFD hp hk hPn brs [] brs'
         (by intro l P hMem; simp at hMem)
         hLbl
         (fun i l P P' h1 h2 => ⟨ih i l P P' h1 h2, (hBrs i l P P' h1 h2).typed_left⟩)
       simpa using hWalk
   | step Γ t ē P P₁ P' hP hStep _ ih =>
-      exact .trans _ _ _
+      exact .head
         (.step P P₁ .hole t ē (.hole _ _ _)
           (by simpa [Network.Context.tyCtx] using hP)
           (by simpa [Network.Context.tyCtx] using hStep)) ih
 
--- ─── Lemma 1 of Crary: `⇛` is closed under substitution ─────────────────────
+-- ─── Lemma 7: `⇛` is closed under substitution (Crary's Lemma 1) ───────────
 --
 -- This is the one the `commute` side condition has to survive: the substituted
--- instance's side condition is about the SOURCE argument `Q[v]`, which is what
+-- instance's side condition is about the SOURCE argument `Q[V]`, which is what
 -- `prophecyRed_subst` already delivers.
 
 -- Weakening.  Mechanical mirror of `prophecyProcRed_shift`; only the `var` case
--- of `subst` needs it, to lift `v` from `Γ` to `Γ₁ ++ Γ`.
-theorem ParRed.shift (hWFD : WFProcDefs FSig D)
-    {Γ₁ Δ Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Proc}
-    (h : ParRed FSig D Θ (Γ₁ ++ Γ) τ ē P P') :
-    ParRed FSig D Θ (Γ₁ ++ Δ ++ Γ) τ ē
-      (Network.shiftProc Γ₁.length Δ.length P) (Network.shiftProc Γ₁.length Δ.length P') := by
+-- of `subst` needs it, to lift `V` from `Γ` to `Γ₁ ++ Γ`.
+theorem ParRed.shift (hWFD : WFProcDefs 𝔽 𝔻)
+    {Γ₁ Δ Γ : Network.TyCtx} {τ : Ty} {ē : EffSet} {P P' : Exp}
+    (h : ParRed 𝔽 𝔻 Θ (Γ₁ ++ Γ) τ ē P P') :
+    ParRed 𝔽 𝔻 Θ (Γ₁ ++ Δ ++ Γ) τ ē
+      (Network.shiftExp Γ₁.length Δ.length P) (Network.shiftExp Γ₁.length Δ.length P') := by
   generalize hΓ : Γ₁ ++ Γ = Γ' at h
   induction h generalizing Γ₁ with
-  | bot Γ' => simp only [Network.shiftProc, Network.shiftVal]; exact .bot _
-  | const Γ' c => simp only [Network.shiftProc, Network.shiftVal]; exact .const _ c
-  | send Γ' p τ hp hPn => simp only [Network.shiftProc, Network.shiftVal]; exact .send _ p τ hp hPn
-  | recv Γ' p τ hp hPn => simp only [Network.shiftProc, Network.shiftVal]; exact .recv _ p τ hp hPn
+  | bot Γ' => simp only [Network.shiftExp, Network.shiftVal]; exact .bot _
+  | const Γ' c => simp only [Network.shiftExp, Network.shiftVal]; exact .const _ c
+  | send Γ' p τ hp hPn => simp only [Network.shiftExp, Network.shiftVal]; exact .send _ p τ hp hPn
+  | recv Γ' p τ hp hPn => simp only [Network.shiftExp, Network.shiftVal]; exact .recv _ p τ hp hPn
   | call Γ' f ps qs τ ē body hD hLen hNodup hΘ =>
-      simp only [Network.shiftProc]; exact .call _ f ps qs τ ē body hD hLen hNodup hΘ
+      simp only [Network.shiftExp]; exact .call _ f ps qs τ ē body hD hLen hNodup hΘ
   | var Γ' x t hx hPn =>
       -- the index bookkeeping of `TypedN.weaken_general`'s `var` case
       subst hΓ
-      simp only [Network.shiftProc, Network.shiftVal]
+      simp only [Network.shiftExp, Network.shiftVal]
       by_cases hlt : x < Γ₁.length
       · simp only [hlt, ↓reduceIte]
         refine .var _ x t ?_ hPn
@@ -715,40 +700,35 @@ theorem ParRed.shift (hWFD : WFProcDefs FSig D)
         exact hx
   | abs Γ' t τ' ē body body' _ hPn ih =>
       subst hΓ
-      simp only [Network.shiftProc, Network.shiftVal]
+      simp only [Network.shiftExp, Network.shiftVal]
       exact .abs _ t τ' ē _ _ (by simpa using ih (Γ₁ := t :: Γ₁) rfl) hPn
   | app Γ' P1 P1' P2 P2' t τ' ē _ _ ih1 ih2 =>
-      simp only [Network.shiftProc]
+      simp only [Network.shiftExp]
       exact .app _ _ _ _ _ t τ' ē (ih1 hΓ) (ih2 hΓ)
   | appBot Γ' P1 P1' P2 P2' ē _ _ ih1 ih2 =>
-      simp only [Network.shiftProc]
+      simp only [Network.shiftExp]
       exact .appBot _ _ _ _ _ ē (ih1 hΓ) (ih2 hΓ)
   | ite Γ' Pc Pc' P1 P1' P2 P2' t ē _ _ _ ih ih1 ih2 =>
-      simp only [Network.shiftProc]
+      simp only [Network.shiftExp]
       exact .ite _ _ _ _ _ _ _ t ē (ih hΓ) (ih1 hΓ) (ih2 hΓ)
   | choose Γ' p l P P' t ē hp _ ih =>
-      simp only [Network.shiftProc]
+      simp only [Network.shiftExp]
       exact .choose _ p l _ _ t ē hp (ih hΓ)
-  | fix Γ' t τ' ē body body' _ hPn ih =>
-      subst hΓ
-      simp only [Network.shiftProc, Network.shiftVal]
-      exact .fix _ t τ' ē _ _
-        (by simpa using ih (Γ₁ := t :: .arrow t ē τ' :: Γ₁) rfl) hPn
   | handle Γ' P P' eff tx tk tr eb eb' rb rb' t ē sig hSig hName hLen hNodup hTx hTk _ _ _ ihEff ihRet ihP =>
       generalize hPs : sig.params = qs at hLen hTx hTk
       subst hΓ
-      simp only [Network.shiftProc, Network.shiftHandler]
+      simp only [Network.shiftExp, Network.shiftHandler]
       exact .handle_qs _ qs _ _ eff tx tk tr _ _ _ _ t ē sig hSig hName hPs hLen hNodup hTx hTk
         (by simpa using ihEff (Γ₁ := tk :: tx :: Γ₁) rfl)
         (by simpa using ihRet (Γ₁ := tr :: Γ₁) rfl)
         (ihP rfl)
   | raise Γ' sig eff P P' ē0 hSig hName hLen hNodup hPs _ ih =>
-      simp only [Network.shiftProc]
+      simp only [Network.shiftExp]
       exact .raise _ sig eff _ _ _ hSig hName hLen hNodup hPs (ih hΓ)
   | sub Γ' P P' τ₁ τ' ē₁ ē' _ hT hE ih => exact .sub _ _ _ τ₁ τ' ē₁ ē' (ih hΓ) hT hE
   | offer Γ' p brs brs' t ē hp hNe hLbl hBrs ih =>
       subst hΓ
-      simp only [Network.shiftProc]
+      simp only [Network.shiftExp]
       refine .offer _ p _ _ t ē hp ?_ ?_ ?_
       · cases brs with
         | nil => exact absurd rfl hNe
@@ -776,16 +756,16 @@ theorem ParRed.shift (hWFD : WFProcDefs FSig D)
         obtain ⟨b', hb', hbEq'⟩ := hP'
         have hbl : b.1 = l := by simpa using congrArg Prod.fst hbEq
         have hbl' : b'.1 = l := by simpa using congrArg Prod.fst hbEq'
-        have hP2 : (Network.shiftProc Γ₁.length Δ.length b.2) = P := by
+        have hP2 : (Network.shiftExp Γ₁.length Δ.length b.2) = P := by
           simpa using congrArg Prod.snd hbEq
-        have hP2' : (Network.shiftProc Γ₁.length Δ.length b'.2) = P' := by
+        have hP2' : (Network.shiftExp Γ₁.length Δ.length b'.2) = P' := by
           simpa using congrArg Prod.snd hbEq'
         rw [← hP2, ← hP2']
         exact ih i l b.2 b'.2 (by rw [hb, ← hbl]) (by rw [hb', ← hbl']) rfl
-  | mu Γ' τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
+  | fix Γ' τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
       subst hΓ
-      simp only [Network.shiftProc]
-      refine .mu _ τk t ē p _ _ hk hPn hp ?_ ?_ ?_
+      simp only [Network.shiftExp]
+      refine .fix _ τk t ē p _ _ hk hPn hp ?_ ?_ ?_
       · cases brs with
         | nil => exact absurd rfl hNe
         | cons b rest => simp [Network.shiftBrs]
@@ -812,9 +792,9 @@ theorem ParRed.shift (hWFD : WFProcDefs FSig D)
         obtain ⟨b', hb', hbEq'⟩ := hP'
         have hbl : b.1 = l := by simpa using congrArg Prod.fst hbEq
         have hbl' : b'.1 = l := by simpa using congrArg Prod.fst hbEq'
-        have hP2 : (Network.shiftProc (Γ₁.length + 1) Δ.length b.2) = P := by
+        have hP2 : (Network.shiftExp (Γ₁.length + 1) Δ.length b.2) = P := by
           simpa using congrArg Prod.snd hbEq
-        have hP2' : (Network.shiftProc (Γ₁.length + 1) Δ.length b'.2) = P' := by
+        have hP2' : (Network.shiftExp (Γ₁.length + 1) Δ.length b'.2) = P' := by
           simpa using congrArg Prod.snd hbEq'
         rw [← hP2, ← hP2']
         simpa using ih i l b.2 b'.2 (by rw [hb, ← hbl]) (by rw [hb', ← hbl'])
@@ -822,28 +802,29 @@ theorem ParRed.shift (hWFD : WFProcDefs FSig D)
   | step Γ' t ē P P₁ P' hP hStep _ ih =>
       subst hΓ
       refine .step _ t ē _ _ _ ?_ ?_ (ih rfl)
-      · exact Network.TypedN.weaken_general FSig D Θ Γ Δ Γ₁ P t ē hP
+      · exact Network.TypedN.weaken_general 𝔽 𝔻 Θ Γ Δ Γ₁ P t ē hP
       · exact prophecyRed_shift hWFD hStep
 
-theorem ParRed.subst (hWFD : WFProcDefs FSig D)
+/-- **Lemma 7 (Substitution).** -/
+theorem ParRed.subst (hWFD : WFProcDefs 𝔽 𝔻)
     {Γ₁ Γ : Network.TyCtx} {v v' : Network.Val} {τ₂ : Ty}
-    (hv : Network.TypedN FSig D Θ Γ (.val v) τ₂ ∅)
-    (hvv : ParRed FSig D Θ Γ τ₂ ∅ (.val v) (.val v'))
-    {τ : Ty} {ē : EffSet} {P P' : Proc}
-    (h : ParRed FSig D Θ (Γ₁ ++ τ₂ :: Γ) τ ē P P') :
-    ParRed FSig D Θ (Γ₁ ++ Γ) τ ē
-      (Network.substProc Γ₁.length v P) (Network.substProc Γ₁.length v' P') := by
+    (hv : Network.TypedN 𝔽 𝔻 Θ Γ (.val v) τ₂ ∅)
+    (hvv : ParRed 𝔽 𝔻 Θ Γ τ₂ ∅ (.val v) (.val v'))
+    {τ : Ty} {ē : EffSet} {P P' : Exp}
+    (h : ParRed 𝔽 𝔻 Θ (Γ₁ ++ τ₂ :: Γ) τ ē P P') :
+    ParRed 𝔽 𝔻 Θ (Γ₁ ++ Γ) τ ē
+      (Network.substExp Γ₁.length v P) (Network.substExp Γ₁.length v' P') := by
   generalize hΓ : Γ₁ ++ τ₂ :: Γ = Γ' at h
   induction h generalizing Γ₁ with
-  | bot Γ' => simp only [Network.substProc, Network.substVal]; exact .bot _
-  | const Γ' c => simp only [Network.substProc, Network.substVal]; exact .const _ c
-  | send Γ' p τ hp hPn => simp only [Network.substProc, Network.substVal]; exact .send _ p τ hp hPn
-  | recv Γ' p τ hp hPn => simp only [Network.substProc, Network.substVal]; exact .recv _ p τ hp hPn
+  | bot Γ' => simp only [Network.substExp, Network.substVal]; exact .bot _
+  | const Γ' c => simp only [Network.substExp, Network.substVal]; exact .const _ c
+  | send Γ' p τ hp hPn => simp only [Network.substExp, Network.substVal]; exact .send _ p τ hp hPn
+  | recv Γ' p τ hp hPn => simp only [Network.substExp, Network.substVal]; exact .recv _ p τ hp hPn
   | call Γ' f ps qs τ ē body hD hLen hNodup hΘ =>
-      simp only [Network.substProc]; exact .call _ f ps qs τ ē body hD hLen hNodup hΘ
+      simp only [Network.substExp]; exact .call _ f ps qs τ ē body hD hLen hNodup hΘ
   | var Γ' x t hx hPn =>
       subst hΓ
-      simp only [Network.substProc, Network.substVal]
+      simp only [Network.substExp, Network.substVal]
       by_cases hxi : x = Γ₁.length
       · -- the substituted slot: `t = τ₂`, and `v ⇛ v'` lifted to `Γ₁ ++ Γ`
         subst hxi
@@ -851,7 +832,7 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
         subst ht
         simp only [beq_self_eq_true, if_true]
         have := ParRed.shift (Γ₁ := []) (Δ := Γ₁) (Γ := Γ) hWFD (by simpa using hvv)
-        simpa [Network.shiftProc] using this
+        simpa [Network.shiftExp] using this
       · -- an untouched variable: the same `var` rule at the shortened context
         have hbeq : (x == Γ₁.length) = false := by simpa using hxi
         rw [hbeq]
@@ -870,40 +851,35 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
           simpa using hx
   | abs Γ' t τ' ē body body' _ hPn ih =>
       subst hΓ
-      simp only [Network.substProc, Network.substVal]
+      simp only [Network.substExp, Network.substVal]
       exact .abs _ t τ' ē _ _ (by simpa using ih (Γ₁ := t :: Γ₁) rfl) hPn
   | app Γ' P1 P1' P2 P2' t τ' ē _ _ ih1 ih2 =>
-      simp only [Network.substProc]
+      simp only [Network.substExp]
       exact .app _ _ _ _ _ t τ' ē (ih1 hΓ) (ih2 hΓ)
   | appBot Γ' P1 P1' P2 P2' ē _ _ ih1 ih2 =>
-      simp only [Network.substProc]
+      simp only [Network.substExp]
       exact .appBot _ _ _ _ _ ē (ih1 hΓ) (ih2 hΓ)
   | ite Γ' P P' P1 P1' P2 P2' t ē _ _ _ ih ih1 ih2 =>
-      simp only [Network.substProc]
+      simp only [Network.substExp]
       exact .ite _ _ _ _ _ _ _ t ē (ih hΓ) (ih1 hΓ) (ih2 hΓ)
   | choose Γ' p l P P' t ē hp _ ih =>
-      simp only [Network.substProc]
+      simp only [Network.substExp]
       exact .choose _ p l _ _ t ē hp (ih hΓ)
-  | fix Γ' t τ' ē body body' _ hPn ih =>
-      subst hΓ
-      simp only [Network.substProc, Network.substVal]
-      exact .fix _ t τ' ē _ _
-        (by simpa using ih (Γ₁ := t :: .arrow t ē τ' :: Γ₁) rfl) hPn
   | handle Γ' P P' eff tx tk tr eb eb' rb rb' t ē sig hSig hName hLen hNodup hTx hTk _ _ _ ihEff ihRet ihP =>
       generalize hPs : sig.params = qs at hLen hTx hTk
       subst hΓ
-      simp only [Network.substProc, Network.substHandler]
+      simp only [Network.substExp, Network.substHandler]
       exact .handle_qs _ qs _ _ eff tx tk tr _ _ _ _ t ē sig hSig hName hPs hLen hNodup hTx hTk
         (by simpa using ihEff (Γ₁ := tk :: tx :: Γ₁) rfl)
         (by simpa using ihRet (Γ₁ := tr :: Γ₁) rfl)
         (ihP rfl)
   | raise Γ' sig eff P P' ē0 hSig hName hLen hNodup hPs _ ih =>
-      simp only [Network.substProc]
+      simp only [Network.substExp]
       exact .raise _ sig eff _ _ _ hSig hName hLen hNodup hPs (ih hΓ)
   | sub Γ' P P' τ₁ τ' ē₁ ē' _ hT hE ih => exact .sub _ _ _ τ₁ τ' ē₁ ē' (ih hΓ) hT hE
   | offer Γ' p brs brs' t ē hp hNe hLbl hBrs ih =>
       subst hΓ
-      simp only [Network.substProc]
+      simp only [Network.substExp]
       refine .offer _ p _ _ t ē hp ?_ ?_ ?_
       · -- substitution maps branches pointwise, so non-emptiness is preserved
         cases brs with
@@ -934,16 +910,16 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
           simpa using congrArg Prod.fst hbEq
         have hbl' : b'.1 = l := by
           simpa using congrArg Prod.fst hbEq'
-        have hP2 : (Network.substProc Γ₁.length v b.2) = P := by
+        have hP2 : (Network.substExp Γ₁.length v b.2) = P := by
           simpa using congrArg Prod.snd hbEq
-        have hP2' : (Network.substProc Γ₁.length v' b'.2) = P' := by
+        have hP2' : (Network.substExp Γ₁.length v' b'.2) = P' := by
           simpa using congrArg Prod.snd hbEq'
         rw [← hP2, ← hP2']
         exact ih i l b.2 b'.2 (by rw [hb, ← hbl]) (by rw [hb', ← hbl']) rfl
-  | mu Γ' τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
+  | fix Γ' τk t ē p brs brs' hk hPn hp hNe hLbl hBrs ih =>
       subst hΓ
-      simp only [Network.substProc]
-      refine .mu _ τk t ē p _ _ hk hPn hp ?_ ?_ ?_
+      simp only [Network.substExp]
+      refine .fix _ τk t ē p _ _ hk hPn hp ?_ ?_ ?_
       · -- substitution maps branches pointwise, so non-emptiness is preserved
         cases brs with
         | nil => exact absurd rfl hNe
@@ -973,9 +949,9 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
           simpa using congrArg Prod.fst hbEq
         have hbl' : b'.1 = l := by
           simpa using congrArg Prod.fst hbEq'
-        have hP2 : (Network.substProc (Γ₁.length + 1) v b.2) = P := by
+        have hP2 : (Network.substExp (Γ₁.length + 1) v b.2) = P := by
           simpa using congrArg Prod.snd hbEq
-        have hP2' : (Network.substProc (Γ₁.length + 1) v' b'.2) = P' := by
+        have hP2' : (Network.substExp (Γ₁.length + 1) v' b'.2) = P' := by
           simpa using congrArg Prod.snd hbEq'
         rw [← hP2, ← hP2']
         simpa using ih i l b.2 b'.2 (by rw [hb, ← hbl]) (by rw [hb', ← hbl'])
@@ -985,7 +961,7 @@ theorem ParRed.subst (hWFD : WFProcDefs FSig D)
       -- `botVar` on the substituted slot collapses to an identity (`v = ⊥`)
       rcases prophecyRed_subst hWFD hv hStep with hS | hEq
       · refine .step _ t ē _ _ _ ?_ hS (ih rfl)
-        exact Network.TypedN.subst_general FSig D Θ Γ₁ Γ P v t τ₂ ē ∅ hP hv
+        exact Network.TypedN.subst_general 𝔽 𝔻 Θ Γ₁ Γ P v t τ₂ ē ∅ hP hv
       · rw [hEq]; exact ih rfl
 
 end Prophecy

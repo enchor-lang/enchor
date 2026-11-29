@@ -7,11 +7,11 @@ Design notes: `docs/` (index in `docs/README.md`).
 ## Two-Language Design
 
 - **Choreo** — the *choreography* language: a global, bird's-eye-view program over named processes.
-- **Network** — the *network* language: a process for every name (`PName → Proc`), `⊥` at
+- **Network** — the *network* language: a process for every name (`PName → Exp`), `⊥` at
   every process that takes no part.
 
 **EPP** (endpoint projection) maps a choreography to a network by projecting each
-participant's local behavior.  It is a relation (`ProjChoreo`), and it is deterministic.
+participant's local behavior.  It is a relation (`ProjCExp`), and it is deterministic.
 The network side is related to the projection through the auxiliary **prophecy**
 reduction `⇝` (`Prophecy/`), which lets a network be "behind" `⟦M⟧` by administrative steps.
 
@@ -20,44 +20,50 @@ reduction `⇝` (`Prophecy/`), which lets a network be "behind" `⟦M⟧` by adm
 `Choreff/Results.lean` lists them and checks that each depends on the standard axioms only
 (`propext`, `Classical.choice`, `Quot.sound`).  The development is `sorry`-free.
 
-| Result | Declaration | File |
+In the paper's order (numbers as in `draft.pdf`, §7):
+
+| Paper | Declaration | File |
 |---|---|---|
-| Choreo subject reduction (any `ChoreoStep`) | `Choreo.ChoreoStep.preservation` | `Choreo/Preservation.lean` |
-| Choreo progress (closed, no ambient effects) | `Choreo.TypedC.progress` | `Choreo/Progress.lean` |
-| Choreo progress with ambient effects (value / steps / stuck on a raise) | `Choreo.TypedC.progress_eff` | `Choreo/Progress.lean` |
-| Network subject reduction (silent steps) | `Network.ProcRed.preservation`, `Network.ProcStep.preservation` | `Network/Preservation.lean` |
-| Modularity of EPP (§5.2 Lemma 4) | `ProjChoreo.modularity` | `Projection/Modularity.lean` |
-| EPP preserves well-formedness of effect signatures (`⟦𝔽⟧`) | `proj_wfEffSigs` | `Projection/TypePreservation.lean` |
-| Projection completeness | `projection_completeness`, `projection_completeness_typed` | `Projection/Completeness.lean`, `Projection/CompletenessTyped.lean` |
-| Projection soundness (at a normal form) | `projection_soundness` | `Bisim/Soundness.lean` |
-| Prophecy completeness (`thm:prophecy-completeness`) | `Prophecy.completeness` | `Prophecy/Completeness.lean` |
-| Prophecy soundness (`thm:prophecy-soundness`) | `Prophecy.soundness` | `Prophecy/Soundness.lean` |
-| Prophecy completeness / soundness for `𝒩 ⇝* ⟦M⟧` (the paper's form; soundness at a normal form) | `Prophecy.completeness_proj`, `Prophecy.soundness_proj` | `Bisim/ProphecyProj.lean` |
-| Weak bisimulation between a typed `M` and any `𝒩 ⇝* ⟦M⟧` (with handlers) | `weak_bisim_complete`, `weak_bisim_sound` | `Bisim/DeadlockFreedom.lean` |
-| Deadlock freedom of projected networks (with handlers) | `deadlock_freedom` | `Bisim/DeadlockFreedom.lean` |
+| Lemma 1 (filling a typed context) | `Choreo.TypedEC.fill_typed` | `Choreo/Typing/EvalCtx.lean` |
+| Lemma 2 (decomposing `ℰ[M]`) | `Choreo.TypedC.decompose_fill` | `Choreo/Typing/EvalCtx.lean` |
+| Theorem 1 (Preservation, any `ChoreoStep`) | `Choreo.ChoreoStep.preservation` | `Choreo/Preservation.lean` |
+| Theorem 2 (Progress with Effects) | `Choreo.TypedC.progress_eff` | `Choreo/Progress.lean` |
+| Corollary 1 (Progress) | `Choreo.TypedC.progress` | `Choreo/Progress.lean` |
+| Lemma 3 (normal forms exist) | `exists_normalForm` | `Choreo/NormalForm.lean` |
+| Theorem 3 (Modularity of EPP) | `ProjCExp.modularity` | `Projection/Modularity.lean` |
+| Theorem 4 (EPP preserves typing) | `proj_type_preservation` | `Projection/TypePreservation.lean` |
+| Corollary 2 (`⟦𝔻⟧` well-typed) | `proj_wfProcDefs` | `Projection/TypePreservation.lean` |
+| Lemma 4 (`⟦𝔽⟧` well-typed) | `proj_wfEffSigs` | `Projection/TypePreservation.lean` |
+| Lemma 5 (normalizing steps, `⟦M₁⟧ ⇝* ⟦M₂⟧`) | `projection_normal` | `Projection/Completeness/Normal.lean` |
+| Theorem 5 (Prophecy Theorem), for `𝒩 ⇝* ⟦M⟧`; soundness at a normal form | `Prophecy.completeness`, `Prophecy.soundness` | `Prophecy/Completeness.lean`, `Prophecy/Soundness.lean` |
+| Theorem 6 (Projection Theorem); soundness at a normal form | `projection_completeness`, `projection_soundness` | `Projection/Completeness.lean`, `Bisim/Soundness.lean` |
+| Theorem 7 (weak bisimulation, with handlers) | `weak_bisim_complete`, `weak_bisim_sound` | `Bisim/Bisimulation.lean` |
+| Theorem 8 (Deadlock Freedom, with handlers) | `deadlock_freedom` | `Bisim/DeadlockFreedom.lean` |
+| — (network subject reduction, silent steps) | `Network.ProcRed.preservation`, `Network.ProcStep.preservation` | `Network/Preservation.lean` |
 
 Also kept as stated in the submitted paper draft (not used by the results above):
-`exists_commuteNF`, `exists_normalForm` (`Choreo/NormalForm.lean`) and
-`NormalForm.unique_decomp` (`Choreo/UniqueDecomp.lean`).
+`exists_commuteNF` (`Choreo/NormalForm.lean`) and `NormalForm.unique_decomp`
+(`Choreo/UniqueDecomp.lean`).
 
-**Projection soundness** (`thm:projection-soundness`): if `⟦M⟧ →μ 𝒩'` for a typed,
-spine-tight, closed `M` in normal form, then `M →μ M'` with `𝒩' ⇝* ⟦M'⟧`.  The `⇝*` cannot
+**Projection soundness**: if `⟦M⟧ →μ 𝒩'` for a typed, closed `M` in normal form, then `M →μ M'` with `𝒩' ⇝* ⟦M'⟧`.  The `⇝*` cannot
 be dropped: a handler participant with no part left in the body returns early; the
 choreography matches it with `retEarly`, which peels the `handle` into a `let` for *every*
 participant, and those still in the body catch up by `handleRet`.  The normal-form
 hypothesis is kept in the statement; `weak_bisim_sound` discharges it (normalization, then
 `Prophecy.soundness`), and there a silent step may be absorbed by zero choreography steps.
-(The earlier let-slack counterexample is untypable under pn-tight typing:
-`Counterexamples/PnTight.lean`.)
+(A `let` annotation mentioning a process the bound term does not is untypable:
+`Examples/Tightness.lean`.)
 
 There is no network-level progress theorem; none is planned.
 
 ### Differences from the paper
 
-Checked against the revised draft of 2026-11 (`draft.pdf`, after branch `paper-alignment`:
-μ/fix binding only `k`, no muBot, [NTRaise] with effects, steppability on `pn(𝒜)`, total
-networks, the prophecy theorem for `⟦M⟧`).  The paper leaves implicit `hWFF`/`hWFD`,
-projectability as a `ProjChoreo` derivation, and distinct offer labels.  Remaining
+Checked against the revised draft of 2026-11 (`draft.pdf`, after branches `paper-alignment`
+and `paper-sync`: Booleans as the only constants and base type; the draft's names —
+expressions `CExp`/`Exp`, actions `CAction`/`Action`, one `Observable`; the network's `fix`
+is a recursive offer binding only `k`, with no separate fixpoint value; no muBot, [NTRaise]
+with effects, steppability on `pn(𝒜)`, total networks, the prophecy theorem for `⟦M⟧`).
+The paper leaves implicit `hWFF`/`hWFD`, projectability as a `ProjCExp` derivation, and distinct offer labels.  Remaining
 differences:
 - **`if`** carries its owner in Lean (`ite p`); the paper reads it off the scrutinee's type
   (§6).
@@ -67,27 +73,26 @@ differences:
 - **Projection of `handle`** at a non-parameter requires `p ∉ pn(M)` (`handle_handler`);
   the paper's "else if p ∈ pn(H)" omits it, since typing makes it vacuous.  Kept as is in
   both (decided 2026-10); at most a sentence in the artifact.
-- **Prophecy theorems**: `Prophecy.completeness`/`soundness` are stated for any network,
-  with explicit premises (the network after the real step is typed; for soundness, offers
-  have distinct labels and the target is `SelectCoherent`).  The paper's form, for
-  `𝒩 ⇝* ⟦M⟧`, is `Prophecy.completeness_proj`/`soundness_proj`: `M` closed, typed and
-  effect-free, and for soundness in normal form; distinct offer labels in `𝒩` stay a
-  hypothesis.
-- **Projection of `handle`** at a non-parameter requires `p ∉ pn(M)` (`handle_handler`);
-  typing makes it vacuous.
+- **Prophecy theorems**: `Prophecy.completeness`/`soundness` are the paper's form, for
+  `𝒩 ⇝* ⟦M⟧` with `M` closed, typed and effect-free (for soundness, in normal form);
+  distinct offer labels in `𝒩` stay a hypothesis of soundness.  They are proved from
+  `Prophecy.net_completeness`/`net_soundness`, stated for any network with explicit
+  premises (the network after the real step is typed; for soundness, offers have distinct
+  labels and the target is `SelectCoherent`), which `TypedRel.step_typed` and
+  `proj_selectCoherent` discharge.
 
 ## Directory structure
 
 ```
 Choreff.lean          -- imports every module, grouped by directory
 Choreff/
-  Common.lean         -- PName, BrLabel, Effect, Const; the only Mathlib imports
+  Common.lean         -- PName, BrLabel, Effect, EffSet, Observable; the only Mathlib imports
   Results.lean        -- the main results, with an axiom check
   Choreo/             -- choreographies
     Syntax, Subst, Typing, Semantics, EvalCtxShift
     Typing/           -- Subtyping, EvalCtxBasic, RenamePNames, PNames, Weakening,
                       --   Inversion, Substitution, EvalCtx, EffectErase
-    Progress, Preservation, PnTight
+    Progress, Preservation, Tightness
     NormalForm, NextStep, UniqueDecomp
   Network/            -- per-process networks
     Syntax, Subst, Typing, Semantics, Shift, EvalCtx, Determinism, Preservation
@@ -97,16 +102,16 @@ Choreff/
     Defs, Determinism, Shift, Bot, FreeVars, Modularity, EvalCtx, EvalCtxShift, Types,
     TypePreservation, Substitution, SubstEq, Rename, Preservation, RedexToRedex
     Completeness/     -- Ctx, Normal, RedStarAt, Lift, Redex, Parts
-    Completeness, CompletenessTyped
+    Completeness
   Prophecy/           -- the prophecy relation and its two theorems
     Defs, Ctx, Preservation, Substitution (+ Substitution/Step)
     Par (+ Par/Basic, Par/Internal, Par/ToStrong)        -- Crary's standardization
-    Completeness (+ Completeness/Retype, Completeness/Postpone)
-    Soundness (+ Soundness/OfferTrack, Soundness/RootStrip, Soundness/RaiseFwd)
+    Completeness (+ Completeness/Net, Completeness/Retype, Completeness/Postpone)
+    Soundness (+ Soundness/Net, Soundness/OfferTrack, Soundness/RootStrip, Soundness/RaiseFwd)
   Bisim/              -- weak bisimulation and deadlock freedom
     Decomp, Relation, Soundness, Bisimulation, Typed, DeadlockFreedom,
-    RecvTrack, OfferNe, Nodup, NetRun, Measure, ProphecyProj
-  Counterexamples/    -- PnTight
+    RecvTrack, OfferNe, Nodup, NetRun, Measure
+  Examples/           -- Tightness (what tight typing allows and rules out)
 docs/                 -- design notes (docs/README.md); docs/history/ for experiment logs
 scripts/              -- maintenance tools (below)
 ```
@@ -118,27 +123,27 @@ the directory holds its supporting lemmas and the file holds the main theorem.
 
 | Result | Declaration | File |
 |---|---|---|
-| The de Bruijn substitution lemma | `Network.substProc_comp` (+ `Val`/`Handler`/`Brs`) | `Network/Subst/Comp.lean` |
+| The de Bruijn substitution lemma | `Network.substExp_comp` (+ `Val`/`Handler`/`Brs`) | `Network/Subst/Comp.lean` |
 | Reductions survive shifting / substitution | `Network.ProcRed.shift`, `Network.ProcRed.subst` | `Network/Shift.lean`, `Prophecy/Substitution/Step.lean` |
 | Process determinism | `Network.ProcStep.det` | `Network/Determinism.lean` |
 | One `ChoreoRed` step preserves typing | `Choreo.ChoreoRed.preservation` | `Choreo/Preservation.lean` |
 | Typing of the `handle` rule's continuation | `Choreo.TypedC.handle_continuation` | `Choreo/Progress.lean` |
-| pn-tight: a value mentions exactly its type's processes; typing implies tightness | `Choreo.TypedC.pnVal_eq_pnTy`; `Choreo.TypedC.spineTight` | `Choreo/Typing/PNames.lean`, `Choreo/PnTight.lean` |
+| Tightness: a value mentions exactly its type's processes; typing implies tightness | `Choreo.TypedC.pnVal_eq_pnTy`; `Choreo.TypedC.spineTight` | `Choreo/Typing/PNames.lean`, `Choreo/Tightness.lean` |
 | What a typed `M` can do next at `p` | `Choreo.TypedC.next_step_eff`, `Choreo.TypedC.next_step` | `Choreo/NextStep.lean` |
-| EPP is deterministic | `ProjChoreo.inj_eq` (+ `ProjVal`/`MergeProc`/handler variants) | `Projection/Determinism.lean` |
-| `p`'s projection is `⊥` iff `p ∉ pn(M)` | `ProjChoreo.eq_bot_iff`, `ProjVal.eq_bot_iff` | `Projection/Bot.lean` |
+| EPP is deterministic | `ProjCExp.inj_eq` (+ `ProjVal`/`MergeExp`/handler variants) | `Projection/Determinism.lean` |
+| `p`'s projection is `⊥` iff `p ∉ pn(M)` | `ProjCExp.eq_bot_iff`, `ProjVal.eq_bot_iff` | `Projection/Bot.lean` |
 | EPP preserves typing / procedure well-formedness | `proj_type_preservation`, `proj_wfProcDefs` | `Projection/TypePreservation.lean` |
-| Projection commutes with shifting | `ProjChoreo.shift` (+ variants); `proj_frame_shift`, `proj_frame_shift_bot` | `Projection/Shift.lean`, `Projection/EvalCtxShift.lean` |
+| Projection commutes with shifting | `ProjCExp.shift` (+ variants); `proj_frame_shift`, `proj_frame_shift_bot` | `Projection/Shift.lean`, `Projection/EvalCtxShift.lean` |
 | Projection commutes with substitution, exactly | `proj_subst_eq` | `Projection/SubstEq.lean` |
-| `M[x := V]` still projects; merges can be rebuilt | `proj_choreo_subst_total`, `MergeProc.subst_lift` | `Projection/Substitution.lean` |
+| `M[x := V]` still projects; merges can be rebuilt | `proj_cexp_subst_total`, `MergeExp.subst_lift` | `Projection/Substitution.lean` |
 | Projection commutes with process-name renaming | `proj_substPNames` | `Projection/Rename.lean` |
 | Projectability is preserved by every `ChoreoStep` | `proj_step_preserves` (+ `proj_red_preserves`, `proj_handle_red_preserves`) | `Projection/Preservation.lean` |
 | A redex projects to a process that can step | `proj_redex_to_redex` | `Projection/RedexToRedex.lean` |
-| `.norm` steps are matched by prophecy steps | `projection_normal_step`, `projection_normal_ctx`, `projection_normal` | `Projection/Completeness/Normal.lean` |
+| `.ε` steps are matched by prophecy steps | `projection_normal_step`, `projection_normal_ctx`, `projection_normal` | `Projection/Completeness/Normal.lean` |
 | Prophecy reduction preserves typing | `prophecyRed_preservation`, `preservation_prophecy` | `Prophecy/Preservation.lean` |
 | Prophecy steps and substitution | `prophecy_sub`, `sub_prophecy` | `Prophecy/Substitution.lean` |
-| Crary's standardization | `ParRed.subst` (Lemma 1), `ParRed.toStrong` (6), `ParRedInt.postpone` (7), `ParStar.bifurcate` (9); `ncStep_postpone` (Lemma R) | `Prophecy/Par/*.lean`, `Prophecy/Par.lean` |
-| Single-process completeness / soundness | `proc_completeness`; `ParRed.strip`, `proc_soundness` | `Prophecy/Completeness.lean`, `Prophecy/Soundness.lean` |
+| Standardization, after Crary (appendix A) | `ParRed.subst` (Lemma 7), `ncStep_postpone` (8), `ParRed.toStrong` (9, Main Lemma), `ParRedInt.postpone` (10), `ParRedInt.raise_inv` (11), `ParStar.bifurcate` (12), `ParIntStar.push` (13) | `Prophecy/Par/*.lean`, `Prophecy/Par.lean`, `Prophecy/Completeness/*.lean` |
+| Single-process completeness (Theorem 9) / soundness | `proc_completeness`; `ParRed.strip`, `proc_soundness` | `Prophecy/Completeness/Net.lean`, `Prophecy/Soundness/Net.lean` |
 
 ## Status and open items
 
@@ -147,31 +152,51 @@ the directory holds its supporting lemmas and the file holds the main theorem.
   ambient one), arrow subtyping keeps `pnTy`, and `TAbs`/`THandle` (`TkTight`) allow no
   participant slack.  So typed terms are tight and projection commutes with substitution
   exactly.  The prophecy relation is `compute`, `prune`, `commute`, `handleRet`, `bottom`,
-  `botVar`, `muUnfold`.  The cost is expressivity: a higher-order function can no longer be
+  `botVar`, `fixUnfold`.  The cost is expressivity: a higher-order function can no longer be
   used at a type with a wider latent row.
 - **Deadlock freedom** needs no confluence: soundness along the run, normalization,
   progress, and completeness at a normal form.  Process determinism replays a typed
   receive.  Write-up: `docs/history/GLOBAL_TIGHT.md`, stages 9–10.
-- **Prophecy soundness** carries three premises a downstream user must discharge: the
-  real step's result is typed, offers in evaluation position have distinct labels, and the
-  network is `SelectCoherent` (see `Choreff/CLAUDE.md`, Prophecy soundness).
+- **Prophecy soundness**: `net_soundness` carries three premises (the real step's result
+  is typed, offers in evaluation position have distinct labels, the network is
+  `SelectCoherent`); `Prophecy.soundness` discharges the first and third for `⟦M⟧` and keeps
+  distinct labels as a hypothesis, which `BisimRel` supplies.
 - **Deferred clean-ups**: `docs/DEFERRED.md`.  **Proof golfing**: `docs/GOLFING.md`.
 - **Paper-style write-up of the prophecy argument**: `docs/STANDARDIZATION.md`.
 
 ## Conventions
 
 - **Term variables**: de Bruijn indices (`Nat`); index 0 = innermost binder.
-- **Process names**: `String` (no binding structure), collected by `pnTy`, `pnChoreo`, `pnVal`,
+- **Process names**: `String` (no binding structure), collected by `pnTy`, `pnCExp`, `pnVal`,
   `pnCHandler`.  **Process context** `Θ : Finset PName`; **term context** `Γ : List Ty`.
 - **Effect sets**: `EffSet := Finset Effect` (`Common.lean`; subtyping = subset), written
   `∅`, `{e}`, `insert e ē`; short lemma names in namespace `EffSet` (`mem_insert`, …);
   `Effect = { name : EffName; params : List PName }`.
-- **Global environments**: `F : List CEffSig` (effect signatures), `D : List CProcDef` /
-  `List ProcDef` (procedure definitions), passed as parameters everywhere.
+- **Global environments**: `𝔽 : List CEffSig` (effect signatures) and `𝔻 : List CProcDef`
+  (procedure definitions), passed as parameters everywhere; on the network side `𝔽`/`𝔻` too,
+  or `𝔽n`/`𝔻n` (`⟦𝔽⟧`, `⟦𝔻⟧`) when a lemma also binds the choreography ones.
 - **Well-formed term contexts**: `Choreo.WFTyCtx Γ` (every type in `Γ` is `TyEffNodup`), an
   `abbrev`, so `hΓ t ht` still works; build it with `hΓ.cons`, `.append`, `WFTyCtx.nil`, and
   `simp` splits it with `cons_iff` / `append_iff`.  It sits next to `hWFF`/`hWFD` in statements.
-- **Typing judgments**: `TypedC F D Θ Γ M T ē` (Choreo) and `TypedN F D Θ Γ P τ ē` (Network).
+- **Typing judgments**: `TypedC 𝔽 𝔻 Θ Γ M τ ē` (Choreo) and `TypedN 𝔽 𝔻 Θ Γ P τ ē` (Network).
+- **Variable names**, as in the paper: frames `ℱ` (the network one `ℱn` when a lemma binds
+  both), evaluation contexts `ℰ` (the network one `ℰn` when a
+  lemma binds both), answering contexts `𝒜` (lists `𝒜s`), full choreography contexts `C`,
+  networks `𝒩` (`Ñ` for the paper's `𝒩̃`, since Lean identifiers take no combining tilde),
+  handlers `H` (both languages; the projected one `Hn`), choreography values `V` and
+  expressions `M` (network ones stay `v` and `P`), choreography types `τ` in `Choreo/` and in
+  the paper's results (elsewhere `T`/`t`, since network types are `τ`).  Lowercase names
+  remain where the capital one was already taken in a declaration.
+- **Closures** are `Relation.ReflTransGen` of a one-step relation, named `…Star`:
+  `Network.ProcEpsStar`, `Network.NetTauStar`, `Choreo.ChoreoNormStar`,
+  `Choreo.ChoreoCommuteStar`, `ProphecyProcRedStar`, `ParStar`, `ChoreoTauStar`.  Induct
+  with `Relation.ReflTransGen.head_induction_on` (or the default `refl`/`tail`).
+- **Step labels**, as in the paper: an action `a` labels a notion of reduction (`CAction`
+  on `ChoreoRed`, `Network.Action` on `ProcRed`/`ProcStep`; `a'` for the network action
+  when a lemma binds both), an observable `μ` labels an evaluation step (`Observable` on
+  `ChoreoStep`/`NetStep`).  An answering context bound next to an action is `A` (𝒜).
+- **Comments** cite the paper by its printed theorem names and numbers ("Theorem 6
+  (Projection Theorem)"), never by TeX labels, the `.lyx` source, or branch names.
 - **Names** follow Mathlib: theorems `snake_case`, with a referenced type written in
   `lowerCamelCase` (`tySub_bot_of_typed_bot`); types and `Prop`s `UpperCamelCase`; data
   `lowerCamelCase`.  Lemmas about a judgment live in its namespace so dot notation works
@@ -185,12 +210,13 @@ the directory holds its supporting lemmas and the file holds the main theorem.
 
 | Script | Use |
 |---|---|
-| `lake env lean scripts/Reach.lean` | Dead-code report: declarations no main result uses (`unreached.tsv`).  Its root list mirrors `Results.lean`.  Currently 78, all unused members of mutual blocks. |
+| `lake env lean scripts/Reach.lean` | Dead-code report: declarations no main result uses (`unreached.tsv`).  Its root list mirrors `Results.lean`.  Currently 85, none of it removable: 72 unused members of mutual blocks (a mutual theorem compiles to one auxiliary definition, so a companion such as `substVal_comp` is needed by `substExp_comp`'s proof without being named), 11 `EffSet` short-name / `pnEffSet` lemmas (kept as API), and 2 instances (`deriving Repr` on `Effect`; `Decidable HandlerAbsent`). |
 | `lake env lean scripts/NeededWF.lean` | `neededWF.tsv`: for each declaration with `WFEffSigs`/`WFProcDefs` arguments, whether each is really needed (used other than by passing it to an unneeded position; greatest fixpoint over proof terms).  Only `._f` auxiliaries of structural recursion are reported unneeded. |
 | `lake env lean scripts/Lint.lean` | Batteries `#lint` (accepted reports listed in the file) |
 | `lake env lean scripts/Deps.lean && python3 scripts/min_imports.py` | Recompute minimal imports; then `python3 scripts/fix_opens.py` drops stale `open` names |
 | `python3 scripts/keywords.py fill` / `apply` | Choose `theorem`/`lemma` per declaration in `scripts/renames.tsv` |
 | `scripts/renames.tsv` | Old → new names of the 2026-10 reorganization; `apply_renames.py` and `rename_docs.py` apply such a table to code and Markdown |
+| `scripts/renames_paper_sync.tsv` | Old → new names of branch `paper-sync` (2026-11: the draft's names, Booleans, `fix` as a recursive offer); `-` marks a deleted declaration |
 | `split_file.py`, `delete_dead.py`, `Decls.lean`, `make_renames.py` | Tools used for the reorganization (file splitting, dead-code deletion, the rename table) |
 
 `lake exe shake` gives wrong suggestions for this project; use `min_imports.py` instead.

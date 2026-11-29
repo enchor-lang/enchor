@@ -14,12 +14,15 @@ abbrev PName    := String   -- process names:  p, q, r, ...
 abbrev BrLabel  := String   -- branch labels:   l, l₁, l₂, ...
 abbrev ProcName := String   -- procedure names: f, g, ...
 abbrev EffName  := String   -- effect names:    F, G, ...
-abbrev BaseTy   := String   -- base types:      α, β, Bool, ...
 
-inductive Const where
-  | bool : Bool → Const
-  | unit : Const
-  deriving Repr, DecidableEq
+/-- An observable `μ`: what an outside observer sees of a step, the same in both languages
+(the paper's §3.1.1): a communication, a selection, or the silent `τ`.  The languages'
+actions (`Choreo.CAction`, `Network.Action`) differ; the evaluation strategies turn them
+into observables. -/
+inductive Observable : Type where
+  | tau    : Observable
+  | com    : PName → PName → Observable
+  | select : PName → PName → BrLabel → Observable
 
 -- An effect instantiation F(p̄): effect name applied to concrete process names.
 structure Effect where
@@ -81,9 +84,5 @@ theorem insert_subset_insert (a : Effect) (h : ē₁ ⊆ ē₂) :
     (insert a ē₁ : EffSet) ⊆ insert a ē₂ := Finset.insert_subset_insert a h
 
 end EffSet
-
-def constTy : Const → BaseTy
-  | .bool _ => "Bool"
-  | .unit   => "Unit"
 
 end Choreff

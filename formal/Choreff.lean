@@ -8,7 +8,7 @@ import Choreff.Common
 import Choreff.Choreo.EvalCtxShift
 import Choreff.Choreo.NextStep
 import Choreff.Choreo.NormalForm
-import Choreff.Choreo.PnTight
+import Choreff.Choreo.Tightness
 import Choreff.Choreo.Preservation
 import Choreff.Choreo.Progress
 import Choreff.Choreo.Semantics
@@ -53,7 +53,6 @@ import Choreff.Projection.Completeness.Normal
 import Choreff.Projection.Completeness.Parts
 import Choreff.Projection.Completeness.RedStarAt
 import Choreff.Projection.Completeness.Redex
-import Choreff.Projection.CompletenessTyped
 import Choreff.Projection.Defs
 import Choreff.Projection.Determinism
 import Choreff.Projection.EvalCtx
@@ -71,6 +70,7 @@ import Choreff.Projection.Types
 
 -- Prophecy reduction
 import Choreff.Prophecy.Completeness
+import Choreff.Prophecy.Completeness.Net
 import Choreff.Prophecy.Completeness.Postpone
 import Choreff.Prophecy.Completeness.Retype
 import Choreff.Prophecy.Ctx
@@ -81,6 +81,7 @@ import Choreff.Prophecy.Par.Internal
 import Choreff.Prophecy.Par.ToStrong
 import Choreff.Prophecy.Preservation
 import Choreff.Prophecy.Soundness
+import Choreff.Prophecy.Soundness.Net
 import Choreff.Prophecy.Soundness.OfferTrack
 import Choreff.Prophecy.Soundness.RaiseFwd
 import Choreff.Prophecy.Soundness.RootStrip
@@ -94,15 +95,14 @@ import Choreff.Bisim.Decomp
 import Choreff.Bisim.Measure
 import Choreff.Bisim.NetRun
 import Choreff.Bisim.Nodup
-import Choreff.Bisim.ProphecyProj
 import Choreff.Bisim.OfferNe
 import Choreff.Bisim.RecvTrack
 import Choreff.Bisim.Relation
 import Choreff.Bisim.Soundness
 import Choreff.Bisim.Typed
 
--- Counterexamples
-import Choreff.Counterexamples.PnTight
+-- Examples
+import Choreff.Examples.Tightness
 
 -- The main results, with an axiom check
 import Choreff.Results

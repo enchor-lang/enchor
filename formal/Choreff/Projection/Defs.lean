@@ -2,29 +2,27 @@ import Choreff.Choreo.Typing
 import Choreff.Network.Subst
 
 -- Endpoint Projection (EPP) for Choreff.
--- Reference: §3 (Projection) of choreo-par.lyx.
 --
--- EPP is defined as a family of inductive relations parameterised by the global
--- effect/process signatures F D. Every ProjVal/ProjChoreo constructor carries a
--- TypedC hypothesis, so typing is available by case-analysis on a projection
--- derivation without needing a separate hypothesis in each theorem.
+-- EPP is defined as a family of inductive relations parameterised by the effect
+-- signatures 𝔽 and procedure definitions 𝔻.  The relations are purely syntactic:
+-- lemmas that need typing take it as a separate hypothesis.
 
 namespace Choreff
 
-open Choreo (pnTy pnEff pnChoreo pnVal pnCHandler TypedC PCtx)
+open Choreo (pnTy pnEff pnCExp pnVal pnCHandler TypedC PCtx)
 
 -- ─── Merge (partial) ─────────────────────────────────────────────────────────
 
-def labelsDisjoint (bs1 bs2 : List (BrLabel × Network.Proc)) : Bool :=
+def labelsDisjoint (bs1 bs2 : List (BrLabel × Network.Exp)) : Bool :=
   (bs1.map Prod.fst).all fun l => !(bs2.map Prod.fst).contains l
 
-inductive MergeProc : Network.Proc → Network.Proc → Network.Proc → Prop where
-  | merge_bot : MergeProc (.val .bot) (.val .bot) (.val .bot)
-  | merge_offer (bs1 bs2 : List (BrLabel × Network.Proc)) (p : PName) :
+inductive MergeExp : Network.Exp → Network.Exp → Network.Exp → Prop where
+  | merge_bot : MergeExp (.val .bot) (.val .bot) (.val .bot)
+  | merge_offer (bs1 bs2 : List (BrLabel × Network.Exp)) (p : PName) :
       bs1 ≠ [] →
       bs2 ≠ [] →
       labelsDisjoint bs1 bs2 →
-      MergeProc (.offer p bs1) (.offer p bs2) (.offer p (bs1 ++ bs2))
+      MergeExp (.offer p bs1) (.offer p bs2) (.offer p (bs1 ++ bs2))
 
 -- ─── Effect projection ───────────────────────────────────────────────────────
 
@@ -38,7 +36,7 @@ def projEffect (eff : Effect) (p : PName) : Option Effect :=
   | some i => some { name := mangle eff.name i, params := eff.params.eraseIdx i }
 
 -- Inversion lemma exposing the slot index i hidden inside a successful
--- projEffect, mirroring how ProjChoreo.call_in/ProjCProcDef.mk expose their
+-- projEffect, mirroring how ProjCExp.call_in/ProjCProcDef.mk expose their
 -- slot index explicitly rather than leaving it implicit.
 theorem projEffect_eq_some_iff {eff : Effect} {p : PName} {e : Effect} :
     projEffect eff p = some e ↔
@@ -185,242 +183,239 @@ def projTy : Choreo.Ty → PName → Network.Ty
       if p ∈ ps ∨ p ∈ pnTy T1 ∨ p ∈ pnTy T2 ∨ (∃ e ∈ ē, p ∈ e.params) then
         .arrow (projTy T1 p) (projEffSet ē p) (projTy T2 p)
       else .bot
-  | .baseat α q, p =>
-      if p == q then .base α else .bot
+  | .boolAt q, p =>
+      if p == q then .bool else .bot
 
 -- ─── Main projection (mutually inductive relations) ──────────────────────────
 --
--- F D are parameters (fixed global context; never vary across mutual refs).
+-- 𝔽 𝔻 are parameters (fixed global context; never vary across mutual refs).
 -- Γ p are indices (vary: lam/letIn/handler extend Γ).
--- Each ProjVal/ProjChoreo constructor carries:
---   (Θ : PCtx) (ty : Choreo.Ty) (el : EffSet)
---   (hTyped : TypedC F D Θ Γ <expr> ty el)
 
 mutual
 
 -- ─── Value projection ─────────────────────────────────────────────────────────
 
-inductive ProjVal (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+inductive ProjVal (𝔽 : List Choreo.CEffSig) (𝔻 : List Choreo.CProcDef)
     (p : PName) :
     List Choreo.Ty → Choreo.Val → Network.Val → Prop where
 
   | var_in (Γ : List Choreo.Ty) (i : Nat)
       (hLookup : Γ[i]? = some ty)
       (hp : p ∈ pnTy ty) :
-      ProjVal F D p Γ (.var i) (.var i)
+      ProjVal 𝔽 𝔻 p Γ (.var i) (.var i)
 
   | var_bot (Γ : List Choreo.Ty) (i : Nat)
       (hLookup : Γ[i]? = some ty)
       (hp : p ∉ pnTy ty) :
-      ProjVal F D p Γ (.var i) .bot
+      ProjVal 𝔽 𝔻 p Γ (.var i) .bot
 
   | lam_in (Γ : List Choreo.Ty)
-      (T : Choreo.Ty) (body : Choreo.Choreo) (bodyP : Network.Proc)
-      (hp : p ∈ pnTy T ∨ p ∈ pnChoreo (T :: Γ) body)
-      (hb : ProjChoreo F D p (T :: Γ) body bodyP) :
-      ProjVal F D p Γ (.lam T body) (.lam (projTy T p) bodyP)
+      (T : Choreo.Ty) (body : Choreo.CExp) (bodyP : Network.Exp)
+      (hp : p ∈ pnTy T ∨ p ∈ pnCExp (T :: Γ) body)
+      (hb : ProjCExp 𝔽 𝔻 p (T :: Γ) body bodyP) :
+      ProjVal 𝔽 𝔻 p Γ (.lam T body) (.lam (projTy T p) bodyP)
 
   | lam_bot (Γ : List Choreo.Ty)
-      (T : Choreo.Ty) (body : Choreo.Choreo) (bodyP : Network.Proc)
-      (hp : ¬(p ∈ pnTy T ∨ p ∈ pnChoreo (T :: Γ) body))
-      (hb : ProjChoreo F D p (T :: Γ) body bodyP) :
-      ProjVal F D p Γ (.lam T body) .bot
+      (T : Choreo.Ty) (body : Choreo.CExp) (bodyP : Network.Exp)
+      (hp : ¬(p ∈ pnTy T ∨ p ∈ pnCExp (T :: Γ) body))
+      (hb : ProjCExp 𝔽 𝔻 p (T :: Γ) body bodyP) :
+      ProjVal 𝔽 𝔻 p Γ (.lam T body) .bot
 
   | com_send (Γ : List Choreo.Ty) (q : PName)
     (hpq : p ≠ q)
     :
-      ProjVal F D p Γ (.com p q) (.send q)
+      ProjVal 𝔽 𝔻 p Γ (.com p q) (.send q)
 
   | com_recv (Γ : List Choreo.Ty) (q : PName)
     (hpq : p ≠ q)
     :
-      ProjVal F D p Γ (.com q p) (.recv q)
+      ProjVal 𝔽 𝔻 p Γ (.com q p) (.recv q)
 
   | com_bot (Γ : List Choreo.Ty) (q r : PName)
       (hq : p ≠ q) (hr : p ≠ r) :
-      ProjVal F D p Γ (.com q r) .bot
+      ProjVal 𝔽 𝔻 p Γ (.com q r) .bot
 
-  | const_in (Γ : List Choreo.Ty) (c : Const)
+  | const_in (Γ : List Choreo.Ty) (c : Bool)
       :
-      ProjVal F D p Γ (.const c p) (.const c)
+      ProjVal 𝔽 𝔻 p Γ (.const c p) (.const c)
 
-  | const_bot (Γ : List Choreo.Ty) (q : PName) (c : Const)
+  | const_bot (Γ : List Choreo.Ty) (q : PName) (c : Bool)
       (h : p ≠ q) :
-      ProjVal F D p Γ (.const c q) .bot
+      ProjVal 𝔽 𝔻 p Γ (.const c q) .bot
 
 -- ─── Choreography projection ──────────────────────────────────────────────────
 
-inductive ProjChoreo (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+inductive ProjCExp (𝔽 : List Choreo.CEffSig) (𝔻 : List Choreo.CProcDef)
     (p : PName) :
-    List Choreo.Ty → Choreo.Choreo → Network.Proc → Prop where
+    List Choreo.Ty → Choreo.CExp → Network.Exp → Prop where
 
   | val (Γ : List Choreo.Ty) (v : Choreo.Val) (vP : Network.Val)
-      (hv : ProjVal F D p Γ v vP) :
-      ProjChoreo F D p Γ (.val v) (.val vP)
+      (hv : ProjVal 𝔽 𝔻 p Γ v vP) :
+      ProjCExp 𝔽 𝔻 p Γ (.val v) (.val vP)
 
   | app_in (Γ : List Choreo.Ty)
-      (V : Choreo.Val) (M : Choreo.Choreo) (v : Network.Val) (P : Network.Proc)
-      (hp : p ∈ pnVal Γ V ∨ p ∈ pnChoreo Γ M)
-      (h1 : ProjVal F D p Γ V v) (h2 : ProjChoreo F D p Γ M P) :
-      ProjChoreo F D p Γ (.app V M) (.app (.val v) P)
+      (V : Choreo.Val) (M : Choreo.CExp) (v : Network.Val) (P : Network.Exp)
+      (hp : p ∈ pnVal Γ V ∨ p ∈ pnCExp Γ M)
+      (h1 : ProjVal 𝔽 𝔻 p Γ V v) (h2 : ProjCExp 𝔽 𝔻 p Γ M P) :
+      ProjCExp 𝔽 𝔻 p Γ (.app V M) (.app (.val v) P)
 
   | app_bot (Γ : List Choreo.Ty)
-      (V : Choreo.Val) (M : Choreo.Choreo) (v : Network.Val) (P : Network.Proc)
-      (hp : ¬(p ∈ pnVal Γ V ∨ p ∈ pnChoreo Γ M))
-      (h1 : ProjVal F D p Γ V v) (h2 : ProjChoreo F D p Γ M P) :
-      ProjChoreo F D p Γ (.app V M) (.val .bot)
+      (V : Choreo.Val) (M : Choreo.CExp) (v : Network.Val) (P : Network.Exp)
+      (hp : ¬(p ∈ pnVal Γ V ∨ p ∈ pnCExp Γ M))
+      (h1 : ProjVal 𝔽 𝔻 p Γ V v) (h2 : ProjCExp 𝔽 𝔻 p Γ M P) :
+      ProjCExp 𝔽 𝔻 p Γ (.app V M) (.val .bot)
 
   | letIn_in (Γ : List Choreo.Ty)
-      (T : Choreo.Ty) (M1 M2 : Choreo.Choreo) (P1 P2 : Network.Proc)
-      (hp : p ∈ pnTy T ∨ p ∈ pnChoreo Γ M1)
-      (h1 : ProjChoreo F D p Γ M1 P1) (h2 : ProjChoreo F D p (T :: Γ) M2 P2) :
-      ProjChoreo F D p Γ (.letIn T M1 M2) (.app (.val (.lam (projTy T p) P2)) P1)
+      (T : Choreo.Ty) (M1 M2 : Choreo.CExp) (P1 P2 : Network.Exp)
+      (hp : p ∈ pnTy T ∨ p ∈ pnCExp Γ M1)
+      (h1 : ProjCExp 𝔽 𝔻 p Γ M1 P1) (h2 : ProjCExp 𝔽 𝔻 p (T :: Γ) M2 P2) :
+      ProjCExp 𝔽 𝔻 p Γ (.letIn T M1 M2) (.app (.val (.lam (projTy T p) P2)) P1)
 
   | letIn_obs (Γ : List Choreo.Ty)
-      (T : Choreo.Ty) (M1 M2 : Choreo.Choreo) (P2 : Network.Proc)
-      (hp : ¬(p ∈ pnTy T ∨ p ∈ pnChoreo Γ M1))
-      (h2 : ProjChoreo F D p (T :: Γ) M2 (Network.shiftProc 0 1 P2)) :
-      ProjChoreo F D p Γ (.letIn T M1 M2) P2
+      (T : Choreo.Ty) (M1 M2 : Choreo.CExp) (P2 : Network.Exp)
+      (hp : ¬(p ∈ pnTy T ∨ p ∈ pnCExp Γ M1))
+      (h2 : ProjCExp 𝔽 𝔻 p (T :: Γ) M2 (Network.shiftExp 0 1 P2)) :
+      ProjCExp 𝔽 𝔻 p Γ (.letIn T M1 M2) P2
 
   -- Owner case: p is the owner, so the term is (.ite p M M1 M2).
   -- TypedC.ite requires M : Bool@p, confirming p is the owner.
   | ite_owner (Γ : List Choreo.Ty)
-      (M M1 M2 : Choreo.Choreo) (PM PM1 PM2 : Network.Proc)
-      (hM  : ProjChoreo F D p Γ M PM)
-      (hM1 : ProjChoreo F D p Γ M1 PM1)
-      (hM2 : ProjChoreo F D p Γ M2 PM2) :
-      ProjChoreo F D p Γ (.ite p M M1 M2) (.ite PM PM1 PM2)
+      (M M1 M2 : Choreo.CExp) (PM PM1 PM2 : Network.Exp)
+      (hM  : ProjCExp 𝔽 𝔻 p Γ M PM)
+      (hM1 : ProjCExp 𝔽 𝔻 p Γ M1 PM1)
+      (hM2 : ProjCExp 𝔽 𝔻 p Γ M2 PM2) :
+      ProjCExp 𝔽 𝔻 p Γ (.ite p M M1 M2) (.ite PM PM1 PM2)
 
   -- Observer cases: p is not the owner but is involved in the condition M.
   -- Observer-in: p ≠ q (q is the owner), p is involved in the condition M.
   | ite_obs_in (Γ : List Choreo.Ty)
-      (M M1 M2 : Choreo.Choreo) (PM PM1 PM2 merged : Network.Proc)
-      (hpM : p ∈ pnChoreo Γ M)
+      (M M1 M2 : Choreo.CExp) (PM PM1 PM2 merged : Network.Exp)
+      (hpM : p ∈ pnCExp Γ M)
       (q: PName) (hpq : p ≠ q)
-      (hM      : ProjChoreo F D p Γ M PM)
-      (hM1     : ProjChoreo F D p Γ M1 PM1)
-      (hM2     : ProjChoreo F D p Γ M2 PM2)
-      (hMerge  : MergeProc PM1 PM2 merged) :
-      ProjChoreo F D p Γ (.ite q M M1 M2) (.app (.val (.lam .bot (Network.shiftProc 0 1 merged))) PM)
+      (hM      : ProjCExp 𝔽 𝔻 p Γ M PM)
+      (hM1     : ProjCExp 𝔽 𝔻 p Γ M1 PM1)
+      (hM2     : ProjCExp 𝔽 𝔻 p Γ M2 PM2)
+      (hMerge  : MergeExp PM1 PM2 merged) :
+      ProjCExp 𝔽 𝔻 p Γ (.ite q M M1 M2) (.app (.val (.lam .bot (Network.shiftExp 0 1 merged))) PM)
 
   -- Observer-out: p ≠ q (q is the owner), p is not involved in the condition M.
   | ite_obs_out (Γ : List Choreo.Ty)
-      (M M1 M2 : Choreo.Choreo) (PM1 PM2 merged : Network.Proc)
-      (hpM : p ∉ pnChoreo Γ M)
+      (M M1 M2 : Choreo.CExp) (PM1 PM2 merged : Network.Exp)
+      (hpM : p ∉ pnCExp Γ M)
       (q : PName) (hpq : p ≠ q)
-      (hM1     : ProjChoreo F D p Γ M1 PM1)
-      (hM2     : ProjChoreo F D p Γ M2 PM2)
-      (hMerge  : MergeProc PM1 PM2 merged) :
-      ProjChoreo F D p Γ (.ite q M M1 M2) merged
+      (hM1     : ProjCExp 𝔽 𝔻 p Γ M1 PM1)
+      (hM2     : ProjCExp 𝔽 𝔻 p Γ M2 PM2)
+      (hMerge  : MergeExp PM1 PM2 merged) :
+      ProjCExp 𝔽 𝔻 p Γ (.ite q M M1 M2) merged
 
   | select_sender (Γ : List Choreo.Ty) (q : PName)
-      (l : BrLabel) (M : Choreo.Choreo) (PM : Network.Proc)
+      (l : BrLabel) (M : Choreo.CExp) (PM : Network.Exp)
       (hpq : p ≠ q)
-      (hM : ProjChoreo F D p Γ M PM) :
-      ProjChoreo F D p Γ (.select p q l M) (.select q l PM)
+      (hM : ProjCExp 𝔽 𝔻 p Γ M PM) :
+      ProjCExp 𝔽 𝔻 p Γ (.select p q l M) (.select q l PM)
 
   | select_receiver (Γ : List Choreo.Ty) (q : PName)
-      (l : BrLabel) (M : Choreo.Choreo) (PM : Network.Proc)
+      (l : BrLabel) (M : Choreo.CExp) (PM : Network.Exp)
       (hpq : p ≠ q)
-      (hM : ProjChoreo F D p Γ M PM) :
-      ProjChoreo F D p Γ (.select q p l M) (.offer q [(l, PM)])
+      (hM : ProjCExp 𝔽 𝔻 p Γ M PM) :
+      ProjCExp 𝔽 𝔻 p Γ (.select q p l M) (.offer q [(l, PM)])
 
   | select_obs (Γ : List Choreo.Ty) (q r : PName)
-      (l : BrLabel) (M : Choreo.Choreo) (PM : Network.Proc)
-      (hpq : p ≠ q) (hpr : p ≠ r) (hM : ProjChoreo F D p Γ M PM) :
-      ProjChoreo F D p Γ (.select q r l M) PM
+      (l : BrLabel) (M : Choreo.CExp) (PM : Network.Exp)
+      (hpq : p ≠ q) (hpr : p ≠ r) (hM : ProjCExp 𝔽 𝔻 p Γ M PM) :
+      ProjCExp 𝔽 𝔻 p Γ (.select q r l M) PM
 
   | handle_in (Γ : List Choreo.Ty)
-      (M : Choreo.Choreo) (h : Choreo.CHandler)
-      (PM : Network.Proc) (nh : Network.Handler)
-      (hps : p ∈ h.eff.params)
-      (hM  : ProjChoreo F D p Γ M PM)
-      (hh  : ProjHandlerInScope F D p Γ h nh) :
-      ProjChoreo F D p Γ (.handle M h) (.handle PM nh)
+      (M : Choreo.CExp) (H : Choreo.CHandler)
+      (PM : Network.Exp) (Hn : Network.Handler)
+      (hps : p ∈ H.eff.params)
+      (hM  : ProjCExp 𝔽 𝔻 p Γ M PM)
+      (hh  : ProjHandlerInScope 𝔽 𝔻 p Γ H Hn) :
+      ProjCExp 𝔽 𝔻 p Γ (.handle M H) (.handle PM Hn)
 
-  -- An outside observer (branch `handler-muoffer`): it has no part in the handled body,
-  -- so the body is not projected; the handler becomes a recursive offer `μk. …`.
+  -- An outside observer: it has no part in the handled body,
+  -- so the body is not projected; the handler becomes a recursive offer `fix k. …`.
   | handle_handler (Γ : List Choreo.Ty)
-      (M : Choreo.Choreo) (h : Choreo.CHandler)
-      (P : Network.Proc)
-      (hps : p ∉ h.eff.params) (hpm : p ∉ pnChoreo Γ M)
-      (hpn : p ∈ pnCHandler Γ h)
-      (hh  : ProjHandlerOutOfScope F D p Γ h P) :
-      ProjChoreo F D p Γ (.handle M h) P
+      (M : Choreo.CExp) (H : Choreo.CHandler)
+      (P : Network.Exp)
+      (hps : p ∉ H.eff.params) (hpm : p ∉ pnCExp Γ M)
+      (hpn : p ∈ pnCHandler Γ H)
+      (hh  : ProjHandlerOutOfScope 𝔽 𝔻 p Γ H P) :
+      ProjCExp 𝔽 𝔻 p Γ (.handle M H) P
 
   | handle_bot (Γ : List Choreo.Ty)
-      (M : Choreo.Choreo) (h : Choreo.CHandler)
-      (hps : p ∉ h.eff.params) (hpn : p ∉ pnChoreo Γ M ∪ pnCHandler Γ h) :
-      ProjChoreo F D p Γ (.handle M h) (.val .bot)
+      (M : Choreo.CExp) (H : Choreo.CHandler)
+      (hps : p ∉ H.eff.params) (hpn : p ∉ pnCExp Γ M ∪ pnCHandler Γ H) :
+      ProjCExp 𝔽 𝔻 p Γ (.handle M H) (.val .bot)
 
   -- `raise` is a term former now, so its projection lives here rather than in
   -- ProjVal.  p participates exactly when it occupies one of eff's slots.
   | raise_in (Γ : List Choreo.Ty) (eff e : Effect)
       (V : Choreo.Val) (v : Network.Val)
       (h : projEffect eff p = some e)
-      (hv : ProjVal F D p Γ V v) :
-      ProjChoreo F D p Γ (.raise eff V) (.raise e (.val v))
+      (hv : ProjVal 𝔽 𝔻 p Γ V v) :
+      ProjCExp 𝔽 𝔻 p Γ (.raise eff V) (.raise e (.val v))
 
   -- `hp` mirrors the non-participation premise of `app_bot`/`handle_bot`: for a
   -- well-typed `raise eff V` it is implied by `h` (pn(V) ⊆ pn(argType) ⊆ eff.params),
-  -- but ProjChoreo carries no typing hypotheses, so it is stated explicitly.
+  -- but ProjCExp carries no typing hypotheses, so it is stated explicitly.
   | raise_bot (Γ : List Choreo.Ty) (eff : Effect) (V : Choreo.Val)
       (h : projEffect eff p = none)
       (hp : p ∉ pnVal Γ V) :
-      ProjChoreo F D p Γ (.raise eff V) (.val .bot)
+      ProjCExp 𝔽 𝔻 p Γ (.raise eff V) (.val .bot)
 
   | call_in (Γ : List Choreo.Ty)
       (f : String) (ps : List PName) (i : Nat)
       (h : ps.findIdx? (· == p) = some i) :
-      ProjChoreo F D p Γ (.call f ps) (.call (mangle f i) (ps.eraseIdx i))
+      ProjCExp 𝔽 𝔻 p Γ (.call f ps) (.call (mangle f i) (ps.eraseIdx i))
 
   | call_bot (Γ : List Choreo.Ty)
       (f : String) (ps : List PName)
       (h : ps.findIdx? (· == p) = none) :
-      ProjChoreo F D p Γ (.call f ps) (.val .bot)
+      ProjCExp 𝔽 𝔻 p Γ (.call f ps) (.val .bot)
 
 -- ─── In-scope handler projection ──────────────────────────────────────────────
 
-inductive ProjHandlerInScope (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+inductive ProjHandlerInScope (𝔽 : List Choreo.CEffSig) (𝔻 : List Choreo.CProcDef)
     (p : PName) :
     List Choreo.Ty → Choreo.CHandler → Network.Handler → Prop where
   | mk (Γ : List Choreo.Ty)
        (eff : Effect) (effVarTy contVarTy retVarTy : Choreo.Ty)
-       (effBody retBody : Choreo.Choreo)
-       (eff' : Effect) (bodyEff bodyRet : Network.Proc)
+       (effBody retBody : Choreo.CExp)
+       (eff' : Effect) (bodyEff bodyRet : Network.Exp)
        (hEff'    : projEffect eff p = some eff')
-       (hEffBody : ProjChoreo F D p (contVarTy :: effVarTy :: Γ) effBody bodyEff)
-       (hRetBody : ProjChoreo F D p (retVarTy :: Γ) retBody bodyRet) :
-       ProjHandlerInScope F D p Γ
+       (hEffBody : ProjCExp 𝔽 𝔻 p (contVarTy :: effVarTy :: Γ) effBody bodyEff)
+       (hRetBody : ProjCExp 𝔽 𝔻 p (retVarTy :: Γ) retBody bodyRet) :
+       ProjHandlerInScope 𝔽 𝔻 p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
          (.mk eff' (projTy effVarTy p) (projTy contVarTy p) bodyEff
                    (projTy retVarTy p) bodyRet)
 
 -- ─── Out-of-scope handler projection ──────────────────────────────────────────
 --
--- `μk:⟦τk⟧. (⟦M₁⟧ ⊔ ⟦M₂⟧)[x := ⊥]`.  The clauses are merged under the effect clause's
+-- `fix k:⟦τk⟧. (⟦M₁⟧ ⊔ ⟦M₂⟧)[x := ⊥]`.  The clauses are merged under the effect clause's
 -- binders `k` (index 0) and `x` (index 1; the return clause's `y` is shifted into it), and
--- `x := ⊥` removes the second, so `μ` binds only `k`.  At a typed outside observer `x` and
+-- `x := ⊥` removes the second, so `fix` binds only `k`.  The merge is an offer
+-- `&_q{brs}` (never `⊥ ⊔ ⊥`: `MergeExp.observer_ne_bot`), the body of the `fix`.  At a typed outside observer `x` and
 -- `y` already project to `⊥` (their types mention only parameters), so the substitution
 -- only renumbers.
 
-inductive ProjHandlerOutOfScope (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
+inductive ProjHandlerOutOfScope (𝔽 : List Choreo.CEffSig) (𝔻 : List Choreo.CProcDef)
     (p : PName) :
-    List Choreo.Ty → Choreo.CHandler → Network.Proc → Prop where
-  -- `μk. (⟦effBody⟧ ⊔ ⟦retBody⟧)`: the μ binds `k` (idx 0) and the effect argument `x`
+    List Choreo.Ty → Choreo.CHandler → Network.Exp → Prop where
+  -- `fix k. (⟦effBody⟧ ⊔ ⟦retBody⟧)`: it binds `k` (idx 0) and the effect argument `x`
   -- (idx 1), exactly the effect clause's binders; the return clause's binder `y` takes
   -- `x`'s slot (both project to `⊥` at an outside observer).
   | mk (Γ : List Choreo.Ty)
        (eff : Effect) (effVarTy contVarTy retVarTy : Choreo.Ty)
-       (effBody retBody : Choreo.Choreo)
-       (bodyEff bodyRet merged : Network.Proc)
-       (hEffBody : ProjChoreo F D p (contVarTy :: effVarTy :: Γ) effBody bodyEff)
-       (hRetBody : ProjChoreo F D p (retVarTy :: Γ) retBody bodyRet)
-       (hMerge   : MergeProc bodyEff (Network.shiftProc 0 1 bodyRet) merged)
-       (hNe      : merged ≠ .val .bot) :
-       ProjHandlerOutOfScope F D p Γ
+       (effBody retBody : Choreo.CExp)
+       (bodyEff bodyRet : Network.Exp) (q : PName) (brs : List (BrLabel × Network.Exp))
+       (hEffBody : ProjCExp 𝔽 𝔻 p (contVarTy :: effVarTy :: Γ) effBody bodyEff)
+       (hRetBody : ProjCExp 𝔽 𝔻 p (retVarTy :: Γ) retBody bodyRet)
+       (hMerge   : MergeExp bodyEff (Network.shiftExp 0 1 bodyRet) (.offer q brs)) :
+       ProjHandlerOutOfScope 𝔽 𝔻 p Γ
          (.mk eff effVarTy contVarTy effBody retVarTy retBody)
-         (.mu (projTy contVarTy p) (Network.substProc 1 .bot merged))
+         (.fix (projTy contVarTy p) q (Network.substBrs 1 .bot brs))
 end
 
 -- ─── Global effect-signature projection ──────────────────────────────────────
@@ -454,8 +449,8 @@ def projCEffSig (sig : Choreo.CEffSig) : List Network.EffSig :=
     sig.params
     (List.range sig.params.length)
 
-def projCEffSigs (F : List Choreo.CEffSig) : List Network.EffSig :=
-  F.foldl (fun acc sig => acc ++ projCEffSig sig) []
+def projCEffSigs (𝔽 : List Choreo.CEffSig) : List Network.EffSig :=
+  𝔽.foldl (fun acc sig => acc ++ projCEffSig sig) []
 
 theorem projCEffSigAt_mem_projCEffSig (sig : Choreo.CEffSig) (i : Nat)
     (hi : i < sig.params.length) :
@@ -476,9 +471,9 @@ private theorem foldl_append_mem {α β : Type*} (g : α → List β) :
   | y :: l, acc, x, hx =>
       foldl_append_mem g l (acc ++ g y) x (List.mem_append_left _ hx)
 
-theorem projCEffSigAt_mem_projCEffSigs {F : List Choreo.CEffSig} {sig : Choreo.CEffSig}
-    (hsig : sig ∈ F) (i : Nat) (hi : i < sig.params.length) :
-    projCEffSigAt sig i ∈ projCEffSigs F := by
+theorem projCEffSigAt_mem_projCEffSigs {𝔽 : List Choreo.CEffSig} {sig : Choreo.CEffSig}
+    (hsig : sig ∈ 𝔽) (i : Nat) (hi : i < sig.params.length) :
+    projCEffSigAt sig i ∈ projCEffSigs 𝔽 := by
   obtain ⟨l1, l2, rfl⟩ := List.mem_iff_append.mp hsig
   unfold projCEffSigs
   rw [List.foldl_append, List.foldl_cons]
@@ -488,55 +483,46 @@ theorem projCEffSigAt_mem_projCEffSigs {F : List Choreo.CEffSig} {sig : Choreo.C
 -- ─── Procedure-definition projection ─────────────────────────────────────────
 --
 -- Defined as a relation (not a function) because the body projection is
--- relational (ProjChoreo).  The name mangling matches ProjChoreo.call_in:
+-- relational (ProjCExp).  The name mangling matches ProjCExp.call_in:
 -- position i with participant p ∈ params gives
 --   name   = mangle def.name i
 --   params = def.params.eraseIdx i
 
-inductive ProjCProcDef (F : List Choreo.CEffSig) (D : List Choreo.CProcDef) :
+inductive ProjCProcDef (𝔽 : List Choreo.CEffSig) (𝔻 : List Choreo.CProcDef) :
     Choreo.CProcDef → Network.ProcDef → Prop where
-  | mk (cdef : Choreo.CProcDef) (i : Nat) (p : PName) (Pbody : Network.Proc)
+  | mk (cdef : Choreo.CProcDef) (i : Nat) (p : PName) (Pbody : Network.Exp)
       (hIdx  : cdef.params[i]? = some p)
-      (hBody : ProjChoreo F D p [] cdef.body Pbody) :
-      ProjCProcDef F D cdef
+      (hBody : ProjCExp 𝔽 𝔻 p [] cdef.body Pbody) :
+      ProjCProcDef 𝔽 𝔻 cdef
         { name   := mangle cdef.name i
         , params := cdef.params.eraseIdx i
         , ty     := projTy cdef.ty p
         , effs   := projEffSet cdef.effs p
         , body   := Pbody }
 
--- D_n is a valid projection of D when:
+-- 𝔻n is a valid projection ⟦𝔻⟧ of 𝔻 when:
 --   (1) it contains exactly those network ProcDefs that are the projection
---       of some element of D (extensional characterisation), and
+--       of some element of 𝔻 (extensional characterisation), and
 --   (2) every (procedure definition, parameter slot) pair actually has a
 --       projection witness.
 --
--- (2) is needed because ProjChoreo is a relation, not a checked-total
--- function: (1) alone only pins down what's *in* D_n once a witness for
--- ProjCProcDef already exists, it doesn't rule out a D_n that's simply
--- missing an entry because nobody has shown the corresponding cdef.body
--- actually projects at that slot. Whoever eventually constructs a concrete
--- D_n (e.g. to invoke projection_completeness/soundness) still owes a real
--- totality proof for ProjChoreo to discharge (2); this just makes explicit
--- what "a valid projection of D" has to mean for proj_redex_to_redex
--- (and friends) to go through.
-def IsProjProcDefs (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
-    (D_n : List Network.ProcDef) : Prop :=
-  (∀ nd, nd ∈ D_n ↔ ∃ cd ∈ D, ProjCProcDef F D cd nd) ∧
-  (∀ cd ∈ D, ∀ (i : Nat) (p : PName), cd.params[i]? = some p →
-      ∃ Pbody, ProjChoreo F D p [] cd.body Pbody) ∧
-  D_n.Nodup
+-- (2) is needed because ProjCExp is a relation, not a checked-total
+-- function: (1) alone only pins down what's *in* 𝔻n once a witness for
+-- ProjCProcDef already exists; it does not rule out a 𝔻n that is missing an
+-- entry because the corresponding body was never shown to project at that slot.
+def IsProjProcDefs (𝔽 : List Choreo.CEffSig) (𝔻 : List Choreo.CProcDef)
+    (𝔻n : List Network.ProcDef) : Prop :=
+  (∀ nd, nd ∈ 𝔻n ↔ ∃ cd ∈ 𝔻, ProjCProcDef 𝔽 𝔻 cd nd) ∧
+  (∀ cd ∈ 𝔻, ∀ (i : Nat) (p : PName), cd.params[i]? = some p →
+      ∃ Pbody, ProjCExp 𝔽 𝔻 p [] cd.body Pbody) ∧
+  𝔻n.Nodup
 
 -- ─── Network projection ───────────────────────────────────────────────────────
---
--- Projection F D ps M N holds when N is the EPP of M for the
--- participant list ps: each p ∈ ps is mapped in N to the Proc obtained by
--- projecting M at p (with empty term context []).
 
-/-- `N` is the projection `⟦M⟧` of a closed choreography: every process is its projection,
-`⊥` at a process that takes no part (`ProjChoreo.eq_bot_iff`). -/
-def Projection (F : List Choreo.CEffSig) (D : List Choreo.CProcDef)
-    (M : Choreo.Choreo) (N : Network.Network) : Prop :=
-  ∀ p, ProjChoreo F D p [] M (N p)
+/-- `𝒩` is the projection `⟦M⟧` of a closed choreography: every process is its projection,
+`⊥` at a process that takes no part (`ProjCExp.eq_bot_iff`). -/
+def Projection (𝔽 : List Choreo.CEffSig) (𝔻 : List Choreo.CProcDef)
+    (M : Choreo.CExp) (𝒩 : Network.Network) : Prop :=
+  ∀ p, ProjCExp 𝔽 𝔻 p [] M (𝒩 p)
 
 end Choreff

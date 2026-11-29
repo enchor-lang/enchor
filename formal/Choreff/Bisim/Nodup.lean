@@ -6,60 +6,59 @@ import Choreff.Prophecy.Soundness.OfferTrack
 
 `NdP P`: every `offer` anywhere in `P` has distinct labels.  It is preserved by
 every real step (`NdP.procStep`), implies the evaluation-position `OfferNodup`
-that `ProcStep.det` needs, and holds of every projection (`ProjChoreo.nd`).
+that `ProcStep.det` needs, and holds of every projection (`ProjCExp.nd`).
 -/
 
 namespace Choreff.Bisim
 
-open Network (Proc Val Handler)
+open Network (Exp Val Handler)
 
 mutual
   def NdV : Val → Prop
     | .lam _ b     => NdP b
-    | .fix _ _ b   => NdP b
     | _            => True
 
-  def NdP : Proc → Prop
+  def NdP : Exp → Prop
     | .val v        => NdV v
     | .app a b      => NdP a ∧ NdP b
     | .ite a b c    => NdP a ∧ NdP b ∧ NdP c
     | .select _ _ b => NdP b
     | .offer _ brs  => (brs.map Prod.fst).Nodup ∧ NdB brs
-    | .handle b h   => NdP b ∧ NdH h
+    | .handle b H   => NdP b ∧ NdH H
     | .raise _ b    => NdP b
     | .call _ _     => True
-    | .mu _ b       => NdP b
+    | .fix _ _ brs  => (brs.map Prod.fst).Nodup ∧ NdB brs
 
   def NdH : Handler → Prop
     | .mk _ _ _ be _ br => NdP be ∧ NdP br
 
-  def NdB : List (BrLabel × Proc) → Prop
+  def NdB : List (BrLabel × Exp) → Prop
     | []             => True
     | (_, b) :: rest => NdP b ∧ NdB rest
 end
 
-theorem NdB.iff : ∀ (brs : List (BrLabel × Proc)), NdB brs ↔ ∀ x ∈ brs, NdP x.2
+theorem NdB.iff : ∀ (brs : List (BrLabel × Exp)), NdB brs ↔ ∀ x ∈ brs, NdP x.2
   | [] => by simp [NdB]
   | (l, b) :: rest => by simp [NdB, NdB.iff rest]
 
-theorem NdB.append (b₁ b₂ : List (BrLabel × Proc)) : NdB (b₁ ++ b₂) ↔ NdB b₁ ∧ NdB b₂ := by
+theorem NdB.append (b₁ b₂ : List (BrLabel × Exp)) : NdB (b₁ ++ b₂) ↔ NdB b₁ ∧ NdB b₂ := by
   simp only [NdB.iff, List.mem_append]
   exact ⟨fun h => ⟨fun x hx => h x (Or.inl hx), fun x hx => h x (Or.inr hx)⟩,
     fun h x hx => hx.elim (h.1 x) (h.2 x)⟩
 
 -- ─── labels survive shifting and substitution ───────────────────────────────
 
-theorem shiftBrs_fst (c d : Nat) : ∀ (brs : List (BrLabel × Proc)),
+theorem shiftBrs_fst (c d : Nat) : ∀ (brs : List (BrLabel × Exp)),
     (Network.shiftBrs c d brs).map Prod.fst = brs.map Prod.fst
   | [] => rfl
   | (l, b) :: rest => by simp [Network.shiftBrs, shiftBrs_fst c d rest]
 
-theorem substBrs_fst (i : Nat) (v : Val) : ∀ (brs : List (BrLabel × Proc)),
+theorem substBrs_fst (i : Nat) (v : Val) : ∀ (brs : List (BrLabel × Exp)),
     (Network.substBrs i v brs).map Prod.fst = brs.map Prod.fst
   | [] => rfl
   | (l, b) :: rest => by simp [Network.substBrs, substBrs_fst i v rest]
 
-theorem substPNamesBrs_fst (qs ps : List PName) : ∀ (brs : List (BrLabel × Proc)),
+theorem substPNamesBrs_fst (qs ps : List PName) : ∀ (brs : List (BrLabel × Exp)),
     (Network.substPNamesBrs qs ps brs).map Prod.fst = brs.map Prod.fst
   | [] => rfl
   | (l, b) :: rest => by simp [Network.substPNamesBrs, substPNamesBrs_fst qs ps rest]
@@ -68,34 +67,34 @@ mutual
   theorem NdV.shift : ∀ (c d : Nat) (v : Val), NdV (Network.shiftVal c d v) ↔ NdV v
     | _, _, .var _ => by simp [Network.shiftVal, NdV]
     | c, d, .lam t b => by simp only [Network.shiftVal, NdV]; exact NdP.shift (c + 1) d b
-    | c, d, .fix t1 t2 b => by simp only [Network.shiftVal, NdV]; exact NdP.shift (c + 2) d b
     | _, _, .send _ => by simp [Network.shiftVal, NdV]
     | _, _, .recv _ => by simp [Network.shiftVal, NdV]
     | _, _, .const _ => by simp [Network.shiftVal, NdV]
     | _, _, .bot => by simp [Network.shiftVal, NdV]
 
-  theorem NdP.shift : ∀ (c d : Nat) (P : Proc), NdP (Network.shiftProc c d P) ↔ NdP P
-    | c, d, .val v => by simp only [Network.shiftProc, NdP]; exact NdV.shift c d v
+  theorem NdP.shift : ∀ (c d : Nat) (P : Exp), NdP (Network.shiftExp c d P) ↔ NdP P
+    | c, d, .val v => by simp only [Network.shiftExp, NdP]; exact NdV.shift c d v
     | c, d, .app a b => by
-        simp only [Network.shiftProc, NdP]; rw [NdP.shift c d a, NdP.shift c d b]
+        simp only [Network.shiftExp, NdP]; rw [NdP.shift c d a, NdP.shift c d b]
     | c, d, .ite a b e => by
-        simp only [Network.shiftProc, NdP]
+        simp only [Network.shiftExp, NdP]
         rw [NdP.shift c d a, NdP.shift c d b, NdP.shift c d e]
-    | c, d, .select _ _ b => by simp only [Network.shiftProc, NdP]; exact NdP.shift c d b
+    | c, d, .select _ _ b => by simp only [Network.shiftExp, NdP]; exact NdP.shift c d b
     | c, d, .offer _ brs => by
-        simp only [Network.shiftProc, NdP]; rw [shiftBrs_fst, NdB.shift c d brs]
-    | c, d, .handle b h => by
-        simp only [Network.shiftProc, NdP]; rw [NdP.shift c d b, NdH.shift c d h]
-    | c, d, .raise _ b => by simp only [Network.shiftProc, NdP]; exact NdP.shift c d b
-    | _, _, .call _ _ => by simp [Network.shiftProc, NdP]
-    | c, d, .mu _ b => by simp only [Network.shiftProc, NdP]; exact NdP.shift (c + 1) d b
+        simp only [Network.shiftExp, NdP]; rw [shiftBrs_fst, NdB.shift c d brs]
+    | c, d, .handle b H => by
+        simp only [Network.shiftExp, NdP]; rw [NdP.shift c d b, NdH.shift c d H]
+    | c, d, .raise _ b => by simp only [Network.shiftExp, NdP]; exact NdP.shift c d b
+    | _, _, .call _ _ => by simp [Network.shiftExp, NdP]
+    | c, d, .fix _ _ brs => by
+        simp only [Network.shiftExp, NdP]; rw [shiftBrs_fst, NdB.shift (c + 1) d brs]
 
-  theorem NdH.shift : ∀ (c d : Nat) (h : Handler), NdH (Network.shiftHandler c d h) ↔ NdH h
+  theorem NdH.shift : ∀ (c d : Nat) (H : Handler), NdH (Network.shiftHandler c d H) ↔ NdH H
     | c, d, .mk _ _ _ be _ br => by
         simp only [Network.shiftHandler, NdH]
         rw [NdP.shift (c + 2) d be, NdP.shift (c + 1) d br]
 
-  theorem NdB.shift : ∀ (c d : Nat) (brs : List (BrLabel × Proc)),
+  theorem NdB.shift : ∀ (c d : Nat) (brs : List (BrLabel × Exp)),
       NdB (Network.shiftBrs c d brs) ↔ NdB brs
     | _, _, [] => by simp [Network.shiftBrs, NdB]
     | c, d, (_, b) :: rest => by
@@ -110,14 +109,13 @@ mutual
         · exact (NdV.shift 0 i u).mpr hu
         · split <;> simp [NdV]
     | i, u, .lam t b, hu, h => NdP.subst (i + 1) u b hu h
-    | i, u, .fix t1 t2 b, hu, h => NdP.subst (i + 2) u b hu h
     | _, _, .send _, _, _ => trivial
     | _, _, .recv _, _, _ => trivial
     | _, _, .const _, _, _ => trivial
     | _, _, .bot, _, _ => trivial
 
-  theorem NdP.subst : ∀ (i : Nat) (u : Val) (P : Proc), NdV u → NdP P →
-      NdP (Network.substProc i u P)
+  theorem NdP.subst : ∀ (i : Nat) (u : Val) (P : Exp), NdV u → NdP P →
+      NdP (Network.substExp i u P)
     | i, u, .val v, hu, h => NdV.subst i u v hu h
     | i, u, .app a b, hu, ⟨h1, h2⟩ => ⟨NdP.subst i u a hu h1, NdP.subst i u b hu h2⟩
     | i, u, .ite a b e, hu, ⟨h1, h2, h3⟩ =>
@@ -126,17 +124,18 @@ mutual
     | i, u, .offer _ brs, hu, ⟨h1, h2⟩ =>
         ⟨by rw [substBrs_fst]; exact h1,
          NdB.subst i u brs hu h2⟩
-    | i, u, .handle b h, hu, ⟨h1, h2⟩ => ⟨NdP.subst i u b hu h1, NdH.subst i u h hu h2⟩
+    | i, u, .handle b H, hu, ⟨h1, h2⟩ => ⟨NdP.subst i u b hu h1, NdH.subst i u H hu h2⟩
     | i, u, .raise _ b, hu, h => NdP.subst i u b hu h
     | _, _, .call _ _, _, _ => trivial
-    | i, u, .mu _ b, hu, h => NdP.subst (i + 1) u b hu h
+    | i, u, .fix _ _ brs, hu, ⟨h1, h2⟩ =>
+        ⟨by rw [substBrs_fst]; exact h1, NdB.subst (i + 1) u brs hu h2⟩
 
-  theorem NdH.subst : ∀ (i : Nat) (u : Val) (h : Handler), NdV u → NdH h →
-      NdH (Network.substHandler i u h)
+  theorem NdH.subst : ∀ (i : Nat) (u : Val) (H : Handler), NdV u → NdH H →
+      NdH (Network.substHandler i u H)
     | i, u, .mk _ _ _ be _ br, hu, ⟨h1, h2⟩ =>
         ⟨NdP.subst (i + 2) u be hu h1, NdP.subst (i + 1) u br hu h2⟩
 
-  theorem NdB.subst : ∀ (i : Nat) (u : Val) (brs : List (BrLabel × Proc)), NdV u → NdB brs →
+  theorem NdB.subst : ∀ (i : Nat) (u : Val) (brs : List (BrLabel × Exp)), NdV u → NdB brs →
       NdB (Network.substBrs i u brs)
     | _, _, [], _, _ => trivial
     | i, u, (_, b) :: rest, hu, ⟨h1, h2⟩ => ⟨NdP.subst i u b hu h1, NdB.subst i u rest hu h2⟩
@@ -146,28 +145,28 @@ mutual
   theorem NdV.pn : ∀ (qs ps : List PName) (v : Val), NdV v → NdV (Network.substPNamesVal qs ps v)
     | _, _, .var _, _ => trivial
     | qs, ps, .lam _ b, h => NdP.pn qs ps b h
-    | qs, ps, .fix _ _ b, h => NdP.pn qs ps b h
     | _, _, .send _, _ => trivial
     | _, _, .recv _, _ => trivial
     | _, _, .const _, _ => trivial
     | _, _, .bot, _ => trivial
 
-  theorem NdP.pn : ∀ (qs ps : List PName) (P : Proc), NdP P → NdP (Network.substPNamesProc qs ps P)
+  theorem NdP.pn : ∀ (qs ps : List PName) (P : Exp), NdP P → NdP (Network.substPNamesExp qs ps P)
     | qs, ps, .val v, h => NdV.pn qs ps v h
     | qs, ps, .app a b, ⟨h1, h2⟩ => ⟨NdP.pn qs ps a h1, NdP.pn qs ps b h2⟩
     | qs, ps, .ite a b e, ⟨h1, h2, h3⟩ => ⟨NdP.pn qs ps a h1, NdP.pn qs ps b h2, NdP.pn qs ps e h3⟩
     | qs, ps, .select _ _ b, h => NdP.pn qs ps b h
     | qs, ps, .offer _ brs, ⟨h1, h2⟩ =>
-        ⟨by simpa [Network.substPNamesProc, substPNamesBrs_fst] using h1, NdB.pn qs ps brs h2⟩
-    | qs, ps, .handle b h, ⟨h1, h2⟩ => ⟨NdP.pn qs ps b h1, NdH.pn qs ps h h2⟩
+        ⟨by simpa [Network.substPNamesExp, substPNamesBrs_fst] using h1, NdB.pn qs ps brs h2⟩
+    | qs, ps, .handle b H, ⟨h1, h2⟩ => ⟨NdP.pn qs ps b h1, NdH.pn qs ps H h2⟩
     | qs, ps, .raise _ b, h => NdP.pn qs ps b h
     | _, _, .call _ _, _ => trivial
-    | qs, ps, .mu _ b, h => NdP.pn qs ps b h
+    | qs, ps, .fix _ _ brs, ⟨h1, h2⟩ =>
+        ⟨by simpa [Network.substPNamesExp, substPNamesBrs_fst] using h1, NdB.pn qs ps brs h2⟩
 
-  theorem NdH.pn : ∀ (qs ps : List PName) (h : Handler), NdH h → NdH (Network.substPNamesHandler qs ps h)
+  theorem NdH.pn : ∀ (qs ps : List PName) (H : Handler), NdH H → NdH (Network.substPNamesHandler qs ps H)
     | qs, ps, .mk _ _ _ be _ br, ⟨h1, h2⟩ => ⟨NdP.pn qs ps be h1, NdP.pn qs ps br h2⟩
 
-  theorem NdB.pn : ∀ (qs ps : List PName) (brs : List (BrLabel × Proc)), NdB brs →
+  theorem NdB.pn : ∀ (qs ps : List PName) (brs : List (BrLabel × Exp)), NdB brs →
       NdB (Network.substPNamesBrs qs ps brs)
     | _, _, [], _ => trivial
     | qs, ps, (_, b) :: rest, ⟨h1, h2⟩ => ⟨NdP.pn qs ps b h1, NdB.pn qs ps rest h2⟩
@@ -179,44 +178,44 @@ def NdF : Network.Frame → Prop
   | .appL P   => NdP P
   | .appR v   => NdV v
   | .ite a b  => NdP a ∧ NdP b
-  | .handle h => NdH h
+  | .handle H => NdH H
   | .raise _  => True
 
-theorem NdP.frame_fill (f : Network.Frame) (X : Proc) : NdP (f.fill X) ↔ NdF f ∧ NdP X := by
-  cases f <;> simp [Network.Frame.fill, NdP, NdF] <;> tauto
+theorem NdP.frame_fill (ℱ : Network.Frame) (X : Exp) : NdP (ℱ.fill X) ↔ NdF ℱ ∧ NdP X := by
+  cases ℱ <;> simp [Network.Frame.fill, NdP, NdF] <;> tauto
 
-theorem NdF.shift (c d : Nat) (f : Network.Frame) : NdF (Network.shiftFrame c d f) ↔ NdF f := by
-  cases f with
+theorem NdF.shift (c d : Nat) (ℱ : Network.Frame) : NdF (Network.shiftFrame c d ℱ) ↔ NdF ℱ := by
+  cases ℱ with
   | appL P => exact NdP.shift c d P
   | appR v => exact NdV.shift c d v
   | ite a b => simp only [Network.shiftFrame, NdF]; rw [NdP.shift, NdP.shift]
-  | handle h => exact NdH.shift c d h
+  | handle H => exact NdH.shift c d H
   | raise _ => exact Iff.rfl
 
-def NdCtx (ctx : Network.EvalCtx) : Prop := ∀ f ∈ ctx, NdF f
+def NdCtx (ℰ : Network.EvalCtx) : Prop := ∀ ℱ ∈ ℰ, NdF ℱ
 
-theorem NdP.fill : ∀ (ctx : Network.EvalCtx) (X : Proc),
-    NdP (Network.EvalCtx.fill ctx X) ↔ NdCtx ctx ∧ NdP X := by
-  intro ctx
-  induction ctx using List.reverseRecOn with
+theorem NdP.fill : ∀ (ℰ : Network.EvalCtx) (X : Exp),
+    NdP (Network.EvalCtx.fill ℰ X) ↔ NdCtx ℰ ∧ NdP X := by
+  intro ℰ
+  induction ℰ using List.reverseRecOn with
   | nil => intro X; simp [NdCtx, Network.EvalCtx.fill_nil]
-  | append_singleton rest f ih =>
+  | append_singleton rest ℱ ih =>
       intro X
       rw [Network.EvalCtx.fill_snoc, NdP.frame_fill, ih]
       simp only [NdCtx, List.mem_append, List.mem_singleton]
       constructor
-      · rintro ⟨hf, hr, hX⟩; exact ⟨fun g hg => hg.elim (hr g) (fun h => h ▸ hf), hX⟩
-      · rintro ⟨h, hX⟩; exact ⟨h f (Or.inr rfl), fun g hg => h g (Or.inl hg), hX⟩
+      · rintro ⟨hf, hr, hX⟩; exact ⟨fun ℱ' hg => hg.elim (hr ℱ') (fun h => h ▸ hf), hX⟩
+      · rintro ⟨h, hX⟩; exact ⟨h ℱ (Or.inr rfl), fun ℱ' hg => h ℱ' (Or.inl hg), hX⟩
 
-theorem NdCtx.shift (c d : Nat) (ctx : Network.EvalCtx) (h : NdCtx ctx) :
-    NdCtx (Network.shiftEvalCtx c d ctx) := by
-  intro f hf
+theorem NdCtx.shift (c d : Nat) (ℰ : Network.EvalCtx) (h : NdCtx ℰ) :
+    NdCtx (Network.shiftEvalCtx c d ℰ) := by
+  intro ℱ hf
   simp only [Network.shiftEvalCtx, List.mem_map] at hf
-  obtain ⟨g, hg, rfl⟩ := hf
-  exact (NdF.shift c d g).mpr (h g hg)
+  obtain ⟨ℱ', hg, rfl⟩ := hf
+  exact (NdF.shift c d ℱ').mpr (h ℱ' hg)
 
-theorem NdP.offerNodup {P : Proc} (h : NdP P) : Prophecy.OfferNodup P := by
-  refine ⟨fun ctx q brs hP => ?_, fun ctx t q brs hP => ?_⟩
+theorem NdP.offerNodup {P : Exp} (h : NdP P) : Prophecy.OfferNodup P := by
+  refine ⟨fun ℰ q brs hP => ?_, fun ℰ t q brs hP => ?_⟩
   · rw [hP, NdP.fill] at h
     exact h.2.1
   · rw [hP, NdP.fill] at h
@@ -224,25 +223,24 @@ theorem NdP.offerNodup {P : Proc} (h : NdP P) : Prophecy.OfferNodup P := by
 
 -- ─── real steps ─────────────────────────────────────────────────────────────
 
-variable {FSig : List Network.EffSig} {D : List Network.ProcDef}
+variable {𝔽 : List Network.EffSig} {𝔻 : List Network.ProcDef}
 
-theorem NdP.procRed (hD : ∀ d ∈ D, NdP d.body) {P P' : Proc} {l : Network.PLabel}
-    (hStep : Network.ProcRed FSig D P l P') (h : NdP P) : NdP P' := by
+theorem NdP.procRed (hD : ∀ d ∈ 𝔻, NdP d.body) {P P' : Exp} {a : Network.Action}
+    (hStep : Network.ProcRed 𝔽 𝔻 P a P') (h : NdP P) : NdP P' := by
   cases hStep with
   | send => trivial
   | recv => trivial
   | choice => exact h
-  | offer p l brs body hmem => exact (NdB.iff brs).mp h.2 _ hmem
+  | offer p a brs body hmem => exact (NdB.iff brs).mp h.2 _ hmem
   | pApp t body v => exact NdP.subst 0 v body h.2 h.1
   | pIfTrue => exact h.2.1
   | pIfFalse => exact h.2.2
   | pBot => trivial
-  | muOffer t p l brs body hmem =>
-      exact NdP.subst 0 _ _ ((NdP.shift 0 1 (.mu t (.offer p brs))).mpr h)
+  | fixOffer t p a brs body hmem =>
+      exact NdP.subst 0 _ _ ((NdP.shift 0 1 (.fix t p brs)).mpr h)
         ((NdB.iff brs).mp h.2 _ hmem)
-  | pFix tf t body v => exact NdP.subst 0 v _ h.2 (NdP.subst 1 _ body h.1 h.1)
   | pDef f ps qs ty ē body hmem _ => exact NdP.pn qs ps body (hD _ hmem)
-  | pHandle ctx hd v sig _ _ _ =>
+  | pHandle ℰ hd v sig _ _ _ =>
       obtain ⟨hB, hH⟩ := h
       rw [NdP.fill] at hB
       obtain ⟨hctx, hv⟩ := hB
@@ -252,22 +250,22 @@ theorem NdP.procRed (hD : ∀ d ∈ D, NdP d.body) {P P' : Proc} {l : Network.PL
         refine NdP.subst 0 _ _ ?_ (NdP.subst 1 v be hv hbe)
         show NdP _
         refine ⟨?_, ?_⟩
-        · rw [NdP.fill]; exact ⟨NdCtx.shift 0 1 ctx hctx, trivial⟩
+        · rw [NdP.fill]; exact ⟨NdCtx.shift 0 1 ℰ hctx, trivial⟩
         · exact (NdH.shift 0 1 (.mk eff tx tk be tr br)).mpr ⟨hbe, hbr⟩
   | pReturn hd v =>
       cases hd with
       | mk _ _ _ _ _ br => exact NdP.subst 0 v br h.1 h.2.2
 
-theorem NdP.procStep (hD : ∀ d ∈ D, NdP d.body) {P P' : Proc} {l : Network.PLabel}
-    (hStep : Network.ProcStep FSig D P l P') (h : NdP P) : NdP P' := by
+theorem NdP.procStep (hD : ∀ d ∈ 𝔻, NdP d.body) {P P' : Exp} {a : Network.Action}
+    (hStep : Network.ProcStep 𝔽 𝔻 P a P') (h : NdP P) : NdP P' := by
   cases hStep with
-  | step R R' ctx _ hRed =>
+  | step R R' ℰ _ hRed =>
       rw [NdP.fill] at h ⊢
       exact ⟨h.1, NdP.procRed hD hRed h.2⟩
 
 -- ─── projections ────────────────────────────────────────────────────────────
 
-theorem labelsDisjoint_disj {bs1 bs2 : List (BrLabel × Proc)} (h : labelsDisjoint bs1 bs2 = true) :
+theorem labelsDisjoint_disj {bs1 bs2 : List (BrLabel × Exp)} (h : labelsDisjoint bs1 bs2 = true) :
     (bs1.map Prod.fst).Disjoint (bs2.map Prod.fst) := by
   unfold labelsDisjoint at h
   rw [List.all_eq_true] at h
@@ -277,7 +275,7 @@ theorem labelsDisjoint_disj {bs1 bs2 : List (BrLabel × Proc)} (h : labelsDisjoi
   simp only [List.any_eq_false, beq_iff_eq] at this
   exact this l h2 rfl
 
-theorem MergeProc.nd {P₁ P₂ P : Proc} (h : MergeProc P₁ P₂ P) (h₁ : NdP P₁) (h₂ : NdP P₂) :
+theorem MergeExp.nd {P₁ P₂ P : Exp} (h : MergeExp P₁ P₂ P) (h₁ : NdP P₁) (h₂ : NdP P₂) :
     NdP P := by
   cases h with
   | merge_bot => trivial
@@ -289,12 +287,12 @@ theorem MergeProc.nd {P₁ P₂ P : Proc} (h : MergeProc P₁ P₂ P) (h₁ : Nd
 
 section Proj
 
-variable {F : List Choreo.CEffSig} {Dc : List Choreo.CProcDef} {p : PName}
+variable {𝔽 : List Choreo.CEffSig} {𝔻 : List Choreo.CProcDef} {p : PName}
 
 mutual
   theorem ProjVal.nd {Γ : List Choreo.Ty} {V : Choreo.Val} {v : Val} :
-      ProjVal F Dc p Γ V v → NdV v
-    | .lam_in _ _ _ B _ hb => (ProjChoreo.nd hb : NdP B)
+      ProjVal 𝔽 𝔻 p Γ V v → NdV v
+    | .lam_in _ _ _ B _ hb => (ProjCExp.nd hb : NdP B)
     | .var_in _ _ _ _ => trivial
     | .var_bot _ _ _ _ => trivial
     | .lam_bot _ _ _ _ _ _ => trivial
@@ -304,25 +302,25 @@ mutual
     | .const_in _ _ => trivial
     | .const_bot _ _ _ _ => trivial
 
-  theorem ProjChoreo.nd {Γ : List Choreo.Ty} {M : Choreo.Choreo} {P : Proc} :
-      ProjChoreo F Dc p Γ M P → NdP P
+  theorem ProjCExp.nd {Γ : List Choreo.Ty} {M : Choreo.CExp} {P : Exp} :
+      ProjCExp 𝔽 𝔻 p Γ M P → NdP P
     | .val _ _ w hv => (ProjVal.nd hv : NdV w)
-    | .app_in _ _ _ v P _ h1 h2 => ⟨(ProjVal.nd h1 : NdV v), (ProjChoreo.nd h2 : NdP P)⟩
+    | .app_in _ _ _ v P _ h1 h2 => ⟨(ProjVal.nd h1 : NdV v), (ProjCExp.nd h2 : NdP P)⟩
     | .app_bot _ _ _ _ _ _ _ _ => trivial
-    | .letIn_in _ _ _ _ P1 P2 _ h1 h2 => ⟨(ProjChoreo.nd h2 : NdP P2), (ProjChoreo.nd h1 : NdP P1)⟩
-    | .letIn_obs _ _ _ _ _ _ h2 => (NdP.shift 0 1 _).mp (ProjChoreo.nd h2)
+    | .letIn_in _ _ _ _ P1 P2 _ h1 h2 => ⟨(ProjCExp.nd h2 : NdP P2), (ProjCExp.nd h1 : NdP P1)⟩
+    | .letIn_obs _ _ _ _ _ _ h2 => (NdP.shift 0 1 _).mp (ProjCExp.nd h2)
     | .ite_owner _ _ _ _ PM PM1 PM2 hM hM1 hM2 =>
-        ⟨(ProjChoreo.nd hM : NdP PM), (ProjChoreo.nd hM1 : NdP PM1), (ProjChoreo.nd hM2 : NdP PM2)⟩
+        ⟨(ProjCExp.nd hM : NdP PM), (ProjCExp.nd hM1 : NdP PM1), (ProjCExp.nd hM2 : NdP PM2)⟩
     | .ite_obs_in _ _ _ _ PM _ _ merged _ _ _ hM hM1 hM2 hMerge =>
-        ⟨((NdP.shift 0 1 merged).mpr (MergeProc.nd hMerge (ProjChoreo.nd hM1) (ProjChoreo.nd hM2)) :
-            NdP (Network.shiftProc 0 1 merged)),
-         (ProjChoreo.nd hM : NdP PM)⟩
+        ⟨((NdP.shift 0 1 merged).mpr (MergeExp.nd hMerge (ProjCExp.nd hM1) (ProjCExp.nd hM2)) :
+            NdP (Network.shiftExp 0 1 merged)),
+         (ProjCExp.nd hM : NdP PM)⟩
     | .ite_obs_out _ _ _ _ _ _ _ _ _ _ hM1 hM2 hMerge =>
-        MergeProc.nd hMerge (ProjChoreo.nd hM1) (ProjChoreo.nd hM2)
-    | .select_sender _ _ _ _ PM _ hM => (ProjChoreo.nd hM : NdP PM)
-    | .select_receiver _ _ _ _ PM _ hM => ⟨by simp, (ProjChoreo.nd hM : NdP PM), trivial⟩
-    | .select_obs _ _ _ _ _ _ _ _ hM => ProjChoreo.nd hM
-    | .handle_in _ _ _ PM nh _ hM hh => ⟨(ProjChoreo.nd hM : NdP PM), (ProjHandlerInScope.nd hh : NdH nh)⟩
+        MergeExp.nd hMerge (ProjCExp.nd hM1) (ProjCExp.nd hM2)
+    | .select_sender _ _ _ _ PM _ hM => (ProjCExp.nd hM : NdP PM)
+    | .select_receiver _ _ _ _ PM _ hM => ⟨by simp, (ProjCExp.nd hM : NdP PM), trivial⟩
+    | .select_obs _ _ _ _ _ _ _ _ hM => ProjCExp.nd hM
+    | .handle_in _ _ _ PM Hn _ hM hh => ⟨(ProjCExp.nd hM : NdP PM), (ProjHandlerInScope.nd hh : NdH Hn)⟩
     | .handle_handler _ _ _ fx _ _ _ hh => (ProjHandlerOutOfScope.nd hh : NdP fx)
     | .handle_bot _ _ _ _ _ => trivial
     | .raise_in _ _ _ _ v _ hv => (ProjVal.nd hv : NdV v)
@@ -330,16 +328,16 @@ mutual
     | .call_in _ _ _ _ _ => trivial
     | .call_bot _ _ _ _ => trivial
 
-  theorem ProjHandlerInScope.nd {Γ : List Choreo.Ty} {h : Choreo.CHandler} {nh : Handler} :
-      ProjHandlerInScope F Dc p Γ h nh → NdH nh
+  theorem ProjHandlerInScope.nd {Γ : List Choreo.Ty} {H : Choreo.CHandler} {Hn : Handler} :
+      ProjHandlerInScope 𝔽 𝔻 p Γ H Hn → NdH Hn
     | .mk _ _ _ _ _ _ _ _ be br _ hEffBody hRetBody =>
-        ⟨(ProjChoreo.nd hEffBody : NdP be), (ProjChoreo.nd hRetBody : NdP br)⟩
+        ⟨(ProjCExp.nd hEffBody : NdP be), (ProjCExp.nd hRetBody : NdP br)⟩
 
-  theorem ProjHandlerOutOfScope.nd {Γ : List Choreo.Ty} {h : Choreo.CHandler} {P : Proc} :
-      ProjHandlerOutOfScope F Dc p Γ h P → NdP P
-    | .mk _ _ _ _ _ _ _ _ _ merged hEffBody hRetBody hMerge hNe =>
-        NdP.subst 1 .bot merged trivial (MergeProc.nd hMerge (ProjChoreo.nd hEffBody)
-          ((NdP.shift 0 1 _).mpr (ProjChoreo.nd hRetBody)) : NdP merged)
+  theorem ProjHandlerOutOfScope.nd {Γ : List Choreo.Ty} {H : Choreo.CHandler} {P : Exp} :
+      ProjHandlerOutOfScope 𝔽 𝔻 p Γ H P → NdP P
+    | .mk _ _ _ _ _ _ _ _ _ q brs hEffBody hRetBody hMerge =>
+        NdP.subst 1 .bot (.offer q brs) trivial (MergeExp.nd hMerge (ProjCExp.nd hEffBody)
+          ((NdP.shift 0 1 _).mpr (ProjCExp.nd hRetBody)) : NdP (.offer q brs))
 end
 
 end Proj
