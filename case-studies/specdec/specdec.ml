@@ -1,28 +1,32 @@
-(** Prototype case study: speculative decoding across a device and a server.
+(** Case Study 3: Speculation with Rollback (Figure 18).
 
-    A small draft model runs on a device [D]; a large target model runs on a
-    server [T].  [generate] is an ordinary greedy decoding loop on [D]: it
-    asks the draft model for the next token and performs [Next(D)] with it.
-    It knows nothing about speculation or about [T].
+    Speculative decoding across a device [D] and a server [T]: a small draft
+    model runs on [D], a large target model on [T].  [generate] is an
+    ordinary greedy decoding loop on [D]: it asks the draft model for the next
+    token and performs [Next(D)] with it.  It knows nothing about speculation
+    or about [T].
 
-    Two handlers make the decoding speculative.
+    [speculate] handles [Next] at [D] alone, in a [[@multishot]] handler case.
+    It resumes the continuation at once with the drafted token, so the draft
+    model runs ahead, and at the end of every window of [window] tokens it
+    performs [Check(D)] on the text so far.  If the target model rejects the
+    token at position [i], the handler invocation for position [i] resumes its
+    continuation a second time, with the target model's token, which rewinds
+    the drafter to position [i].  A rejection found at a later invocation is
+    returned as [Reject] through the nested resumptions until it reaches the
+    invocation for position [i].
 
-    - [speculate(D)] runs on the device only and never communicates.  At each
-      [Next], it resumes the continuation at once with the drafted token, so
-      the draft model runs ahead.  At the end of every window of [window]
-      tokens, it performs [Check(D)] on the window.  If the window is
-      rejected at position [i], the verdict [Reject (i, fix)] is returned up
-      through the handler to the [Next] at position [i], which resumes its
-      continuation a second time, with the target's token [fix].  That
-      rewinds the drafter to position [i].  (What is rewound is the
-      continuation; the drafter's only state is the immutable [text].)
+    [decode] handles [Check]: [D] sends the text to [T], whose target model
+    checks the last window, and the verdict resumes the continuation.  [T] is
+    a peripheral process of this handler, so it hears from [D] once per window
+    rather than once per token.  The result is the target model's own greedy
+    decoding.  The driver is [main.ml].
 
-    - [decode(D, T)] handles [Check(D)]: it sends the window to [T], whose
-      target model checks it, and resumes with the verdict.  [T] is a
-      peripheral process of this handler, so it hears from [D] once per
-      window, not once per token.
-
-    The result is the target model's own greedy decoding. *)
+    The figure omits everything outside the [[%%choreff ...]] block, defined
+    here: the two models (n-gram models over a tiny corpus), [verify], and the
+    helpers [window_ends], [rejected_before] and [token_at].  The environment
+    variables [WINDOW], [MAX_LEN] and [PROMPT] override the window size (4),
+    the length of the text in words (20) and the prompt ("the cat"). *)
 
 open Runtime
 open Effect
@@ -79,13 +83,28 @@ let window = int_of_string (env "WINDOW" "4")
 let max_len = int_of_string (env "MAX_LEN" "20")
 let prompt = String.split_on_char ' ' (env "PROMPT" "the cat")
 
-(* Verification at [T]: check the tokens of [text] from position [from] on
-   against the target model; return the first disagreement. *)
-let verifications = ref 0
+(* ---- Helpers of [speculate] (local at D) ---- *)
+
+(* Whether the token at position [pos] ends a window (or the text). *)
+let window_ends pos = (pos + 1) mod window = 0 || pos + 1 = max_len
+
+(* Whether the verdict [v] rejects a position before [pos]. *)
+let rejected_before pos = function Some (i, _) -> i < pos | None -> false
+
+(* The token to resume position [pos] with: the target's if [v] rejects
+   [pos], otherwise the drafted [tok]. *)
+let token_at pos v tok = match v with Some (i, w) when i = pos -> w | _ -> tok
+
+(* ---- Verification at T ---- *)
+
+let verifications = ref 0  (* calls of [verify], i.e. batched target passes *)
 let target_calls = ref 0   (* positions checked, i.e. unbatched target calls *)
 
-let verify from text =
+(* Check the last window of [text] (never the prompt) against the target
+   model; return the first disagreement and the target's token there. *)
+let verify text =
   incr verifications;
+  let from = max (List.length prompt) (List.length text - window) in
   let rec check i =
     if i >= List.length text then None
     else begin
@@ -114,53 +133,50 @@ let show text = String.concat " " text
 [%%choreff
 [@@@effects_check]
 
-type [@procs A] verdict = Finished of (words [@at A]) | Reject of (fix [@at A])
-
 type _ Effect.t +=
-  | Next : (words [@at P]) * (string [@at P]) -> (string [@at P]) t [@procs P]
-  | Check : (int [@at P]) * (words [@at P]) -> (fix_opt [@at P]) t [@procs P]
+  | Next: (words [@at P]) * (string [@at P])
+      -> (string [@at P]) t [@procs P]
+  | Check: (words [@at P])
+      -> (fix_opt [@at P]) t [@procs P]
+type [@procs A] verdict =
+  | Finished of (words [@at A])
+  | Reject of (fix [@at A])
 
-(* The drafter: ordinary greedy decoding with the draft model. *)
-let [@effects [Next(D)]] rec generate(D) (text : words [@at D]) : words [@at D] =
-  if [%at D (List.length text >= max_len)] then text
+let [@effects [Next(D)]] rec generate(D)
+    (text: words [@at D]) : words [@at D] =
+  if [%at D (List.length text >= max_len)]
+  then text
   else
-    (let tok = perform ((Next(D)) (text, [%at D (draft_model text)])) in
+    (let tok = perform ((Next(D))
+       (text, [%at D (draft_model text)])) in
      generate(D) [%at D (text @ [tok])])
 
-(* Resume the checkpoint at position [pos] with [tok]; if the target later
-   rejects position [pos], resume it again with the target's token. *)
-let [@effects [Check(D)]] resume_at(D)
-    (k : ((string [@at D]) -> (verdict [@procs D])) [@effects [Check(D)]])
-    (pos : int [@at D]) (tok : string [@at D]) : verdict [@procs D] =
-  match k tok with
-  | Reject fix ->
-    if [%at D (fst fix = pos)] then
-      (let _ = [%at D (Printf.printf "D: rewind to %d, resume with %S\n%!" pos (snd fix))] in
-       k [%at D (snd fix)])
-    else (Reject(D)) fix
-  | Finished text -> (Finished(D)) text
-
-(* Speculation, on the device alone. *)
-let [@effects [Check(D)]] speculate(D) (prompt : words [@at D]) : verdict [@procs D] =
+let [@effects [Check(D)]] speculate(D)
+    (prompt: words [@at D]) : verdict [@procs D] =
   match generate(D) prompt with
-  | effect (Next (text, tok)), k [@procs D] [@multishot] ->
+  | effect (Next (text, tok)), k
+      [@procs D] [@multishot] ->
     let pos = [%at D (List.length text)] in
-    if [%at D ((pos + 1) mod window <> 0 && pos + 1 < max_len)] then resume_at(D) k pos tok
+    let v = if [%at D (window_ends pos)] then
+      perform ((Check(D)) [%at D (text @ [tok])])
+      else [%at D None] in
+    if [%at D (rejected_before pos v)]
+    then (Reject(D)) [%at D (Option.get v)]
     else
-      (let v = perform ((Check(D)) ([%at D (max (List.length prompt) (pos + 1 - window))],
-                                     [%at D (text @ [tok])])) in
-       if [%at D (v = None)] then resume_at(D) k pos tok
-       else if [%at D (fst (Option.get v) = pos)] then resume_at(D) k pos [%at D (snd (Option.get v))]
-       else (Reject(D)) [%at D (Option.get v)])
+      (match k [%at D (token_at pos v tok)] with
+       | Reject fix ->
+         if [%at D (fst fix = pos)]
+         then k [%at D (snd fix)]
+         else (Reject(D)) fix
+       | Finished text -> (Finished(D)) text)
   | text -> (Finished(D)) text
 
-(* Verification, on the server: one exchange per window. *)
-let decode(D, T) (prompt : words [@at D]) : verdict [@procs D] =
+let decode(D, T)
+    (prompt: words [@at D]) : verdict [@procs D] =
   match speculate(D) prompt with
-  | effect (Check (from, text)), k [@procs D] ->
+  | effect (Check text), k [@procs D] ->
     select (D, T) "check";
-    let from_T = com (D, T) from in
     let text_T = com (D, T) text in
-    k (com (T, D) [%at T (verify from_T text_T)])
+    k (com (T, D) [%at T (verify text_T)])
   | v -> select (D, T) "done"; v
 ]

@@ -1,6 +1,12 @@
-(* Driver: runs the projections of [Specdec.decode] at D and T, then checks
-   the result against greedy decoding with the target model alone.
-     dune exec case-studies/specdec/main.exe *)
+(* Driver for Case Study 3: runs the projections of [Specdec.decode] at D and
+   T, then checks the result against greedy decoding with the target model
+   alone.  T prints each window it verifies.
+
+     dune exec case-studies/specdec/main.exe                       # defaults
+     WINDOW=3 PROMPT="a dog" dune exec case-studies/specdec/main.exe
+
+   The defaults are WINDOW=4, MAX_LEN=20 and PROMPT="the cat".  The models
+   know only the words of the corpus in [specdec.ml]. *)
 
 let () =
   Runtime.setup [ "D"; "T" ];

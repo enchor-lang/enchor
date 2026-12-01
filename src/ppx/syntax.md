@@ -6,7 +6,8 @@ a few function-call idioms (`com`, `select`, `perform`) that the ppx recognises.
 This document describes what may appear inside a choreography and how to call
 the projected code from plain OCaml. For complete programs, see the paper's
 introductory example (`examples/bookseller/bookseller.ml`), the case studies
-(`case-studies/search/search.ml`, `case-studies/file/file.ml`) and the tests
+(`case-studies/search/search.ml`, `case-studies/file/file.ml`,
+`case-studies/specdec/specdec.ml`) and the tests
 (`tests/accept/`).
 
 Throughout, *process names* are capitalised identifiers (`P`, `Q`, `Alice`).
@@ -227,7 +228,8 @@ match search_db (S) with
 - The continuation is called like a choreographic function, with a value of the
   effect's result type. It may be called at most once, unless the case is marked
   `[@multishot]` (`| effect (Flip _), k [@procs P] [@multishot] -> ...`), which
-  copies the continuation before each resumption (see `tests/accept/multishot.ml`).
+  copies the continuation before each resumption (see `tests/accept/multishot.ml`
+  and Case Study 3, `case-studies/specdec/specdec.ml`).
   The ppx does not check this: without `[@multishot]`, a second call is accepted
   and fails at run time with OCaml's `Continuation_already_resumed`.
 - Handled effect instances are removed from the expression's effect set. The

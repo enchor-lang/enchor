@@ -14,12 +14,23 @@
    (run %{exe:../../case-studies/file/main.exe} /other/path))))
 
 (rule
+ (with-stdout-to specdec.output
+  (progn
+   (run %{exe:../../case-studies/specdec/main.exe})
+   (setenv WINDOW 2 (setenv PROMPT "the dog"
+    (run %{exe:../../case-studies/specdec/main.exe})))
+   (setenv WINDOW 5 (setenv PROMPT "a dog"
+    (run %{exe:../../case-studies/specdec/main.exe}))))))
+
+(rule
  (deps
   (:epp %{bin:choreff-epp})
-  (:src ../../case-studies/search/search.ml ../../case-studies/file/file.ml))
+  (:src ../../case-studies/search/search.ml ../../case-studies/file/file.ml
+   ../../case-studies/specdec/specdec.ml))
  (action
   (with-stdout-to projections.output (run %{epp} %{src}))))
 
 (rule (alias runtest) (action (diff search.expected search.output)))
 (rule (alias runtest) (action (diff file.expected file.output)))
+(rule (alias runtest) (action (diff specdec.expected specdec.output)))
 (rule (alias runtest) (action (diff projections.expected projections.output)))

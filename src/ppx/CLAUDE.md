@@ -20,6 +20,7 @@ dune build                                     # ppx, runtime, case studies, tes
 dune test                                      # all snapshot tests (see below)
 dune exec case-studies/search/main.exe         # run a case study
 dune exec case-studies/file/main.exe
+dune exec case-studies/specdec/main.exe
 dune exec choreff-epp -- FILE.ml               # THE debugging tool: see projected OCaml
 dune describe pp case-studies/search/search.ml # same, for files inside the project
 ```
@@ -33,9 +34,10 @@ needs dune to have built the file at least once, and dune ignores directories
 starting with `_` or `.`, so a scratch case study must not be named
 `_scratch`.)
 
-Each case study is split into the choreography (`search.ml`, `file.ml`, a
-library of the same name) and a plain-OCaml driver (`main.ml`) that runs the
-projections with inputs from the command line.
+Each case study is split into the choreography (`search.ml`, `file.ml`,
+`specdec.ml`, a library of the same name) and a plain-OCaml driver (`main.ml`)
+that runs the projections with inputs from the command line (for `specdec`,
+from the environment variables `WINDOW`, `MAX_LEN` and `PROMPT`).
 
 ### Tests
 
@@ -45,8 +47,8 @@ output, review the diff and accept it with `dune promote`.
 
 | Directory | Snapshots |
 |---|---|
-| `tests/case-studies/` | case-study output (`search.expected`, `file.expected`) and projections (`projections.expected`) |
-| `tests/accept/` | small programs for features the case studies miss (`[@multishot]`, a two-process effect, a proxy process with `[@via]`, local library calls and type parameters, `[@@@flexible_subtyping]`, the paper's Figure 15): projections, and output of `run.exe` |
+| `tests/case-studies/` | case-study output (`search.expected`, `file.expected`, `specdec.expected`) and projections (`projections.expected`) |
+| `tests/accept/` | small programs for features the case studies miss or use only in a larger program (a minimal `[@multishot]` handler, a two-process effect, a proxy process with `[@via]`, local library calls and type parameters, `[@@@flexible_subtyping]`, the paper's Figure 15): projections, and output of `run.exe` |
 | `tests/reject/` | one mistake per file; the ppx's diagnostics (`diagnostics.expected`) |
 
 The projection and diagnostic snapshots come from `choreff-epp`, which runs

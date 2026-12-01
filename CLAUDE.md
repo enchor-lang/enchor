@@ -24,9 +24,13 @@ Repository layout for this part:
   handlers), and `setup`/`run`/`wait_all` for launching one Domain per process.
 - `examples/bookseller/` — the paper's introductory example (§2, Figures 1–2):
   choreography `bookseller.ml` and driver `main.ml`.
-- `case-studies/search/` (paper: Case Study 1, Inversion of Control) and
-  `case-studies/file/` (Case Study 2, Exception Propagation) — each split into
-  the choreography (`search.ml` / `file.ml`) and a driver (`main.ml`).
+- `case-studies/search/` (paper: Case Study 1, Inversion of Control),
+  `case-studies/file/` (Case Study 2, Exception Propagation) and
+  `case-studies/specdec/` (Case Study 3, Speculation with Rollback: speculative
+  decoding with a `[@multishot]` handler) — each split into the choreography
+  (`search.ml` / `file.ml` / `specdec.ml`) and a driver (`main.ml`). The code
+  in `specdec.ml`'s `[%%choreff ...]` block is the paper's figure verbatim;
+  keep the two in sync.
 - `src/bin/choreff_epp.ml` — `choreff-epp`, which runs the ppx on a file and
   prints the projected code (`-o OUT` to save it) or, with `--errors`, only the
   diagnostics: `dune exec choreff-epp -- FILE.ml`.

@@ -6,7 +6,7 @@ projects each one into a separate OCaml program per process (endpoint
 projection, EPP). The projected programs talk to each other through a small
 runtime library. Each process runs in its own OCaml Domain.
 
-The implementation covers the paper's introductory example and its two case
+The implementation covers the paper's introductory example and its three case
 studies. It is independent of the Lean formalization in `formal/`.
 
 ## Building
@@ -64,6 +64,7 @@ lists where the code differs from Figure 1.
 |---|---|---|
 | Case Study 1 (§9.1, Figure 16): Inversion of Control | [`case-studies/search/search.ml`](../case-studies/search/search.ml) | [`case-studies/search/main.ml`](../case-studies/search/main.ml) |
 | Case Study 2 (§9.2, Figure 17): Exception Propagation | [`case-studies/file/file.ml`](../case-studies/file/file.ml) | [`case-studies/file/main.ml`](../case-studies/file/main.ml) |
+| Case Study 3 (§9.3, Figure 18): Speculation with Rollback | [`case-studies/specdec/specdec.ml`](../case-studies/specdec/specdec.ml) | [`case-studies/specdec/main.ml`](../case-studies/specdec/main.ml) |
 
 Each choreography file contains the case study's `[%%choreff ...]` block,
 as in the figure; the comment at the top of the file says what the figure
@@ -106,6 +107,40 @@ print_file2 /invalid/path: File does not exist
 Pass paths as arguments to try others. The two versions behave the same on
 every path.
 
+**Case Study 3.** Speculative decoding: a device `D` runs a small draft model
+and a server `T` runs a large target model, both greedy n-gram models over a
+tiny corpus. `generate` is a plain decoding loop at `D` that performs
+`Next(D)` for each drafted token. `speculate` handles `Next` at `D` alone in a
+`[@multishot]` handler case: it lets the drafter run ahead and performs
+`Check(D)` at the end of each window of 4 tokens. If `T` rejects a token, the
+handler resumes the continuation at that position a second time, with `T`'s
+token. `decode` handles `Check` by sending the text to `T`, which verifies the
+last window. `T` prints each window it verifies. The driver then compares the
+result with what the target model produces on its own.
+
+```console
+$ dune exec case-studies/specdec/main.exe
+  T: verify sat on                       accept
+  T: verify the cat sat on               reject "cat" at 5, use "mat"
+  T: verify the mat . the                accept
+  T: verify cat sat on the               accept
+  T: verify cat sat on the               reject "cat" at 12, use "mat"
+  T: verify mat . the cat                accept
+  T: verify sat on the cat               reject "cat" at 19, use "mat"
+result:      the cat sat on the mat . the cat sat on the mat . the cat sat on the mat
+target only: the cat sat on the mat . the cat sat on the mat . the cat sat on the mat
+draft only:  the cat sat on the cat sat on the cat sat on the cat sat on the cat sat on
+same text as the target alone; 18 tokens with 7 target-model passes (one per window, instead of one per token)
+(the 7 passes checked 21 positions in all)
+```
+
+The environment variables `WINDOW`, `MAX_LEN` and `PROMPT` change the window
+size, the length of the text in words (default 20) and the prompt (default
+`the cat`), as in `WINDOW=3 PROMPT="a dog" dune exec
+case-studies/specdec/main.exe`. The prompt should use words from the corpus
+in `specdec.ml`. In the projection, `decode_1` (the code at `T`) is a loop that
+answers one `check` per window until `D` selects `done`.
+
 ## Inspecting the projected code
 
 `choreff-epp` prints the OCaml code that the ppx generates from a file: the file
@@ -133,7 +168,7 @@ part in becomes the placeholder `bottom`.
 conventions in detail.
 
 You can also read the projections without building anything: the full
-projections of both case studies are checked in at
+projections of all three case studies are checked in at
 [`tests/case-studies/projections.expected`](../tests/case-studies/projections.expected),
 those of the introductory example at
 [`tests/examples/projections.expected`](../tests/examples/projections.expected),
@@ -147,9 +182,9 @@ ppx-context header.
 
 | Directory | What is checked |
 |---|---|
-| [`tests/case-studies/`](../tests/case-studies) | output of both case studies (on their default inputs and on a few more), and their projections |
+| [`tests/case-studies/`](../tests/case-studies) | output of all three case studies (on their default inputs and on a few more), and their projections |
 | [`tests/examples/`](../tests/examples) | output of the introductory example (on its default orders and one more), and its projections; output of the guide's examples, starter code and solutions, and projections of its basic examples |
-| [`tests/accept/`](../tests/accept) | programs that use features the case studies do not: a `[@multishot]` handler that resumes a continuation twice, an effect involving two processes, handled at both, a function with a proxy process (`[@via]`), constant, `()` and `_` patterns in matches and handler cases, a `merlin.*` attribute such as editors add, library functions called locally with choreographic arguments, type parameters, `[@@@flexible_subtyping]`, and Figure 15. They must be accepted, their projections must compile, and running them must give the expected output |
+| [`tests/accept/`](../tests/accept) | programs that use features the case studies do not, or use only in a larger program: a minimal `[@multishot]` handler that resumes a continuation twice, an effect involving two processes, handled at both, a function with a proxy process (`[@via]`), constant, `()` and `_` patterns in matches and handler cases, a `merlin.*` attribute such as editors add, library functions called locally with choreographic arguments, type parameters, `[@@@flexible_subtyping]`, and Figure 15. They must be accepted, their projections must compile, and running them must give the expected output |
 | [`tests/reject/`](../tests/reject) | programs with one mistake each that the ppx must reject: a missing `select`, communicating a value from the wrong process, a local computation using another process's variable, an undeclared process, an undeclared effect, a handler that leaves out a process, a constant without a location, a function type without its proxy process, `perform` with a `[@procs]` attribute, an effect hidden in a local computation, a local function given another process's value, branches returning functions that involve different processes. The ppx's error messages are compared |
 
 The projection and error snapshots are produced by `choreff-epp` (see
@@ -197,7 +232,7 @@ and the conventions of the generated code.
   the base types after the transformation, when it compiles the projected
   code. A local computation `[%at P e]` may therefore be any OCaml expression.
 - **Effect checking is opt-in.** Effect sets are checked only in blocks that
-  start with `[@@@effects_check]`; both case studies do.
+  start with `[@@@effects_check]`; all three case studies do.
 - **Subtyping.** By default the ppx uses the paper's subtyping, where a
   function type and its supertype involve the same processes. A block that
   starts with `[@@@flexible_subtyping]` (or the ppx flag `-flexible-subtyping`)
@@ -214,8 +249,9 @@ and the conventions of the generated code.
   parameters (`'a result`, Figure 17). These concern only base types, which
   the calculus leaves out (it has only `Bool`).
 - **Multi-shot continuations.** Continuations are one-shot, as in OCaml, unless
-  the handler case is marked `[@multishot]`. Such a case copies the continuation
-  (using the `multicont` library) before each resumption. The ppx does not
+  the handler case is marked `[@multishot]`, as in Case Study 3. Such a case
+  copies the continuation (using the `multicont` library) before each
+  resumption. The ppx does not
   check that a one-shot continuation is called at most once: a second call
   fails at run time.
 - **Not supported:** local recursive `let`, `function | ...`, labelled and

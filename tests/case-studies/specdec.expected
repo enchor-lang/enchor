@@ -1,0 +1,41 @@
+  T: verify sat on                       accept
+  T: verify the cat sat on               reject "cat" at 5, use "mat"
+  T: verify the mat . the                accept
+  T: verify cat sat on the               accept
+  T: verify cat sat on the               reject "cat" at 12, use "mat"
+  T: verify mat . the cat                accept
+  T: verify sat on the cat               reject "cat" at 19, use "mat"
+result:      the cat sat on the mat . the cat sat on the mat . the cat sat on the mat
+target only: the cat sat on the mat . the cat sat on the mat . the cat sat on the mat
+draft only:  the cat sat on the cat sat on the cat sat on the cat sat on the cat sat on
+same text as the target alone; 18 tokens with 7 target-model passes (one per window, instead of one per token)
+(the 7 passes checked 21 positions in all)
+  T: verify sat on                       reject "sat" at 2, use "around"
+  T: verify around the                   accept
+  T: verify cat sat                      reject "cat" at 4, use "garden"
+  T: verify garden .                     accept
+  T: verify the cat                      accept
+  T: verify sat on                       accept
+  T: verify the cat                      reject "cat" at 11, use "mat"
+  T: verify . the                        accept
+  T: verify cat sat                      accept
+  T: verify on the                       accept
+  T: verify cat sat                      reject "cat" at 18, use "mat"
+  T: verify mat .                        accept
+result:      the dog around the garden . the cat sat on the mat . the cat sat on the mat .
+target only: the dog around the garden . the cat sat on the mat . the cat sat on the mat .
+draft only:  the dog sat on the cat sat on the cat sat on the cat sat on the cat sat on
+same text as the target alone; 18 tokens with 12 target-model passes (one per window, instead of one per token)
+(the 12 passes checked 21 positions in all)
+  T: verify sat on the                   reject "on" at 3, use "by"
+  T: verify sat by the                   accept
+  T: verify cat sat on the cat           reject "cat" at 5, use "door"
+  T: verify door . the cat sat           accept
+  T: verify on the cat sat on            reject "cat" at 12, use "mat"
+  T: verify on the mat . the             accept
+  T: verify cat sat on the cat           reject "cat" at 19, use "mat"
+result:      a dog sat by the door . the cat sat on the mat . the cat sat on the mat
+target only: a dog sat by the door . the cat sat on the mat . the cat sat on the mat
+draft only:  a dog sat on the cat sat on the cat sat on the cat sat on the cat sat on
+same text as the target alone; 18 tokens with 7 target-model passes (one per window, instead of one per token)
+(the 7 passes checked 24 positions in all)
