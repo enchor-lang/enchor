@@ -5,6 +5,9 @@
   line 4, column 2 (in f): Error: Function application: argument type mismatch
     expected: @P
     actual:   @Q
+=== duplicate_label.ml
+  line 8, column 2 (in f): Error: Choreff: cannot merge branches: both branches select label "l" from A.
+    Hint: use distinct labels in the two branches
 === error_isolation.ml
   line 5, column 2 (in bad): Error: Function application: argument type mismatch
     expected: @P

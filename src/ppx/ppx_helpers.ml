@@ -62,7 +62,22 @@ let merge ~loc (e1 : expression) (e2 : expression) : expression =
         if proc1 = proc2 then
           let non_wildcard = List.filter (fun c ->
             match c.pc_lhs.ppat_desc with Ppat_any -> false | _ -> true) cases1 in
-          pexp_match ~loc (pexp_apply ~loc (evar ~loc "branch") [(Nolabel, evar ~loc proc1)]) (non_wildcard @ cases2)
+          (* The paper's merge of two offers requires disjoint label sets: a
+             label offered by both branches would always select the first. *)
+          let labels cases = List.filter_map (fun c ->
+            match c.pc_lhs.ppat_desc with
+            | Ppat_constant (Pconst_string (l, _, _)) -> Some l
+            | _ -> None) cases in
+          let labels2 = labels cases2 in
+          (match List.filter (fun l -> List.mem l labels2) (labels non_wildcard) with
+           | l :: _ ->
+             pexp_extension ~loc (Location.error_extensionf ~loc
+               "Choreff: cannot merge branches: both branches select label %S from %s.\nHint: use distinct labels in the two branches"
+               l (match String.index_opt proc1 '_' with   (* proc_P -> P *)
+                  | Some i -> String.sub proc1 (i + 1) (String.length proc1 - i - 1)
+                  | None -> proc1))
+           | [] ->
+          pexp_match ~loc (pexp_apply ~loc (evar ~loc "branch") [(Nolabel, evar ~loc proc1)]) (non_wildcard @ cases2))
         else
           pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches with selection from different processes."))
     ~on_error:(fun () ->
