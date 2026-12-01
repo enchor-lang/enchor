@@ -7,7 +7,7 @@ open Runtime
 open Effect
 open Effect.Deep
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 type _ Effect.t += Tick: (int [@at P]) -> (unit [@at P]) t [@procs P]
 

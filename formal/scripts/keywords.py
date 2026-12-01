@@ -30,7 +30,7 @@ def user(n):
 def definitions():
     """full name -> (file, 0-based line, utf16 col) of the declared identifier"""
     out = {}
-    for path in glob.glob('.lake/build/lib/lean/Choreff/**/*.ilean', recursive=True):
+    for path in glob.glob('.lake/build/lib/lean/EnChor/**/*.ilean', recursive=True):
         d = json.load(open(path))
         for key, info in d['references'].items():
             k = json.loads(key)
@@ -84,7 +84,7 @@ def fill(all_decls):
     seen = {r[1] for r in rows}
     if all_decls:
         for n, site in sorted(defs.items()):
-            if n not in seen and n.startswith('Choreff.') and current_keyword(site):
+            if n not in seen and n.startswith('EnChor.') and current_keyword(site):
                 rows.append([n, n, 'unchanged'])
     out, pending = [], 0
     for r in rows:

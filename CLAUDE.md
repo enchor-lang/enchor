@@ -1,10 +1,10 @@
-This project attempts to implement a choreographic programming language with effect handlers, Choreff. There are two parts to this project:
+This project attempts to implement a choreographic programming language with effect handlers, EnChor. There are two parts to this project:
 
-### "Compiler" for Choreff
+### "Compiler" for EnChor
 
 The compiler is implemented as a PPX rewriter that adds choreographic
 typechecking and endpoint projection (EPP) to OCaml 5. Choreographic code lives
-inside `[%%choreff ... ]` blocks in ordinary `.ml` files; the rewriter replaces
+inside `[%%enchor ... ]` blocks in ordinary `.ml` files; the rewriter replaces
 each block with one set of projected OCaml bindings per participant, which call
 a small runtime library for communication.
 
@@ -18,7 +18,7 @@ Repository layout for this part:
   anything in that directory.
 - `src/ppx/syntax.md` — user-facing surface syntax and how to call the
   projected code.
-- `runtime/` — `choreff_runtime`, the library the projected code depends on:
+- `runtime/` — `enchor_runtime`, the library the projected code depends on:
   `send`/`recv`, `select`/`branch`, the `bottom` placeholder,
   `clone_continuation` (re-exported from `multicont`, for `[@multishot]`
   handlers), `census`/`census_of`/`select_all`/`self` for census parameters,
@@ -33,14 +33,14 @@ Repository layout for this part:
   `case-studies/specdec/` (Case Study 3, Speculation with Rollback: speculative
   decoding with a `[@multishot]` handler) — each split into the choreography
   (`search.ml` / `file.ml` / `specdec.ml`) and a driver (`main.ml`). The code
-  in `specdec.ml`'s `[%%choreff ...]` block is the paper's figure verbatim;
+  in `specdec.ml`'s `[%%enchor ...]` block is the paper's figure verbatim;
   keep the two in sync.
-- `src/bin/choreff_epp.ml` — `choreff-epp`, which runs the ppx on a file and
+- `src/bin/enchor_epp.ml` — `enchor-epp`, which runs the ppx on a file and
   prints the projected code (`-o OUT` to save it) or, with `--errors`, only the
-  diagnostics: `dune exec choreff-epp -- FILE.ml`.
+  diagnostics: `dune exec enchor-epp -- FILE.ml`.
 - `tests/` — snapshot tests run by `dune test` (case-study output and
   projections, programs that must be accepted, programs that must be rejected),
-  produced with `choreff-epp`.
+  produced with `enchor-epp`.
 - `implementation.md` — draft prose (for the paper) on why a PPX, the two-pass
   structure, and the annotation table.
 
@@ -50,16 +50,16 @@ Everything is one dune workspace rooted here:
 dune build
 dune test                                        # review diffs, then `dune promote`
 dune exec case-studies/search/main.exe
-dune exec choreff-epp -- case-studies/search/search.ml   # the projected OCaml
+dune exec enchor-epp -- case-studies/search/search.ml   # the projected OCaml
 ```
 
 Note that the earlier transpiler from a custom `*.cf` source language has been
 deleted; `src/` now contains only `ppx/`, `bin/` and `README.md`. Ignore
 references to it in older commits or documents.
 
-### Formalization of Core Choreff (Ongoing)
+### Formalization of Core EnChor (Ongoing)
 
-The second part involves a Lean formalization of a core language for Choreff.
+The second part involves a Lean formalization of a core language for EnChor.
 The is located in the formal/ directory.
 
 The formalization is written as a Lyx file in lyx/choreo-par.lyx.

@@ -1,5 +1,5 @@
 (** Typechecker for choreographic expressions, and the driver for the whole
-    [[%%choreff ...]] block.
+    [[%%enchor ...]] block.
 
     We work directly on the ppxlib [expression] AST, carrying a small typing
     environment.  {!typecheck_expr} makes one pass over an expression and:
@@ -64,7 +64,7 @@ type tc_env = {
   adtdefs : adt_def list;
   (** Top-level choreographic ADT definitions visible from this scope. *)
   effects_check : bool;
-  (** When [true] (enabled by [[@effects_check]] on the [[%%choreff]] block),
+  (** When [true] (enabled by [[@effects_check]] on the [[%%enchor]] block),
       functions without [[@effects ...]] are treated as effect-free and
       [raised_effects] is validated against the declaration at each [tc_def].
       When [false], all effect annotations and [raised_effects] are ignored. *)
@@ -144,24 +144,24 @@ let rec add_vars_from_pattern env pat ty =
   | Ppat_construct ({ txt = Lident ctor_name; _ }, args), TyADT (adt_name, proc_args) ->
     let adt_def = List.find_opt (fun ad -> ad.adt_name = adt_name) env.adtdefs in
     begin match adt_def with
-    | None -> type_error "Choreff: Unknown ADT: %s" adt_name
+    | None -> type_error "EnChor: Unknown ADT: %s" adt_name
     | Some { adt_ctors; adt_proc_params; _ } ->
       let subst = subst_of_procs (List.combine adt_proc_params proc_args) in
       let ctor_def = List.find_opt (fun cd -> cd.ctor_name = ctor_name) adt_ctors in
       begin match ctor_def with
-      | None -> type_error "Choreff: Unknown constructor %s for ADT %s" ctor_name adt_name
+      | None -> type_error "EnChor: Unknown constructor %s for ADT %s" ctor_name adt_name
       | Some { ctor_args; _ } ->
           let ctor_arg_tys = List.map (subst_procs_in_ty subst) ctor_args in
           (match args, ctor_arg_tys with
             | None, [] -> env
             | Some (_, arg_pat), [arg_ty] -> add_vars_from_pattern env arg_pat arg_ty
             | Some (_, args_pat), args_ty -> add_vars_from_pattern env args_pat (TyTuple args_ty)
-            | _ -> type_error "Choreff: Constructor %s for ADT %s expects %d argument(s)"
+            | _ -> type_error "EnChor: Constructor %s for ADT %s expects %d argument(s)"
                         ctor_name adt_name (List.length ctor_arg_tys))
       end
     end
   | Ppat_constraint (p, _), _ -> add_vars_from_pattern env p ty
-  | _ -> type_error "Choreff: Unsupported binding pattern: %s for type: %s" 
+  | _ -> type_error "EnChor: Unsupported binding pattern: %s for type: %s" 
       (Format.asprintf "%a" Pprintast.pattern pat) (string_of_choreo_ty ty)
 
 (** Result of the typecheck pass. Projections are built separately by the EPP pass. *)
@@ -188,7 +188,7 @@ let union_mentioned res_list =
 (** [make_error_res ~loc env msg] builds a [tc_res] where every process
     projection is an [[%ocaml.error]] node at [loc].  Used to embed
     type errors at the right source location instead of raising an exception
-    that would escape to the enclosing [[%%choreff]] boundary. *)
+    that would escape to the enclosing [[%%enchor]] boundary. *)
 let make_error_res ~loc (env : tc_env) msg : tc_res =
   Hashtbl.replace env.annots loc (TCError msg);
   env.errors := (loc, msg) :: !(env.errors);
@@ -320,7 +320,7 @@ let check_local_expr_free_vars (env : tc_env) (proc : string) (base_expr : expre
         (String.concat ", " (StringSet.elements extra))
     ) violations in
     Some (Printf.sprintf
-      "Choreff: local expression at %s uses variable(s) whose types involve other processes:\n  %s"
+      "EnChor: local expression at %s uses variable(s) whose types involve other processes:\n  %s"
       proc (String.concat "\n  " lines))
 
 (** Handle [[%at P body]]: a value localised to process [P].
@@ -382,7 +382,7 @@ let param_name_of (param : function_param) : string =
     | Ppat_var { txt = x; _ } -> x
     | _ -> type_error "Unsupported parameter pattern in function definition"
     end
-  | _ -> type_error "Only unlabelled value parameters are supported in Choreff"
+  | _ -> type_error "Only unlabelled value parameters are supported in EnChor"
 
 (** Handle [fun params -> body]: lambda abstraction.
 
@@ -451,7 +451,7 @@ let rec tc_apply ~loc (env : tc_env) (f_res : tc_res) (args_res : tc_res list) :
         let extra = StringSet.remove p (mentioned_procs_of_ty arg_res.expr_ty) in
         if not (StringSet.is_empty extra) then
           make_error_res ~loc env
-            (Printf.sprintf "Choreff: argument of a local function at %s has type %s, \
+            (Printf.sprintf "EnChor: argument of a local function at %s has type %s, \
                              which involves process(es) {%s}\n\
                              Hint: a local function can only take values at %s"
                p (string_of_choreo_ty arg_res.expr_ty)
@@ -588,22 +588,22 @@ let tc_ctor_app ~loc (env : tc_env) (ctor_name : string) (proc_args : string lis
     env.adtdefs
   in
   match adt_opt with
-  | None -> err "Choreff: unknown ADT constructor: %s" ctor_name
+  | None -> err "EnChor: unknown ADT constructor: %s" ctor_name
   | Some ad ->
     let cd = List.find (fun c -> c.ctor_name = ctor_name) ad.adt_ctors in
     if List.length ad.adt_proc_params <> List.length proc_args then
-      err "Choreff: constructor %s expects %d process argument(s) but got %d"
+      err "EnChor: constructor %s expects %d process argument(s) but got %d"
         ctor_name (List.length ad.adt_proc_params) (List.length proc_args)
     else
     let unknown = List.filter (fun p -> not (List.mem p env.procs)) proc_args in
     if unknown <> [] then
-      err "Choreff: constructor %s: process(es) not in scope: %s"
+      err "EnChor: constructor %s: process(es) not in scope: %s"
         ctor_name (String.concat ", " unknown)
     else
     let subst = subst_of_procs (List.combine ad.adt_proc_params proc_args) in
     let expected_tys = List.map (subst_procs_in_ty subst) cd.ctor_args in
     if List.length val_args_res <> List.length expected_tys then
-      err "Choreff: constructor %s expects %d value argument(s) but got %d"
+      err "EnChor: constructor %s expects %d value argument(s) but got %d"
         ctor_name (List.length expected_tys) (List.length val_args_res)
     else
     let type_err =
@@ -612,7 +612,7 @@ let tc_ctor_app ~loc (env : tc_env) (ctor_name : string) (proc_args : string lis
     in
     (match type_err with
     | Some (expected, actual_res) ->
-      err "Choreff: constructor %s: argument type mismatch\nexpected: %s\nactual:   %s"
+      err "EnChor: constructor %s: argument type mismatch\nexpected: %s\nactual:   %s"
         ctor_name (string_of_choreo_ty expected) (string_of_choreo_ty actual_res.expr_ty)
     | None ->
       let raised_effects =
@@ -631,13 +631,13 @@ let tc_pattern_match ~loc:_ (env : tc_env) (scrutinee_res : tc_res) (cases : (pa
 
   (* All branches must have the same type. *)
   let branch_ty = match all_results with
-    | [] -> type_error "Choreff: match branches expected"
+    | [] -> type_error "EnChor: match branches expected"
     | first :: rest ->
       List.fold_left (fun acc r ->
         let common_ty = lub env acc r.expr_ty in
         if Option.is_none common_ty then
           type_error
-            "Choreff: match branches have mismatched types\nexpected: %s\nactual: %s"
+            "EnChor: match branches have mismatched types\nexpected: %s\nactual: %s"
             (string_of_choreo_ty first.expr_ty) (string_of_choreo_ty r.expr_ty)
         else Option.get common_ty
       ) first.expr_ty rest
@@ -670,11 +670,11 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (match_res: tc_res) h
            same census variable or as a literal set containing it. *)
         let declared = proc_args_names pa in
         if not (List.for_all (fun p -> List.mem p declared) sorted_first) then
-          type_error "Choreff: handler branch for %s does not cover all processes in the match scrutinee\nscrutinee involves: %s\nhandler declares:   %s\nHint: every process involved in the scrutinee must also be handled here"
+          type_error "EnChor: handler branch for %s does not cover all processes in the match scrutinee\nscrutinee involves: %s\nhandler declares:   %s\nHint: every process involved in the scrutinee must also be handled here"
             eff_name
             (String.concat ", " sorted_first) (string_of_proc_args pa)
         else if cont <> first_cont && cont <> wildcard_cont then
-          type_error "Choreff: handler branches have different continuation name"
+          type_error "EnChor: handler branches have different continuation name"
       ) handle_infos;
       first_cont
   in
@@ -682,13 +682,13 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (match_res: tc_res) h
   List.iter (fun (name, pa, _, _, _, _) ->
     let names = proc_args_names pa in
     if List.length (List.sort_uniq String.compare names) <> List.length names then
-      type_error "Choreff: overlapping process and census arguments in handler branch for %s: (%s)"
+      type_error "EnChor: overlapping process and census arguments in handler branch for %s: (%s)"
         name (string_of_proc_args pa)
   ) handle_infos;
   (* All participants named by the scrutinee must be in scope. *)
   List.iter (fun p ->
     if not (in_scope env p) then
-      type_error "Choreff: process %s not in scope" p
+      type_error "EnChor: process %s not in scope" p
   ) common_proc_args;
   
   (* ── Propagate handler errors ────────────────────────────────── *)
@@ -705,7 +705,7 @@ let tc_handler_match ~loc (env: tc_env) (body_res: tc_res) (match_res: tc_res) h
       | None ->
         let common_ty = lub env res.expr_ty match_res.expr_ty in
         if Option.is_none common_ty then
-          Some (Printf.sprintf "Choreff: effect handler: branch for %s has type %s but expected %s"
+          Some (Printf.sprintf "EnChor: effect handler: branch for %s has type %s but expected %s"
                   eff_name (string_of_choreo_ty res.expr_ty) (string_of_choreo_ty match_res.expr_ty)), common_type
         else (None, Option.get common_ty)
     ) (None, match_res.expr_ty) handle_infos handle_results
@@ -790,7 +790,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     (* [%at Cs e] is allowed: it means every member of the census runs [e]
        locally.  See [census.md]. *)
     if not (in_scope env proc) then
-      err "Choreff: process %s not in scope" proc
+      err "EnChor: process %s not in scope" proc
     else
       tc_at_ext ~loc env proc base_expr
   | None ->
@@ -803,19 +803,19 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     when (match expr.pexp_desc with
           | Pexp_apply ({ pexp_desc = Pexp_ident { txt = Lident "perform"; _ }; _ }, _) -> true
           | _ -> false) ->
-    err "Choreff: write the processes of a performed effect on its constructor, \
+    err "EnChor: write the processes of a performed effect on its constructor, \
          as in perform ((Eff(P, Q)) arg), not in a [@procs] attribute"
-  | attr :: _ -> err "Choreff: attribute [@%s] not allowed on this expression" attr.attr_name.txt
+  | attr :: _ -> err "EnChor: attribute [@%s] not allowed on this expression" attr.attr_name.txt
   | [] ->
 
   (* com (P, Q) — value communication *)
   match deconstruct_com expr with
   | Some (p, q, args) ->
     if is_census env p || is_census env q then
-      err "Choreff: a census may not be an endpoint of com\n\
+      err "EnChor: a census may not be an endpoint of com\n\
            Hint: broadcast and gather over a census are not supported"
-    else if not (List.mem p env.procs) then err "Choreff: process %s not in scope" p
-    else if not (List.mem q env.procs) then err "Choreff: process %s not in scope" q
+    else if not (List.mem p env.procs) then err "EnChor: process %s not in scope" p
+    else if not (List.mem q env.procs) then err "EnChor: process %s not in scope" q
     else
       let c_res = tc_com ~loc env p q in
       if List.is_empty args then c_res
@@ -851,7 +851,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
   (* M.f (P) args — a library function called locally at P: [%at P M.f] args *)
   match deconstruct_local_call expr with
   | Some (p, f, args) ->
-    if not (List.mem p env.procs) then err "Choreff: process %s not in scope" p
+    if not (List.mem p env.procs) then err "EnChor: process %s not in scope" p
     else
       let f_res = tc_at_ext ~loc env p f in
       if List.is_empty args then f_res
@@ -886,10 +886,10 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     let recipient = resolve_participant ~census_vars:env.census_vars q_slot in
     begin match resolve_participant ~census_vars:env.census_vars p_slot with
     | PSCensus _ ->
-      err "Choreff: a census may not be the sender of a select\n\
+      err "EnChor: a census may not be the sender of a select\n\
            Hint: only select (P, Cs) is supported, not select (Cs, P)"
     | PSProc p ->
-      if not (List.mem p env.procs) then err "Choreff: process %s not in scope" p
+      if not (List.mem p env.procs) then err "EnChor: process %s not in scope" p
       else
         let recipients = participant_names recipient in
         (* A literal census set must name concrete processes, not censuses. *)
@@ -898,10 +898,10 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
           | _ -> []
         in
         if bad_set <> [] then
-          err "Choreff: a literal census set may not contain a census variable: %s"
+          err "EnChor: a literal census set may not contain a census variable: %s"
             (String.concat ", " bad_set)
         else match List.find_opt (fun x -> not (in_scope env x)) recipients with
-        | Some x -> err "Choreff: process %s not in scope" x
+        | Some x -> err "EnChor: process %s not in scope" x
         | None -> tc_select ~loc env p recipients lbl (typecheck_expr env rest)
     end
   | _ ->
@@ -915,7 +915,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     let handle_cases   = List.filter_map (function Handle (a,b,c,d,e,f) -> Some (a,b,c,d,e,f) | _ -> None) parsed_cases in
     let pattern_cases  = List.filter_map (function Pattern (p, e) -> Some (p, e) | _ -> None) parsed_cases in
     if List.is_empty pattern_cases then
-      err "Choreff: at least one pattern case is required in a match expression"
+      err "EnChor: at least one pattern case is required in a match expression"
     else
 
     (* ── Pattern match ────────────────────────────────────────────────── *)
@@ -939,11 +939,11 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
       let pa_or_empty = match resolve env slots with Ok pa -> pa | Error _ -> no_census [] in
       match List.assoc_opt eff_name env.effectdefs, resolve env slots with
       | None, _ ->
-        Error (pa_or_empty, Printf.sprintf "Choreff: effect %s not found" eff_name)
+        Error (pa_or_empty, Printf.sprintf "EnChor: effect %s not found" eff_name)
       | _, Error msg -> Error (pa_or_empty, msg)
       | Some ed, Ok pa ->
         if not (arity_matches pa ed.ed_procs ed.ed_census) then
-          Error (pa, Printf.sprintf "Choreff: effect %s expected (%s) but got (%s)"
+          Error (pa, Printf.sprintf "EnChor: effect %s expected (%s) but got (%s)"
                    eff_name (string_of_formals ed.ed_procs ed.ed_census)
                    (string_of_proc_args pa))
         else
@@ -992,19 +992,19 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
   match expr.pexp_desc with
 
   | Pexp_constant _ ->
-    err "Choreff: bare constant — annotate with [@at P]: %s" (Pprintast.string_of_expression expr)
+    err "EnChor: bare constant — annotate with [@at P]: %s" (Pprintast.string_of_expression expr)
 
   | Pexp_construct ({ txt = Lident ctor_name; _ }, Some proc_arg_expr) ->
     (* (Ctor(P)) with no value argument — zero-data ADT constructor. *)
     begin match parse_concrete_proc_tuple proc_arg_expr with
     | Some procs -> tc_ctor_app ~loc env ctor_name procs []
     | None ->
-      err "Choreff: bare constructor — annotate with [@at P] or use (Ctor(P)) syntax: %s"
+      err "EnChor: bare constructor — annotate with [@at P] or use (Ctor(P)) syntax: %s"
         (Pprintast.string_of_expression expr)
     end
 
   | Pexp_construct _ ->
-    err "Choreff: bare constructor (e.g. (), true) — annotate with [@at P]: %s"
+    err "EnChor: bare constructor (e.g. (), true) — annotate with [@at P]: %s"
       (Pprintast.string_of_expression expr)
 
   | Pexp_ident { txt = Lident x; _ } ->
@@ -1016,9 +1016,9 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
       | Pparam_val (Nolabel, None, { ppat_desc = Ppat_constraint (_, ty); _ }) ->
         choreo_ty_of_core_type ty, ty
       | Pparam_val (Nolabel, None, { ppat_desc = Ppat_var _; _ }) ->
-        type_error "Choreff: parameter must carry a type annotation: (x : ty [@at P])"
+        type_error "EnChor: parameter must carry a type annotation: (x : ty [@at P])"
       | _ ->
-        type_error "Choreff: unsupported parameter form"
+        type_error "EnChor: unsupported parameter form"
     ) params) in
     let env' = List.fold_left2 (fun acc param ty ->
       add_var acc (param_name_of param) ty
@@ -1026,7 +1026,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     tc_lambda ~loc env params param_tys param_core_tys (typecheck_expr env' body)
 
   | Pexp_function (_, _, Pfunction_cases _) ->
-    err "Choreff: [function | pat -> ...] is not supported"
+    err "EnChor: [function | pat -> ...] is not supported"
 
   | Pexp_apply (f, args) ->
     let f_res    = typecheck_expr env f in
@@ -1047,7 +1047,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     tc_let ~loc env vb_results (typecheck_expr env' body)
 
   | Pexp_let (Recursive, _, _) ->
-    err "Choreff: recursive let is not supported\nHint: use a top-level let for recursive definitions"
+    err "EnChor: recursive let is not supported\nHint: use a top-level let for recursive definitions"
 
   | Pexp_ifthenelse (cond, tb, fb_opt) ->
     let cond_res = typecheck_expr env cond in
@@ -1066,7 +1066,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
       | _ ->  tc_if ~loc env cond_res tb_res fb_res
       end
     | _ ->
-      err "Choreff: condition of if-then-else must be a local value at some process"
+      err "EnChor: condition of if-then-else must be a local value at some process"
     end
 
   | Pexp_tuple (exprs) ->
@@ -1083,7 +1083,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     if is_error_res e2_res then e2_res else
     tc_sequence ~loc env e1_res e2_res
 
-  | _ -> err "Choreff: unsupported expression form: %s" (Pprintast.string_of_expression expr)
+  | _ -> err "EnChor: unsupported expression form: %s" (Pprintast.string_of_expression expr)
 
 (* ================================================================== *)
 (** {1 Top-level entry point} *)
@@ -1100,7 +1100,7 @@ let rec typecheck_expr (env : tc_env) (expr : expression) : tc_res =
     Zero-parameter definitions return a plain [TyAt] (or [TyTuple]) type, not
     a [TyFun].  Their effects are stored separately in [tc_env.topdefs] and
     raised at invocation time in [tc_toplevel_fun]. *)
-let def_signature ~effects_check (def : choreff_def) : choreo_ty =
+let def_signature ~effects_check (def : enchor_def) : choreo_ty =
   let param_tys = List.map (fun p -> choreo_ty_of_core_type p.param_type) def.def_params in
   let ret_ty    = choreo_ty_of_core_type def.def_ret_type in
   (* [fold_right] processes right-to-left, so the first call is the innermost arrow. *)
@@ -1126,7 +1126,7 @@ let def_signature ~effects_check (def : choreff_def) : choreo_ty =
     [value_binding]s for [def] given [body_projs], a list of
     [(proc_name, projected_body)] pairs in the same order as [def.def_procs].
     Called from {!tc_def} once the EPP pass has supplied [body_projs]. *)
-let bindings_of_def ~loc (def : choreff_def) (body_projs : (string * expression) list) : value_binding list =
+let bindings_of_def ~loc (def : enchor_def) (body_projs : (string * expression) list) : value_binding list =
   let parts = binder_participants ~procs:def.def_procs ~census:def.def_census in
   List.mapi (fun i (proc, body_proj) ->
     let fname = projected_name def.def_name i in
@@ -1156,7 +1156,7 @@ let bindings_of_def ~loc (def : choreff_def) (body_projs : (string * expression)
 
     let attrs = if List.is_empty unhandleable_effects then [] else
       let effs_str = String.concat ", " (List.map string_of_eff_call unhandleable_effects) in
-      [Ppxlib.attribute_of_warning loc (Printf.sprintf "Choreff: Definition %s includes unhandleable effects: %s" def.def_name effs_str)]
+      [Ppxlib.attribute_of_warning loc (Printf.sprintf "EnChor: Definition %s includes unhandleable effects: %s" def.def_name effs_str)]
     in
 
     let vb = value_binding ~loc
@@ -1171,8 +1171,8 @@ let bindings_of_def ~loc (def : choreff_def) (body_projs : (string * expression)
     process, each with the correct function signature but an [[%ocaml.error]]
     node as the body.  Used when [typecheck_expr] raises structurally (e.g.
     bad parameter annotations) so the error appears on the function header
-    rather than on the entire [[%%choreff]] block. *)
-let error_bindings_of_def ?(error_loc = None) ~loc (def : choreff_def) (msg : string) : value_binding list =
+    rather than on the entire [[%%enchor]] block. *)
+let error_bindings_of_def ?(error_loc = None) ~loc (def : enchor_def) (msg : string) : value_binding list =
   let eloc = Option.value ~default:loc error_loc in
   let parts = binder_participants ~procs:def.def_procs ~census:def.def_census in
   List.mapi (fun i proc ->
@@ -1203,7 +1203,7 @@ let tc_def
     (topdefs    : (string * topdef_sig) list)
     (effectdefs : (string * effect_sig) list)
     (adtdefs    : adt_def list)
-    (def : choreff_def)
+    (def : enchor_def)
     : value_binding list =
   let loc = def.def_loc in
   try
@@ -1216,12 +1216,12 @@ let tc_def
       let mentioned = mentioned_procs_of_ty ty in
       let census = StringSet.filter (fun p -> List.mem p def.def_census) mentioned in
       if not (StringSet.is_empty census) then
-        type_error "Choreff: Definition %s: %s mentions census parameter(s): %s\n\
+        type_error "EnChor: Definition %s: %s mentions census parameter(s): %s\n\
                     Hint: a census may not appear in a parameter or return type"
           def.def_name what (String.concat ", " (StringSet.to_list census));
       let undeclared = StringSet.filter (fun p -> not (List.mem p def.def_procs)) mentioned in
       if not (StringSet.is_empty undeclared) then
-        type_error "Choreff: Definition %s: %s mentions undeclared processes: %s"
+        type_error "EnChor: Definition %s: %s mentions undeclared processes: %s"
           def.def_name what (String.concat ", " (StringSet.to_list undeclared))
     in
     List.iter (fun { param_type; _ } ->
@@ -1232,23 +1232,23 @@ let tc_def
        must be declared processes; census arguments, declared censuses. *)
     List.iter (fun ({ eff_name; eff_proc_args = pa } : eff_call) ->
       if proc_args_arity pa = 0 then
-        type_error "Choreff: Effect %s has no process arguments" eff_name;
+        type_error "EnChor: Effect %s has no process arguments" eff_name;
       let names = proc_args_names pa in
       if List.length (List.sort_uniq String.compare names) <> List.length names then
-        type_error "Choreff: Effect %s has overlapping process and census arguments: (%s)"
+        type_error "EnChor: Effect %s has overlapping process and census arguments: (%s)"
           eff_name (string_of_proc_args pa);
       let concrete =
         pa.pa_procs @ List.concat_map (function CSet ps -> ps | CVar _ -> []) pa.pa_census in
       let undeclared = List.filter (fun p -> not (List.mem p def.def_procs)) concrete in
       if undeclared <> [] then
-        type_error "Choreff: Effect %s has undeclared process argument(s): %s"
+        type_error "EnChor: Effect %s has undeclared process argument(s): %s"
           eff_name (String.concat ", " undeclared);
       let undeclared_census =
         List.filter_map (function
           | CVar x when not (List.mem x def.def_census) -> Some x
           | _ -> None) pa.pa_census in
       if undeclared_census <> [] then
-        type_error "Choreff: Effect %s has undeclared census argument(s): %s"
+        type_error "EnChor: Effect %s has undeclared census argument(s): %s"
           eff_name (String.concat ", " undeclared_census)
     ) def.def_effects;
 
@@ -1276,7 +1276,7 @@ let tc_def
     let expected_ty = choreo_ty_of_core_type def.def_ret_type in
     if not (subtype env res.expr_ty expected_ty) then
       type_error
-        "Choreff: Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
+        "EnChor: Definition %s: body type does not match declared return type\nexpected: %s\nactual:   %s"
           def.def_name (string_of_choreo_ty expected_ty) (string_of_choreo_ty res.expr_ty)
     else if effects_check then begin
       (* Verify that every raised effect was declared. *)
@@ -1292,7 +1292,7 @@ let tc_def
         let body_epp = Choreo_epp.epp_expr epp_env def.def_body in
         bindings_of_def ~loc def body_epp.Choreo_epp.epp_projections
       else
-        type_error "Choreff: Definition %s raises undeclared effects: [%s]\ndeclared: [%s]"
+        type_error "EnChor: Definition %s raises undeclared effects: [%s]\ndeclared: [%s]"
           def.def_name
           (String.concat ", " (List.map string_of_eff_call undeclared))
           (String.concat ", " (List.map string_of_eff_call def.def_effects))
@@ -1306,26 +1306,26 @@ let tc_def
   | Type_error msg -> error_bindings_of_def ~loc def msg
 
 
-let tc_effect_def (effdef : choreff_effect_def): type_extension =
+let tc_effect_def (effdef : enchor_effect_def): type_extension =
   let loc = effdef.effect_loc in
   let all_params = effdef.effect_procs @ effdef.effect_census in
   if List.is_empty effdef.effect_procs then
-    type_error "Choreff: Effect %s has no process parameters" effdef.effect_name;
+    type_error "EnChor: Effect %s has no process parameters" effdef.effect_name;
   if List.length (List.sort_uniq compare all_params) <> List.length all_params then
-    type_error "Choreff: Effect %s has duplicate process or census parameters" effdef.effect_name;
+    type_error "EnChor: Effect %s has duplicate process or census parameters" effdef.effect_name;
 
   (* As for definitions, a census may not appear in a signature type. *)
   let check_sig_ty what ty =
     let mentioned = mentioned_procs_of_ty (choreo_ty_of_core_type ty) in
     let census = StringSet.filter (fun p -> List.mem p effdef.effect_census) mentioned in
     if not (StringSet.is_empty census) then
-      type_error "Choreff: Effect %s: %s mentions census parameter(s): %s\n\
+      type_error "EnChor: Effect %s: %s mentions census parameter(s): %s\n\
                   Hint: a census may not appear in an argument or result type"
         effdef.effect_name what (String.concat ", " (StringSet.to_list census));
     let undeclared =
       StringSet.filter (fun p -> not (List.mem p effdef.effect_procs)) mentioned in
     if not (StringSet.is_empty undeclared) then
-      type_error "Choreff: Effect %s: %s mentions undeclared processes: %s"
+      type_error "EnChor: Effect %s: %s mentions undeclared processes: %s"
         effdef.effect_name what (String.concat ", " (StringSet.to_list undeclared))
   in
   List.iter (check_sig_ty "parameter type") effdef.effect_arg_types;
@@ -1356,13 +1356,13 @@ let tc_effect_def (effdef : choreff_effect_def): type_extension =
       ~private_:Public
 
 (** [typecheck_module ~loc items] type-checks and projects an entire
-    [[%%choreff ...]] block.
+    [[%%enchor ...]] block.
 
     Definitions are added to [topdefs] incrementally (left-to-right) so
     each group can see all previously defined groups, matching OCaml's
     own scoping semantics.  Errors in one definition do not abort
     typechecking of the rest. *)
-let typecheck_module ~loc ~effects_check ~flexible_subtyping (items : choreff_item list) : structure_item list =
+let typecheck_module ~loc ~effects_check ~flexible_subtyping (items : enchor_item list) : structure_item list =
   (* Build a topdefs entry for [def].
      - [sig_ty]: full choreographic signature (TyFun chain for defs with params,
        plain type for zero-parameter defs).
@@ -1380,7 +1380,7 @@ let typecheck_module ~loc ~effects_check ~flexible_subtyping (items : choreff_it
   in
   let items', _, _, _ = List.fold_left (fun (acc, topdefs, effectdefs, adtdefs) item ->
     match item with
-    | ChoreffDefs (flag, defs) ->
+    | EnChorDefs (flag, defs) ->
       let topdefs' = List.map def_to_topdef defs @ topdefs in
       let all_bindings = begin match flag with
       | Nonrecursive -> List.concat_map (tc_def ~effects_check ~flexible_subtyping topdefs  effectdefs adtdefs) defs
@@ -1388,7 +1388,7 @@ let typecheck_module ~loc ~effects_check ~flexible_subtyping (items : choreff_it
       end in
       acc @ [ pstr_value ~loc flag all_bindings ], topdefs', effectdefs, adtdefs
 
-    | ChoreffEffectDefs defs ->
+    | EnChorEffectDefs defs ->
       let effdefs = List.map (fun effdef ->
         pstr_typext ~loc (tc_effect_def effdef)
       ) defs in
@@ -1403,13 +1403,13 @@ let typecheck_module ~loc ~effects_check ~flexible_subtyping (items : choreff_it
       in
       acc @ effdefs, topdefs, effectdefs', adtdefs
 
-    | ChoreffADTDefs (rec_flag, raw_adt_defs) ->
+    | EnChorADTDefs (rec_flag, raw_adt_defs) ->
       (* Convert raw (core_type) definitions to typed (choreo_ty) ones. *)
-      let new_adtdefs = List.map (fun (ad : choreff_adt_def) ->
+      let new_adtdefs = List.map (fun (ad : enchor_adt_def) ->
         { 
           adt_name = ad.adt_name;
           adt_proc_params = ad.adt_proc_params;
-          adt_ctors = List.map (fun (cd : choreff_ctor_def) -> { 
+          adt_ctors = List.map (fun (cd : enchor_ctor_def) -> { 
             ctor_name = cd.ctor_name;
             ctor_args = List.map choreo_ty_of_core_type cd.ctor_arg_types 
           }) ad.adt_ctors 
@@ -1420,17 +1420,17 @@ let typecheck_module ~loc ~effects_check ~flexible_subtyping (items : choreff_it
       let projected_types = project_adt_def ~loc rec_flag raw_adt_defs in
       acc @ [projected_types], topdefs, effectdefs, adtdefs'
 
-    | ChoreffPassthrough item ->
+    | EnChorPassthrough item ->
       (* Not a choreographic definition: emit it unchanged, preceded by a
          floating warning located on the item itself (not on the enclosing
          block) so the message points at the offending line. *)
       let msg = match item.pstr_desc with
         | Pstr_value _ ->
-          "Choreff: not a choreographic definition — no process-parameter \
+          "EnChor: not a choreographic definition — no process-parameter \
            list, e.g. `let f (A, B) ... =`.  Emitted unchanged, without \
            typechecking or projection."
         | _ ->
-          "Choreff: not a choreographic definition; emitted unchanged, \
+          "EnChor: not a choreographic definition; emitted unchanged, \
            without typechecking or projection."
       in
       let warning_attr = Ppxlib.attribute_of_warning item.pstr_loc msg in

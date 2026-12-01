@@ -1,4 +1,4 @@
-import Choreff
+import EnChor
 -- Which well-formedness hypotheses (`WFEffSigs` / `WFProcDefs`, Choreo or Network) does each
 -- declaration really need?  `lake env lean scripts/NeededWF.lean` (from formal/).
 --
@@ -10,8 +10,8 @@ import Choreff
 open Lean Meta Elab Command
 
 def wfHeads : List Name :=
-  [``Choreff.Choreo.WFEffSigs, ``Choreff.Choreo.WFProcDefs,
-   ``Choreff.Network.WFEffSigs, ``Choreff.Network.WFProcDefs]
+  [``EnChor.Choreo.WFEffSigs, ``EnChor.Choreo.WFProcDefs,
+   ``EnChor.Network.WFEffSigs, ``EnChor.Network.WFProcDefs]
 
 /-- Positions (in the full binder telescope) of WF arguments of a declaration's type. -/
 def wfPositions (ty : Expr) : MetaM (Array Nat) :=
@@ -48,7 +48,7 @@ elab "#neededWF" : command => do
   let env ← getEnv
   let decls := env.constants.toList.filter fun (n, ci) =>
     (match env.getModuleIdxFor? n with
-     | some i => (env.header.moduleNames[i.toNat]!).getRoot == `Choreff
+     | some i => (env.header.moduleNames[i.toNat]!).getRoot == `EnChor
      | none => false) &&
     (ci.value? (allowOpaque := true)).isSome && !(ci matches .ctorInfo _)
   -- candidate WF positions per declaration

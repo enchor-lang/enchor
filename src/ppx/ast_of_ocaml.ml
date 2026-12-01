@@ -1,6 +1,6 @@
 (** Helpers for deconstructing choreographic syntax within the ppxlib AST.
 
-    The surface syntax for [let%choreff] uses two annotation mechanisms:
+    The surface syntax for [let%enchor] uses two annotation mechanisms:
 
     {ul
       {li [[@at P]] attributes on types:  [n : int [@at A]]}
@@ -17,10 +17,10 @@
                                          locally at P, i.e. [[%at P M.f] args]}
     }
 
-    A full [let%choreff] binding looks like:
+    A full [let%enchor] binding looks like:
 
     {[
-      let%choreff f (A, B) (n : int [@at A]) (i : int [@at A]) : unit [@at A] =
+      let%enchor f (A, B) (n : int [@at A]) (i : int [@at A]) : unit [@at A] =
         body
     ]}
 
@@ -109,7 +109,7 @@ let resolve_proc_slots ~(census_vars : string list) (slots : proc_slot list)
       | SName _ -> []) slots in
   if bracketed_census <> [] then
     Error (Printf.sprintf
-      "Choreff: %s is a census variable, not a process\n\
+      "EnChor: %s is a census variable, not a process\n\
        Hint: at a use site a census variable is written bare, as in (C, %s);\n\
        brackets are for a literal set of concrete processes, as in (C, [B; D])"
       (String.concat ", " bracketed_census) (List.hd bracketed_census))
@@ -128,7 +128,7 @@ let resolve_proc_slots ~(census_vars : string list) (slots : proc_slot list)
       (match List.find_map (function Error p -> Some p | Ok _ -> None) census with
        | Some p ->
          Error (Printf.sprintf
-           "Choreff: process argument %s appears after a census argument\n\
+           "EnChor: process argument %s appears after a census argument\n\
              Hint: write concrete processes first, then censuses, as in (A, B, [Cs])" p)
        | None ->
          Ok { pa_procs = List.rev acc;
@@ -145,13 +145,13 @@ let split_proc_params (slots : proc_slot list) : (string list * string list, str
     | SName x :: rest ->
       if census <> [] then
         Error (Printf.sprintf
-          "Choreff: process parameter %s appears after a census parameter\n\
+          "EnChor: process parameter %s appears after a census parameter\n\
            Hint: write concrete processes first, then censuses, as in (A, B, [Cs])" x)
       else go (x :: procs) census rest
     | SSet [x] :: rest -> go procs (x :: census) rest
     | SSet ps :: _ ->
       Error (Printf.sprintf
-        "Choreff: [%s] is not a census parameter\n\
+        "EnChor: [%s] is not a census parameter\n\
          Hint: a census parameter is declared as a one-element list, e.g. [Cs]"
         (String.concat "; " ps))
   in
@@ -521,7 +521,7 @@ let deconstruct_ctor_app (expr : expression) : (string * string list * expressio
 
 (** Name given to a continuation written [_]. The handler body cannot refer
     to it. *)
-let wildcard_cont = "_choreff_cont"
+let wildcard_cont = "_enchor_cont"
 
 (** The continuation name shared by a handler's effect cases: the first one
     that is not [_], or [wildcard_cont] if all are. A case that writes [_] does
@@ -561,20 +561,20 @@ let deconstruct_match_with (expr: expression) =
     
 
 (* ------------------------------------------------------------------ *)
-(** {1 Top-level Choreff deconstruction} *)
+(** {1 Top-level EnChor deconstruction} *)
 
-type choreff_param = {
+type enchor_param = {
   param_pat  : pattern;
   param_type : core_type;       (** OCaml type, possibly carrying [[@at P]] *)
 }
 
-type choreff_def = {
+type enchor_def = {
   def_name     : string;
   def_procs    : string list;         (** Concrete process parameters, e.g. [["A"; "B"]] *)
   def_census   : string list;
   (** Census parameters, declared as [[Cs]] in the parameter list and always
       written after the concrete ones.  See [census.md]. *)
-  def_params   : choreff_param list;
+  def_params   : enchor_param list;
   def_ret_type : core_type;
   def_ret_proc : string option;
   def_body     : expression;
@@ -584,7 +584,7 @@ type choreff_def = {
       or [[]] when the attribute is absent. *)
 }
 
-type choreff_effect_def = {
+type enchor_effect_def = {
   effect_name : string;
   effect_procs : string list;      (** Concrete process parameters. *)
   effect_census : string list;     (** Census parameters, from [[@procs (C, [Cs])]]. *)
@@ -594,7 +594,7 @@ type choreff_effect_def = {
 }
 
 (** A single constructor in a choreographic ADT definition, as parsed from source. *)
-type choreff_ctor_def = {
+type enchor_ctor_def = {
   ctor_name      : string;
   ctor_arg_types : core_type list;
   (** Raw OCaml argument types, possibly carrying [[@at P]] or [[@procs (P,...)]]
@@ -602,13 +602,13 @@ type choreff_ctor_def = {
 }
 
 (** A choreographic ADT definition, as parsed from source. *)
-type choreff_adt_def = {
+type enchor_adt_def = {
   adt_name        : string;
   adt_type_params : (core_type * (variance * injectivity)) list;
   (** OCaml type parameters (['a] in [type [\@procs (A, B)] 'a result]),
       kept as they are on every projected declaration. *)
   adt_proc_params : string list;
-  adt_ctors       : choreff_ctor_def list;
+  adt_ctors       : enchor_ctor_def list;
   adt_loc         : location;
 }
 
@@ -664,7 +664,7 @@ let extract_procs_from_param (param : function_param) : proc_slot list option =
     list, as in [let f (A, B) ... = ...].
 
     This is the discriminator between an ordinary OCaml binding that merely
-    shares the [[%%choreff ...]] block — which should be passed through — and a
+    shares the [[%%enchor ...]] block — which should be passed through — and a
     choreographic definition that is malformed in some other way — whose
     {!Parse_error} is a real error and must be reported.  It deliberately looks
     only at the process-parameter list, so a definition that has one still gets
@@ -676,53 +676,53 @@ let vb_looks_choreographic (vb : value_binding) : bool =
     Option.is_some (extract_procs_from_param first_param)
   | _ -> false
 
-(** [param_to_choreff_param p] converts a single value [function_param] to a
-    {!choreff_param}.  Raises {!Parse_error} for unsupported patterns. *)
-let param_to_choreff_param (param : function_param) : choreff_param =
+(** [param_to_enchor_param p] converts a single value [function_param] to a
+    {!enchor_param}.  Raises {!Parse_error} for unsupported patterns. *)
+let param_to_enchor_param (param : function_param) : enchor_param =
   parse (p_param()) param.pparam_loc param
-    ~on_error:(fun () -> raise (Parse_error "Choreff: unsupported parameter pattern (only unlabelled value parameters are supported)"))
+    ~on_error:(fun () -> raise (Parse_error "EnChor: unsupported parameter pattern (only unlabelled value parameters are supported)"))
     (fun pat ->
       parse (ppat_constraint __ __) pat.ppat_loc pat
-        ~on_error:(fun () -> raise (Parse_error "Choreff: unsupported parameter pattern (only constrained variable patterns are supported)")))
+        ~on_error:(fun () -> raise (Parse_error "EnChor: unsupported parameter pattern (only constrained variable patterns are supported)")))
         (fun pat ty -> { param_pat = pat; param_type = ty })
 
-(* [vb_to_choreff_def loc vb] converts a single [value_binding] to a
-   [choreff_def].  [loc] is the enclosing structure item location. *)
-let vb_to_choreff_def (loc : location) (vb : value_binding) : choreff_def =
+(* [vb_to_enchor_def loc vb] converts a single [value_binding] to a
+   [enchor_def].  [loc] is the enclosing structure item location. *)
+let vb_to_enchor_def (loc : location) (vb : value_binding) : enchor_def =
   let def_name =
     parse (ppat_var __) vb.pvb_pat.ppat_loc vb.pvb_pat
-      ~on_error:(fun () -> raise (Parse_error "Choreff: expected a plain function name"))
+      ~on_error:(fun () -> raise (Parse_error "EnChor: expected a plain function name"))
       (fun name -> name)
   in
   (* In OCaml 5.x, [fun p1 p2 ... -> body] is [Pexp_function ([p1;p2;...], constr, Pfunction_body body)] *)
   let (params, def_ret_type, def_ret_proc, def_body) =
     parse (pexp_function __ __ (pfunction_body __)) vb.pvb_expr.pexp_loc vb.pvb_expr
-      ~on_error:(fun () -> raise (Parse_error "Choreff: expected a function body expression"))
+      ~on_error:(fun () -> raise (Parse_error "EnChor: expected a function body expression"))
       (fun params constr body -> 
         match constr with
         | Some (Pconstraint ret_ty) ->
           (params, ret_ty, get_at_attribute ret_ty.ptyp_attributes, body)
         | _ ->
-          raise (Parse_error "Choreff: missing return type annotation"))
+          raise (Parse_error "EnChor: missing return type annotation"))
   in
   (* First parameter must be the process-list tuple (A, B) *)
   let (proc_param, rest_params) = match params with
-    | [] -> raise (Parse_error "Choreff: missing process-list parameter, e.g. (A, B)")
+    | [] -> raise (Parse_error "EnChor: missing process-list parameter, e.g. (A, B)")
     | first :: rest -> (first, rest)
   in
   let proc_slots = match extract_procs_from_param proc_param with
     | Some ps -> ps
-    | None -> raise (Parse_error "Choreff: first parameter must be a process-name tuple, e.g. (A, B)")
+    | None -> raise (Parse_error "EnChor: first parameter must be a process-name tuple, e.g. (A, B)")
   in
   let (def_procs, def_census) = match split_proc_params proc_slots with
     | Ok r -> r
     | Error msg -> raise (Parse_error msg)
   in
   if def_procs = [] then
-    parse_error "Choreff: definition %s has only census parameters\n\
+    parse_error "EnChor: definition %s has only census parameters\n\
                  Hint: a definition needs at least one concrete process" def_name;
 
-  let def_params = List.map param_to_choreff_param rest_params in
+  let def_params = List.map param_to_enchor_param rest_params in
   (* The census parameters are what decide whether a bare name inside
      [[@effects ...]] denotes a process or a census. *)
   let def_effects = get_effects_attribute ~census_vars:def_census vb.pvb_attributes in
@@ -731,39 +731,39 @@ let vb_to_choreff_def (loc : location) (vb : value_binding) : choreff_def =
 
 
 (* ------------------------------------------------------------------ *)
-(** {1 Module-level [%%choreff] deconstruction} *)
+(** {1 Module-level [%%enchor] deconstruction} *)
 
-(** An item inside a [[%%choreff ...]] block: either a choreographic
+(** An item inside a [[%%enchor ...]] block: either a choreographic
     let-group or a non-choreographic item that is passed through verbatim. *)
-type choreff_item =
-  | ChoreffDefs of rec_flag * choreff_def list
+type enchor_item =
+  | EnChorDefs of rec_flag * enchor_def list
     (** A [let (rec)? f ... (and g ...)*] group, fully deconstructed. *)
-  | ChoreffEffectDefs of choreff_effect_def list
+  | EnChorEffectDefs of enchor_effect_def list
     (** A [type _ Effect.t += Eff : (arg_ty [@at P]) -> (ret_ty [@at P]) t [@@procs P]] effect definition. *)
-  | ChoreffADTDefs of rec_flag * choreff_adt_def list
+  | EnChorADTDefs of rec_flag * enchor_adt_def list
     (** A [type[\@procs (P,...)] name = Ctor1 of ... | Ctor2] ADT definition. *)
-  | ChoreffPassthrough of structure_item
+  | EnChorPassthrough of structure_item
     (** Anything else — type definitions, open statements, etc. — emitted
         verbatim into the output. *)
 
-(** [deconstruct_choreff_module items] classifies each structure item in the
-    [[%%choreff ...]] payload as either a {!ChoreffDefs} group or a
-    {!ChoreffPassthrough}.  Raises {!Parse_error} on malformed let-bindings. *)
-let deconstruct_choreff_module (items : structure_item list) : choreff_item list =
+(** [deconstruct_enchor_module items] classifies each structure item in the
+    [[%%enchor ...]] payload as either a {!EnChorDefs} group or a
+    {!EnChorPassthrough}.  Raises {!Parse_error} on malformed let-bindings. *)
+let deconstruct_enchor_module (items : structure_item list) : enchor_item list =
   List.map (fun item ->
     (* Let bindings *)
     parse (pstr_value __ __) item.pstr_loc item
       (fun flag bindings ->
         if bindings = [] then
-          raise (Parse_error "Choreff: empty value binding group")
+          raise (Parse_error "EnChor: empty value binding group")
         else if not (List.exists vb_looks_choreographic bindings) then
           (* An ordinary OCaml binding sharing the block — pass it through
              rather than failing the whole block.  A group in which *some*
              binding carries a process list is treated as choreographic, so
              that errors in its siblings are still reported. *)
-          ChoreffPassthrough item
+          EnChorPassthrough item
         else
-          ChoreffDefs (flag, List.map (vb_to_choreff_def item.pstr_loc) bindings))
+          EnChorDefs (flag, List.map (vb_to_enchor_def item.pstr_loc) bindings))
       ~on_error:(fun () ->
 
         (* Effect definitions *)
@@ -777,20 +777,20 @@ let deconstruct_choreff_module (items : structure_item list) : choreff_item list
                 (fun attrs effect_name effect_arg_types effect_ret_type -> 
                   let slots = match get_procs_attribute attrs with
                     | Some ps -> ps
-                    | None -> parse_error "Choreff: effect definition %s missing process parameters\nHint: annotate with [@@procs (P1, P2, ...)]" cstr.pext_name.txt
+                    | None -> parse_error "EnChor: effect definition %s missing process parameters\nHint: annotate with [@@procs (P1, P2, ...)]" cstr.pext_name.txt
                   in
                   let (effect_procs, effect_census) = match split_proc_params slots with
                     | Ok r -> r
                     | Error msg -> parse_error "%s" msg
                   in
                   if effect_procs = [] then
-                    parse_error "Choreff: effect definition %s has only census parameters\n\
+                    parse_error "EnChor: effect definition %s has only census parameters\n\
                                  Hint: an effect needs at least one concrete process" effect_name;
                   { effect_name; effect_procs; effect_census; effect_arg_types; effect_ret_type;
                     effect_loc = cstr.pext_loc; })
-                ~on_error:(fun () -> raise (Parse_error "Choreff: malformed effect constructor definition"))
+                ~on_error:(fun () -> raise (Parse_error "EnChor: malformed effect constructor definition"))
             ) cstrs in
-            ChoreffEffectDefs effdefs)
+            EnChorEffectDefs effdefs)
           ~on_error:(fun () ->
 
         (* ADT type definitions: type[@procs (P,Q)] name = Ctor1 of ... | Ctor2 *)
@@ -798,7 +798,7 @@ let deconstruct_choreff_module (items : structure_item list) : choreff_item list
           (fun rec_flag type_decls ->
             let adt_defs = List.filter_map (fun (td : type_declaration) ->
               if procs_attribute_has_census td.ptype_attributes then
-                parse_error "Choreff: choreographic ADT %s: censuses are not supported in ADTs"
+                parse_error "EnChor: choreographic ADT %s: censuses are not supported in ADTs"
                   td.ptype_name.txt;
               match get_concrete_procs_attribute td.ptype_attributes with
               | None -> None
@@ -809,7 +809,7 @@ let deconstruct_choreff_module (items : structure_item list) : choreff_item list
                     let ctor_arg_types = match cd.pcd_args with
                       | Pcstr_tuple tys -> tys
                       | Pcstr_record _ ->
-                        parse_error "Choreff: record constructors not supported in choreographic ADTs"
+                        parse_error "EnChor: record constructors not supported in choreographic ADTs"
                     in
                     { ctor_name = cd.pcd_name.txt; ctor_arg_types }
                   ) cstrs in
@@ -817,13 +817,13 @@ let deconstruct_choreff_module (items : structure_item list) : choreff_item list
                          adt_proc_params = proc_params;
                          adt_ctors; adt_loc = td.ptype_loc }
                 | _ ->
-                  parse_error "Choreff: [@procs] is only valid on variant type definitions"
+                  parse_error "EnChor: [@procs] is only valid on variant type definitions"
             ) type_decls in
             if adt_defs <> [] then
-              ChoreffADTDefs (rec_flag, adt_defs)
+              EnChorADTDefs (rec_flag, adt_defs)
             else
-              ChoreffPassthrough item)
+              EnChorPassthrough item)
           ~on_error:(fun () ->
             (* Passthrough *)
-            ChoreffPassthrough item)))
+            EnChorPassthrough item)))
   ) items

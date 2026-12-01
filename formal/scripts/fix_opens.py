@@ -7,7 +7,7 @@ import re, subprocess
 
 def build():
     r = subprocess.run(['lake', 'build'], capture_output=True, text=True)
-    return [l for l in (r.stdout + r.stderr).split('\n') if l.startswith('error: Choreff/')]
+    return [l for l in (r.stdout + r.stderr).split('\n') if l.startswith('error: EnChor/')]
 
 def open_span(lines, i):
     """the (start, end) line indices of the `open` command containing line i"""

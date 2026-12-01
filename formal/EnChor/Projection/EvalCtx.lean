@@ -1,0 +1,443 @@
+import EnChor.Projection.Bot
+import EnChor.Projection.Determinism
+import EnChor.Projection.Shift
+
+/-!
+# Projecting evaluation contexts
+
+A Choreo frame projects to a network frame (`proj_frame`).
+-/
+
+namespace EnChor
+open Choreo (pnTy pnCExp pnCHandler pnVal AnsCtx Frame EvalCtx TypedC PCtx Steppable)
+open Network  (ProcRed Action Exp)
+
+-- Project every type in a term context by p.
+def projCtx (Γ : List Choreo.Ty) (p : PName) : Network.TyCtx :=
+  Γ.map (fun t => projTy t p)
+
+-- ─── Helper: pnEffSet membership ──────────────────────────────────────────────
+
+lemma mem_pnEffSet_iff {p : PName} {ē : EffSet} :
+    p ∈ Choreo.pnEffSet ē ↔ ∃ e ∈ ē, p ∈ e.params := by
+  simp [Choreo.pnEffSet, Choreo.pnEff]
+
+private lemma mem_pnEffSet_iff_network {p : PName} {ē : EffSet} :
+    p ∈ Network.pnEffSet ē ↔ ∃ e ∈ ē, p ∈ e.params := by
+  simp [Network.pnEffSet, Network.pnEff]
+
+-- ─── Projection never invents participants ──────────────────────────────────
+--
+-- Every process name occurring in a projected network term already occurs in
+-- the source choreography. Projecting only ever *erases* participants (a
+-- non-participant's projection is `⊥`; `projEffect` drops `p`'s own slot from
+-- an effect's parameter list; `call_in` erases `p`'s index from the argument
+-- list), so `pn` shrinks along projection.
+--
+-- Used to bound the process names of the degenerate
+-- frame an answering context projects to by those of the context itself.
+
+-- `projEffect` erases the slot at `p`'s first index, keeping every other param.
+
+-- Merging two projections of the same choreography introduces no new names.
+
+lemma proj_ansCtx_out
+    (𝔽 : List Choreo.CEffSig) (𝔻 : List Choreo.CProcDef)
+    (Γ : List Choreo.Ty) (r : PName)
+    (𝒜 : Choreo.AnsCtx)
+    (hpn    : r ∉ 𝒜.pn Γ)
+    (hProj: ProjCExp 𝔽 𝔻 r Γ (𝒜.fill M) PM) :
+    ProjCExp 𝔽 𝔻 r (𝒜.binders ++ Γ) M (Network.shiftExp 0 𝒜.binderCount PM) := by
+  cases 𝒜 with
+  | letA t M' =>
+    simp [AnsCtx.fill] at hProj
+    simp [AnsCtx.pn] at hpn
+    simp [AnsCtx.binders, AnsCtx.binderCount]
+    cases hProj with
+    | letIn_in => rw [←not_or] at hpn; contradiction
+    | letIn_obs _ _ _ _ _ _ h2 => exact h2
+  | selA p q l =>
+    simp [AnsCtx.fill] at hProj
+    simp [AnsCtx.pn] at hpn
+    simp [AnsCtx.binders, AnsCtx.binderCount, Network.shiftExp_zero]
+    cases hProj with
+    | select_sender => absurd hpn.1; rfl
+    | select_receiver => absurd hpn.2; rfl
+    | select_obs _ _ _ _ _ _ _ _ hPM => exact hPM
+
+-- ─── Projection of frames ───────────────────────────────────────────────────
+
+-- ─── Helper: participant-Nodup of effect sets ────────────────────────────────
+--
+-- `projEffect` erases only the *first* occurrence of `p` from `eff.params`
+-- (via `findIdx?`): if `p` occurred twice, the projected effect would still
+-- mention `p`, breaking the "p is excluded from its own projection" property
+-- relied on throughout `proj_type_preservation`. Every effect actually
+-- introduced by `raise`/`handle` has `Nodup` params by construction (both
+-- rules require it directly), but nothing in `Choreo.Ty`'s structure prevents
+-- an effect set *merely embedded* inside an arbitrary type (e.g. one pulled
+-- opaquely from a term context Γ) from violating it, so this is threaded as
+-- an explicit hypothesis rather than derived from `WFEffSigs`/`WFProcDefs`.
+-- private def EffSetNodup (ē : EffSet) : Prop := ∀ e ∈ ē, e.params.Nodup
+
+-- If `l.Nodup` and `p` first occurs in `l` at index `i`, `p` cannot occur
+-- again elsewhere in `l`, so erasing index `i` removes `p` entirely.
+lemma nodup_eraseIdx_findIdx_not_mem {p : PName} {l : List PName} {i : Nat}
+    (hND : l.Nodup) (hi : l.findIdx? (· == p) = some i) :
+    p ∉ l.eraseIdx i := by
+  obtain ⟨hlt, hpi, -⟩ := List.findIdx?_eq_some_iff_getElem.mp hi
+  simp only [beq_iff_eq] at hpi
+  rw [List.mem_iff_getElem?]
+  rintro ⟨j, hj⟩
+  rw [List.getElem?_eraseIdx] at hj
+  split_ifs at hj with hji
+  · have hjlt : j < l.length := (List.getElem?_eq_some_iff.mp hj).1
+    have hjval : l[j] = p := by
+      have h2 := (List.getElem?_eq_some_iff.mp hj).2
+      rw [List.getElem?_eq_getElem hjlt] at hj
+      exact Option.some.inj hj
+    exact absurd (hND.getElem_inj_iff.mp (hjval.trans hpi.symm)) (by omega)
+  · have hj1lt : j + 1 < l.length := (List.getElem?_eq_some_iff.mp hj).1
+    have hj1val : l[j + 1] = p := by
+      rw [List.getElem?_eq_getElem hj1lt] at hj
+      exact Option.some.inj hj
+    exact absurd (hND.getElem_inj_iff.mp (hj1val.trans hpi.symm)) (by omega)
+
+-- The core content of the exclusion: projecting an effect whose params are
+-- Nodup removes `p` from the result's pn, not just from the surviving Finset
+-- union.
+private lemma pnEff_projEffect_sub {e e' : Effect} {p : PName}
+    (hND : e.params.Nodup) (h : projEffect e p = some e') :
+    e'.params.toFinset ⊆ e.params.toFinset \ {p} := by
+  obtain ⟨i, hi, rfl⟩ := projEffect_eq_some_iff.mp h
+  intro x hx
+  simp only [List.mem_toFinset] at hx
+  simp only [Finset.mem_sdiff, Finset.mem_singleton, List.mem_toFinset]
+  refine ⟨List.eraseIdx_subset hx, ?_⟩
+  rintro rfl
+  exact nodup_eraseIdx_findIdx_not_mem hND hi hx
+
+-- ─── Helper: projEffSet excludes p (Nodup-conditioned) ───────────────────────
+
+lemma pnEffSet_projEffSet_sub {ē : EffSet} {p : PName} (hND : Choreo.EffSetNodup ē) :
+    Network.pnEffSet (projEffSet ē p) ⊆ Choreo.pnEffSet ē \ {p} := by
+  intro x hx
+  rw [mem_pnEffSet_iff_network] at hx
+  obtain ⟨e', he', hxe'⟩ := hx
+  rw [mem_projEffSet_iff] at he'
+  obtain ⟨e0, he0, hproj⟩ := he'
+  have hsub := pnEff_projEffect_sub (hND e0 he0) hproj
+  have hx' := hsub (List.mem_toFinset.mpr hxe')
+  simp only [Finset.mem_sdiff, Finset.mem_singleton, List.mem_toFinset] at hx'
+  simp only [Finset.mem_sdiff, Finset.mem_singleton]
+  exact ⟨mem_pnEffSet_iff.mpr ⟨e0, he0, hx'.1⟩, hx'.2⟩
+
+-- ─── Helper: projTy returns .bot when p is not in pnTy ───────────────────────
+
+-- (public: also used by `Projection/Completeness/Normal.lean`)
+lemma projTy_bot_of_not_mem : ∀ {t : Choreo.Ty} {p : PName},
+    p ∉ Choreo.pnTy t → projTy t p = .bot := by
+  intro t
+  induction t with
+  | boolAt q =>
+    intro p h
+    simp only [Choreo.pnTy, Finset.mem_singleton] at h
+    simp [projTy, beq_iff_eq, h]
+  | arrow t1 ps ē t2 ih1 ih2 =>
+    intro p h
+    simp only [Choreo.pnTy] at h
+    rw [Finset.mem_union, Finset.mem_union, Finset.mem_union] at h
+    simp only [not_or] at h
+    obtain ⟨⟨⟨hps, ht1⟩, ht2⟩, hē⟩ := h
+    have hcond : ¬(p ∈ ps ∨ p ∈ Choreo.pnTy t1 ∨ p ∈ Choreo.pnTy t2 ∨
+                   ∃ e ∈ ē, p ∈ e.params) := by
+      simp only [not_or]
+      exact ⟨hps, ht1, ht2, fun ⟨e, he, hp⟩ => hē (mem_pnEffSet_iff.mpr ⟨e, he, hp⟩)⟩
+    unfold projTy
+    rw [if_neg hcond]
+
+-- Network.EvalCtx.boundHandlers of an appended frame.
+lemma Network.EvalCtx.boundHandlers_append (l1 : Network.EvalCtx) (ℱ : Network.Frame) :
+    (l1 ++ [ℱ]).boundHandlers = l1.boundHandlers ∪ ℱ.boundHandler := by
+  induction l1 with
+  | nil => cases ℱ <;> simp [Network.EvalCtx.boundHandlers, Network.Frame.boundHandler]
+  | cons hd tl ih => cases hd <;> simp [Network.EvalCtx.boundHandlers, ih, Finset.insert_union]
+
+-- shiftFrame doesn't touch the Effect payload of a `.handle` frame, so it
+-- preserves our private boundHandler projection.
+lemma Network.Frame.boundHandler_shiftFrame (c d : Nat) (ℱ : Network.Frame) :
+    (Network.shiftFrame c d ℱ).boundHandler = ℱ.boundHandler := by
+  cases ℱ with
+  | handle H =>
+    cases H with
+    | mk eff tx tk be tr br =>
+      simp [Network.shiftFrame, Network.shiftHandler, Network.Frame.boundHandler, Network.Handler.eff]
+  | _ => simp [Network.shiftFrame, Network.Frame.boundHandler]
+
+lemma proj_frame {ℱ : Choreo.Frame}
+    (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻) (hΓ : Choreo.WFTyCtx Γ)
+    (𝔽n : List Network.EffSig) (𝔻n : List Network.ProcDef)
+    (hProj: ProjCExp 𝔽 𝔻 r Γ (ℱ.fill M) nfM) :
+    ∃ (ℱn : Network.Frame),
+      ℱn.boundHandler = projEffSet (ℱ.boundHandler) r ∧
+      ∀ (N : Choreo.CExp) (nfN : Network.Exp) Θ' t ē,
+        (hTypedN : Choreo.TypedC 𝔽 𝔻 Θ' Γ N t ē) →
+        (hfNProj : ProjCExp 𝔽 𝔻 r Γ (ℱ.fill N) nfN) →
+        (∃ nN, ProjCExp 𝔽 𝔻 r Γ N nN ∧
+          ((r ∈ pnCExp Γ N) → nfN = (ℱn.fill nN)) ∧
+          ((r ∉ pnCExp Γ N) → Network.ProcEpsStar 𝔽n 𝔻n (ℱn.fill nN) nfN))
+        := by
+  cases ℱ with
+  | appR V =>
+    simp [Frame.fill] at hProj
+    cases hProj with
+    | app_in _ _ _ vP PM hr hVProj hMProj =>
+      exists .appR vP
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      simp [Choreo.Frame.fill] at hfNProj
+      cases hfNProj with
+      | app_in _ _ _ PV' PM' hr' hVProj' hMProj' =>
+        rw [ProjVal.inj_eq hVProj hVProj']
+        refine ⟨PM', hMProj', ?_, ?_⟩
+        · intro hIn
+          simp [Network.Frame.fill]
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          exact Relation.ReflTransGen.refl
+      | app_bot _ _ _ PV' PM' hr' hVProj' hMProj' =>
+        rw [ProjVal.inj_eq hVProj hVProj']
+        rw [not_or] at hr'
+        obtain ⟨rfl⟩ := (ProjVal.eq_bot_iff hVProj').mpr hr'.1
+        refine ⟨_, hMProj', ?_, ?_⟩
+        · intro hIn
+          absurd hIn; exact hr'.2
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          rw [(ProjCExp.eq_bot_iff hMProj').mpr hr'.2]
+          exact Relation.ReflTransGen.head (Network.ProcStep.ofRed Network.ProcRed.pBot) (Relation.ReflTransGen.refl)
+    | app_bot _ _ _ vP PM hr hVProj hMProj =>
+      exists .appR vP
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      simp [not_or] at hr
+      obtain ⟨rfl⟩ := (ProjVal.eq_bot_iff hVProj).mpr hr.1
+      obtain ⟨rfl⟩ := (ProjCExp.eq_bot_iff hMProj).mpr hr.2
+      cases hfNProj with
+      | app_in _ _ _ PV' PM' hr' hVProj' hMProj' =>
+        rw [ProjVal.inj_eq hVProj hVProj']
+        refine ⟨PM', hMProj', ?_, ?_⟩
+        · intro hIn; simp [Network.Frame.fill]
+        · intro hNotIn; simp [Network.Frame.fill]; exact Relation.ReflTransGen.refl
+      | app_bot _ _ _ PV' PM' hr' hVProj' hMProj' =>
+        rw [ProjVal.inj_eq hVProj hVProj']
+        rw [not_or] at hr'
+        obtain ⟨rfl⟩ := (ProjVal.eq_bot_iff hVProj').mpr hr'.1
+        obtain ⟨rfl⟩ := (ProjCExp.eq_bot_iff hMProj').mpr hr'.2
+        refine ⟨_, hMProj', ?_, ?_⟩
+        · intro hIn; absurd hIn; exact hr'.2
+        · intro hNotIn; simp [Network.Frame.fill]
+          exact Relation.ReflTransGen.head (Network.ProcStep.ofRed Network.ProcRed.pBot) (Relation.ReflTransGen.refl)
+  | ite p M1 M2 =>
+    simp [Frame.fill] at hProj
+    cases hProj with
+    | ite_owner _ _ _ _ PM PM1 PM2 hM hM1 hM2 =>
+      exists .ite PM1 PM2
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      cases hfNProj with
+      | ite_owner _ _ _ _ PM' PM1' PM2' hM' hM1' hM2' =>
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM1 hM1'
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM2 hM2'
+        refine ⟨PM', hM', ?_, ?_⟩
+        · intro hIn
+          simp [Network.Frame.fill]
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          exact Relation.ReflTransGen.refl
+      | _ => contradiction
+    | ite_obs_in _ _ _ _ PM PM1 PM2 merged hp q hpq hM hM1 hM2 hMerge =>
+      exists .appR (Network.Val.lam Network.Ty.bot (Network.shiftExp 0 1 merged))
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      cases hfNProj with
+      | ite_obs_in _ _ _ _ PM' PM1' PM2' merged' hp' q' hpq' hM' hM1' hM2' hMerge' =>
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM1 hM1'
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM2 hM2'
+        obtain ⟨rfl⟩ := MergeExp.inj_eq hMerge hMerge'
+        refine ⟨PM', hM', ?_, ?_⟩
+        · intro hIn
+          simp [Network.Frame.fill]
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          exact Relation.ReflTransGen.refl
+      | ite_owner _ _ _ _ PM' PM1' PM2' hM' hM1' hM2' => contradiction
+      | ite_obs_out _ _ _ _ PM1' PM2' merged' hpM' _ hrp hM1' hM2' hMerge' =>
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM1 hM1'
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM2 hM2'
+        obtain ⟨rfl⟩ := MergeExp.inj_eq hMerge hMerge'
+        refine ⟨Network.Exp.val Network.Val.bot, ProjCExp.bot_of_not_mem hTypedN hWFF hWFD hΓ hpM', ?_, ?_⟩
+        · intro hIn; contradiction
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          have hRed := @Network.ProcRed.pApp 𝔽n 𝔻n Network.Ty.bot (Network.shiftExp 0 1 merged) Network.Val.bot
+          rw [Network.subst_shift_cancel] at hRed
+          exact Relation.ReflTransGen.head (Network.ProcStep.ofRed hRed) (Relation.ReflTransGen.refl)
+    | ite_obs_out _ _ _ _ PM1 PM2 _ hpM _ hrp hM1 hM2 hMerge =>
+      exists .appR (Network.Val.lam Network.Ty.bot (Network.shiftExp 0 1 nfM))
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      cases hfNProj with
+      | ite_owner _ _ _ _ PM' PM1' PM2' hM' hM1' hM2' => contradiction
+      | ite_obs_in _ _ _ _ PM' PM1' PM2' merged' hp' q' hpq' hM' hM1' hM2' hMerge' =>
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM1 hM1'
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM2 hM2'
+        obtain ⟨rfl⟩ := MergeExp.inj_eq hMerge hMerge'
+        refine ⟨PM', hM', ?_, ?_⟩
+        · intro hIn
+          simp [Network.Frame.fill]
+        · intro hNotIn; contradiction
+      | ite_obs_out _ _ _ _ PM1' PM2' merged' hpM' _ hrp hM1' hM2' hMerge' =>
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM1 hM1'
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM2 hM2'
+        obtain ⟨rfl⟩ := MergeExp.inj_eq hMerge hMerge'
+        refine ⟨Network.Exp.val Network.Val.bot, ProjCExp.bot_of_not_mem hTypedN hWFF hWFD hΓ hpM', ?_, ?_⟩
+        · intro hIn; contradiction
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          have hRed := @Network.ProcRed.pApp 𝔽n 𝔻n Network.Ty.bot (Network.shiftExp 0 1 nfM) Network.Val.bot
+          rw [Network.subst_shift_cancel] at hRed
+          exact Relation.ReflTransGen.head (Network.ProcStep.ofRed hRed) (Relation.ReflTransGen.refl)
+  | letL T M' =>
+    simp [Frame.fill] at hProj
+    cases hProj with
+    | letIn_in _ _ _ _ PM1 PM2 hp hM hM2 =>
+      exists .appR (Network.Val.lam (projTy T r) PM2)
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      cases hfNProj with
+      | letIn_in _ _ _ _ PM1' PM2' hp' hM' hM2' =>
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM2 hM2'
+        refine ⟨PM1', hM', ?_, ?_⟩
+        · intro hIn
+          simp [Network.Frame.fill]
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          exact Relation.ReflTransGen.refl
+      | letIn_obs _ _ _ _ P2' hp' hM2' =>
+        rw [not_or] at hp'
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM2 hM2'
+        refine ⟨_, ProjCExp.bot_of_not_mem hTypedN hWFF hWFD hΓ hp'.2, ?_, ?_⟩
+        · intro hIn; absurd hIn; exact hp'.2
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          have hRed := @Network.ProcRed.pApp 𝔽n 𝔻n (projTy T r) (Network.shiftExp 0 1 nfN) Network.Val.bot
+          rw [Network.subst_shift_cancel] at hRed
+          exact Relation.ReflTransGen.head (Network.ProcStep.ofRed hRed) (Relation.ReflTransGen.refl)
+    | letIn_obs _ _ _ _ P2 hp hM2 =>
+      exists .appR (Network.Val.lam (projTy T r) (Network.shiftExp 0 1 nfM))
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler, projEffSet]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      cases hfNProj with
+      | letIn_in _ _ _ _ PM1' PM2' hp' hM' hM2' =>
+        rw [not_or] at hp
+        simp [hp] at hp'
+        obtain ⟨rfl⟩ := ProjCExp.inj_eq hM2 hM2'
+        refine ⟨PM1', hM', ?_, ?_⟩
+        · intro hIn
+          simp [Network.Frame.fill]
+        · intro hNotIn; contradiction
+      | letIn_obs _ _ _ _ P2' hp' hM2' =>
+        rw [not_or] at hp hp'
+        rw [ProjCExp.inj_eq hM2 hM2']
+        refine ⟨_, ProjCExp.bot_of_not_mem hTypedN hWFF hWFD hΓ hp'.2, ?_, ?_⟩
+        · intro hIn; absurd hIn; exact hp'.2
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          have hRed := @Network.ProcRed.pApp 𝔽n 𝔻n (projTy T r) (Network.shiftExp 0 1 nfN) Network.Val.bot
+          rw [Network.subst_shift_cancel] at hRed
+          exact Relation.ReflTransGen.head (Network.ProcStep.ofRed hRed) (Relation.ReflTransGen.refl)
+  | handle H =>
+    simp [Frame.fill] at hProj
+    cases hProj with
+    | handle_in _ _ _ PM Hn hps hM hh =>
+      exists .handle Hn
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+      have hEff' : {Hn.eff} = projEffSet {H.eff} r := by
+        cases hh with
+        | mk Γ eff tx tk tr effBody retBody neff PeffBody PretBody merged hEffBody hRetBody =>
+          exact (projEffSet_singleton_of_some merged).symm
+      simp [hEff']
+      intros N nfN Θ' t ē hTypedN hfNProj
+      cases hfNProj with
+      | handle_in _ _ _ PM' Hn' hps' hM' hh' =>
+        obtain ⟨rfl⟩ := ProjHandlerInScope.inj_eq hh hh'
+        refine ⟨PM', hM', ?_, ?_⟩
+        · intro hIn
+          simp [Network.Frame.fill]
+        · intro hNotIn
+          simp [Network.Frame.fill]
+          exact Relation.ReflTransGen.refl
+      | handle_handler _ _ _ fixProc hps' _ hpn' hh' => contradiction
+      | handle_bot _ _ _ hps' hpn' => contradiction
+    | handle_handler _ _ _ fp hps hpm hpn hh =>
+      -- the observer does not project the body: `(λ_:⊥. fix k. …) ⊥` β-reduces to it
+      exists .appR (.lam .bot (Network.shiftExp 0 1 nfM))
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+      have hEff : projEffSet {H.eff} r = ∅ := by
+        have hfind : H.eff.params.findIdx? (· == r) = none :=
+          List.findIdx?_eq_none_iff.mpr (fun x hx => by
+            simp only [beq_eq_false_iff_ne]
+            rintro rfl
+            exact hps hx)
+        refine Finset.eq_empty_of_forall_notMem fun e he => ?_
+        obtain ⟨e', he', hp⟩ := mem_projEffSet_iff.mp he
+        rw [Finset.mem_singleton] at he'
+        subst he'
+        simp [projEffect, hfind] at hp
+      simp [hEff]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      cases hfNProj with
+      | handle_in _ _ _ PM' Hn' hps' hM' hh' => contradiction
+      | handle_handler _ _ _ fp' hps' hpm' hpn' hh' =>
+        obtain rfl := ProjHandlerOutOfScope.inj_eq hh hh'
+        refine ⟨_, ProjCExp.bot_of_not_mem hTypedN hWFF hWFD hΓ hpm', fun hIn => absurd hIn hpm', ?_⟩
+        intro _
+        simp only [Network.Frame.fill]
+        have hRed := Network.ProcRed.pApp (𝔽 := 𝔽n) (𝔻 := 𝔻n) .bot (Network.shiftExp 0 1 nfM) .bot
+        rw [Network.subst_shift_cancel] at hRed
+        exact Relation.ReflTransGen.head (Network.ProcStep.ofRed hRed) (Relation.ReflTransGen.refl)
+      | handle_bot _ _ _ hps' hpn' =>
+        exfalso
+        simp only [Finset.mem_union, not_or] at hpn'
+        exact hpn'.2 hpn
+    | handle_bot _ _ _ hps hpn =>
+      exists .appR .bot
+      simp [Network.Frame.boundHandler, Choreo.Frame.boundHandler]
+      have hEff : projEffSet {H.eff} r = ∅ := by
+        have hfind : H.eff.params.findIdx? (· == r) = none :=
+          List.findIdx?_eq_none_iff.mpr (fun x hx => by
+            simp only [beq_eq_false_iff_ne]
+            rintro rfl
+            exact hps hx)
+        refine Finset.eq_empty_of_forall_notMem fun e he => ?_
+        obtain ⟨e', he', hp⟩ := mem_projEffSet_iff.mp he
+        rw [Finset.mem_singleton] at he'
+        subst he'
+        simp [projEffect, hfind] at hp
+      simp [hEff]
+      intros N nfN Θ' t ē hTypedN hfNProj
+      cases hfNProj with
+      | handle_in _ _ _ PM' Hn' hps' hM' hh' => contradiction
+      | handle_handler _ _ _ fp' hps' hpm' hpn' hh' =>
+        exfalso
+        simp only [Finset.mem_union, not_or] at hpn
+        exact hpn.2 hpn'
+      | handle_bot _ _ _ hps' hpn' =>
+        simp only [Finset.mem_union, not_or] at hpn'
+        refine ⟨_, ProjCExp.bot_of_not_mem hTypedN hWFF hWFD hΓ hpn'.1, fun hIn => absurd hIn hpn'.1, ?_⟩
+        intro _
+        simp only [Network.Frame.fill]
+        exact Relation.ReflTransGen.head (Network.ProcStep.ofRed .pBot) (Relation.ReflTransGen.refl)
+
+end EnChor

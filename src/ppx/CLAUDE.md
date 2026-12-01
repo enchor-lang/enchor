@@ -1,9 +1,9 @@
-# Choreff PPX — developer guide
+# EnChor PPX — developer guide
 
-This directory is the Choreff "compiler": a ppxlib rewriter that adds
+This directory is the EnChor "compiler": a ppxlib rewriter that adds
 choreographic typechecking and endpoint projection (EPP) to OCaml 5.
-`[%%choreff ... ]` blocks are typechecked, projected once per participant, and
-replaced by ordinary OCaml bindings that call the `choreff_runtime` library.
+`[%%enchor ... ]` blocks are typechecked, projected once per participant, and
+replaced by ordinary OCaml bindings that call the `enchor_runtime` library.
 
 Read this file before changing anything under `src/ppx/`. For the paper-facing
 narrative (why a PPX, prose on the annotation table) see
@@ -23,11 +23,11 @@ dune test                                      # all snapshot tests (see below)
 dune exec case-studies/search/main.exe         # run a case study
 dune exec case-studies/file/main.exe
 dune exec case-studies/specdec/main.exe
-dune exec choreff-epp -- FILE.ml               # THE debugging tool: see projected OCaml
+dune exec enchor-epp -- FILE.ml               # THE debugging tool: see projected OCaml
 dune describe pp case-studies/search/search.ml # same, for files inside the project
 ```
 
-`choreff-epp` ([../bin/choreff_epp.ml](../bin/choreff_epp.ml)) prints the
+`enchor-epp` ([../bin/enchor_epp.ml](../bin/enchor_epp.ml)) prints the
 post-expansion source of any `.ml` file, with no dune stanza needed; `--errors`
 prints only the diagnostics. Use it constantly
 — nearly every bug in this codebase is best diagnosed by reading the generated
@@ -54,8 +54,8 @@ output, review the diff and accept it with `dune promote`.
 | `tests/examples/` | output and projections of `examples/` (the introductory example, the guide's examples, the census examples of §2.6) |
 | `tests/reject/` | one mistake per file; the ppx's diagnostics (`diagnostics.expected`) |
 
-The projection and diagnostic snapshots come from `choreff-epp`, which runs
-this ppx in-process (`choreff-epp FILE...` prints the projected OCaml, as
+The projection and diagnostic snapshots come from `enchor-epp`, which runs
+this ppx in-process (`enchor-epp FILE...` prints the projected OCaml, as
 `dune describe pp` would; `--errors` prints only `[%ocaml.error]` /
 `[@@@ocaml.ppwarning]` nodes, tagged with the definition they occur in). A
 change to EPP therefore shows up as a diff in `projections.expected`, and a
@@ -70,8 +70,8 @@ the `projections.output` rule); then `dune test` and `dune promote`.
 A client of the ppx needs, in its `dune`:
 
 ```
-(preprocess (pps choreff_ppx))
-(libraries choreff_runtime)
+(preprocess (pps enchor_ppx))
+(libraries enchor_runtime)
 (flags (:standard -rectypes -w -5-27-32-38-39))
 ```
 
@@ -95,17 +95,17 @@ order. The actual layering, lowest first:
 
 | Module | Depends on | Role |
 |---|---|---|
-| [ast_of_ocaml.ml](ast_of_ocaml.ml) | ppxlib | Front end. `Ast_pattern` matchers that recognise choreographic idioms inside the OCaml AST, plus the `choreff_def` / `choreff_effect_def` / `choreff_adt_def` records and `deconstruct_choreff_module`. |
+| [ast_of_ocaml.ml](ast_of_ocaml.ml) | ppxlib | Front end. `Ast_pattern` matchers that recognise choreographic idioms inside the OCaml AST, plus the `enchor_def` / `enchor_effect_def` / `enchor_adt_def` records and `deconstruct_enchor_module`. |
 | [choreo_types.ml](choreo_types.ml) | `Ast_of_ocaml` | `choreo_ty`, subtyping/lub/glb, `Type_error`, and the `tc_annot` table type shared by the two passes. |
 | [ppx_helpers.ml](ppx_helpers.ml) | `Choreo_types`, `Ast_of_ocaml` | AST-building helpers: `merge`, `project_type`, `project_pattern`, `project_adt_def`, name mangling. |
 | [choreo_epp.ml](choreo_epp.ml) | the above | The EPP pass: `epp_expr`. |
 | [choreo_tc.ml](choreo_tc.ml) | all of the above | The TC pass plus the top-level driver (`typecheck_module`, `tc_def`, `bindings_of_def`). |
-| [choreff_ppx.ml](choreff_ppx.ml) | `Ast_of_ocaml`, `Choreo_tc` | ppxlib registration; wraps output in `include struct ... end`. |
+| [enchor_ppx.ml](enchor_ppx.ml) | `Ast_of_ocaml`, `Choreo_tc` | ppxlib registration; wraps output in `include struct ... end`. |
 
 ## Pipeline
 
-`[%%choreff items]` and `let%choreff ...` share one expander,
-[choreff_ppx.ml:75](choreff_ppx.ml#L75):
+`[%%enchor items]` and `let%enchor ...` share one expander,
+[enchor_ppx.ml:75](enchor_ppx.ml#L75):
 
 0. Drop every `merlin.*` attribute (`strip_merlin_attributes`). Merlin's parser,
    which ocamllsp runs in editors, adds some (`[@merlin.loc]` on parenthesized
@@ -115,13 +115,13 @@ order. The actual layering, lowest first:
 1. Strip the leading block attributes, in any order: `[@@@effects_check]` → the
    `effects_check` flag, `[@@@flexible_subtyping]` → the `flexible_subtyping`
    flag (whose default the driver flag `-flexible-subtyping` sets).
-2. [`Ast_of_ocaml.deconstruct_choreff_module`](ast_of_ocaml.ml#L752) classifies
-   each structure item into `ChoreffDefs | ChoreffEffectDefs | ChoreffADTDefs |
-   ChoreffPassthrough`. A `Parse_error` here aborts the **entire block** and
+2. [`Ast_of_ocaml.deconstruct_enchor_module`](ast_of_ocaml.ml#L752) classifies
+   each structure item into `EnChorDefs | EnChorEffectDefs | EnChorADTDefs |
+   EnChorPassthrough`. A `Parse_error` here aborts the **entire block** and
    replaces it with a single `[%%ocaml.error]`.
 3. [`Choreo_tc.typecheck_module`](choreo_tc.ml#L1365) folds left over the items,
    threading `topdefs`, `effectdefs` and `adtdefs` so each item sees everything
-   declared before it (mirroring OCaml scoping). For `ChoreffDefs`, a `rec` group
+   declared before it (mirroring OCaml scoping). For `EnChorDefs`, a `rec` group
    also sees itself.
 4. Per definition, [`tc_def`](choreo_tc.ml#L1200) runs TC, then — only if TC found
    no errors — EPP, then [`bindings_of_def`](choreo_tc.ml#L1129) assembles one
@@ -294,7 +294,7 @@ one error per definition per compile.
 ## Non-choreographic items inside a block
 
 Items that are not choreographic definitions — a plain `type`, an `open`, an
-ordinary `let` — become `ChoreffPassthrough` and are emitted **verbatim**,
+ordinary `let` — become `EnChorPassthrough` and are emitted **verbatim**,
 preceded by a floating `[@@@ocaml.ppwarning]` located on the item itself.
 They are not typechecked or projected, but they are usable by the rest of the
 program.
@@ -395,7 +395,7 @@ The trickiest form; both passes special-case it.
   afresh and leaves `__cont` intact. `clone_continuation` is re-exported from
   `Runtime` ([runtime.ml](../../runtime/runtime.ml)) as
   `Multicont.Deep.clone_continuation`, so a client needs no dependency beyond
-  `choreff_runtime`. Without the attribute a second resume raises
+  `enchor_runtime`. Without the attribute a second resume raises
   `Continuation_already_resumed`, as OCaml's continuations are linear.
 
 ## Recipe: adding a new expression form

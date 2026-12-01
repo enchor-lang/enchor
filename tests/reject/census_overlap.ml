@@ -2,7 +2,7 @@
    take part at two positions. *)
 open Runtime
 
-[%%choreff
+[%%enchor
 let notify (C, [Ws]) (ok : bool [@at C]) : unit [@at C] =
   select (C, Ws) "done";
   () [@at C]

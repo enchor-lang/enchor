@@ -1,6 +1,6 @@
 (* The handled computation involves P and Q, but the handler is declared only
    at P: Q would keep running the body while P jumps to the handler. *)
-[%%choreff
+[%%enchor
 type _ Effect.t += Ask : (unit [@at P]) -> (int [@at P]) t [@procs P]
 
 let [@effects [Ask(P)]] body (P, Q) : int [@at Q] =

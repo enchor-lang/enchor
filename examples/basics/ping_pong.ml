@@ -9,7 +9,7 @@
 
 open Runtime
 
-[%%choreff
+[%%enchor
 let ping_pong (A, B) (n : int [@at A]) : int [@at A] =
   let n_B = com (A, B) n in
   let m_B = [%at B (Printf.printf "B received %d\n%!" n_B; n_B + 1)] in

@@ -17,7 +17,7 @@ open Runtime
 open Effect
 open Effect.Deep
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 type _ Effect.t += Yield: (string [@at S]) -> (unit [@at S]) t [@procs S]
 

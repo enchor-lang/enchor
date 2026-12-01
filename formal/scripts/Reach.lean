@@ -1,7 +1,7 @@
-import Choreff
+import EnChor
 -- Dead-code report: `lake env lean scripts/Reach.lean` (from formal/) writes
 -- unreached.tsv (every user declaration the roots do not reach) and maximal.tsv
--- (those no other declaration uses).  Keep `rootShort` in sync with Choreff/Results.lean.
+-- (those no other declaration uses).  Keep `rootShort` in sync with EnChor/Results.lean.
 open Lean Meta Elab Command
 
 /-- Root names, matched as a suffix of the full name (`ChoreoStep.preservation`). -/
@@ -20,11 +20,11 @@ def rootShort : List String :=
    "exists_normalForm", "exists_commuteNF", "NormalForm.unique_decomp"]
 
 /-- Modules all of whose theorems are roots (the examples). -/
-def rootModules : List Name := [`Choreff.Examples.Tightness]
+def rootModules : List Name := [`EnChor.Examples.Tightness]
 
-def isChoreff (env : Environment) (n : Name) : Bool :=
+def isEnChor (env : Environment) (n : Name) : Bool :=
   match env.getModuleIdxFor? n with
-  | some i => (env.header.moduleNames[i.toNat]!).getRoot == `Choreff
+  | some i => (env.header.moduleNames[i.toNat]!).getRoot == `EnChor
   | none => false
 
 /-- Neighbours: used constants, plus inductive ↔ constructors, structure ↔ projections. -/
@@ -42,7 +42,7 @@ def nbrs (env : Environment) (n : Name) : Array Name := Id.run do
 
 elab "#reach" : command => do
   let env ← getEnv
-  let all := env.constants.toList.map (·.1) |>.filter (isChoreff env)
+  let all := env.constants.toList.map (·.1) |>.filter (isEnChor env)
   let modOf (n : Name) : Name := match env.getModuleIdxFor? n with
     | some i => env.header.moduleNames[i.toNat]! | none => .anonymous
   let userName (n : Name) : Name := (privateToUserName? n).getD n
@@ -73,11 +73,11 @@ elab "#reach" : command => do
     let kind := match ci with
       | .thmInfo _ => "thm" | .defnInfo _ => "def" | .inductInfo _ => "ind"
       | .opaqueInfo _ => "opq" | .axiomInfo _ => "ax" | _ => "other"
-    -- is it used by some other (unreached) Choreff decl? (to find maximal dead trees)
+    -- is it used by some other (unreached) EnChor decl? (to find maximal dead trees)
     let r := rng.range
     lines := lines.push s!"{env.header.moduleNames[mi.toNat]!}\t{r.pos.line}\t{kind}\t{userName n}\t{r.pos.column}\t{r.endPos.line}\t{r.endPos.column}"
   IO.FS.writeFile "unreached.tsv" (String.intercalate "\n" lines.toList)
-  -- usage counts among *all* Choreff decls, to identify maximal dead nodes
+  -- usage counts among *all* EnChor decls, to identify maximal dead nodes
   let mut used : NameSet := {}
   for n in all do
     for m in nbrs env n do

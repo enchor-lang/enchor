@@ -1,7 +1,7 @@
-# Choreff Formalization
+# EnChor Formalization
 
-Lean 4 formalization of Choreff, a choreographic programming language with effect handlers.
-The reference document is `lyx/choreo-par.lyx`.  Module-by-module guide: `Choreff/CLAUDE.md`.
+Lean 4 formalization of EnChor, a choreographic programming language with effect handlers.
+The reference document is `lyx/choreo-par.lyx`.  Module-by-module guide: `EnChor/CLAUDE.md`.
 Design notes: `docs/` (index in `docs/README.md`).
 
 ## Two-Language Design
@@ -17,7 +17,7 @@ reduction `⇝` (`Prophecy/`), which lets a network be "behind" `⟦M⟧` by adm
 
 ## Main results
 
-`Choreff/Results.lean` lists them and checks that each depends on the standard axioms only
+`EnChor/Results.lean` lists them and checks that each depends on the standard axioms only
 (`propext`, `Classical.choice`, `Quot.sound`).  The development is `sorry`-free.
 
 In the paper's order (numbers as in `trdraft.pdf`, the extended version, §7):
@@ -85,8 +85,8 @@ differences:
 ## Directory structure
 
 ```
-Choreff.lean          -- imports every module, grouped by directory
-Choreff/
+EnChor.lean          -- imports every module, grouped by directory
+EnChor/
   Common.lean         -- PName, BrLabel, Effect, EffSet, Observable; the only Mathlib imports
   Results.lean        -- the main results, with an axiom check
   Choreo/             -- choreographies

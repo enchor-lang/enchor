@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Rewrite every module's `import Choreff.*` lines to the minimal set that covers the
+"""Rewrite every module's `import EnChor.*` lines to the minimal set that covers the
 modules its declarations actually use (from deps.txt, written by scripts/Deps.lean).
-Non-Choreff imports (Mathlib) are left alone.  Choreff.lean and modules listed in
+Non-EnChor imports (Mathlib) are left alone.  EnChor.lean and modules listed in
 KEEP are not touched.
 
     lake env lean scripts/Deps.lean && python3 scripts/min_imports.py
@@ -9,7 +9,7 @@ KEEP are not touched.
 import re
 from functools import lru_cache
 
-KEEP = {'Choreff', 'Choreff.Results'}
+KEEP = {'EnChor', 'EnChor.Results'}
 
 deps = {}
 for line in open('deps.txt'):
@@ -52,8 +52,8 @@ for m in deps:
     src = open(p).read().split('\n')
     imps = [i for i, l in enumerate(src) if l.startswith('import ')]
     old = [src[i][7:].strip() for i in imps]
-    other = [x for x in old if not x.startswith('Choreff')]
-    want = other + ['Choreff.' + x[len('Choreff.'):] for x in new_imports(m)]
+    other = [x for x in old if not x.startswith('EnChor')]
+    want = other + ['EnChor.' + x[len('EnChor.'):] for x in new_imports(m)]
     if sorted(want) == sorted(old):
         continue
     body = [l for i, l in enumerate(src) if i not in imps]

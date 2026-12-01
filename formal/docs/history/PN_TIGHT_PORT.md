@@ -162,7 +162,7 @@ as is.
 - Deleted `DF/Diamond` and `DF/RandomDescent`.  They only served the handler-free
   `DF.deadlock_freedom` removed in phase A; `deadlock_freedom_h` needs no confluence.
 
-**D:** `CLAUDE.md` and `Choreff/CLAUDE.md` describe the pn-tight development.
+**D:** `CLAUDE.md` and `EnChor/CLAUDE.md` describe the pn-tight development.
 `GLOBAL_TIGHT.md` has a stage 10, and `../PN_TIGHT.md` is merged in from `pn-tight`.
 
 ## Plan
@@ -230,7 +230,7 @@ Expected removal: about 3–3.5k lines.
 
 ### Phase C: counterexample and experiment files
 
-- `BotSlack`, `EraseSlack` and `Deriv/Obstruction`: remove from `Choreff.lean`.  Their
+- `BotSlack`, `EraseSlack` and `Deriv/Obstruction`: remove from `EnChor.lean`.  Their
   witnesses are untypable; branch `pn-tight` states that as theorems in
   `PnTightExamples.lean`, to be copied here.
 - `SlackSoundness`: drop the first (slack) part; keep `Early`, which only needs the new
@@ -241,7 +241,7 @@ Expected removal: about 3–3.5k lines.
 
 ### Phase D: docs
 
-`CLAUDE.md` and `Choreff/CLAUDE.md` (theorem table, prophecy rules), a GLOBAL_TIGHT.md
+`CLAUDE.md` and `EnChor/CLAUDE.md` (theorem table, prophecy rules), a GLOBAL_TIGHT.md
 "stage 10" note, and `../PN_TIGHT.md` (merge in from branch `pn-tight`).
 
 ## Order and checkpoints

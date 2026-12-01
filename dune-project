@@ -1,9 +1,9 @@
 (lang dune 3.0)
-(name choreff)
+(name enchor)
 
 (package
- (name choreff)
- (synopsis "Choreff: a choreographic programming language with effect handlers")
+ (name enchor)
+ (synopsis "EnChor: a choreographic programming language with effect handlers")
  (description
   "A ppxlib rewriter that adds choreographic typechecking and endpoint projection to OCaml 5, and the runtime library the projected code calls.")
  (depends

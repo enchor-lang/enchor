@@ -1,6 +1,6 @@
 (* Only bad is rejected: an error in one definition must not be reported again
    for the definitions typechecked after it (regression test). *)
-[%%choreff
+[%%enchor
 let bad (P, Q) (x : int [@at Q]) : int [@at Q] =
   com (P, Q) x
 

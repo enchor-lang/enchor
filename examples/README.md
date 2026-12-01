@@ -1,4 +1,4 @@
-# Writing Choreff programs
+# Writing EnChor programs
 
 This guide is for writing your own choreographies with the OCaml
 implementation. It has three small examples that each add one feature, a
@@ -28,11 +28,11 @@ build` has built the ppx.
 
 ## The workflow
 
-A Choreff program is an ordinary `.ml` file in the dune project, built by an
+A EnChor program is an ordinary `.ml` file in the dune project, built by an
 ordinary `dune` stanza ([`starter/dune`](starter/dune)). Any new directory
 under the repository root is picked up by `dune build`.
 
-1. **Write** the choreography inside a `[%%choreff ... ]` block, and after it
+1. **Write** the choreography inside a `[%%enchor ... ]` block, and after it
    (or in another file) the plain OCaml code that runs it.
 2. **Build** with `dune build`. Choreographic type errors (a missing `select`,
    a value used at the wrong process, an undeclared effect) are reported like
@@ -40,13 +40,13 @@ under the repository root is picked up by `dune build`.
 
    ```
    File "mine/approval.ml", lines 55-62, characters 6-27:
-   Error: Choreff: cannot merge branches.
+   Error: EnChor: cannot merge branches.
           Hint: add explicit select annotations to guide non-owning participants
    ```
 
    The ppx reports the first error in each definition, so fixing one may
    reveal another.
-3. **Read the projection** with `dune exec choreff-epp -- mine/approval.ml`:
+3. **Read the projection** with `dune exec enchor-epp -- mine/approval.ml`:
    this is the OCaml code, one function per process, that the block turns into.
    `--errors` prints only the errors.
 4. **Run** with `dune exec mine/main.exe`.
@@ -60,7 +60,7 @@ $ dune exec examples/basics/main.exe -- ping_pong     # or guess, or ask; all th
 ### 1. Communication: [`basics/ping_pong.ml`](basics/ping_pong.ml)
 
 ```ocaml
-[%%choreff
+[%%enchor
 let ping_pong (A, B) (n : int [@at A]) : int [@at A] =
   let n_B = com (A, B) n in
   let m_B = [%at B (Printf.printf "B received %d\n%!" n_B; n_B + 1)] in
@@ -117,7 +117,7 @@ else
 
 Only `A` can evaluate the conditions. `B` behaves differently in each branch,
 so `A` must tell it which branch it took: `select (A, B) "label"` at the start
-of each branch. Delete one of the `select`s and run `choreff-epp --errors` on
+of each branch. Delete one of the `select`s and run `enchor-epp --errors` on
 the file to see the error ("cannot merge branches"). A process that behaves
 the same in every branch needs no `select`. Write the parentheses around
 `(select ...; ...)`: without them, OCaml parses `if c then e1; e2` as
@@ -126,7 +126,7 @@ the same in every branch needs no `select`. Write the parentheses around
 ### 3. Effects and handlers: [`basics/ask.ml`](basics/ask.ml)
 
 ```ocaml
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 type _ Effect.t += Ask : (string [@at P]) -> (int [@at P]) t [@procs P]
@@ -225,7 +225,7 @@ Copy `starter/` to a new directory, and rename the module if you like (also in
 `dune` and `main.ml`). A new program needs:
 
 - in the `.ml` file: `open Runtime` (and the `Effect` opens if it uses
-  effects), the `[%%choreff ...]` block, and plain OCaml helpers *outside* the
+  effects), the `[%%enchor ...]` block, and plain OCaml helpers *outside* the
   block. Plain OCaml inside the block gets a warning that dune treats as an
   error.
 - a driver that calls `Runtime.setup` with every process name, then

@@ -41,7 +41,7 @@ Detailed logs: `DERIVATION_EPP.md` (first experiment) and `DERIVATION_BISIM.md`
 
 ---
 
-## 3. Experiment 1 (branch `derivation-epp`, `Choreff/Deriv/`): one derivation for everybody
+## 3. Experiment 1 (branch `derivation-epp`, `EnChor/Deriv/`): one derivation for everybody
 
 A fragment without handlers, unannotated `let`, derivations as data (`Der : Type`),
 EPP a function `Der.proj` on derivations.

@@ -10,7 +10,7 @@ let pay price = Printf.printf "bookseller_simple: B pays %d\n%!" price
 let refund () = print_endline "bookseller_simple: K refunds"
 let settle () = print_endline "bookseller_simple: K settles"
 
-[%%choreff
+[%%enchor
   [@@@effects_check]
   type _ Effect.t += Abort: (unit [@at B]) -> (unit [@at B]) t [@procs (B, S)]
 

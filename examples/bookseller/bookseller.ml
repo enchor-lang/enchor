@@ -28,7 +28,7 @@ let get_price title = List.assoc title inventory
 let shipped : string list ref = ref []
 let ship_product title = shipped := title :: !shipped
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 type _ Effect.t += Abort : (unit [@at B]) -> (int [@at B]) t [@procs (B, S)]

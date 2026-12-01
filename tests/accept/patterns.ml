@@ -7,7 +7,7 @@ open Runtime
 open Effect
 open Effect.Deep
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 type _ Effect.t += Stop : (unit [@at P]) -> (int [@at P]) t [@procs (P, Q)]

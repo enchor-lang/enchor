@@ -1,5 +1,5 @@
 (library
- (name choreff_ppx)
+ (name enchor_ppx)
  (kind ppx_rewriter)
  (libraries ppxlib)
- (modules choreff_ppx ast_of_ocaml choreo_types choreo_tc ppx_helpers choreo_epp))
+ (modules enchor_ppx ast_of_ocaml choreo_types choreo_tc ppx_helpers choreo_epp))

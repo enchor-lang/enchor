@@ -4,7 +4,7 @@
    them; here one is written out by hand. *)
 open Runtime
 
-[%%choreff
+[%%enchor
 let relay (P, Q) (x : int [@at P]) : int [@at Q] =
   (com (P, Q) x) [@merlin.loc]
 ]

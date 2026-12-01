@@ -28,7 +28,7 @@ let get_price title = List.assoc title inventory
 let shipped : string list ref = ref []
 let ship_product title = shipped := title :: !shipped
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 (* [C] is a census parameter: written in brackets where it is declared. *)

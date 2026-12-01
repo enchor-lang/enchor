@@ -1,4 +1,4 @@
-# Census polymorphism in ChorEff
+# Census polymorphism in EnChor
 
 A *census* is a compile-time-opaque **set of processes** that a choreographic
 definition can be parameterised over.  It lets one definition serve any number
@@ -32,7 +32,7 @@ census cannot contain participants that behave differently from one another.
 `|` is a pattern-level construct.  `let f (A | R)` parses (as `Ppat_or`), but
 call sites, `[@procs]` and `[@effects]` are all *expression* contexts, where
 `(A | R)` is a hard syntax error and `{B, C}` is invalid without record fields.
-So ChorEff uses one uniform expression-compatible convention instead:
+So EnChor uses one uniform expression-compatible convention instead:
 
 > **Brackets mark a census.**
 

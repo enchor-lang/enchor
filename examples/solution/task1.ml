@@ -22,7 +22,7 @@ let approves c =
   Printf.printf "M: %s a job of cost %d\n%!" (if ok then "approves" else "rejects") c;
   ok
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 (* [Approve(P)] asks whether a job of the given cost may run. *)

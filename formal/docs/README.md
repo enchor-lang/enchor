@@ -1,7 +1,7 @@
 # Design notes
 
 Notes on the Lean development that do not belong in the source.  For a map of the code,
-see `../CLAUDE.md` (overview, main results) and `../Choreff/CLAUDE.md` (module guide).
+see `../CLAUDE.md` (overview, main results) and `../EnChor/CLAUDE.md` (module guide).
 
 ## Current
 

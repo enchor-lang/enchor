@@ -191,7 +191,7 @@ let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
      OCaml type, which [Ppx_helpers.project_type] carries over. *)
   | Ptyp_constr ({ txt = Lident name; _ }, _) ->
     if procs_attribute_has_census ty.ptyp_attributes then
-      type_error "Choreff: choreographic ADT %s: censuses are not supported in ADTs" name;
+      type_error "EnChor: choreographic ADT %s: censuses are not supported in ADTs" name;
     begin match get_concrete_procs_attribute ty.ptyp_attributes with
     | Some procs -> TyADT (name, procs)
     | None ->

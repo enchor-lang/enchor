@@ -1,5 +1,5 @@
 (* With effect checking on, f must declare that it may perform Fail(P). *)
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 type _ Effect.t += Fail : (string [@at P]) -> (unit [@at P]) t [@procs P]

@@ -2,7 +2,7 @@
    disagree on the label. *)
 open Runtime
 
-[%%choreff
+[%%enchor
 let f (C, [Ws]) (x : int [@at C]) : unit [@at C] =
   select (Ws, C) "go";
   () [@at C]

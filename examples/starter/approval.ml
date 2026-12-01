@@ -22,7 +22,7 @@ let done_jobs : string list ref = ref []
 let run_job i = done_jobs := name i :: !done_jobs
 let skip_job i = Printf.printf "W: skipping %s\n%!" (name i)
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 (* [Approve(P)] asks whether a job of the given cost may run. *)

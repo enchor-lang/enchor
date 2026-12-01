@@ -1,6 +1,6 @@
 (library
- (name choreff_runtime)
- (package choreff)
+ (name enchor_runtime)
+ (package enchor)
  (wrapped false)
  (modules runtime)
  (libraries multicont)

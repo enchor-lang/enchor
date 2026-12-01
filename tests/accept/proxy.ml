@@ -4,7 +4,7 @@
    leaves it out). *)
 open Runtime
 
-[%%choreff
+[%%enchor
 let twice (S, C) (f : ((int [@at S]) -> (unit [@at S])) [@via [C]]) (x : int [@at S]) : unit [@at S] =
   f x;
   f [%at S (x + 1)]

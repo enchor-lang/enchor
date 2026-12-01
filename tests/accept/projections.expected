@@ -20,7 +20,7 @@ include
              | _ -> failwith "Unexpected label in branch from S"
        with
        | effect Abort_0 (__procs, ()),  __cont when __procs = proc_S ->
-           let _choreff_cont __arg = continue __cont __arg in
+           let _enchor_cont __arg = continue __cont __arg in
            (select proc_K "abort"; bottom)
        | _ -> (select proc_K "deal"; bottom) : bot)
     and bookseller_1 (proc_B : process) (proc_K : process) (_ : bot) =
@@ -34,15 +34,15 @@ include
                 perform (Abort_1 (proc_B, bottom)))
        with
        | effect Abort_1 (__procs, _),  __cont when __procs = proc_B ->
-           let _choreff_cont __arg = continue __cont __arg in bottom
+           let _enchor_cont __arg = continue __cont __arg in bottom
        | _ -> bottom : bot)
     and bookseller_2 (proc_B : process) (proc_S : process) (_ : bot) =
-      (let rec _choreff_cont _ =
+      (let rec _enchor_cont _ =
          match branch proc_B with
          | "deal" -> settle ()
          | "abort" -> refund ()
          | _ -> failwith "Unexpected label in branch from B" in
-       _choreff_cont bottom : unit)
+       _enchor_cont bottom : unit)
   end
 (* === editor_attributes.ml *)
 open Runtime
@@ -157,13 +157,13 @@ include
     let guarded_0 (proc_B : process) (n : int) =
       (match check_0 proc_B n with
        | effect Stop_0 (__procs, ()),  __cont when __procs = proc_B ->
-           let _choreff_cont __arg = continue __cont __arg in
+           let _enchor_cont __arg = continue __cont __arg in
            (select proc_B "stopped"; bottom)
        | v -> (select proc_B "value"; send proc_B v) : bot)
     and guarded_1 (proc_A : process) (_ : bot) =
       (match check_1 proc_A bottom with
        | effect Stop_1 (__procs, _),  __cont when __procs = proc_A ->
-           let _choreff_cont __arg = continue __cont __arg in
+           let _enchor_cont __arg = continue __cont __arg in
            (match branch proc_A with
             | "stopped" -> (-1)
             | _ -> failwith "Unexpected label in branch from A")
@@ -185,7 +185,7 @@ include
     let mixed_0 (proc_B : process) (proc_C : process) (n : int) =
       (match ask_0 proc_B n with
        | effect Stop_0 (__procs, ()),  __cont when __procs = proc_B ->
-           let _choreff_cont __arg = continue __cont __arg in
+           let _enchor_cont __arg = continue __cont __arg in
            (select proc_C "stopped"; bottom)
        | effect Ask_0 (__procs, ()),  __cont when __procs = proc_B ->
            let k __arg = continue __cont __arg in
@@ -194,7 +194,7 @@ include
     and mixed_1 (proc_A : process) (proc_C : process) (_ : bot) =
       (match ask_1 proc_A bottom with
        | effect Stop_1 (__procs, _),  __cont when __procs = proc_A ->
-           let _choreff_cont __arg = continue __cont __arg in bottom
+           let _enchor_cont __arg = continue __cont __arg in bottom
        | effect Ask_1 (__procs, _),  __cont when __procs = proc_A ->
            let k __arg = continue __cont __arg in k bottom
        | _ -> bottom : bot)

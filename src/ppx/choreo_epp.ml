@@ -1,4 +1,4 @@
-(** Endpoint projection (EPP) pass for Choreff.
+(** Endpoint projection (EPP) pass for EnChor.
 
     This module consumes the annotation table filled by {!Choreo_tc} and the
     original choreographic expression AST, and produces one projected OCaml
@@ -224,7 +224,7 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
     begin match resolve_participant ~census_vars:env.census_vars p_slot with
     | PSCensus _ ->
       (* TC rejects a census sender; this is unreachable in a well-typed body. *)
-      error_epp "Choreff: a census may not be the sender of a select"
+      error_epp "EnChor: a census may not be the sender of a select"
     | PSProc p ->
       (* Every recipient — each member of a literal set, or the single generic
          member a census parameter stands for — projects to the same [branch],

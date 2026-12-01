@@ -2,7 +2,7 @@
    are not supported. *)
 open Runtime
 
-[%%choreff
+[%%enchor
 let f (C, [Ws]) (x : int [@at C]) : unit [@at C] =
   let _ = com (C, Ws) x in
   () [@at C]

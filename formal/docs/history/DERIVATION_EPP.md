@@ -1,6 +1,6 @@
 # Experiment: EPP by induction on typing derivations
 
-Branch `derivation-epp`, directory `Choreff/Deriv/`.  Everything below marked
+Branch `derivation-epp`, directory `EnChor/Deriv/`.  Everything below marked
 **(Lean)** is machine-checked and `sorry`-free.
 
 ## The question

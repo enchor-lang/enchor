@@ -4,7 +4,7 @@
    subtyping (tests/reject/strict_subtyping.ml). *)
 open Runtime
 
-[%%choreff
+[%%enchor
 [@@@flexible_subtyping]
 let pick(A, B) (c : bool [@at A]) : int [@at A] =
   let f =

@@ -1,4 +1,4 @@
-(** Runtime support library for generated Choreff code.
+(** Runtime support library for generated EnChor code.
 
     Generated programs import this module for all inter-process communication.
     The current implementation uses OCaml 5 Domains with rendezvous channels

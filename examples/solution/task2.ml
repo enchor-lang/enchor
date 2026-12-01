@@ -28,7 +28,7 @@ let cancels c =
   if stop then Printf.printf "M: cancels the batch at a job of cost %d\n%!" c;
   stop
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 (* [Approve(P)] asks whether a job of the given cost may run. *)

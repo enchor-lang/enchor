@@ -1,7 +1,7 @@
 # Proving the Prophecy Theorem by Standardization
 
 *A writeup of the argument actually used in the Lean development
-(`formal/Choreff/Prophecy/`), as opposed to the one originally planned on paper.*
+(`formal/EnChor/Prophecy/`), as opposed to the one originally planned on paper.*
 
 ---
 
@@ -438,7 +438,7 @@ and `weak_bisim_sound` is `Prophecy.soundness` then `projection_soundness` (stat
 
 ## Appendix: index of Lean names
 
-Paths relative to `formal/Choreff/`; the development is `sorry`-free.
+Paths relative to `formal/EnChor/`; the development is `sorry`-free.
 
 | Here | Lean | File |
 |---|---|---|

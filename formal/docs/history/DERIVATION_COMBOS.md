@@ -4,8 +4,8 @@
 > developed on branch `global-tight`, see `GLOBAL_TIGHT.md`.  There the narrowing
 > rule is a real prophecy rule, so `Deriv/Narrow.lean` is only the root-level check.
 
-Branched from `derivation-epp`.  New Lean: `Choreff/Deriv/ProjT.lean`,
-`Choreff/Deriv/Combos.lean`, `Choreff/Deriv/Narrow.lean`, `Choreff/Deriv/EraseProj.lean`.  Everything marked **(Lean)** is machine-checked,
+Branched from `derivation-epp`.  New Lean: `EnChor/Deriv/ProjT.lean`,
+`EnChor/Deriv/Combos.lean`, `EnChor/Deriv/Narrow.lean`, `EnChor/Deriv/EraseProj.lean`.  Everything marked **(Lean)** is machine-checked,
 `sorry`-free, standard axioms only.
 
 ## The question
@@ -193,7 +193,7 @@ S-TM = S-M, and ghosting is vacuous: the axes collapse.
 
 ## Row 8 in detail: one globally tight derivation
 
-New Lean: `Choreff/Deriv/EraseProj.lean`.  The retightening machinery cited below
+New Lean: `EnChor/Deriv/EraseProj.lean`.  The retightening machinery cited below
 (`eraseP`, `strengthen`, `retight`, `retightAll`) is on `derivation-bisim`
 (`Bisim/Tighten.lean`, `Bisim/Transport.lean`), for the annotated language, where
 a `let` annotation plays the role of the derivation's type.
@@ -240,7 +240,7 @@ multiparty effect that `q` shares with a process that stays.  Otherwise the only
 change is at `q` itself, in→observer.  `q`'s network gets there by a real β on
 `(λx.P) ⊥` plus `proj_retight`'s collapse, with no new rule.  The narrowing rule is
 therefore needed exactly for shared multiparty effects in `let` types, which are
-the point of Choreff, so in practice it is needed.
+the point of EnChor, so in practice it is needed.
 
 **Tight derivations before and after a step.**  Let `d` be tight for `M`,
 `M →μ M'`, `d'` the preservation image, and `d'' = retightAll d'`:
@@ -267,7 +267,7 @@ processes, or that it is the least tight derivation.
 
 The failures above hinge on two facts: F1 is about a *real* step, F2 about *all*
 steps.  Which ones can be repaired by adding steps?  New Lean:
-`Choreff/Deriv/Narrow.lean`.
+`EnChor/Deriv/Narrow.lean`.
 
 ### What each failure needs
 

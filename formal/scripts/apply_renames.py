@@ -6,7 +6,7 @@ index of a fresh build, then update leftover mentions in comments.
 
 A use written `W` (a suffix of the old name `P.W`) becomes the new name with the same
 prefix `P` stripped, so the written form stays as short as before; if the new name does
-not extend `P`, it is written relative to `Choreff`.  A dot-notation use (`h.foo`,
+not extend `P`, it is written relative to `EnChor`.  A dot-notation use (`h.foo`,
 `.ctor`) only changes its last component.  A renamed name also renames everything under
 it (`redexAt` takes `redexAt.ite` along).
 """
@@ -43,7 +43,7 @@ def utf16_to_idx(line, col):
 
 edits = defaultdict(set)   # file -> {(line, c0, c1, old_text, new_text)}
 skipped = []
-for path in glob.glob('.lake/build/lib/lean/Choreff/**/*.ilean', recursive=True):
+for path in glob.glob('.lake/build/lib/lean/EnChor/**/*.ilean', recursive=True):
     d = json.load(open(path))
     mod = d['module']
     if not os.path.exists(mod.replace('.', '/') + '.lean'):
@@ -96,7 +96,7 @@ for f, es in edits.items():
                 if nc[:len(p)] == p and len(nc) > len(p):
                     rep = '.'.join(nc[len(p):])
                 else:
-                    rep = '.'.join(nc[1:] if nc[0] == 'Choreff' else nc)
+                    rep = '.'.join(nc[1:] if nc[0] == 'EnChor' else nc)
             if rep != w:
                 line = line[:i0 + off] + rep + line[i1:]
                 total += 1
@@ -135,18 +135,18 @@ def comment_spans(src):
         else:
             i += 1
     return spans
-files = glob.glob('Choreff/**/*.lean', recursive=True) + ['Choreff.lean']
+files = glob.glob('EnChor/**/*.lean', recursive=True) + ['EnChor.lean']
 cmt = 0
 for f in files:
     src = open(f).read()
     nsm = re.search(r'^namespace (\S+)', src, re.M)
-    fns = nsm.group(1) if nsm else 'Choreff'
+    fns = nsm.group(1) if nsm else 'EnChor'
     def sub(m):
         global cmt
         w = m.group(0)
         last = w.split('.')[-1]
         cands = by_last.get(last, [])
-        cands = [(o, n) for o, n in cands if o.endswith(w if w.startswith('Choreff.') else '.' + w)]
+        cands = [(o, n) for o, n in cands if o.endswith(w if w.startswith('EnChor.') else '.' + w)]
         if len(cands) > 1:
             cands = [(o, n) for o, n in cands if (fns + '.').startswith(o.rsplit('.', 1)[0] + '.')] or cands
         if len(cands) != 1:

@@ -1,6 +1,6 @@
-# Choreff: OCaml implementation
+# EnChor: OCaml implementation
 
-This part of the repository implements Choreff as an extension of OCaml 5. A ppx
+This part of the repository implements EnChor as an extension of OCaml 5. A ppx
 rewriter typechecks choreographies written inside ordinary `.ml` files and
 projects each one into a separate OCaml program per process (endpoint
 projection, EPP). The projected programs talk to each other through a small
@@ -17,7 +17,7 @@ The tested versions are OCaml 5.4.1, dune 3.21.1, ppxlib 0.38.0 and multicont
 With opam:
 
 ```sh
-opam switch create choreff 5.4.1
+opam switch create enchor 5.4.1
 opam install dune ppxlib multicont
 ```
 
@@ -53,7 +53,7 @@ $ dune exec examples/bookseller/main.exe -- "Practical Foundations" 150
 "Practical Foundations" with budget 150: shipped, wallet 1000 -> 880
 ```
 
-Its projections (`dune exec choreff-epp -- examples/bookseller/bookseller.ml`)
+Its projections (`dune exec enchor-epp -- examples/bookseller/bookseller.ml`)
 correspond to the local programs of Figure 1 (lines 29–73): `bookseller_0`,
 `bookseller_1` and `bookseller_2` are the buyer, the seller and the bank. The
 bank's projection is the general form for a peripheral process, a recursive
@@ -98,7 +98,7 @@ census parameter projects to a single binding shared by all its members.
 | Case Study 2 (§9.2, Figure 14): Exception Propagation | [`case-studies/file/file.ml`](../case-studies/file/file.ml) | [`case-studies/file/main.ml`](../case-studies/file/main.ml) |
 | Case Study 3 (§9.3, Figure 15): Speculation with Rollback | [`case-studies/specdec/specdec.ml`](../case-studies/specdec/specdec.ml) | [`case-studies/specdec/main.ml`](../case-studies/specdec/main.ml) |
 
-Each choreography file contains the case study's `[%%choreff ...]` block,
+Each choreography file contains the case study's `[%%enchor ...]` block,
 as in the figure; the comment at the top of the file says what the figure
 omits. Figure 18 (§B.1), which shows the surface syntax, is
 [`tests/accept/bookseller_simple.ml`](../tests/accept/bookseller_simple.ml).
@@ -175,14 +175,14 @@ answers one `check` per window until `D` selects `done`.
 
 ## Inspecting the projected code
 
-`choreff-epp` prints the OCaml code that the ppx generates from a file: the file
-with each `[%%choreff ...]` block replaced by its projection. This is the code
+`enchor-epp` prints the OCaml code that the ppx generates from a file: the file
+with each `[%%enchor ...]` block replaced by its projection. This is the code
 the OCaml compiler then compiles. Run it from the repository root:
 
 ```sh
-dune exec choreff-epp -- case-studies/search/search.ml             # print it
-dune exec choreff-epp -- -o search_epp.ml case-studies/search/search.ml  # save it
-dune exec choreff-epp -- --errors my_choreography.ml              # only the errors
+dune exec enchor-epp -- case-studies/search/search.ml             # print it
+dune exec enchor-epp -- -o search_epp.ml case-studies/search/search.ml  # save it
+dune exec enchor-epp -- --errors my_choreography.ml              # only the errors
 ```
 
 It works on any `.ml` file, including one outside the project. The file is not
@@ -219,7 +219,7 @@ ppx-context header.
 | [`tests/accept/`](../tests/accept) | programs that use features the case studies do not, or use only in a larger program: a minimal `[@multishot]` handler that resumes a continuation twice, an effect involving two processes, handled at both, a function with a proxy process (`[@via]`), constant, `()` and `_` patterns in matches and handler cases, a `merlin.*` attribute such as editors add, library functions called locally with choreographic arguments, type parameters, `[@@@flexible_subtyping]`, and Figure 18. They must be accepted, their projections must compile, and running them must give the expected output |
 | [`tests/reject/`](../tests/reject) | programs with one mistake each that the ppx must reject: a missing `select`, communicating a value from the wrong process, a local computation using another process's variable, an undeclared process, an undeclared effect, a handler that leaves out a process, a constant without a location, a function type without its proxy process, `perform` with a `[@procs]` attribute, an effect hidden in a local computation, a local function given another process's value, branches returning functions that involve different processes, two branches selecting the same label, and each census restriction (a census in a type, as a `com` endpoint, as a `select` sender, as a definition's only parameter, overlapping with another argument, owning a branch others take part in). The ppx's error messages are compared |
 
-The projection and error snapshots are produced by `choreff-epp` (see
+The projection and error snapshots are produced by `enchor-epp` (see
 [Inspecting the projected code](#inspecting-the-projected-code)).
 
 ## Writing a choreography
@@ -300,7 +300,7 @@ and the conventions of the generated code.
 
 ```
 src/ppx/              the ppx rewriter
-  choreff_ppx.ml        registration with ppxlib; entry point for [%%choreff ...]
+  enchor_ppx.ml        registration with ppxlib; entry point for [%%enchor ...]
   ast_of_ocaml.ml       front end: recognises choreographic syntax in the OCaml AST
   choreo_types.ml       choreographic types, subtyping, the TC → EPP annotation table
   choreo_tc.ml          typechecking, and the driver for a whole block
@@ -308,8 +308,8 @@ src/ppx/              the ppx rewriter
   ppx_helpers.ml        projection of types and patterns, merging, naming
   syntax.md             surface syntax
   census.md             design of census polymorphism
-src/bin/choreff_epp.ml choreff-epp: prints the projection of a file, or its errors
-runtime/              choreff_runtime: Domains, channels, send/recv, select/branch
+src/bin/enchor_epp.ml enchor-epp: prints the projection of a file, or its errors
+runtime/              enchor_runtime: Domains, channels, send/recv, select/branch
 examples/bookseller/  the paper's introductory example
 examples/census/      census polymorphism (§2.6)
 examples/README.md    guide to writing choreographies (examples/basics, starter, solution)

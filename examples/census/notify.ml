@@ -32,7 +32,7 @@ let flush_log () =
 
 let log_reject msg = log "coordinator: rejected (%s)" msg
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 type _ Effect.t += Reject: (string [@at C]) -> (unit [@at C]) t [@procs (C, [Ws])]

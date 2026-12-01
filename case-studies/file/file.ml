@@ -14,7 +14,7 @@ open Runtime
 open Effect
 open Effect.Deep
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 (* Without Effects *)

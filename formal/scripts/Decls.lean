@@ -1,7 +1,7 @@
-import Choreff
+import EnChor
 open Lean Meta Elab Command
 
--- Dump every user-written `Choreff.*` declaration to decls.tsv:
+-- Dump every user-written `EnChor.*` declaration to decls.tsv:
 --   name  kind  module  line  firstExplicitArgHead  resultHead
 -- (kind: thm / prop = def returning Prop / type = inductive or def returning Sort / def)
 def headConst (e : Expr) : String :=
@@ -16,7 +16,7 @@ elab "#decls" : command => do
   for (n, ci) in env.constants.toList do
     let some mi := env.getModuleIdxFor? n | continue
     let m := mods[mi.toNat]!
-    if m.getRoot != `Choreff then continue
+    if m.getRoot != `EnChor then continue
     if ((privateToUserName? n).getD n).isInternalDetail then continue
     if ci matches .ctorInfo _ then continue
     let some rng ← liftTermElabM <| findDeclarationRanges? n | continue

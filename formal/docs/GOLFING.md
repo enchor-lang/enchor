@@ -9,7 +9,7 @@ the starting point for a later, targeted golfing pass in a separate session.
   (Two statement-level items are listed under *Not golfing* below.)
 - **One file per commit**, with `lake build` green after each.
 - **After each file, check that nothing was lost:**
-  - `lake build Choreff.Results` still shows only `[propext, Classical.choice, Quot.sound]`
+  - `lake build EnChor.Results` still shows only `[propext, Classical.choice, Quot.sound]`
     for every main result;
   - `lake env lean scripts/Reach.lean` still reports 70 unreached declarations.  If golfing
     makes a helper unused, the count goes up: delete the helper in the same commit.

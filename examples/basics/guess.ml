@@ -9,7 +9,7 @@
 
 open Runtime
 
-[%%choreff
+[%%enchor
 let rec guess (A, B) (secret : int [@at A]) (lo : int [@at B]) (hi : int [@at B])
     : int [@at B] =
   let g = [%at B ((lo + hi) / 2)] in

@@ -24,7 +24,7 @@ that never stops before every process is a value.  Hence `N` is all values.
 
 No change to the language, EPP, or prophecy relation, and no new prophecy rule.
 
-### Result: **proved** (`Choreff/DF/`, ~1100 lines, `sorry`-free, standard axioms)
+### Result: **proved** (`EnChor/DF/`, ~1100 lines, `sorry`-free, standard axioms)
 
 ```
 theorem DF.deadlock_freedom (hDn : IsProjProcDefs F D hWFF hWFD D_n)

@@ -149,7 +149,7 @@ let merge ~loc ?(hint = merge_hint ~census_owned:false)
 
     match e2.pexp_desc with
     | Pexp_extension ({ txt = "ocaml.error"; _ }, _) -> e2
-    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches of different forms.\n%s" hint)))
+    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "EnChor: cannot merge branches of different forms.\n%s" hint)))
     ~on_error:(fun () ->
       
   (* Both start with selection from same process *)
@@ -170,24 +170,24 @@ let merge ~loc ?(hint = merge_hint ~census_owned:false)
           (match List.filter (fun l -> List.mem l labels2) (labels non_wildcard) with
            | l :: _ ->
              pexp_extension ~loc (Location.error_extensionf ~loc
-               "Choreff: cannot merge branches: both branches select label %S from %s.\nHint: use distinct labels in the two branches"
+               "EnChor: cannot merge branches: both branches select label %S from %s.\nHint: use distinct labels in the two branches"
                l (match String.index_opt proc1 '_' with   (* proc_P -> P *)
                   | Some i -> String.sub proc1 (i + 1) (String.length proc1 - i - 1)
                   | None -> proc1))
            | [] ->
           pexp_match ~loc (pexp_apply ~loc (evar ~loc "branch") [(Nolabel, evar ~loc proc1)]) (non_wildcard @ cases2))
         else
-          pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches with selection from different processes."))
+          pexp_extension ~loc (Location.error_extensionf ~loc "EnChor: cannot merge branches with selection from different processes."))
     ~on_error:(fun () ->
     
     match e2.pexp_desc with
     | Pexp_extension ({ txt = "ocaml.error"; _ }, _) -> e2
-    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches of different forms.\n%s" hint)))
+    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "EnChor: cannot merge branches of different forms.\n%s" hint)))
 
     ~on_error:(fun () ->
       match e1.pexp_desc with
     | Pexp_extension ({ txt = "ocaml.error"; _ }, _) -> e1
-    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches.\n%s" hint)))
+    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "EnChor: cannot merge branches.\n%s" hint)))
 
 (* ------------------------------------------------------------------ *)
 (** {1 Type projection} *)
@@ -288,7 +288,7 @@ let project_pattern ?(adt_defs = []) (proc : string) (pat : pattern) (chor_ty : 
   match project_pattern_opt adt_defs proc pat chor_ty with
   | Some p -> p
   | None -> ppat_extension ~loc:pat.ppat_loc (Location.error_extensionf ~loc:pat.ppat_loc 
-    "Choreff: Pattern does not match the choreographic type %s." (string_of_choreo_ty chor_ty))
+    "EnChor: Pattern does not match the choreographic type %s." (string_of_choreo_ty chor_ty))
 
 
 (* ------------------------------------------------------------------ *)
@@ -296,26 +296,26 @@ let project_pattern ?(adt_defs = []) (proc : string) (pat : pattern) (chor_ty : 
 
 (** [project_adt_def ~loc rec_flag raw_adt_defs] projects a list of
     choreographic ADT definitions to a single [Pstr_type] structure item.
-    Each [choreff_adt_def] with N process parameters produces N projected
+    Each [enchor_adt_def] with N process parameters produces N projected
     type declarations, one per process index. *)
 let project_adt_def ~loc (rec_flag : rec_flag)
-    (raw_adt_defs : Ast_of_ocaml.choreff_adt_def list) : structure_item =
-  let type_decls = List.concat_map (fun (ad : Ast_of_ocaml.choreff_adt_def) ->
+    (raw_adt_defs : Ast_of_ocaml.enchor_adt_def list) : structure_item =
+  let type_decls = List.concat_map (fun (ad : Ast_of_ocaml.enchor_adt_def) ->
     let n = List.length ad.adt_proc_params in
     
     if n = 0 then
-      type_error "Choreff: Type definition %s has no process parameters" ad.adt_name;
+      type_error "EnChor: Type definition %s has no process parameters" ad.adt_name;
     if List.length (List.sort_uniq String.compare ad.adt_proc_params) <> n then
-      type_error "Choreff: Type definition %s has duplicate process parameters" ad.adt_name;
+      type_error "EnChor: Type definition %s has duplicate process parameters" ad.adt_name;
 
     List.init n (fun i ->
       let loc = ad.adt_loc in
       let proc_i = List.nth ad.adt_proc_params i in
-      let ctors = List.map (fun (cd : Ast_of_ocaml.choreff_ctor_def) ->
+      let ctors = List.map (fun (cd : Ast_of_ocaml.enchor_ctor_def) ->
         let ctor_mentioned_procs = cd.ctor_arg_types |> List.map (fun t -> mentioned_procs_of_ty (choreo_ty_of_core_type t)) |> List.fold_left StringSet.union StringSet.empty in
         let undeclared_procs = StringSet.filter (fun p -> not (List.mem p ad.adt_proc_params)) ctor_mentioned_procs in
         if not (StringSet.is_empty undeclared_procs) then
-          type_error "Choreff: Constructor %s of type %s has un declared process parameters: %s" cd.ctor_name ad.adt_name (StringSet.to_list undeclared_procs |> String.concat ", ");
+          type_error "EnChor: Constructor %s of type %s has un declared process parameters: %s" cd.ctor_name ad.adt_name (StringSet.to_list undeclared_procs |> String.concat ", ");
 
         let ctor_proj_name = projected_name cd.ctor_name i in
         let param_tys_proj = List.map (project_type proc_i) cd.ctor_arg_types in

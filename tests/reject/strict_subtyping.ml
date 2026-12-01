@@ -3,7 +3,7 @@
    Accepted with [@@@flexible_subtyping] (tests/accept/flexible_subtyping.ml). *)
 open Runtime
 
-[%%choreff
+[%%enchor
 let pick(A, B) (c : bool [@at A]) : int [@at A] =
   let f =
     if c then

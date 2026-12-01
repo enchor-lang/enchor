@@ -22,7 +22,7 @@
     rather than once per token.  The result is the target model's own greedy
     decoding.  The driver is [main.ml].
 
-    The figure omits everything outside the [[%%choreff ...]] block, defined
+    The figure omits everything outside the [[%%enchor ...]] block, defined
     here: the two models (n-gram models over a tiny corpus), [verify], and the
     helpers [window_ends], [rejected_before] and [token_at].  The environment
     variables [WINDOW], [MAX_LEN] and [PROMPT] override the window size (4),
@@ -130,7 +130,7 @@ let rec draft_only text =
 
 let show text = String.concat " " text
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 type _ Effect.t +=

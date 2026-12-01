@@ -3,7 +3,7 @@
    operator, Section 5). *)
 open Runtime
 
-[%%choreff
+[%%enchor
 let f(A, B) (x: bool [@at A]) : int [@at B] =
   if x then (select (A, B) "l"; [%at B 1])
   else (select (A, B) "l"; [%at B 2])

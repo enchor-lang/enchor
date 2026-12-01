@@ -2,7 +2,7 @@
 ; definition with no process list.  Not compiled: only the ppx's diagnostics
 ; are snapshotted, in diagnostics.expected.
 (rule
- (deps (:src (glob_files *.ml)) (:epp %{bin:choreff-epp}))
+ (deps (:src (glob_files *.ml)) (:epp %{bin:enchor-epp}))
  (action
   (with-stdout-to diagnostics.output
    (with-accepted-exit-codes 1

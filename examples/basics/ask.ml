@@ -18,7 +18,7 @@ open Effect.Deep
 let defaults = [ ("unit price", 10); ("quantity", 1) ]
 let config = [ ("unit price", 12); ("quantity", 5) ]
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 (* [Ask(P)] takes a key at [P] and returns an [int] at [P]. *)

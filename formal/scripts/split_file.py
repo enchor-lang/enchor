@@ -3,9 +3,9 @@
 
     python3 scripts/split_file.py SPEC.json
 
-SPEC: {"file": "Choreff/X.lean",
-       "chunks": [{"start": 1,   "path": "Choreff/X/A.lean", "doc": "# Title\\n\\nprose"},
-                  {"start": 420, "path": "Choreff/X/B.lean", "doc": "..."}, ...]}
+SPEC: {"file": "EnChor/X.lean",
+       "chunks": [{"start": 1,   "path": "EnChor/X/A.lean", "doc": "# Title\\n\\nprose"},
+                  {"start": 420, "path": "EnChor/X/B.lean", "doc": "..."}, ...]}
 
 `start` is the line of a top-level declaration head (`theorem`/`def`/... or `mutual`);
 the cut moves up over the doc comment / attributes / `--` comments directly above it, to

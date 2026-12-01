@@ -1,66 +1,66 @@
 === at_latent_effect.ml
-  line 9, column 0 (in walk): Error: Choreff: Definition walk raises undeclared effects: [Yield(S)]
+  line 9, column 0 (in walk): Error: EnChor: Definition walk raises undeclared effects: [Yield(S)]
     declared: []
 === census_com_endpoint.ml
-  line 7, column 10 (in f): Error: Choreff: a census may not be an endpoint of com
+  line 7, column 10 (in f): Error: EnChor: a census may not be an endpoint of com
     Hint: broadcast and gather over a census are not supported
 === census_in_type.ml
-  line 6, column 0 (in f): Error: Choreff: Definition f: parameter type mentions census parameter(s): Ws
+  line 6, column 0 (in f): Error: EnChor: Definition f: parameter type mentions census parameter(s): Ws
     Hint: a census may not appear in a parameter or return type
 === census_only.ml
-  line 4, column 0: Error: Choreff: definition f has only census parameters
+  line 4, column 0: Error: EnChor: definition f has only census parameters
     Hint: a definition needs at least one concrete process
 === census_overlap.ml
   line 11, column 2 (in driver): Error: Top-level function notify: overlapping process and census arguments in (W1, [W1; W2])
     Hint: a process may take part at only one position
 === census_owned_branch.ml
-  line 8, column 2 (in f): Error: Choreff: cannot merge branches.
+  line 8, column 2 (in f): Error: EnChor: cannot merge branches.
     Hint: this branch point is owned by a census, which cannot select to the other participants, so no other participant may take part in either branch
 === census_select_sender.ml
-  line 7, column 2 (in f): Error: Choreff: a census may not be the sender of a select
+  line 7, column 2 (in f): Error: EnChor: a census may not be the sender of a select
     Hint: only select (P, Cs) is supported, not select (Cs, P)
 === com_wrong_owner.ml
   line 4, column 2 (in f): Error: Function application: argument type mismatch
     expected: @P
     actual:   @Q
 === duplicate_label.ml
-  line 8, column 2 (in f): Error: Choreff: cannot merge branches: both branches select label "l" from A.
+  line 8, column 2 (in f): Error: EnChor: cannot merge branches: both branches select label "l" from A.
     Hint: use distinct labels in the two branches
 === error_isolation.ml
   line 5, column 2 (in bad): Error: Function application: argument type mismatch
     expected: @P
     actual:   @Q
 === handler_missing_process.ml
-  line 6, column 0 (in body): Warning: Choreff: Definition body includes unhandleable effects: Ask(P)
-  line 10, column 0 (in f): Error: Choreff: handler branch for Ask does not cover all processes in the match scrutinee
+  line 6, column 0 (in body): Warning: EnChor: Definition body includes unhandleable effects: Ask(P)
+  line 10, column 0 (in f): Error: EnChor: handler branch for Ask does not cover all processes in the match scrutinee
     scrutinee involves: P, Q
     handler declares:   P
     Hint: every process involved in the scrutinee must also be handled here
 === local_call_foreign_arg.ml
-  line 7, column 2 (in f): Error: Choreff: argument of a local function at P has type (@P -> @P) [@via {Q}], which involves process(es) {Q}
+  line 7, column 2 (in f): Error: EnChor: argument of a local function at P has type (@P -> @P) [@via {Q}], which involves process(es) {Q}
     Hint: a local function can only take values at P
 === local_foreign_var.ml
-  line 4, column 2 (in f): Error: Choreff: local expression at P uses variable(s) whose types involve other processes:
+  line 4, column 2 (in f): Error: EnChor: local expression at P uses variable(s) whose types involve other processes:
       'x' has type '@Q' involving process(es) {Q}
 === missing_process_list.ml
-  line 4, column 0: Warning: Choreff: not a choreographic definition — no process-parameter list, e.g. `let f (A, B) ... =`.  Emitted unchanged, without typechecking or projection.
+  line 4, column 0: Warning: EnChor: not a choreographic definition — no process-parameter list, e.g. `let f (A, B) ... =`.  Emitted unchanged, without typechecking or projection.
 === missing_select.ml
-  line 5, column 2 (in f): Error: Choreff: cannot merge branches.
+  line 5, column 2 (in f): Error: EnChor: cannot merge branches.
     Hint: add explicit select annotations to guide non-owning participants
 === missing_via.ml
   line 8, column 2 (in notify): Error: Function application: argument type mismatch
     expected: (@S -> @S)
     actual:   (@S -> @S) [@via {C}]
 === perform_procs_attribute.ml
-  line 9, column 2 (in f): Error: Choreff: write the processes of a performed effect on its constructor, as in perform ((Eff(P, Q)) arg), not in a [@procs] attribute
+  line 9, column 2 (in f): Error: EnChor: write the processes of a performed effect on its constructor, as in perform ((Eff(P, Q)) arg), not in a [@procs] attribute
 === strict_subtyping.ml
   line 9, column 4 (in pick): Error: Branches of if-then-else have mismatched types
     then: (@A -> @A) [@via {B}]
     else: (@A -> @A)
 === undeclared_effect.ml
-  line 7, column 0 (in f): Error: Choreff: Definition f raises undeclared effects: [Fail(P)]
+  line 7, column 0 (in f): Error: EnChor: Definition f raises undeclared effects: [Fail(P)]
     declared: []
 === undeclared_process.ml
-  line 3, column 0 (in f): Error: Choreff: Definition f: return type mentions undeclared processes: R
+  line 3, column 0 (in f): Error: EnChor: Definition f: return type mentions undeclared processes: R
 === unlocated_constant.ml
-  line 5, column 35 (in f): Error: Choreff: bare constructor (e.g. (), true) — annotate with [@at P]: true
+  line 5, column 35 (in f): Error: EnChor: bare constructor (e.g. (), true) — annotate with [@at P]: true

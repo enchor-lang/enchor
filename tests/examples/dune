@@ -9,7 +9,7 @@
 
 (rule
  (deps
-  (:epp %{bin:choreff-epp})
+  (:epp %{bin:enchor-epp})
   (:src ../../examples/bookseller/bookseller.ml))
  (action
   (with-stdout-to projections.output (run %{epp} %{src}))))
@@ -30,7 +30,7 @@
 
 (rule
  (deps
-  (:epp %{bin:choreff-epp})
+  (:epp %{bin:enchor-epp})
   (:src
    ../../examples/basics/ping_pong.ml
    ../../examples/basics/guess.ml
@@ -48,7 +48,7 @@
 
 (rule
  (deps
-  (:epp %{bin:choreff-epp})
+  (:epp %{bin:enchor-epp})
   (:src
    ../../examples/census/bookseller_census.ml
    ../../examples/census/notify.ml))

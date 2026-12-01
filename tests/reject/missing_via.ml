@@ -1,6 +1,6 @@
 (* The function passed to twice also involves C, so twice's parameter type
    must declare C with [@via [C]] (as in tests/accept/proxy.ml). *)
-[%%choreff
+[%%enchor
 let twice (S, C) (f : (int [@at S]) -> (unit [@at S])) (x : int [@at S]) : unit [@at S] =
   f x
 

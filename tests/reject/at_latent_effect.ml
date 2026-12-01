@@ -2,7 +2,7 @@
    effect of [f]: the definition must declare it. *)
 open Effect
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 type _ Effect.t += Yield: (int [@at S]) -> (unit [@at S]) t [@procs S]
 

@@ -10,7 +10,7 @@ import re
 rows = [l.rstrip('\n').split('\t') for l in open('decls.tsv')]
 kinds = {r[0]: r[1] for r in rows}
 
-# --- Hand-chosen names (key: old full name without `Choreff.`) ----------------------
+# --- Hand-chosen names (key: old full name without `EnChor.`) ----------------------
 O = {}
 def ov(ns, pairs):
     for old, new in pairs.split():
@@ -71,7 +71,7 @@ add('Prophecy', {
 # Inversion / weakening / substitution families -> dot notation on the typing judgment
 for lang, J in (('Choreo', 'TypedC'), ('Network', 'TypedN')):
     for k, _, *_ in rows:
-        short = k[len('Choreff.'):]
+        short = k[len('EnChor.'):]
         if not short.startswith(lang + '.'):
             continue
         last = short[len(lang) + 1:]
@@ -138,7 +138,7 @@ def fix_last(last, kind):
 
 out = []
 for n, k, mod, line, arg, res in rows:
-    short = n[len('Choreff.'):]
+    short = n[len('EnChor.'):]
     if short in O:
         new, rule = O[short], 'manual'
     else:
@@ -150,7 +150,7 @@ for n, k, mod, line, arg, res in rows:
             nl = fix_last(last, k)
             new, rule = ((ns + '.' if ns else '') + nl), 'convention'
     if new != short:
-        out.append(('Choreff.' + short, 'Choreff.' + new, rule))
+        out.append(('EnChor.' + short, 'EnChor.' + new, rule))
 
 # a renamed type takes its namespace along (dot notation): `redexAt.mem_pn` -> `RedexAt.mem_pn`
 type_ren = {o: nw for o, nw, _ in out if kinds.get(o) == 'type'}
@@ -160,7 +160,7 @@ for n, k, *_ in rows:
         if n.startswith(a + '.'):
             if n in mapped:
                 o, nw, r = out[mapped[n]]
-                if nw.startswith(a[len('Choreff.'):] .join(['Choreff.', '.']) ) or nw.startswith(a + '.'):
+                if nw.startswith(a[len('EnChor.'):] .join(['EnChor.', '.']) ) or nw.startswith(a + '.'):
                     out[mapped[n]] = (o, b + nw[len(a):], r)
             else:
                 out.append((n, b + n[len(a):], 'namespace'))
@@ -171,9 +171,9 @@ with open('renames_pass1.tsv', 'w') as f:
         f.write(f'{o}\t{nw}\t{r}\n')
 
 # namespace moves (applied to every declaration in the namespace)
-NS = [('Choreff.DF.', 'Choreff.Bisim.'),
-      ('Choreff.SlackSoundness.', 'Choreff.Counterexamples.SlackSoundness.'),
-      ('Choreff.Choreo.PnTightExamples.', 'Choreff.Counterexamples.PnTight.')]
+NS = [('EnChor.DF.', 'EnChor.Bisim.'),
+      ('EnChor.SlackSoundness.', 'EnChor.Counterexamples.SlackSoundness.'),
+      ('EnChor.Choreo.PnTightExamples.', 'EnChor.Counterexamples.PnTight.')]
 done = {o for o, _, _ in out}
 final = []
 for o, nw, r in out:

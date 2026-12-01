@@ -1,5 +1,5 @@
 {
-  description = "Choreff: choreographic programming with effect handlers (OCaml ppx + Lean formalization)";
+  description = "EnChor: choreographic programming with effect handlers (OCaml ppx + Lean formalization)";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";

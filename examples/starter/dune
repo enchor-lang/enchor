@@ -3,6 +3,6 @@
 (executable
  (name main)
  (modules approval main)
- (preprocess (pps choreff_ppx))
- (libraries choreff_runtime)
+ (preprocess (pps enchor_ppx))
+ (libraries enchor_runtime)
  (flags (:standard -rectypes -w -5-27-32-38-39)))

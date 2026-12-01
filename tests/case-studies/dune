@@ -24,7 +24,7 @@
 
 (rule
  (deps
-  (:epp %{bin:choreff-epp})
+  (:epp %{bin:enchor-epp})
   (:src ../../case-studies/search/search.ml ../../case-studies/file/file.ml
    ../../case-studies/specdec/specdec.ml))
  (action

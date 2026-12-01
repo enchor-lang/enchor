@@ -1,9 +1,9 @@
-; choreff-epp: prints the endpoint projection of the [%%choreff] blocks in
+; enchor-epp: prints the endpoint projection of the [%%enchor] blocks in
 ; .ml files, or (with --errors) only the ppx's diagnostics.
-;   dune exec choreff-epp -- FILE.ml
+;   dune exec enchor-epp -- FILE.ml
 (executable
- (name choreff_epp)
- (public_name choreff-epp)
- (package choreff)
- (libraries choreff_ppx ppxlib ocaml-compiler-libs.common)
+ (name enchor_epp)
+ (public_name enchor-epp)
+ (package enchor)
+ (libraries enchor_ppx ppxlib ocaml-compiler-libs.common)
  (link_flags (-linkall)))

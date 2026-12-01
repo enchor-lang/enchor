@@ -1,4 +1,4 @@
-(** Choreff runtime — OCaml 5, Domain-per-process, rendezvous channels.
+(** EnChor runtime — OCaml 5, Domain-per-process, rendezvous channels.
 
     Replacing this file with a ZeroMQ or Eio backend requires no changes to
     the interface or to generated code.  The two extension points are:

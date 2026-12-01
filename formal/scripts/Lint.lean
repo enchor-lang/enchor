@@ -1,4 +1,4 @@
-import Choreff
+import EnChor
 import Batteries.Tactic.Lint
 
 -- `lake env lean scripts/Lint.lean` (from formal/).  docBlame (missing docstrings) is off.
@@ -6,4 +6,4 @@ import Batteries.Tactic.Lint
 -- (named after its language); `explicitVarsOfIff` (left explicit to keep call sites);
 -- `unusedArguments` on the derived `Repr Effect` instance.
 #lint only unusedArguments defLemma simpNF simpComm simpVarHead synTaut dupNamespace
-  checkUnivs explicitVarsOfIff unusedHavesSuffices in Choreff
+  checkUnivs explicitVarsOfIff unusedHavesSuffices in EnChor

@@ -4,7 +4,7 @@ open Runtime
 open Effect
 open Effect.Deep
 
-[%%choreff
+[%%enchor
 [@@@effects_check]
 
 type _ Effect.t += Flip : (unit [@at P]) -> (bool [@at P]) t [@procs P]

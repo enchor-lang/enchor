@@ -34,7 +34,7 @@
       richer than the core calculus
 -->
 
-We implement ChorEff as a PPX rewriter for OCaml 5, using the ppxlib framework.
+We implement EnChor as a PPX rewriter for OCaml 5, using the ppxlib framework.
 A PPX rewriter is a syntax extension that transforms OCaml abstract syntax trees
 (ASTs) before the compiler's own type-checking pass.  This choice has a key
 advantage: we need not implement a full type system for base types.  Our
@@ -57,7 +57,7 @@ rest.
   Refer back to the formal rules for semantics.
 -->
 
-Choreographic code is enclosed in a `[%%choreff ...]` extension block.  Inside
+Choreographic code is enclosed in a `[%%enchor ...]` extension block.  Inside
 this block, top-level definitions follow the usual OCaml `let` syntax but carry
 a mandatory process-list parameter, e.g. `let f (A, B) (x : int [@at A]) : int
 [@at B] = ...`.  The process list `(A, B)` declares the choreography's
@@ -204,7 +204,7 @@ disjoint.
   library for everything except the choreographic primitives.
 -->
 
-The projected OCaml programs depend on a small runtime library (`choreff_runtime`)
+The projected OCaml programs depend on a small runtime library (`enchor_runtime`)
 that implements the choreographic communication primitives:
 
 - `send : process -> 'a -> bot` — serialize and transmit a value to another participant.

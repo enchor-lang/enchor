@@ -1,7 +1,7 @@
-import Choreff
+import EnChor
 open Lean Elab Command
 
--- For every `Choreff.*` module M, print the `Choreff.*` modules whose declarations M's
+-- For every `EnChor.*` module M, print the `EnChor.*` modules whose declarations M's
 -- declarations use:  `M: A B C`.  Used by scripts/min_imports.py.
 -- Auxiliary constants (`foo.eq_1`, `foo.match_1`, `foo.proof_1`, ...) can be realized in
 -- several modules; attribute them to the module of their base declaration.
@@ -31,12 +31,12 @@ elab "#deps" : command => do
   for (n, ci) in env.constants.toList do
     let some i := env.getModuleIdxFor? (baseName env n) | continue
     let m := mods[i.toNat]!
-    if m.getRoot != `Choreff then continue
+    if m.getRoot != `EnChor then continue
     let mut s := uses.getD m {}
     for c in ci.getUsedConstantsAsSet do
       if let some j := env.getModuleIdxFor? (baseName env c) then
         let m' := mods[j.toNat]!
-        if m'.getRoot == `Choreff && m' != m then s := s.insert m'
+        if m'.getRoot == `EnChor && m' != m then s := s.insert m'
     uses := uses.insert m s
   let mut out := ""
   for (m, s) in uses.toList do

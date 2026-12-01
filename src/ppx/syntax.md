@@ -1,6 +1,6 @@
-# Choreff surface syntax
+# EnChor surface syntax
 
-Choreff is embedded in OCaml 5 as a ppx. Choreographic code is ordinary OCaml
+EnChor is embedded in OCaml 5 as a ppx. Choreographic code is ordinary OCaml
 syntax plus a few attributes (`[@at P]`, `[@procs ...]`, `[@effects ...]`) and
 a few function-call idioms (`com`, `select`, `perform`) that the ppx recognises.
 This document describes what may appear inside a choreography and how to call
@@ -16,7 +16,7 @@ are instantiated at every call.
 
 ## Blocks
 
-Choreographic code lives in a `[%%choreff ...]` block inside an ordinary `.ml`
+Choreographic code lives in a `[%%enchor ...]` block inside an ordinary `.ml`
 file:
 
 ```ocaml
@@ -24,7 +24,7 @@ open Runtime
 open Effect
 open Effect.Deep
 
-[%%choreff
+[%%enchor
 [@@@effects_check]          (* optional; must come first *)
 [@@@flexible_subtyping]     (* optional; must come first *)
 
@@ -37,7 +37,7 @@ let f (P, Q) ... = ...      (* choreographic definitions *)
 The ppx typechecks the block and replaces it with the projected OCaml code
 (see [Using the projected code](#using-the-projected-code)). Items are checked
 in order, and each item sees only the items before it, as in OCaml. A single
-definition can also be written as `let%choreff f (P, Q) ... = ...`.
+definition can also be written as `let%enchor f (P, Q) ... = ...`.
 
 The three `open`s are needed because the projected code calls `send`, `recv`,
 `select` and `branch` from `Runtime` and uses OCaml's effect primitives.
@@ -53,7 +53,7 @@ types must involve exactly the same processes, so an `if` cannot return a
 function that involves `B` from one branch and a function that does not from
 the other (`tests/reject/strict_subtyping.ml`). If the block starts with
 `[@@@flexible_subtyping]`, or the ppx is run with `-flexible-subtyping`
-(`(preprocess (pps choreff_ppx -- -flexible-subtyping))`), a function type may
+(`(preprocess (pps enchor_ppx -- -flexible-subtyping))`), a function type may
 also be used where one involving more processes is expected
 (`tests/accept/flexible_subtyping.ml`). The formal results cover only the
 default.
@@ -329,8 +329,8 @@ the receiver takes the message.
 A library or executable containing choreographies needs:
 
 ```
-(preprocess (pps choreff_ppx))
-(libraries choreff_runtime)
+(preprocess (pps enchor_ppx))
+(libraries enchor_runtime)
 (flags (:standard -rectypes -w -5-27-32-38-39))
 ```
 
