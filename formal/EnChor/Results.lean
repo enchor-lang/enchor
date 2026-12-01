@@ -9,8 +9,8 @@ import EnChor.Bisim.DeadlockFreedom
 /-!
 # Main results
 
-The paper's results in the order the paper states them (§7), followed by results the
-paper does not state.  Each is checked to depend on the standard axioms only (`propext`,
+The paper's results in the order the paper states them (§7, then Appendix A), followed by
+results the paper does not state.  Each is checked to depend on the standard axioms only (`propext`,
 `Classical.choice`, `Quot.sound`).
 -/
 
@@ -60,6 +60,30 @@ namespace EnChor
 -- Theorem 8 (Deadlock Freedom).
 #check @deadlock_freedom
 
+/-! ## Appendix A: completeness of the Prophecy Theorem -/
+
+-- Lemma 6: `⇝*` and `⇒*` coincide.
+#check @Prophecy.ParStar.ofProphecyStar
+#check @Prophecy.ParStar.toStar
+-- Lemma 7 (Substitution).
+#check @Prophecy.ParRed.subst
+-- Lemma 8: an administrative step at the root commutes with a real step.
+#check @Prophecy.ncStep_postpone
+-- Lemma 9 (Main Lemma).
+#check @Prophecy.ParRed.toStrong
+-- Lemma 10 (Postponement).
+#check @Prophecy.ParRedInt.postpone
+-- Lemma 11 (Raise Inversion).
+#check @Prophecy.ParRedInt.raise_inv
+-- Corollary 3.
+#check @Prophecy.ParRedInt.postpone_star
+-- Lemma 12 (Bifurcation).
+#check @Prophecy.ParStar.bifurcate
+-- Lemma 13: an internal chain is pushed past a real step.
+#check @Prophecy.ParIntStar.push
+-- Theorem 9 (Single-Process Completeness).
+#check @Prophecy.proc_completeness
+
 /-! ## Not stated in the paper -/
 
 -- Subject reduction for the network language, for silent steps.
@@ -86,6 +110,17 @@ namespace EnChor
 #print axioms weak_bisim_complete
 #print axioms weak_bisim_sound
 #print axioms deadlock_freedom
+#print axioms Prophecy.ParStar.ofProphecyStar
+#print axioms Prophecy.ParStar.toStar
+#print axioms Prophecy.ParRed.subst
+#print axioms Prophecy.ncStep_postpone
+#print axioms Prophecy.ParRed.toStrong
+#print axioms Prophecy.ParRedInt.postpone
+#print axioms Prophecy.ParRedInt.raise_inv
+#print axioms Prophecy.ParRedInt.postpone_star
+#print axioms Prophecy.ParStar.bifurcate
+#print axioms Prophecy.ParIntStar.push
+#print axioms Prophecy.proc_completeness
 #print axioms Network.ProcRed.preservation
 #print axioms Network.ProcStep.preservation
 

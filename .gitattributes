@@ -1,0 +1,14 @@
+# Files left out of the source archive (docker/source.sh uses `git archive`):
+# development tooling and notes, as in .dockerignore.
+.gitattributes          export-ignore
+.envrc                  export-ignore
+.mcp.json               export-ignore
+CLAUDE.md               export-ignore
+implementation.md       export-ignore
+lyx/                    export-ignore
+formal/scripts/         export-ignore
+formal/docs/            export-ignore
+formal/*.tsv            export-ignore
+formal/deps.txt         export-ignore
+docker/upload.sh        export-ignore
+docker/push.sh          export-ignore

@@ -41,6 +41,13 @@ Repository layout for this part:
 - `tests/` — snapshot tests run by `dune test` (case-study output and
   projections, programs that must be accepted, programs that must be rejected),
   produced with `enchor-epp`.
+- `README.md` — the reviewer-facing artifact guide (claims, Docker steps);
+  `LICENSE.md` — the MIT license; `CONTRIBUTING.md` — building and publishing
+  the artifact: `Dockerfile` and `docker/` (`package.sh` for the image
+  tarballs, `source.sh` for the source archive, both checking that
+  `LICENSE.md` is included; `push.sh`, `upload.sh`). Blocks marked
+  `<!-- errata -->` in `README.md` are author notes, stripped from the images
+  and the archive.
 - `implementation.md` — draft prose (for the paper) on why a PPX, the two-pass
   structure, and the annotation table.
 

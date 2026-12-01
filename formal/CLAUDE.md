@@ -17,7 +17,8 @@ reduction `⇝` (`Prophecy/`), which lets a network be "behind" `⟦M⟧` by adm
 
 ## Main results
 
-`EnChor/Results.lean` lists them and checks that each depends on the standard axioms only
+`EnChor/Results.lean` lists them (§7, then Appendix A; `README.md` is the reviewer-facing
+counterpart of this file) and checks that each depends on the standard axioms only
 (`propext`, `Classical.choice`, `Quot.sound`).  The development is `sorry`-free.
 
 In the paper's order (numbers as in `trdraft.pdf`, the extended version, §7):

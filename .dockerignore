@@ -1,8 +1,8 @@
 # .dockerignore — files excluded from the Docker build context.
 #
-# The artifact image needs only: the PPX compiler (src/, runtime/, dune-project),
+# The artifact images need only: README.md, LICENSE.md, the PPX compiler (src/, runtime/, dune-project),
 # the Lean formalization (formal/*.lean, lakefile.toml, lean-toolchain,
-# lake-manifest.json), and the case studies (case-studies/).
+# lake-manifest.json), the case studies (case-studies/) and their tests (tests/).
 # Everything else is development scaffolding or regenerable output.
 
 # ---------------------------------------------------------------------------
@@ -50,6 +50,12 @@ _opam/
 *.swp
 *~
 
+# Formalization maintenance tooling and notes (kept in the branch for development)
+formal/scripts/
+formal/docs/
+formal/*.tsv
+formal/deps.txt
+
 # ---------------------------------------------------------------------------
 # Paper sources and drafts — not part of the code artifact
 # ---------------------------------------------------------------------------
@@ -61,6 +67,13 @@ implementation.md
 # ---------------------------------------------------------------------------
 Dockerfile
 .dockerignore
+docker/package.sh
+docker/upload.sh
+docker/push.sh
+CONTRIBUTING.md
+
+# Image tarballs produced by docker/package.sh
+dist/
 
 # ---------------------------------------------------------------------------
 # OS cruft

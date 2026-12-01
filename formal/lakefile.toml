@@ -1,5 +1,6 @@
 name = "EnChor"
 version = "0.1.0"
+license = "MIT"
 defaultTargets = ["EnChor"]
 
 [[require]]

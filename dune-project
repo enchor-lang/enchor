@@ -1,5 +1,6 @@
 (lang dune 3.0)
 (name enchor)
+(license MIT)
 
 (package
  (name enchor)
