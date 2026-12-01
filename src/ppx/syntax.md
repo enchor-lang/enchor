@@ -248,6 +248,50 @@ The type is written `string result [@procs (C, S)]`; OCaml type parameters,
 like `'a` here, are only for base types. Recursive data types are accepted,
 but their projection is not validated. Record constructors are not supported.
 
+## Census parameters
+
+A *census* is a set of processes that a definition or an effect takes as one
+parameter (the census polymorphism of the paper's §2.6), so that one
+choreography serves any number of processes that all do the same thing. The
+design is in [census.md](census.md); `examples/census/` has two examples.
+
+**Brackets mark a census.** Where it is declared, in a definition's process
+list or an effect's `[@procs ...]`, `[X]` makes `X` a census parameter:
+
+```ocaml
+type _ Effect.t += Reject : (string [@at C]) -> (unit [@at C]) t [@procs (C, [Ws])]
+
+let [@effects [Reject (C, Ws)]] notify (C, [Ws]) (ok : bool [@at C]) : unit [@at C] = ...
+```
+
+Where it is used, in a call, a `select`, a `perform`, a handler's `[@procs ...]`
+or an `[@effects ...]` entry, a census parameter in scope is written bare, and
+a bracketed list of processes is a literal set:
+
+```ocaml
+select (C, Ws) "reject";                        (* the census Ws *)
+perform ((Reject (C, Ws)) ("batch too large" [@at C]));
+match notify (C, [W1; W2]) ok with              (* the set {W1, W2} *)
+| effect (Reject msg), _ [@procs (C, [W1; W2])] -> ...
+```
+
+Concrete processes come first, censuses after, both where a census is declared
+and where it is used. All members of a census run the same code: `[%at Ws e]`
+runs `e` at each of them (`Runtime.self ()` gives a member its own name).
+
+Restrictions, each reported with its own error:
+
+- a census may not appear in a parameter or return type, or in an effect's
+  argument or result type: no value is located at a census;
+- a census may receive a `select`, but not send one, and may not be an
+  endpoint of `com`;
+- a definition needs at least one concrete process, and the processes and
+  censuses of one call must be disjoint;
+- choreographic data types cannot have census parameters.
+
+A conditional owned by a census can therefore not steer anyone: no other
+process may take part in its branches.
+
 ## Using the projected code
 
 For each definition `f (P0, P1, ...)`, the ppx generates one OCaml function per
@@ -258,7 +302,10 @@ Inspect the generated code with `dune describe pp file.ml`.
 `f_i` takes:
 
 1. the names of the *other* processes, in process-list order (`()` if `f` has
-   only one process), then
+   only one process); a census parameter takes a `Runtime.census`, built with
+   `Runtime.census_of [ ... ]`. A census parameter `[X]` has a single
+   projection, run by every member of the census, which does not take `X`
+   itself; then
 2. the value parameters. A parameter located at another process is a
    placeholder: pass `Runtime.bottom`.
 

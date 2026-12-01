@@ -40,3 +40,20 @@
 
 (rule (alias runtest) (action (diff guide.expected guide.output)))
 (rule (alias runtest) (action (diff basics-projections.expected basics-projections.output)))
+
+; The census examples (Section 2.6): their output and projections.
+
+(rule
+ (with-stdout-to census.output (run %{exe:../../examples/census/main.exe})))
+
+(rule
+ (deps
+  (:epp %{bin:choreff-epp})
+  (:src
+   ../../examples/census/bookseller_census.ml
+   ../../examples/census/notify.ml))
+ (action
+  (with-stdout-to census-projections.output (run %{epp} %{src}))))
+
+(rule (alias runtest) (action (diff census.expected census.output)))
+(rule (alias runtest) (action (diff census-projections.expected census-projections.output)))

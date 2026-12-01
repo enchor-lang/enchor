@@ -10,6 +10,20 @@ type label   = string
 type bot = bot -> bot
 let rec (bottom : bot) = fun _ -> bottom
 
+(** A census: an opaque set of processes a choreography is parameterised over.
+
+    Represented as a list, but *conceptually a set*.  The representation
+    invariant is that a [census] is sorted and duplicate-free, established by
+    {!census_of} and preserved by passing a census along unchanged.
+
+    The invariant is load-bearing, not cosmetic: projected effect handlers
+    dispatch on a runtime guard [when __procs = <expected>], and OCaml's
+    structural [=] on lists is order-sensitive.  Canonical order is what makes
+    that plain [=] correct for payloads mixing [process] and [census]. *)
+type census = process list
+
+let census_of (ps : process list) : census = List.sort_uniq compare ps
+
 (* ---------------------------------------------------------------------- *)
 (*  Rendezvous channel                                                     *)
 (*                                                                         *)
@@ -140,6 +154,14 @@ let branch (src : process) : label =
   let dst = self () in
   let ch  = get_channel label_channels src dst in
   Marshal.from_bytes (rdv_get ch) 0
+
+(** [select_all c lbl] selects [lbl] towards every member of the census [c].
+
+    This is the projection of [select (P, Cs) "lbl"] for the sender [P]; each
+    member of [Cs] projects to an ordinary [branch] from [P], so the receiving
+    side is indistinguishable from the concrete-process case. *)
+let select_all (c : census) (lbl : label) : unit =
+  List.iter (fun dst -> select dst lbl) c
 
 (* ---------------------------------------------------------------------- *)
 (*  Multi-shot continuations                                               *)

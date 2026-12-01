@@ -58,6 +58,14 @@ type adt_def = {
   adt_ctors       : ctor_def list;
 }
 
+(** A choreographic effect declaration, as the two passes consult it. *)
+type effect_sig = {
+  ed_procs  : string list;     (** Concrete process parameters. *)
+  ed_census : string list;     (** Census parameters (see [census.md]). *)
+  ed_params : choreo_ty list;  (** Argument types; may not mention a census. *)
+  ed_ret    : choreo_ty;       (** Result type; may not mention a census. *)
+}
+
 (* ================================================================== *)
 (** {1 Process substitution}
 
@@ -72,29 +80,73 @@ type adt_def = {
 let subst_proc (subst : (string * string) list) (p : string) : string =
   Option.value ~default:p (List.assoc_opt p subst)
 
-let subst_eff_call (subst : (string * string) list) ({eff_name; eff_proc_args} : eff_call) : eff_call =
-  { eff_name; eff_proc_args = List.map (subst_proc subst) eff_proc_args }
+(** Substitution from a definition's (or effect's) formal parameters to the
+    arguments at a use site.
 
-let subst_eff_set (subst : (string * string) list) (es : eff_set) : eff_set =
+    Types are substituted with [ps_procs] alone: a census may not appear in a
+    signature type (see [census.md]), so {!subst_procs_in_ty} never meets one.
+    [ps_census] is needed only for effect calls, where a census parameter can be
+    replaced either by another census variable or by a literal set. *)
+type proc_subst = {
+  ps_procs  : (string * string) list;
+  ps_census : (string * census_arg) list;
+}
+
+let subst_of_procs (ps : (string * string) list) : proc_subst =
+  { ps_procs = ps; ps_census = [] }
+
+let subst_census_arg (subst : proc_subst) (c : census_arg) : census_arg =
+  match c with
+  | CVar x ->
+    (* An unbound census variable substitutes to itself: inside a definition
+       body its own parameters are formal and stay so. *)
+    Option.value ~default:c (List.assoc_opt x subst.ps_census)
+  | CSet ps ->
+    CSet (List.sort_uniq String.compare (List.map (subst_proc subst.ps_procs) ps))
+
+let subst_proc_args (subst : proc_subst) (a : proc_args) : proc_args =
+  { pa_procs  = List.map (subst_proc subst.ps_procs) a.pa_procs;
+    pa_census = List.map (subst_census_arg subst) a.pa_census }
+
+let subst_eff_call (subst : proc_subst) ({eff_name; eff_proc_args} : eff_call) : eff_call =
+  { eff_name; eff_proc_args = subst_proc_args subst eff_proc_args }
+
+let subst_eff_set (subst : proc_subst) (es : eff_set) : eff_set =
   List.map (subst_eff_call subst) es
 
-let rec subst_procs_in_ty (subst: (string * string) list) (ty: choreo_ty) : choreo_ty =
+(** [subst_proxy subst ps] substitutes a proxy-process list.  A census parameter
+    *expands* to the names its argument denotes, so that a proxy set remains a
+    set of participant names after instantiation. *)
+let subst_proxy (subst : proc_subst) (ps : string list) : string list =
+  List.sort_uniq String.compare (List.concat_map (fun p ->
+    match List.assoc_opt p subst.ps_census with
+    | Some c -> census_arg_names c
+    | None   -> [subst_proc subst.ps_procs p]) ps)
+
+(** [subst_procs_in_ty subst ty] instantiates a formal type at a use site.
+
+    [TyAt], [TyADT] and the proxy lists use [subst.ps_procs] only: a census may
+    not appear in a signature type (see [census.md]).  The census half of the
+    substitution is still needed, because an arrow's [eff_set] *can* mention a
+    census — [[\@effects [Error (C, [Rest])]]] on a definition lands on its
+    innermost arrow. *)
+let rec subst_procs_in_ty (subst : proc_subst) (ty : choreo_ty) : choreo_ty =
   match ty with
   | TyAt p ->
-    begin match List.assoc_opt p subst with
+    begin match List.assoc_opt p subst.ps_procs with
     | Some p' -> TyAt p'
     | None -> ty
     end
   | TyFun (param_ty, proxy_procs, eff_set, ret_ty) ->
     let param_ty'    = subst_procs_in_ty subst param_ty in
-    let proxy_procs' = List.map (subst_proc subst) proxy_procs in
+    let proxy_procs' = subst_proxy subst proxy_procs in
     let eff_set'     = subst_eff_set subst eff_set in
     let ret_ty'      = subst_procs_in_ty subst ret_ty in
     TyFun (param_ty', proxy_procs', eff_set', ret_ty')
   | TyTuple tys ->
     TyTuple (List.map (subst_procs_in_ty subst) tys)
   | TyADT (name, proc_args) ->
-    TyADT (name, List.map (subst_proc subst) proc_args)
+    TyADT (name, List.map (subst_proc subst.ps_procs) proc_args)
 
 let rec string_of_choreo_ty ty =
   match ty with
@@ -138,7 +190,9 @@ let rec choreo_ty_of_core_type (ty : core_type) : choreo_ty =
      ADT ([string result [@procs (C, S)]]) keeps its type arguments in the
      OCaml type, which [Ppx_helpers.project_type] carries over. *)
   | Ptyp_constr ({ txt = Lident name; _ }, _) ->
-    begin match get_procs_attribute ty.ptyp_attributes with
+    if procs_attribute_has_census ty.ptyp_attributes then
+      type_error "Choreff: choreographic ADT %s: censuses are not supported in ADTs" name;
+    begin match get_concrete_procs_attribute ty.ptyp_attributes with
     | Some procs -> TyADT (name, procs)
     | None ->
       begin match get_at_attribute ty.ptyp_attributes with
@@ -174,7 +228,7 @@ let rec mentioned_procs_of_ty (ty : choreo_ty) : StringSet.t =
   match ty with
   | TyAt p -> StringSet.singleton p
   | TyFun (param, proxy, eff, ret) ->
-    let eff_procs = StringSet.of_list (List.concat_map (fun ec -> ec.eff_proc_args) eff) in
+    let eff_procs = StringSet.of_list (List.concat_map (fun ec -> proc_args_names ec.eff_proc_args) eff) in
     StringSet.(union eff_procs
       (union (mentioned_procs_of_ty param) (union (StringSet.of_list proxy) (mentioned_procs_of_ty ret))))
   | TyTuple tys ->

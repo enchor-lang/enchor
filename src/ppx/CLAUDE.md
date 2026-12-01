@@ -8,7 +8,9 @@ replaced by ordinary OCaml bindings that call the `choreff_runtime` library.
 Read this file before changing anything under `src/ppx/`. For the paper-facing
 narrative (why a PPX, prose on the annotation table) see
 [implementation.md](../../implementation.md); for user-facing surface syntax see
-[syntax.md](syntax.md); for the user-facing overview (build, tests,
+[syntax.md](syntax.md); for census polymorphism (process-set parameters, the
+paper's §2.6) see [census.md](census.md), the design record for everything the
+two passes do with censuses; for the user-facing overview (build, tests,
 paper ↔ code) see [../README.md](../README.md).
 
 ## Build, run, inspect
@@ -49,6 +51,7 @@ output, review the diff and accept it with `dune promote`.
 |---|---|
 | `tests/case-studies/` | case-study output (`search.expected`, `file.expected`, `specdec.expected`) and projections (`projections.expected`) |
 | `tests/accept/` | small programs for features the case studies miss or use only in a larger program (a minimal `[@multishot]` handler, a two-process effect, a proxy process with `[@via]`, local library calls and type parameters, `[@@@flexible_subtyping]`, the paper's Figure 18): projections, and output of `run.exe` |
+| `tests/examples/` | output and projections of `examples/` (the introductory example, the guide's examples, the census examples of §2.6) |
 | `tests/reject/` | one mistake per file; the ppx's diagnostics (`diagnostics.expected`) |
 
 The projection and diagnostic snapshots come from `choreff-epp`, which runs
@@ -71,6 +74,10 @@ A client of the ppx needs, in its `dune`:
 (libraries choreff_runtime)
 (flags (:standard -rectypes -w -5-27-32-38-39))
 ```
+
+The runtime has an interface, [runtime.mli](../../runtime/runtime.mli): anything
+generated code calls (`select_all`, `census_of`, …) must be declared there, or
+clients fail with `Unbound value`, which reads like a ppx bug but is not one.
 
 `-rectypes` is **mandatory**, also for plain-OCaml code that merely calls the
 projections: the placeholder value has type `bot = bot -> bot`
@@ -98,7 +105,7 @@ order. The actual layering, lowest first:
 ## Pipeline
 
 `[%%choreff items]` and `let%choreff ...` share one expander,
-[choreff_ppx.ml:42](choreff_ppx.ml#L42):
+[choreff_ppx.ml:75](choreff_ppx.ml#L75):
 
 0. Drop every `merlin.*` attribute (`strip_merlin_attributes`). Merlin's parser,
    which ocamllsp runs in editors, adds some (`[@merlin.loc]` on parenthesized
@@ -108,27 +115,27 @@ order. The actual layering, lowest first:
 1. Strip the leading block attributes, in any order: `[@@@effects_check]` → the
    `effects_check` flag, `[@@@flexible_subtyping]` → the `flexible_subtyping`
    flag (whose default the driver flag `-flexible-subtyping` sets).
-2. [`Ast_of_ocaml.deconstruct_choreff_module`](ast_of_ocaml.ml#L456) classifies
+2. [`Ast_of_ocaml.deconstruct_choreff_module`](ast_of_ocaml.ml#L752) classifies
    each structure item into `ChoreffDefs | ChoreffEffectDefs | ChoreffADTDefs |
    ChoreffPassthrough`. A `Parse_error` here aborts the **entire block** and
    replaces it with a single `[%%ocaml.error]`.
-3. [`Choreo_tc.typecheck_module`](choreo_tc.ml#L1161) folds left over the items,
+3. [`Choreo_tc.typecheck_module`](choreo_tc.ml#L1365) folds left over the items,
    threading `topdefs`, `effectdefs` and `adtdefs` so each item sees everything
    declared before it (mirroring OCaml scoping). For `ChoreffDefs`, a `rec` group
    also sees itself.
-4. Per definition, [`tc_def`](choreo_tc.ml#L1030) runs TC, then — only if TC found
-   no errors — EPP, then [`bindings_of_def`](choreo_tc.ml#L947) assembles one
+4. Per definition, [`tc_def`](choreo_tc.ml#L1200) runs TC, then — only if TC found
+   no errors — EPP, then [`bindings_of_def`](choreo_tc.ml#L1129) assembles one
    `value_binding` per participant.
 5. The resulting `structure_item list` is wrapped in `include struct ... end`
    because a ppxlib structure-item expander may return only one item.
 
 TC and EPP are two separate traversals of the *same in-memory AST*, communicating
 through a `(Location.t, tc_annot) Hashtbl.t` created fresh per definition
-([choreo_tc.ml:1066](choreo_tc.ml#L1066)).
+([choreo_tc.ml:1255](choreo_tc.ml#L1255)).
 
 ## Core data structures
 
-**`choreo_ty`** ([choreo_types.ml:31](choreo_types.ml#L31)) tracks *process
+**`choreo_ty`** ([choreo_types.ml:33](choreo_types.ml#L33)) tracks *process
 ownership only* — base types are left entirely to the OCaml compiler downstream.
 
 ```
@@ -142,17 +149,36 @@ TyADT (name, proc_args)
 `TyAt "_error"` is a sentinel for a failed subexpression; `is_error_type` /
 `is_error_res` test for it and callers propagate it instead of cascading errors.
 
-**`tc_res`** ([choreo_tc.ml:107](choreo_tc.ml#L107)) = `{ expr_ty; mentioned_procs;
+**`tc_res`** ([choreo_tc.ml:168](choreo_tc.ml#L168)) = `{ expr_ty; mentioned_procs;
 raised_effects }`. TC produces no code.
 
-**`tc_env`** ([choreo_tc.ml:39](choreo_tc.ml#L39)) = participants in scope, var
-types, `topdefs`, `effectdefs`, `adtdefs`, the `effects_check` flag, the annots
-table, and an `errors : (Location.t * string) list ref` shared by every derived
-environment. `empty_env` is a *function* so that each `tc_def` gets a fresh
+**`tc_env`** ([choreo_tc.ml:52](choreo_tc.ml#L52)) = concrete processes in
+scope (`procs`), census parameters (`census_vars`), var types, `topdefs`,
+`effectdefs`, `adtdefs`, the `effects_check` and `flexible_subtyping` flags, the
+annots table, and an `errors : (Location.t * string) list ref` shared by every
+derived environment. `participants env` is `procs @ census_vars`, the order
+that fixes projection indices. `procs` holds concrete processes only, on
+purpose: an unaudited `List.mem p env.procs` rejects a census by default; use
+`in_scope` where a census is legitimate. `empty_env` is a *function* so that
+each `tc_def` gets a fresh
 `errors` ref; when it was a value, one definition's error was reported again on
 every later definition (`tests/reject/error_isolation.ml` guards this).
 
-**`tc_annot`** ([choreo_types.ml:243](choreo_types.ml#L243)) is the TC→EPP
+**`proc_args`** ([ast_of_ocaml.ml](ast_of_ocaml.ml)) = `{ pa_procs; pa_census }`,
+the process arguments of a use site; the two fields enforce "concrete before
+census" structurally. Parsing yields a `proc_slot list` instead, because a bare
+capitalised name denotes a census only if it is *bound* as one:
+`resolve_proc_slots ~census_vars` classifies the slots at a use site, and
+`split_proc_params` at a binder. `eff_call.eff_proc_args` is a `proc_args`, so
+`Eff(C, Rest)` and `Eff(C, [B; D])` are distinct effects.
+
+**`participant`** = `PSProc of string | PSCensus of census_arg`.
+`participant_index parts proc` generalises "position of `proc` in the process
+list" to census slots, and is the one place projection indices are computed: a
+process takes part in a census slot by being a member of a literal set, or by
+*being* the census variable.
+
+**`tc_annot`** ([choreo_types.ml:349](choreo_types.ml#L349)) is the TC→EPP
 channel: `TCError`, `VarProcs`, `BindTy`, `CondOwner`, `MatchScrut`,
 `HandlerScrut`, `HandlerArgTy`. If you add an EPP case that needs type
 information, add a variant here rather than re-deriving types in EPP.
@@ -160,7 +186,7 @@ information, add a variant here rather than re-deriving types in EPP.
 **`epp_res`** ([choreo_epp.ml:19](choreo_epp.ml#L19)) = one projected expression
 per participant plus `epp_mentioned`, which is recomputed *syntactically* by
 checking which projections are not the literal identifier `bottom`
-([`make_epp`](choreo_epp.ml#L46)). Anything that emits a non-`bottom` placeholder
+([`make_epp`](choreo_epp.ml#L51)). Anything that emits a non-`bottom` placeholder
 therefore silently marks a process as participating.
 
 ## Generated-code conventions
@@ -170,34 +196,49 @@ the output".
 
 - **Names.** For a definition `f (P0, P1, ...)`, participant at index `i` gets
   `f_i`. Same scheme for ADT types, ADT constructors and effect constructors
-  (`Yield_0`, `Ok_1`, ...). See [`projected_name`](ppx_helpers.ml#L18).
-  Indices are positions in the *definition's* process list, so reordering the
-  process parameters renames every projected binding.
+  (`Yield_0`, `Ok_1`, ...). See [`projected_name`](ppx_helpers.ml#L23).
+  Indices are positions in the *definition's* participant list, concrete
+  processes first, then censuses, so reordering the parameters renames every
+  projected binding. A census parameter yields exactly **one** binding, shared
+  by every member of the census.
 - **Calling convention.** `f_i` takes the channel variables for the *other*
   participants in declaration order, then the value parameters:
-  `f_1 (proc_P : process) (target : string)`. With a single participant the
-  channel list collapses to `()`. Channel variables are named `proc_<P>`
-  ([`proc_var`](ppx_helpers.ml#L15)).
+  `f_1 (proc_P : process) (target : string)`. A census participant contributes
+  `census_<X> : census` instead of `proc_<P> : process`. With a single
+  participant the channel list collapses to `()`. Channel variables are named
+  `proc_<P>` ([`proc_var`](ppx_helpers.ml#L16)). Use
+  [`other_participant_pats`](ppx_helpers.ml#L89) and
+  [`other_participant_exps`](ppx_helpers.ml#L54) rather than rebuilding the
+  convention by hand, which is how the two sides drift apart.
 - **`bottom`.** Sub-expressions a participant does not take part in project to
   `bottom`, and value parameters they do not own are typed `bot` and matched by
   `_`. Callers from plain OCaml must pass `bottom` for those slots — this is why
   the case studies read `find_record_0 "C" bottom`.
-- **Effects.** A choreographic effect `Eff` with n process params becomes n
+- **Effects.** A choreographic effect `Eff` with n participants becomes n
   extension constructors `Eff_i : (procs, args) -> ret t`, where `procs` is the
-  tuple of *other* participants' channels (or `unit` when n = 1). Handler cases
-  are emitted with the guard `when __procs = <expected tuple>`, so the runtime
-  distinguishes instances of the same effect at different process sets
-  ([choreo_epp.ml:322](choreo_epp.ml#L322)).
+  tuple of *other* participants' channels (or `unit` when n = 1): `process` for
+  a concrete participant, `census` for a census. Handler cases are emitted with
+  the guard `when __procs = <expected tuple>`, so the runtime distinguishes
+  instances of the same effect at different process sets
+  ([choreo_epp.ml:344](choreo_epp.ml#L344)). Because `=` on lists is
+  order-sensitive, a `census` value must be canonical (sorted, no duplicates):
+  every construction site goes through `Runtime.census_of`.
+- **Selection to a census** projects to `select_all census_X "l"` at the
+  sender and, at each member, to the *same* `match branch proc_P with ...` as
+  for a concrete recipient, so `merge` needs no census case.
 - **Non-owners of a branch point** get `merge`d branches
-  ([ppx_helpers.ml:45](ppx_helpers.ml#L45)): the two projections must be both
+  ([ppx_helpers.ml:142](ppx_helpers.ml#L142)): the two projections must be both
   `bottom`, or both `match (branch proc_P) with ...` from the same `P`, in which
-  case case lists are concatenated. Anything else is a projection-time error
-  telling the user to add `select`. Handler non-owners additionally get the
+  case case lists are concatenated, provided their labels are disjoint (the
+  paper's merge; `tests/reject/duplicate_label.ml`). Anything else is a
+  projection-time error telling the user to add `select` (or, for a branch
+  point owned by a census, which cannot select, that no other process may take
+  part: `merge_hint`). Handler non-owners additionally get the
   merged body wrapped in a self-referential `let rec <cont> _ = ... in <cont> bottom`.
 
 ## Dispatch order is a shared invariant
 
-Both [`typecheck_expr`](choreo_tc.ml#L653) and [`epp_expr`](choreo_epp.ml#L86)
+Both [`typecheck_expr`](choreo_tc.ml#L779) and [`epp_expr`](choreo_epp.ml#L96)
 dispatch through the same cascade of `deconstruct_*` matchers *in the same order*
 before falling through to structural `pexp_desc` cases:
 
@@ -212,7 +253,7 @@ shape; keep them aligned so a side-by-side diff stays readable.
 
 Consequences of this order worth remembering:
 
-- [`deconstruct_toplevel_fun`](ast_of_ocaml.ml#L244) matches *any* application
+- [`deconstruct_toplevel_fun`](ast_of_ocaml.ml#L458) matches *any* application
   whose head is a plain identifier and whose first argument parses as a tuple of
   capitalised constructors. So `g (A, B) x` is always read as a choreographic
   call; if `g` is a local variable you get "Top-level function g not found".
@@ -228,16 +269,16 @@ Consequences of this order worth remembering:
   `select (P, Q) "l"` falls through to structural application and fails with
   "Unbound variable: select".
 - A `[@at P]` attribute on an expression is handled by the same
-  `deconstruct_at_ext` as `[%at P e]` ([ast_of_ocaml.ml:194](ast_of_ocaml.ml#L194)),
+  `deconstruct_at_ext` as `[%at P e]` ([ast_of_ocaml.ml:402](ast_of_ocaml.ml#L402)),
   so `1 [@at P]` and `[%at P 1]` are equivalent.
 
 ## Error reporting: two mechanisms, different blast radius
 
-- **`make_error_res ~loc env msg`** ([choreo_tc.ml:131](choreo_tc.ml#L131)) —
+- **`make_error_res ~loc env msg`** ([choreo_tc.ml:192](choreo_tc.ml#L192)) —
   the localized path. Writes a `TCError` annotation, pushes onto `env.errors`,
   and returns a `tc_res` typed `TyAt "_error"` so enclosing forms can propagate
   rather than cascade. Prefer this.
-- **`type_error fmt`** ([choreo_types.ml:26](choreo_types.ml#L26)) — raises
+- **`type_error fmt`** ([choreo_types.ml:28](choreo_types.ml#L28)) — raises
   `Type_error`, caught by `tc_def`, which discards the whole definition and emits
   `error_bindings_of_def`: correct per-process headers with an `[%ocaml.error]`
   body. Use only for malformed declarations (bad parameter annotation, undeclared
@@ -259,7 +300,7 @@ They are not typechecked or projected, but they are usable by the rest of the
 program.
 
 Whether a `let` group is choreographic at all is decided by
-[`vb_looks_choreographic`](ast_of_ocaml.ml#L387): a binding counts as
+[`vb_looks_choreographic`](ast_of_ocaml.ml#L673): a binding counts as
 choreographic iff its first parameter parses as a process list (`(A, B)` or
 `A`). This is what separates "ordinary OCaml sharing the block" from "a
 choreographic definition that is malformed in some other way" — the latter
@@ -284,16 +325,16 @@ When on:
 
 - `let [@effects [Eff(P, Q); ...]] f (P, Q) ... = ...` declares the effect set.
   The declared set lands on the **innermost** arrow of the curried signature
-  ([`def_signature`](choreo_tc.ml#L923)); zero-parameter (deferred) definitions
+  ([`def_signature`](choreo_tc.ml#L1103)); zero-parameter (deferred) definitions
   instead store it in the third component of the `topdefs` entry and raise it at
-  invocation time ([`tc_toplevel_fun`](choreo_tc.ml#L439)).
+  invocation time ([`tc_toplevel_fun`](choreo_tc.ml#L556)).
 - `tc_def` verifies `res.raised_effects ⊆ def.def_effects` and errors listing the
   undeclared ones.
 - Handler matches subtract handled effects from the body's set
-  ([`tc_handler_match`](choreo_tc.ml#L535)).
+  ([`tc_handler_match`](choreo_tc.ml#L655)).
 - Effects whose process-argument count differs from the definition's participant
   count are flagged "unhandleable" with a `ppwarning` on the projected binding
-  ([choreo_tc.ml:977](choreo_tc.ml#L977)).
+  ([choreo_tc.ml:1153](choreo_tc.ml#L1153)).
 - Plain OCaml can call a choreographic function it is handed — a free
   variable of `[%at P e]`, or an argument of a local function (`List.iter(S)
   f xs`). The ppx cannot see those calls, so `tc_at_ext` and the `TyAt` case
@@ -327,7 +368,7 @@ The trickiest form; both passes special-case it.
 
 - A `match` is a handler match iff at least one case is
   `| effect (Eff arg), k [@procs (P, ...)] [@multishot]? -> body`
-  ([`deconstruct_match_with`](ast_of_ocaml.ml#L289)). At least one ordinary
+  ([`deconstruct_match_with`](ast_of_ocaml.ml#L534)). At least one ordinary
   pattern case (the return clause) is required.
 - **Every branch's `[@procs ...]` must contain `body_res.mentioned_procs`**,
   and all branches must use the same continuation name, except branches that
@@ -338,12 +379,17 @@ The trickiest form; both passes special-case it.
   if this invariant is broken, a process
   involved in the scrutinee but absent from the handler would keep running the
   body while the others jumped to the handler — a deadlock.
-- TC runs the handler branches **twice** ([choreo_tc.ml:749](choreo_tc.ml#L749)
-  and [:778](choreo_tc.ml#L778)): the first pass computes the handler's own
-  result so the second can give the continuation variable its real type
-  `TyFun (eff_ret, mentioned_procs, unhandled_effects, ret_ty)`. Only the second
-  pass writes the `HandlerArgTy` / `HandlerScrut` annotations. If you change the
-  continuation typing, change both copies — they are near-duplicates.
+- TC runs the handler branches **twice**, through one helper `tc_handle_cases
+  ~refine` ([choreo_tc.ml:961](choreo_tc.ml#L961)): the first pass
+  (`~refine:None`) computes the handler's own result so the second
+  (`~refine:(Some initial_res)`) can give the continuation variable its real
+  type `TyFun (eff_ret, mentioned_procs, unhandled_effects, ret_ty)`. Only the
+  refining pass writes the `HandlerArgTy` annotation.
+- Censuses are restricted to what [census.md](census.md) lists: not in a
+  signature type, not a `com` endpoint, not a `select` *sender*, not in an ADT,
+  and never a definition's only parameter. Each restriction has its own error
+  message and a test in `tests/reject/census_*.ml`; to relax one, change it
+  there rather than by deleting a check.
 - `[@multishot]` projects the continuation as `continue (clone_continuation
   __cont) __arg` — the clone happens *inside* the lambda, so each call clones
   afresh and leaves `__cont` intact. `clone_continuation` is re-exported from
@@ -374,9 +420,9 @@ The trickiest form; both passes special-case it.
   (`adt_type_params`, copied to every projected declaration) and anywhere a
   located type is written (`'a [@at P]`).
 - Curried application where fewer arguments are supplied than parameters is a
-  standing `TODO` in [`tc_apply`](choreo_tc.ml#L326).
+  standing `TODO` in [`tc_apply`](choreo_tc.ml#L417).
 - Recursive choreographic ADTs parse and project but correctness is not
   established (per [syntax.md](syntax.md)).
 - `merge` drops wildcard cases from the left branch when concatenating
-  ([ppx_helpers.ml:63](ppx_helpers.ml#L63)) — deliberate, but surprising if you
+  ([ppx_helpers.ml:161](ppx_helpers.ml#L161)) — deliberate, but surprising if you
   are chasing a missing branch in generated code.

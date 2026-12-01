@@ -1,0 +1,123 @@
+(* === bookseller_census.ml *)
+[@@@ocaml.text
+  " The book-selling choreography of [examples/bookseller/bookseller.ml]\n    (the paper's Figure 1), written in the census-polymorphic style of\n    Section 2.6.\n\n    The effect signature [Abort] takes a process parameter [A] and a census\n    parameter [C], a set of any number of processes; the brackets in\n    [[@procs (A, [C])]] declare [C] a census.  At the raise sites and the\n    handler, the census is instantiated with the singleton set [[S]], as\n    Section 2.6 writes [Abort(B | {S})].  So [Abort] no longer fixes the number\n    of core processes, and could be raised in another choreography by a\n    different set of them.\n\n    Only those three lines differ from [bookseller.ml], and as Section 2.6\n    says, the projections are the same, except that the effect's projected\n    constructors carry a census ([census_of [proc_S]]) where they carried a\n    process.  The driver is [main.ml]. "]
+open Runtime
+open Effect
+open Effect.Deep
+let inventory =
+  [("Types and Programming Languages", 90); ("Practical Foundations", 120)]
+let check_inventory title = List.mem_assoc title inventory
+let get_price title = List.assoc title inventory
+let shipped : string list ref = ref []
+let ship_product title = shipped := (title :: (!shipped))
+include
+  struct
+    type _ Effect.t +=  
+      | Abort_0: census * unit -> int t 
+      | Abort_1: process * bot -> bot t 
+    let bookseller_0 (proc_S : process) (proc_K : process) (title_B : string)
+      (budget_B : int) (_ : bot) =
+      (let _ = send proc_K budget_B in
+       match let _ = send proc_S title_B in
+             match branch proc_S with
+             | "in_stock" ->
+                 let price_B = recv proc_S bottom in
+                 if price_B <= budget_B
+                 then (select proc_S "buy"; price_B)
+                 else
+                   (select proc_S "cancel";
+                    perform (Abort_0 ((census_of [proc_S]), ())))
+             | "out_of_stock" -> perform (Abort_0 ((census_of [proc_S]), ()))
+             | _ -> failwith "Unexpected label in branch from S"
+       with
+       | effect Abort_0 (__procs, _),  __cont when
+           __procs = (census_of [proc_S]) ->
+           let _k __arg = continue __cont __arg in
+           (select proc_K "abort"; bottom)
+       | price_B ->
+           (select proc_K "deal"; (let _ = send proc_K price_B in bottom)) : 
+      bot)
+    and bookseller_1 (proc_B : process) (proc_K : process) (_ : bot)
+      (_ : bot) (_ : bot) =
+      (match let title_S = recv proc_B bottom in
+             if check_inventory title_S
+             then
+               (select proc_B "in_stock";
+                (let price_S = get_price title_S in
+                 let _ = send proc_B price_S in
+                 match branch proc_B with
+                 | "buy" -> let _ = ship_product title_S in bottom
+                 | "cancel" -> perform (Abort_1 (proc_B, bottom))
+                 | _ -> failwith "Unexpected label in branch from B"))
+             else
+               (select proc_B "out_of_stock";
+                perform (Abort_1 (proc_B, bottom)))
+       with
+       | effect Abort_1 (__procs, _),  __cont when __procs = proc_B ->
+           let _k __arg = continue __cont __arg in bottom
+       | _ -> bottom : bot)
+    and bookseller_2 (proc_B : process) (proc_S : process) (_ : bot)
+      (_ : bot) (wallet : int) =
+      (let budget_K = recv proc_B bottom in
+       let wallet = wallet - budget_K in
+       let rec _k _ =
+         match branch proc_B with
+         | "deal" ->
+             let price_K = recv proc_B bottom in
+             wallet + (budget_K - price_K)
+         | "abort" -> wallet + budget_K
+         | _ -> failwith "Unexpected label in branch from B" in
+       _k bottom : int)
+  end
+(* === notify.ml *)
+[@@@ocaml.text
+  " A census whose size is not fixed: one coordinator [C] and a census [Ws]\n    of workers.\n\n    [C] decides whether a batch is acceptable and tells every worker with one\n    [select (C, Ws)]; on a rejection, [C] and the workers perform the effect\n    [Reject(C, Ws)], which [driver] handles.  Neither [notify] nor [Reject]\n    names the workers one by one, so the same choreography serves any number\n    of them.\n\n    A census parameter projects to a single binding shared by all of its\n    members: [notify_0] for [C] and [notify_1] for every worker.  [driver]\n    instantiates the census with the literal set [[W1; W2]] of two of its own\n    processes; [main.ml] also calls the projections directly from OCaml, with\n    a census of [n] workers where [n] is chosen at run time.  A worker names\n    itself with [Runtime.self ()], since all workers run the same code.\n\n    The design and its restrictions are in [src/ppx/census.md]. "]
+open Runtime
+open Effect
+open Effect.Deep
+let log_lock = Mutex.create ()
+let log_lines = ref []
+let log fmt =
+  Printf.ksprintf
+    (fun s ->
+       Mutex.protect log_lock (fun () -> log_lines := (s :: (!log_lines))))
+    fmt
+let flush_log () =
+  List.iter print_endline (List.sort compare (!log_lines)); log_lines := []
+let log_reject msg = log "coordinator: rejected (%s)" msg
+include
+  struct
+    type _ Effect.t +=  
+      | Reject_0: census * string -> unit t 
+      | Reject_1: process * bot -> bot t 
+    let notify_0 (census_Ws : census) (ok : bool) =
+      (if ok
+       then (select_all census_Ws "accept"; ())
+       else
+         (select_all census_Ws "reject";
+          (let _ = perform (Reject_0 (census_Ws, "batch too large")) in ())) : 
+      unit)
+    and notify_1 (proc_C : process) (_ : bot) =
+      (match branch proc_C with
+       | "accept" -> let _ = log "worker %s: accepted" (self ()) in bottom
+       | "reject" ->
+           let _ = log "worker %s: standing down" (self ()) in
+           let _ = perform (Reject_1 (proc_C, bottom)) in bottom
+       | _ -> failwith "Unexpected label in branch from C" : bot)
+    let driver_0 (proc_W1 : process) (proc_W2 : process) (ok : bool) =
+      (match notify_0 (census_of [proc_W1; proc_W2]) ok with
+       | effect Reject_0 (__procs, msg),  __cont when
+           __procs = (census_of [proc_W1; proc_W2]) ->
+           let _k __arg = continue __cont __arg in log_reject msg
+       | _ -> () : unit)
+    and driver_1 (proc_C : process) (proc_W2 : process) (_ : bot) =
+      (match notify_1 proc_C bottom with
+       | effect Reject_1 (__procs, _),  __cont when __procs = proc_C ->
+           let _k __arg = continue __cont __arg in bottom
+       | _ -> bottom : bot)
+    and driver_2 (proc_C : process) (proc_W1 : process) (_ : bot) =
+      (match notify_1 proc_C bottom with
+       | effect Reject_1 (__procs, _),  __cont when __procs = proc_C ->
+           let _k __arg = continue __cont __arg in bottom
+       | _ -> bottom : bot)
+  end

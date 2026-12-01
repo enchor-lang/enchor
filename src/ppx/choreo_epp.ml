@@ -26,9 +26,14 @@ type epp_res = {
 (** Environment for the EPP pass. *)
 type epp_env = {
   procs      : string list;
+  (** All participants of the definition being projected: the concrete
+      processes first, then the census parameters.  This is the list
+      [epp_projections] is keyed on, and its order fixes projection indices. *)
+  census_vars : string list;
+  (** The subset of [procs] that are census parameters. *)
   annots     : tc_annots;
   adtdefs    : adt_def list;
-  effectdefs : (string * (string list * choreo_ty list * choreo_ty)) list;
+  effectdefs : (string * effect_sig) list;
 }
 
 (* ================================================================== *)
@@ -67,6 +72,11 @@ let rec epp_apply ~loc (env : epp_env) (f_epp : epp_res) (args_epp : epp_res lis
         bottom ~loc)
     in
     epp_apply ~loc env res rest
+
+(** [resolve env slots] classifies a use site's process-argument slots against
+    the census variables in scope. *)
+let resolve (env : epp_env) (slots : proc_slot list) : (proc_args, string) result =
+  resolve_proc_slots ~census_vars:env.census_vars slots
 
 (** [param_name_of param] returns the variable name bound by a [function_param]. *)
 let param_name_of (param : function_param) : string =
@@ -118,22 +128,23 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
 
   (* [fun](P...) — top-level function application *)
   match deconstruct_toplevel_fun expr with
-  | Some (fun_name, procs, args) ->
-    let f_epp = make_epp env (fun proc ->
-      if List.mem proc procs then
-        let i = List.find_index (fun p -> p = proc) procs |> Option.value ~default:0 in
-        let other_procs = List.filteri (fun j _ -> j <> i) procs in
-        let fname = projected_name fun_name i in
-        let proc_vars =
-          if List.is_empty other_procs then [eunit ~loc]
-          else List.map (fun p -> evar ~loc (proc_var p)) other_procs
-        in
-        eapply ~loc (evar ~loc fname) proc_vars
-      else
-        bottom ~loc)
-    in
-    if List.is_empty args then f_epp
-    else epp_apply ~loc env f_epp (List.map (fun (_, a) -> epp_expr env a) args)
+  | Some (fun_name, slots, args) ->
+    begin match resolve env slots with
+    | Error msg -> error_epp msg
+    | Ok pa ->
+      (* One census argument holding k concrete processes emits k *identical*
+         projected calls, one into each of those processes' entries. *)
+      let parts = participants_of_proc_args pa in
+      let f_epp = make_epp env (fun proc ->
+        match participant_index parts proc with
+        | None -> bottom ~loc
+        | Some i ->
+          eapply ~loc (evar ~loc (projected_name fun_name i))
+            (other_participant_exps ~loc parts i))
+      in
+      if List.is_empty args then f_epp
+      else epp_apply ~loc env f_epp (List.map (fun (_, a) -> epp_expr env a) args)
+    end
   | None ->
 
   (* M.f (P) args — a library function called locally at P: [%at P M.f] args *)
@@ -146,19 +157,19 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
 
   (* perform ((Eff P...) arg...) *)
   match deconstruct_perform expr with
-  | Some ((eff_name, proc_args), arg_exprs) ->
+  | Some ((eff_name, slots), arg_exprs) ->
     let args_epp = List.map (fun a -> epp_expr env a) arg_exprs in
-    begin match List.assoc_opt eff_name env.effectdefs with
-    | None -> error_epp (Printf.sprintf "Effect %s not found" eff_name)
-    | Some (proc_params, param_tys, _) ->
-      let subst = List.combine proc_params proc_args in
-      let param_tys' = List.map (subst_procs_in_ty subst) param_tys in
+    begin match List.assoc_opt eff_name env.effectdefs, resolve env slots with
+    | None, _ -> error_epp (Printf.sprintf "Effect %s not found" eff_name)
+    | _, Error msg -> error_epp msg
+    | Some ed, Ok pa ->
+      let parts = participants_of_proc_args pa in
       make_epp env (fun proc ->
-        if List.mem proc proc_args then
-          let i = List.find_index (fun p -> p = proc) proc_args |> Option.value ~default:0 in
+        match participant_index parts proc with
+        | Some i ->
           let arg_projs = List.map (fun a -> proj_of ~loc a proc) args_epp in
 
-          let arg_projs = if List.length param_tys' = 1 && List.length args_epp > 1 then
+          let arg_projs = if List.length ed.ed_params = 1 && List.length args_epp > 1 then
             if List.for_all (fun a -> not (StringSet.mem proc a.epp_mentioned)) args_epp then
               [bottom ~loc]
             else
@@ -167,16 +178,7 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
             arg_projs
           in
 
-          let proc_args' = List.filteri (fun j _ -> j <> i) proc_args in
-          let proc_args_exprs = List.map (fun p -> evar ~loc (proc_var p)) proc_args' in
-          let proc_tuple =
-            if List.is_empty proc_args_exprs then
-              pexp_construct ~loc (Located.mk ~loc (Lident "()")) None
-            else if List.length proc_args_exprs = 1 then
-              List.hd proc_args_exprs
-            else
-              pexp_tuple ~loc proc_args_exprs
-          in
+          let proc_payload = payload_exp ~loc (other_participant_exps ~loc parts i) in
           let args_tuple =
             if List.length arg_projs = 1 then List.hd arg_projs
             else pexp_tuple ~loc arg_projs
@@ -184,13 +186,13 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
           let eff_proj_name = projected_name eff_name i in
           eapply ~loc (evar ~loc "perform")
             [pexp_construct ~loc (Located.mk ~loc (Lident eff_proj_name))
-               (Some (pexp_tuple ~loc [proc_tuple; args_tuple]))]
+               (Some (pexp_tuple ~loc [proc_payload; args_tuple]))]
 
-        else if List.exists (fun a -> StringSet.mem proc a.epp_mentioned) args_epp then
-          eapply ~loc (bottom ~loc) (List.map (fun a -> proj_of ~loc a proc) args_epp)
-
-        else
-          bottom ~loc)
+        | None ->
+          if List.exists (fun a -> StringSet.mem proc a.epp_mentioned) args_epp then
+            eapply ~loc (bottom ~loc) (List.map (fun a -> proj_of ~loc a proc) args_epp)
+          else
+            bottom ~loc)
     end
   | None ->
 
@@ -216,25 +218,40 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
   match expr.pexp_desc with
   | Pexp_sequence (sel_expr, rest)
     when Option.is_some (deconstruct_select sel_expr) ->
-    let (p, q, lbl) = Option.get (deconstruct_select sel_expr) in
+    let (p_slot, q_slot, lbl) = Option.get (deconstruct_select sel_expr) in
     let rest_epp = epp_expr env rest in
-    make_epp env (fun proc ->
-      let rest_proj = proj_of ~loc rest_epp proc in
-      if proc = p then
-        esequence ~loc
-          [eapply ~loc (evar ~loc "select") [evar ~loc (proc_var q); estring ~loc lbl];
-           rest_proj]
-      else if proc = q then
-        pexp_match ~loc
-          (eapply ~loc (evar ~loc "branch") [evar ~loc (proc_var p)])
-          [case ~lhs:(ppat_constant ~loc (Pconst_string (lbl, loc, None)))
-                ~guard:None ~rhs:rest_proj;
-           case ~lhs:(ppat_any ~loc)
-                ~guard:None
-                ~rhs:(eapply ~loc (evar ~loc "failwith")
-                        [estring ~loc ("Unexpected label in branch from " ^ p)])]
-      else
-        rest_proj)
+    let recipient = resolve_participant ~census_vars:env.census_vars q_slot in
+    begin match resolve_participant ~census_vars:env.census_vars p_slot with
+    | PSCensus _ ->
+      (* TC rejects a census sender; this is unreachable in a well-typed body. *)
+      error_epp "Choreff: a census may not be the sender of a select"
+    | PSProc p ->
+      (* Every recipient — each member of a literal set, or the single generic
+         member a census parameter stands for — projects to the same [branch],
+         which is why [merge] handles census branches with no changes. *)
+      let recipient_names = participant_names recipient in
+      make_epp env (fun proc ->
+        let rest_proj = proj_of ~loc rest_epp proc in
+        if proc = p then
+          let sel = match recipient with
+            | PSProc q ->
+              eapply ~loc (evar ~loc "select") [evar ~loc (proc_var q); estring ~loc lbl]
+            | PSCensus c ->
+              eapply ~loc (evar ~loc "select_all") [census_arg_exp ~loc c; estring ~loc lbl]
+          in
+          esequence ~loc [sel; rest_proj]
+        else if List.mem proc recipient_names then
+          pexp_match ~loc
+            (eapply ~loc (evar ~loc "branch") [evar ~loc (proc_var p)])
+            [case ~lhs:(ppat_constant ~loc (Pconst_string (lbl, loc, None)))
+                  ~guard:None ~rhs:rest_proj;
+             case ~lhs:(ppat_any ~loc)
+                  ~guard:None
+                  ~rhs:(eapply ~loc (evar ~loc "failwith")
+                          [estring ~loc ("Unexpected label in branch from " ^ p)])]
+        else
+          rest_proj)
+    end
   | _ ->
 
   (* match/handler expression *)
@@ -303,20 +320,17 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
           (* Owner: emit the full effect-handler match *)
           let body_proj = proj_of ~loc body_epp proc in
           let handle_cases_proj =
-            List.map (fun (eff_name, proc_args, eff_arg_pat, cont_name, h_epp, is_multishot) ->
-              let i = List.find_index (fun p -> p = proc) proc_args |> Option.value ~default:0 in
+            List.map (fun (eff_name, proc_slots, eff_arg_pat, cont_name, h_epp, is_multishot) ->
+              let parts =
+                match resolve env proc_slots with
+                | Ok pa -> participants_of_proc_args pa
+                | Error _ -> []   (* TC already reported this; EPP does not run *)
+              in
+              let i = participant_index parts proc |> Option.value ~default:0 in
               let eff_proj_name = projected_name eff_name i in
               let h_proj = proj_of ~loc h_epp proc in
 
-              let proc_args' = List.filteri (fun j _ -> j <> i) proc_args in
-              let proc_args_exp =
-                if List.is_empty proc_args' then
-                  pexp_construct ~loc (Located.mk ~loc (Lident "()")) None
-                else if List.length proc_args' = 1 then
-                  evar ~loc (proc_var (List.hd proc_args'))
-                else
-                  pexp_tuple ~loc (List.map (fun p -> evar ~loc (proc_var p)) proc_args')
-              in
+              let proc_args_exp = payload_exp ~loc (other_participant_exps ~loc parts i) in
 
               let eff_arg_ty = match Hashtbl.find_opt env.annots eff_arg_pat.ppat_loc with
                 | Some (HandlerArgTy ty) -> ty
@@ -401,7 +415,7 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
 
   | Pexp_construct ({ txt = Lident ctor_name; _ }, Some proc_arg_expr) ->
     (* (Ctor(P)) with no value argument — zero-data choreographic ADT constructor *)
-    begin match parse_proc_tuple proc_arg_expr with
+    begin match parse_concrete_proc_tuple proc_arg_expr with
     | Some proc_args ->
       make_epp env (fun proc ->
         match List.find_index (fun p -> p = proc) proc_args with
@@ -500,14 +514,15 @@ let rec epp_expr (env : epp_env) (expr : expression) : epp_res =
       let cond_proj = proj_of ~loc cond_epp proc in
       let tb_proj   = proj_of ~loc tb_epp proc in
       let fb_proj   = proj_of ~loc fb_epp proc in
+      let hint = merge_hint ~census_owned:(List.mem cond_p env.census_vars) in
       if proc = cond_p then
         pexp_ifthenelse ~loc cond_proj tb_proj (Some fb_proj)
       else if StringSet.mem proc cond_epp.epp_mentioned then
         pexp_let ~loc Nonrecursive
           [value_binding ~loc ~pat:(ppat_any ~loc) ~expr:cond_proj]
-          (merge ~loc tb_proj fb_proj)
+          (merge ~loc ~hint tb_proj fb_proj)
       else
-        merge ~loc tb_proj fb_proj)
+        merge ~loc ~hint tb_proj fb_proj)
 
   | Pexp_tuple exprs ->
     let exprs_epp = List.map (epp_expr env) exprs in

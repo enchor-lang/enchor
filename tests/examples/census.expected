@@ -1,0 +1,19 @@
+--- bookseller, Abort(B, [S]) ---
+"Types and Programming Languages" with budget 100: shipped, wallet 1000 -> 910
+"Practical Foundations" with budget 100: aborted, wallet 1000 -> 1000
+"The Art of Computer Programming" with budget 300: aborted, wallet 1000 -> 1000
+--- driver (census fixed to {W1, W2}) ---
+worker W1: accepted
+worker W2: accepted
+coordinator: rejected (batch too large)
+worker W1: standing down
+worker W2: standing down
+--- notify (census of 4 workers, ok = false) ---
+coordinator: rejected (batch too large)
+worker W0: standing down
+worker W1: standing down
+worker W2: standing down
+worker W3: standing down
+--- notify (census of 2 workers, ok = true) ---
+worker W0: accepted
+worker W1: accepted

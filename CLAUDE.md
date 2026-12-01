@@ -21,9 +21,13 @@ Repository layout for this part:
 - `runtime/` — `choreff_runtime`, the library the projected code depends on:
   `send`/`recv`, `select`/`branch`, the `bottom` placeholder,
   `clone_continuation` (re-exported from `multicont`, for `[@multishot]`
-  handlers), and `setup`/`run`/`wait_all` for launching one Domain per process.
+  handlers), `census`/`census_of`/`select_all`/`self` for census parameters,
+  and `setup`/`run`/`wait_all` for launching one Domain per process.
 - `examples/bookseller/` — the paper's introductory example (§2, Figure 1):
   choreography `bookseller.ml` and driver `main.ml`.
+- `examples/census/` — census polymorphism (§2.6): `bookseller_census.ml` (Figure 1
+  with `Abort(A, [C])`, the paper's `Abort(A | C)`), `notify.ml`, and a driver
+  `main.ml`; design in `src/ppx/census.md`.
 - `case-studies/search/` (paper: Case Study 1, Inversion of Control),
   `case-studies/file/` (Case Study 2, Exception Propagation) and
   `case-studies/specdec/` (Case Study 3, Speculation with Rollback: speculative

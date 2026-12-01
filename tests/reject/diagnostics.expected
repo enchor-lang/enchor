@@ -1,6 +1,24 @@
 === at_latent_effect.ml
   line 9, column 0 (in walk): Error: Choreff: Definition walk raises undeclared effects: [Yield(S)]
     declared: []
+=== census_com_endpoint.ml
+  line 7, column 10 (in f): Error: Choreff: a census may not be an endpoint of com
+    Hint: broadcast and gather over a census are not supported
+=== census_in_type.ml
+  line 6, column 0 (in f): Error: Choreff: Definition f: parameter type mentions census parameter(s): Ws
+    Hint: a census may not appear in a parameter or return type
+=== census_only.ml
+  line 4, column 0: Error: Choreff: definition f has only census parameters
+    Hint: a definition needs at least one concrete process
+=== census_overlap.ml
+  line 11, column 2 (in driver): Error: Top-level function notify: overlapping process and census arguments in (W1, [W1; W2])
+    Hint: a process may take part at only one position
+=== census_owned_branch.ml
+  line 8, column 2 (in f): Error: Choreff: cannot merge branches.
+    Hint: this branch point is owned by a census, which cannot select to the other participants, so no other participant may take part in either branch
+=== census_select_sender.ml
+  line 7, column 2 (in f): Error: Choreff: a census may not be the sender of a select
+    Hint: only select (P, Cs) is supported, not select (Cs, P)
 === com_wrong_owner.ml
   line 4, column 2 (in f): Error: Function application: argument type mismatch
     expected: @P

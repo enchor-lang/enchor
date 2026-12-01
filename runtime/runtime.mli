@@ -11,6 +11,26 @@ type label   = string
 type bot = bot -> bot
 val bottom : bot
 
+(** A census: an opaque set of processes a choreography is parameterised over.
+    See [src/ppx/census.md].
+
+    Represented as a list, but conceptually a set.  The representation
+    invariant is that a [census] is sorted and duplicate-free, established by
+    {!census_of} and preserved by passing a census along unchanged.  Generated
+    code relies on it: an effect handler dispatches on a runtime guard
+    [__procs = <expected>], and structural [=] on lists is order-sensitive. *)
+type census = process list
+
+(** [census_of ps] is the census containing exactly the processes [ps],
+    in canonical order.  Call it when handing a census to projected code
+    from ordinary OCaml. *)
+val census_of : process list -> census
+
+(** [self ()] is the calling domain's own process name, as registered by
+    {!run}.  Mostly useful inside a census projection: every member of a census
+    runs the same code, so this is the only way for one to name itself. *)
+val self : unit -> process
+
 (** {1 Lifecycle}
 
     Typical usage:
@@ -65,6 +85,13 @@ val select : process -> label -> unit
 (** [branch src] blocks until [src] calls [select self_name_of_src] and
     returns the chosen label. *)
 val branch : process -> label
+
+(** [select_all c lbl] selects [lbl] towards every member of the census [c].
+
+    This is the projection of [select (P, Cs) "lbl"] for the sender [P].  Each
+    member of [Cs] projects to an ordinary [branch] from [P], so the receiving
+    side is indistinguishable from the concrete-process case. *)
+val select_all : census -> label -> unit
 
 (** {1 Multi-shot continuations}
 

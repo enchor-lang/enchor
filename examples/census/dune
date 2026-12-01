@@ -1,0 +1,15 @@
+; The choreographies, preprocessed by the Choreff ppx.
+(library
+ (name census_examples)
+ (modules bookseller_census notify)
+ (wrapped false)
+ (preprocess (pps choreff_ppx))
+ (libraries choreff_runtime)
+ (flags (:standard -rectypes -w -5-27-32-38-39)))
+
+; A plain OCaml driver that runs the projections, one Domain per process.
+(executable
+ (name main)
+ (modules main)
+ (libraries census_examples choreff_runtime)
+ (flags (:standard -rectypes)))

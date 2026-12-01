@@ -61,6 +61,35 @@ function (`let rec _k _ = match branch proc_B with ...`), where Figure 1 shows
 the simplified single `recv` described in §2.5. The comment at the top of
 `bookseller.ml` lists where the code differs from Figure 1.
 
+## Census polymorphism (§2.6)
+
+[`examples/census/`](../examples/census) shows the limited census polymorphism
+of §2.6 and §8. A census parameter, written in brackets where it is declared
+(`[@procs (A, [C])]`, `let f (C, [Ws])`), stands for a set of any number of
+processes; at a use site it is written bare (`select (C, Ws) "l"`), or
+instantiated with a literal set (`f (C, [W1; W2])`).
+
+- [`bookseller_census.ml`](../examples/census/bookseller_census.ml) is the
+  §2.6 version of Figure 1: the effect is `Abort : ... [@procs (A, [C])]`,
+  raised and handled at `Abort(B, [S])`, the paper's `Abort(B | {S})`. As §2.6
+  says, its projections are those of `examples/bookseller/bookseller.ml`, except
+  that the effect constructors carry a census where they carried a process.
+- [`notify.ml`](../examples/census/notify.ml) has a coordinator select to,
+  and raise an effect with, a census of workers, whose size the driver chooses
+  at run time.
+
+```console
+$ dune exec examples/census/main.exe
+```
+
+The supported positions are those §2.6 lists: top-level definitions (and effect
+signatures), calls, handlers, raise sites and `select` targets. A census may
+not appear in a type, send a selection, be an endpoint of `com`, or appear in a
+choreographic data type, and there are no subset or membership constraints. A
+census parameter projects to a single binding shared by all its members.
+[`ppx/census.md`](ppx/census.md) has the design, and
+[`ppx/syntax.md`](ppx/syntax.md#census-parameters) the syntax.
+
 ## The case studies
 
 | Paper | Choreography | Driver |
@@ -186,9 +215,9 @@ ppx-context header.
 | Directory | What is checked |
 |---|---|
 | [`tests/case-studies/`](../tests/case-studies) | output of all three case studies (on their default inputs and on a few more), and their projections |
-| [`tests/examples/`](../tests/examples) | output of the introductory example (on its default orders and one more), and its projections; output of the guide's examples, starter code and solutions, and projections of its basic examples |
+| [`tests/examples/`](../tests/examples) | output of the introductory example (on its default orders and one more), and its projections; output and projections of the census examples; output of the guide's examples, starter code and solutions, and projections of its basic examples |
 | [`tests/accept/`](../tests/accept) | programs that use features the case studies do not, or use only in a larger program: a minimal `[@multishot]` handler that resumes a continuation twice, an effect involving two processes, handled at both, a function with a proxy process (`[@via]`), constant, `()` and `_` patterns in matches and handler cases, a `merlin.*` attribute such as editors add, library functions called locally with choreographic arguments, type parameters, `[@@@flexible_subtyping]`, and Figure 18. They must be accepted, their projections must compile, and running them must give the expected output |
-| [`tests/reject/`](../tests/reject) | programs with one mistake each that the ppx must reject: a missing `select`, communicating a value from the wrong process, a local computation using another process's variable, an undeclared process, an undeclared effect, a handler that leaves out a process, a constant without a location, a function type without its proxy process, `perform` with a `[@procs]` attribute, an effect hidden in a local computation, a local function given another process's value, branches returning functions that involve different processes. The ppx's error messages are compared |
+| [`tests/reject/`](../tests/reject) | programs with one mistake each that the ppx must reject: a missing `select`, communicating a value from the wrong process, a local computation using another process's variable, an undeclared process, an undeclared effect, a handler that leaves out a process, a constant without a location, a function type without its proxy process, `perform` with a `[@procs]` attribute, an effect hidden in a local computation, a local function given another process's value, branches returning functions that involve different processes, two branches selecting the same label, and each census restriction (a census in a type, as a `com` endpoint, as a `select` sender, as a definition's only parameter, overlapping with another argument, owning a branch others take part in). The ppx's error messages are compared |
 
 The projection and error snapshots are produced by `choreff-epp` (see
 [Inspecting the projected code](#inspecting-the-projected-code)).
@@ -223,6 +252,7 @@ by source location (`tc_annot` in `choreo_types.ml`).
 | procedure definitions `𝔻`, parameterised by processes and instantiated at each call ([TDef]) | `let f (P, Q) … = …` and calls `f (Q, P) …`; `tc_toplevel_fun` in `choreo_tc.ml` |
 | proxy processes `r̄` of a function type `τ →_r̄^ē τ'` | inferred for `fun`; written `[@via [R]]` on a parameter's arrow type (`tests/accept/proxy.ml`) |
 | projected procedure definitions `⟦𝔻⟧` | `bindings_of_def` in `choreo_tc.ml`: one OCaml function `f_i` per process |
+| census variables (§2.6), not in the calculus | `census_vars` in `tc_env`, `proc_args` and `participant_index` in `ast_of_ocaml.ml`/`ppx_helpers.ml`; see [`ppx/census.md`](ppx/census.md) |
 
 [`ppx/CLAUDE.md`](ppx/CLAUDE.md) is the maintainer's guide to the code: the
 module structure, the order in which the passes dispatch on expression forms,
@@ -257,6 +287,9 @@ and the conventions of the generated code.
   resumption. The ppx does not
   check that a one-shot continuation is called at most once: a second call
   fails at run time.
+- **Census polymorphism.** As in §2.6, the calculus has none; the ppx
+  projects a census parameter like a process parameter, to one binding shared
+  by the census's members (see [above](#census-polymorphism-26)).
 - **Not supported:** local recursive `let`, `function | ...`, labelled and
   optional parameters, partial application of choreographic definitions,
   records in choreographic data types, and type parameters on effect
@@ -274,9 +307,11 @@ src/ppx/              the ppx rewriter
   choreo_epp.ml         endpoint projection
   ppx_helpers.ml        projection of types and patterns, merging, naming
   syntax.md             surface syntax
+  census.md             design of census polymorphism
 src/bin/choreff_epp.ml choreff-epp: prints the projection of a file, or its errors
 runtime/              choreff_runtime: Domains, channels, send/recv, select/branch
 examples/bookseller/  the paper's introductory example
+examples/census/      census polymorphism (§2.6)
 examples/README.md    guide to writing choreographies (examples/basics, starter, solution)
 case-studies/         the paper's case studies
 tests/                snapshot tests (dune test)

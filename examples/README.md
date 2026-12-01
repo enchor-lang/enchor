@@ -10,6 +10,7 @@ is the reference for everything shown here.
 |---|---|
 | [`basics/`](basics) | the three small examples, each followed by the code that runs it |
 | [`bookseller/`](bookseller) | the paper's introductory example (§2, Figure 1) |
+| [`census/`](census) | census polymorphism (§2.6): the introductory example with a census, and a census of workers whose size is chosen at run time |
 | [`starter/`](starter) | starter code for [the task](#a-task-an-approval-workflow), and a template for new programs |
 | [`solution/`](solution) | solutions to the task |
 

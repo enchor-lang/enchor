@@ -6,6 +6,7 @@
 
 open Ppxlib
 open Ast_builder.Default
+open Ast_of_ocaml
 open Choreo_types
 
 (* ------------------------------------------------------------------ *)
@@ -14,9 +15,91 @@ open Choreo_types
 (** Runtime channel variable name for process [q]: ["proc_q"]. *)
 let proc_var (q : string) : string = "proc_" ^ q
 
-(** Projected function name for the [i]-th process: ["f_i"]. *)
+(** Runtime census variable name for census parameter [x]: ["census_x"]. *)
+let census_var (x : string) : string = "census_" ^ x
+
+(** Projected function name for the [i]-th participant: ["f_i"].
+    Indices run over the concrete processes first, then the censuses. *)
 let projected_name (f : string) (i : int) : string =
   Printf.sprintf "%s_%d" f i
+
+(* ------------------------------------------------------------------ *)
+(** {1 Participants}
+
+    A projection's calling convention is "the channel variables of the *other*
+    participants, in declaration order, then the value parameters".  These
+    helpers build both halves of that for a participant list that may contain
+    censuses.  See [census.md]. *)
+
+(** [census_arg_exp ~loc c] is the runtime [census] value denoted by [c]: the
+    census variable itself, or [census_of [proc_B; ...]] for a literal set.
+    Going through [census_of] is what keeps the representation sorted, which is
+    what makes the handler guard's structural [=] correct. *)
+let census_arg_exp ~loc (c : census_arg) : expression =
+  match c with
+  | CVar x  -> evar ~loc (census_var x)
+  | CSet ps ->
+    eapply ~loc (evar ~loc "census_of")
+      [elist ~loc (List.map (fun p -> evar ~loc (proc_var p)) ps)]
+
+(** [participant_exp ~loc part] is the argument passed for [part] at a call site. *)
+let participant_exp ~loc (part : participant) : expression =
+  match part with
+  | PSProc p   -> evar ~loc (proc_var p)
+  | PSCensus c -> census_arg_exp ~loc c
+
+(** [other_participant_exps ~loc parts i] is the channel-argument list for the
+    [i]-th projection: every other participant, in order, collapsing to [()]
+    when [i] is the only participant. *)
+let other_participant_exps ~loc (parts : participant list) (i : int) : expression list =
+  match List.filteri (fun j _ -> j <> i) parts with
+  | [] -> [eunit ~loc]
+  | os -> List.map (participant_exp ~loc) os
+
+(** [payload_exp ~loc exps] packs an effect's [__procs] payload: [()] for none,
+    the value itself for one, a tuple otherwise. *)
+let payload_exp ~loc (exps : expression list) : expression =
+  match exps with
+  | []  -> eunit ~loc
+  | [e] -> e
+  | es  -> pexp_tuple ~loc es
+
+(** [payload_ty ~loc tys] is the type counterpart of {!payload_exp}. *)
+let payload_ty ~loc (tys : core_type list) : core_type =
+  match tys with
+  | []  -> ptyp_constr ~loc (Located.mk ~loc (Lident "unit")) []
+  | [t] -> t
+  | ts  -> ptyp_tuple ~loc ts
+
+(** [participant_channel_ty ~loc part] is [process] for a concrete participant
+    and [census] for a census one. *)
+let participant_channel_ty ~loc (part : participant) : core_type =
+  let name = match part with PSProc _ -> "process" | PSCensus _ -> "census" in
+  ptyp_constr ~loc (Located.mk ~loc (Lident name)) []
+
+(** [binder_participants ~procs ~census] is a definition's own participant list:
+    its concrete process parameters, then its census parameters. *)
+let binder_participants ~(procs : string list) ~(census : string list) : participant list =
+  List.map (fun p -> PSProc p) procs @ List.map (fun x -> PSCensus (CVar x)) census
+
+(** [other_participant_pats ~loc parts i] is the channel-*parameter* list of the
+    [i]-th projected binding: [(proc_P : process)] for a concrete participant,
+    [(census_X : census)] for a census one, collapsing to [()] when [i] is the
+    only participant. *)
+let other_participant_pats ~loc (parts : participant list) (i : int) : pattern list =
+  match List.filteri (fun j _ -> j <> i) parts with
+  | [] -> [punit ~loc]
+  | os ->
+    List.map (fun part ->
+      let name = match part with
+        | PSProc p          -> proc_var p
+        | PSCensus (CVar x) -> census_var x
+        | PSCensus (CSet _) ->
+          type_error "Internal error: a literal census set cannot be a binder"
+      in
+      ppat_constraint ~loc
+        (ppat_var ~loc (Located.mk ~loc name))
+        (participant_channel_ty ~loc part)) os
 
 (* ------------------------------------------------------------------ *)
 (** {1 Bottom} *)
@@ -33,6 +116,20 @@ let branch_pattern = Ast_pattern.(pexp_match
   (pexp_apply (pexp_ident (lident (string "branch"))) (no_label (pexp_ident (lident __)) ^:: nil))
   __)
 
+(** The advice attached to a failed {!merge}.
+
+    When the branch point is owned by a census, the usual "add a select" is
+    unactionable: a census may not be the *sender* of a select (see
+    [census.md]), so the only remedy is for the other participants to take no
+    part in either branch. *)
+let merge_hint ~(census_owned : bool) : string =
+  if census_owned then
+    "Hint: this branch point is owned by a census, which cannot select to the \
+     other participants, so no other participant may take part in either \
+     branch"
+  else
+    "Hint: add explicit select annotations to guide non-owning participants"
+
 (** [merge ~loc e1 e2] reconciles the projections of the two branches of a
     conditional for a participant who does not own the condition.
 
@@ -42,7 +139,8 @@ let branch_pattern = Ast_pattern.(pexp_match
     concatenated.
 
     Any other combination is a choreographic type error at projection time. *)
-let merge ~loc (e1 : expression) (e2 : expression) : expression =
+let merge ~loc ?(hint = merge_hint ~census_owned:false)
+    (e1 : expression) (e2 : expression) : expression =
   (* Both are bottom *)
   Ast_pattern.parse bottom_pattern e1.pexp_loc e1 
     (Ast_pattern.parse bottom_pattern e2.pexp_loc e2 
@@ -51,7 +149,7 @@ let merge ~loc (e1 : expression) (e2 : expression) : expression =
 
     match e2.pexp_desc with
     | Pexp_extension ({ txt = "ocaml.error"; _ }, _) -> e2
-    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches of different forms.\nHint: add explicit select annotations to guide non-owning participants")))
+    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches of different forms.\n%s" hint)))
     ~on_error:(fun () ->
       
   (* Both start with selection from same process *)
@@ -84,12 +182,12 @@ let merge ~loc (e1 : expression) (e2 : expression) : expression =
     
     match e2.pexp_desc with
     | Pexp_extension ({ txt = "ocaml.error"; _ }, _) -> e2
-    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches of different forms.\nHint: add explicit select annotations to guide non-owning participants")))
+    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches of different forms.\n%s" hint)))
 
     ~on_error:(fun () ->
       match e1.pexp_desc with
     | Pexp_extension ({ txt = "ocaml.error"; _ }, _) -> e1
-    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches.\nHint: add explicit select annotations to guide non-owning participants")))
+    | _ -> pexp_extension ~loc (Location.error_extensionf ~loc "Choreff: cannot merge branches.\n%s" hint)))
 
 (* ------------------------------------------------------------------ *)
 (** {1 Type projection} *)
@@ -165,7 +263,7 @@ let rec project_pattern_opt (adt_defs: adt_def list) (proc : string) (pat : patt
       let ctor_def_opt = List.find_opt (fun cd -> cd.ctor_name = ctor_name) adt_def.adt_ctors in
       if Option.is_none ctor_def_opt then None
       else let ctor_def = Option.get ctor_def_opt in
-      let subst = List.combine adt_def.adt_proc_params proc_args in
+      let subst = subst_of_procs (List.combine adt_def.adt_proc_params proc_args) in
 
       (match pat_opt, ctor_def.ctor_args with
       | None, [] -> Some (ppat_construct ~loc:pat.ppat_loc { txt = Lident ctor_proj_name; loc = pat.ppat_loc } None)
