@@ -1,6 +1,6 @@
 import Choreff.Network.Subst
 
--- Network language typing rules (Figure 10).
+-- Network language typing rules (Figure 8).
 --
 --   Θ ; Γ ⊢ P : τ | ē    (`TypedN 𝔽 𝔻 Θ Γ P τ ē`)
 --   Θ ⊢ τ₁ ≤ τ₂          (`TySub Θ τ₁ τ₂`)
@@ -87,7 +87,7 @@ inductive TypedN (𝔽 : List EffSig) (𝔻 : List ProcDef)
   | bot (Θ : PCtx) (Γ : TyCtx) :
       TypedN 𝔽 𝔻 Θ Γ (.val .bot) .bot ∅
 
-  -- [NTVar]   x:τ ∈ Γ  ⟹  Θ ; Γ ⊢ x : τ | ∅   (Lean also asks pn(τ) ⊆ Θ)
+  -- [NTVar]   x:τ ∈ Γ   pn(τ) ⊆ Θ  ⟹  Θ ; Γ ⊢ x : τ | ∅
   | var (Θ : PCtx) (Γ : TyCtx) (x : Nat) (τ : Ty) :
       Γ[x]? = some τ →
       pnTy τ ⊆ Θ →
@@ -158,8 +158,7 @@ inductive TypedN (𝔽 : List EffSig) (𝔻 : List ProcDef)
       TypedN 𝔽 𝔻 Θ (τk :: Γ) (.offer p branches) τ ē →
       TypedN 𝔽 𝔻 Θ Γ (.fix τk p branches) τ ē
 
-  -- [NTDef]   (f(q̄) : τ | ē = P) ∈ 𝔻   distinct(p̄)   p̄ ⊆ Θ  ⟹  Θ ; Γ ⊢ f(p̄) : τ[q̄ := p̄] | ē[q̄ := p̄]
-  --   (Lean also asks |p̄| = |q̄|.)
+  -- [NTDef]   (f(q̄) : τ | ē = P) ∈ 𝔻   distinct(p̄)   |p̄| = |q̄|   p̄ ⊆ Θ  ⟹  Θ ; Γ ⊢ f(p̄) : τ[q̄ := p̄] | ē[q̄ := p̄]
   | call (Θ : PCtx) (Γ : TyCtx) (f : ProcName)
          (ps qs : List PName) (τ : Ty) (ē : EffSet) (body : Exp) :
       ⟨f, qs, τ, ē, body⟩ ∈ 𝔻 →

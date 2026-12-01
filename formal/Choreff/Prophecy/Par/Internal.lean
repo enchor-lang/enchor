@@ -3,7 +3,7 @@ import Choreff.Prophecy.Par.Basic
 /-!
 # Internal parallel reduction
 
-`ParRedInt` (no contraction at the active position), `StrongPar`, and `ncStep_postpone` (Lemma 8 of
+`ParRedInt` (the paper's `⇒int`, Figure 17: no contraction at the active position), `StrongPar`, and `ncStep_postpone` (Lemma 8 of
 the appendix).
 -/
 

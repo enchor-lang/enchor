@@ -22,7 +22,7 @@ Repository layout for this part:
   `send`/`recv`, `select`/`branch`, the `bottom` placeholder,
   `clone_continuation` (re-exported from `multicont`, for `[@multishot]`
   handlers), and `setup`/`run`/`wait_all` for launching one Domain per process.
-- `examples/bookseller/` — the paper's introductory example (§2, Figures 1–2):
+- `examples/bookseller/` — the paper's introductory example (§2, Figure 1):
   choreography `bookseller.ml` and driver `main.ml`.
 - `case-studies/search/` (paper: Case Study 1, Inversion of Control),
   `case-studies/file/` (Case Study 2, Exception Propagation) and

@@ -1,6 +1,6 @@
 import Choreff.Choreo.Typing
 
--- Choreography language operational semantics (Figure 5).
+-- Choreography language operational semantics (Figure 3).
 --
 --   Frame               ℱ ::= V • | if • then M else M | let τ = • in M | handle • with H
 --   Answering context   𝒜 ::= let τ = M in • | select_{p,q} l •
@@ -199,7 +199,7 @@ def SpineTight (r : PName) : TyCtx → CExp → Prop
 
 -- ─── Labels ──────────────────────────────────────────────────────────────────
 
-/-- A choreographic action `a` (the paper's §3.1.1): which processes take part in a
+/-- A choreographic action `a` (the paper's §3.1): which processes take part in a
 reduction.  `ε` for a restructuring step (`app`, `commute`), `p̄` for a local step at `p̄`,
 or a communication / selection.  `CAction.toObservable` maps it to what an outside
 observer sees (`Observable`, in `Common.lean`). -/

@@ -48,7 +48,7 @@ output, review the diff and accept it with `dune promote`.
 | Directory | Snapshots |
 |---|---|
 | `tests/case-studies/` | case-study output (`search.expected`, `file.expected`, `specdec.expected`) and projections (`projections.expected`) |
-| `tests/accept/` | small programs for features the case studies miss or use only in a larger program (a minimal `[@multishot]` handler, a two-process effect, a proxy process with `[@via]`, local library calls and type parameters, `[@@@flexible_subtyping]`, the paper's Figure 15): projections, and output of `run.exe` |
+| `tests/accept/` | small programs for features the case studies miss or use only in a larger program (a minimal `[@multishot]` handler, a two-process effect, a proxy process with `[@via]`, local library calls and type parameters, `[@@@flexible_subtyping]`, the paper's Figure 18): projections, and output of `run.exe` |
 | `tests/reject/` | one mistake per file; the ppx's diagnostics (`diagnostics.expected`) |
 
 The projection and diagnostic snapshots come from `choreff-epp`, which runs

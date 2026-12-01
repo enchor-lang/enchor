@@ -1,6 +1,6 @@
 import Choreff.Choreo.Subst
 
--- Choreography language typing rules (Figure 7).
+-- Choreography language typing rules (Figure 5), with the process names `pn(·)` of Figure 4.
 --
 --   Θ ; Γ ⊢ M : τ | ē    (`TypedC 𝔽 𝔻 Θ Γ M τ ē`)
 --   Θ ⊢ τ₁ ≤ τ₂          (`TySub Θ τ₁ τ₂`)

@@ -53,7 +53,7 @@ converts it to `k` at `tx`, the form `HandlerAbsent` uses).  Arrow subtyping kee
 proofs that build it usually go through `TypedC.handle_qs` / `TypedEC.hdl_qs`, which take
 the parameters as `qs` (with `sig.params = qs`) and the two scope premises separately.
 
-**Semantics.lean.**  Left-to-right evaluation with commute rules.  `Frame` (`appL`, `appR`,
+**Semantics.lean.**  Left-to-right evaluation with commute rules.  `Frame` (`appR`,
 `ite`, `letL`, `handle`; no `raise` frame, since `raise` takes a value), answering contexts
 `AnsCtx` (`letA`, `selA`), `EvalCtx` (layers, outermost first) with `fill`, `comp`,
 `pn`, `boundVariables`, `boundHandlers`, `depth`.  `Steppable p Γ ℰ` (blocked by an
@@ -246,7 +246,7 @@ The network contexts the relation works under, and their algebra, are in namespa
 non-mutual inductive, since `induction` does not support mutual inductives; the handler shapes
 are its `handleEff`/`handleRet` cases).  **`ProphecyRed`** — `compute` (a silent `ProcRed`),
 `prune` (keep a nonempty *sublist* of the branches, so distinct labels stay distinct),
-`commute` (swap a `Frame` past a `Network.DegenerateFrame`), `bottom` (`⊥ P ⇝ ⊥`), `botVar` (a
+`commute` (swap a `Frame` past a `Network.DegenerateFrame`), `bottom` (`⊥ P ⇝ (λ_:⊥. ⊥) P`, the paper's Bottom2), `botVar` (a
 variable bound at `⊥` becomes `⊥`; the only rule with a value on the left, see
 `ProphecyRed.from_val`), `handleRet` (an inert handler is its return clause), `fixUnfold`.
 `ProphecyProcRed`, `ProphecyProcRedStar`.

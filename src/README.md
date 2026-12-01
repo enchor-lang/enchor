@@ -54,21 +54,24 @@ $ dune exec examples/bookseller/main.exe -- "Practical Foundations" 150
 ```
 
 Its projections (`dune exec choreff-epp -- examples/bookseller/bookseller.ml`)
-correspond to Figure 2: `bookseller_0`, `bookseller_1` and `bookseller_2` are
-the buyer, the seller and the bank. The comment at the top of `bookseller.ml`
-lists where the code differs from Figure 1.
+correspond to the local programs of Figure 1 (lines 29–73): `bookseller_0`,
+`bookseller_1` and `bookseller_2` are the buyer, the seller and the bank. The
+bank's projection is the general form for a peripheral process, a recursive
+function (`let rec _k _ = match branch proc_B with ...`), where Figure 1 shows
+the simplified single `recv` described in §2.5. The comment at the top of
+`bookseller.ml` lists where the code differs from Figure 1.
 
 ## The case studies
 
 | Paper | Choreography | Driver |
 |---|---|---|
-| Case Study 1 (§9.1, Figure 16): Inversion of Control | [`case-studies/search/search.ml`](../case-studies/search/search.ml) | [`case-studies/search/main.ml`](../case-studies/search/main.ml) |
-| Case Study 2 (§9.2, Figure 17): Exception Propagation | [`case-studies/file/file.ml`](../case-studies/file/file.ml) | [`case-studies/file/main.ml`](../case-studies/file/main.ml) |
-| Case Study 3 (§9.3, Figure 18): Speculation with Rollback | [`case-studies/specdec/specdec.ml`](../case-studies/specdec/specdec.ml) | [`case-studies/specdec/main.ml`](../case-studies/specdec/main.ml) |
+| Case Study 1 (§9.1, Figure 13): Inversion of Control | [`case-studies/search/search.ml`](../case-studies/search/search.ml) | [`case-studies/search/main.ml`](../case-studies/search/main.ml) |
+| Case Study 2 (§9.2, Figure 14): Exception Propagation | [`case-studies/file/file.ml`](../case-studies/file/file.ml) | [`case-studies/file/main.ml`](../case-studies/file/main.ml) |
+| Case Study 3 (§9.3, Figure 15): Speculation with Rollback | [`case-studies/specdec/specdec.ml`](../case-studies/specdec/specdec.ml) | [`case-studies/specdec/main.ml`](../case-studies/specdec/main.ml) |
 
 Each choreography file contains the case study's `[%%choreff ...]` block,
 as in the figure; the comment at the top of the file says what the figure
-omits. Figure 15, which shows the surface syntax, is
+omits. Figure 18 (§B.1), which shows the surface syntax, is
 [`tests/accept/bookseller_simple.ml`](../tests/accept/bookseller_simple.ml).
 Its driver is plain OCaml: it starts one Domain per process and runs that
 process's projection.
@@ -184,7 +187,7 @@ ppx-context header.
 |---|---|
 | [`tests/case-studies/`](../tests/case-studies) | output of all three case studies (on their default inputs and on a few more), and their projections |
 | [`tests/examples/`](../tests/examples) | output of the introductory example (on its default orders and one more), and its projections; output of the guide's examples, starter code and solutions, and projections of its basic examples |
-| [`tests/accept/`](../tests/accept) | programs that use features the case studies do not, or use only in a larger program: a minimal `[@multishot]` handler that resumes a continuation twice, an effect involving two processes, handled at both, a function with a proxy process (`[@via]`), constant, `()` and `_` patterns in matches and handler cases, a `merlin.*` attribute such as editors add, library functions called locally with choreographic arguments, type parameters, `[@@@flexible_subtyping]`, and Figure 15. They must be accepted, their projections must compile, and running them must give the expected output |
+| [`tests/accept/`](../tests/accept) | programs that use features the case studies do not, or use only in a larger program: a minimal `[@multishot]` handler that resumes a continuation twice, an effect involving two processes, handled at both, a function with a proxy process (`[@via]`), constant, `()` and `_` patterns in matches and handler cases, a `merlin.*` attribute such as editors add, library functions called locally with choreographic arguments, type parameters, `[@@@flexible_subtyping]`, and Figure 18. They must be accepted, their projections must compile, and running them must give the expected output |
 | [`tests/reject/`](../tests/reject) | programs with one mistake each that the ppx must reject: a missing `select`, communicating a value from the wrong process, a local computation using another process's variable, an undeclared process, an undeclared effect, a handler that leaves out a process, a constant without a location, a function type without its proxy process, `perform` with a `[@procs]` attribute, an effect hidden in a local computation, a local function given another process's value, branches returning functions that involve different processes. The ppx's error messages are compared |
 
 The projection and error snapshots are produced by `choreff-epp` (see
@@ -241,12 +244,12 @@ and the conventions of the generated code.
 - **Local library calls.** An OCaml function can be applied to choreographic
   arguments at one process `P`, as `List.iter (S) f xs` or
   `[%at S List.iter] f xs`, provided every argument's type involves only `P`
-  (Figure 16 uses this). The calculus has no counterpart; it is sound for the
+  (Figure 13 uses this). The calculus has no counterpart; it is sound for the
   same reason as `[%at P e]`: a value whose type involves only `P` projects to
   `⊥` at every other process.
 - **Type parameters.** Located types may be any OCaml type (`'a [@at P]`,
   `int list [@at P]`), and choreographic data types may have OCaml type
-  parameters (`'a result`, Figure 17). These concern only base types, which
+  parameters (`'a result`, Figure 14). These concern only base types, which
   the calculus leaves out (it has only `Bool`).
 - **Multi-shot continuations.** Continuations are one-shot, as in OCaml, unless
   the handler case is marked `[@multishot]`, as in Case Study 3. Such a case

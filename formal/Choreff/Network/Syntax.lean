@@ -1,6 +1,6 @@
 import Choreff.Common
 
--- Network language syntax (Figure 8).  Term variables are de Bruijn indices, so binders
+-- Network language syntax (Figure 6).  Term variables are de Bruijn indices, so binders
 -- (`λ`, handler clauses, `fix`) carry only their type; process names are strings.  The
 -- paper writes network expressions `M`, as for choreographies; here they are `P`.
 --

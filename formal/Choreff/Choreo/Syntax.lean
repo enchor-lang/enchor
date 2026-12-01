@@ -1,6 +1,6 @@
 import Choreff.Common
 
--- Choreography language syntax (Figure 4).  Term variables are de Bruijn indices, so a
+-- Choreography language syntax (Figure 2).  Term variables are de Bruijn indices, so a
 -- binder carries only its type: the paper's `λx:τ. M` is `λ τ. M`, with `x` index 0.
 --
 --   Expression             M ::= V | V M | let τ = M in M | if M then M else M

@@ -3,7 +3,7 @@ import Choreff.Prophecy.Substitution
 /-!
 # Parallel prophecy reduction
 
-`ParRed`, typed parallel prophecy reduction: reflexivity, typing, `ParRed.toStar` (`⇛ ⊆ ⇝*`), shifting and `ParRed.subst` (Lemma 7 of the appendix).
+`ParRed`, typed parallel prophecy reduction (the paper's `⇒`, Figure 16): reflexivity, typing, `ParRed.toStar` (`⇛ ⊆ ⇝*`), shifting and `ParRed.subst` (Lemma 7 of the appendix).
 -/
 
 -- Purpose: the network-level completeness theorem (`net_completeness`)

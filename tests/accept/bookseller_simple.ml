@@ -1,4 +1,4 @@
-(* Figure 15 of the paper: a simplified book-selling choreography that shows
+(* Figure 18 of the paper (§B.1): a simplified book-selling choreography that shows
    the surface syntax.  The local functions are stubs. *)
 open Runtime
 open Effect

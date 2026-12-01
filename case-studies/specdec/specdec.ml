@@ -1,4 +1,4 @@
-(** Case Study 3: Speculation with Rollback (Figure 18).
+(** Case Study 3: Speculation with Rollback (Figure 15).
 
     Speculative decoding across a device [D] and a server [T]: a small draft
     model runs on [D], a large target model on [T].  [generate] is an

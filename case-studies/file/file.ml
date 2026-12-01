@@ -1,4 +1,4 @@
-(** Case Study 2: Exception Propagation.
+(** Case Study 2: Exception Propagation (Figure 14).
 
     A client [C] asks a server [S] to check a file path and then read it.
     [print_file] propagates failures by hand: every step returns a choreographic
@@ -6,7 +6,7 @@
     choreographic effect [Error(C, S)] from [check_exists2] and handles it once,
     around the whole sequence.  The driver is [main.ml].
 
-    The two versions of Figure 17 share this file, so the names in the version
+    The two versions of Figure 14 share this file, so the names in the version
     with effects end in 2 ([print_file2], [check_exists2], ...).  The
     auxiliary functions, which the figure omits, are defined here. *)
 

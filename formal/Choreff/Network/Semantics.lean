@@ -1,6 +1,6 @@
 import Choreff.Network.Subst
 
--- Network language operational semantics (Figure 9).
+-- Network language operational semantics (Figure 7).
 --
 --   Frame               ℱ ::= • P | V • | if • then P else P | handle • with H | raise_e •
 --   Evaluation context  ℰ ::= • | ℱ[ℰ]

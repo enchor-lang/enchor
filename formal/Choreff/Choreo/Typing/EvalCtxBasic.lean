@@ -30,7 +30,7 @@ abbrev ChoreoCommuteStar (Γ : TyCtx) : CExp → CExp → Prop :=
 
 -- ─── Evaluation context typing ────────────────────────────────────────────────
 --
--- Γ ⊢ ℰ : Θ' | τ₁ | ē' → Θ | τ₂ | ē    (`TypedEC 𝔽 𝔻 Θ Γ ℰ Θ' τ₁ τ₂ ē' ē`, Figure 12)
+-- Γ ⊢ ℰ : Θ' | τ₁ | ē' → Θ | τ₂ | ē    (`TypedEC 𝔽 𝔻 Θ Γ ℰ Θ' τ₁ τ₂ ē' ē`, Figure 10)
 --
 -- ℰ takes a hole typed Θ' ; Γ, bv(ℰ) ⊢ • : τ₁ | ē' to a term typed Θ ; Γ ⊢ ℰ[•] : τ₂ | ē.
 

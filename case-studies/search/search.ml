@@ -1,4 +1,4 @@
-(** Case Study 1: Inversion of Control (Figure 16).
+(** Case Study 1: Inversion of Control (Figure 13).
 
     A server [S] walks a database and [perform]s [Yield(S)] for every record;
     [search_db] knows nothing about the consumer.  [find_record] handles the

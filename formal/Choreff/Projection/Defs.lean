@@ -1,7 +1,7 @@
 import Choreff.Choreo.Typing
 import Choreff.Network.Subst
 
--- Endpoint Projection (EPP) for Choreff.
+-- Endpoint Projection (EPP) for Choreff (Figure 9).
 --
 -- EPP is defined as a family of inductive relations parameterised by the effect
 -- signatures 𝔽 and procedure definitions 𝔻.  The relations are purely syntactic:

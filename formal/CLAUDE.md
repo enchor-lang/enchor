@@ -20,7 +20,7 @@ reduction `⇝` (`Prophecy/`), which lets a network be "behind" `⟦M⟧` by adm
 `Choreff/Results.lean` lists them and checks that each depends on the standard axioms only
 (`propext`, `Classical.choice`, `Quot.sound`).  The development is `sorry`-free.
 
-In the paper's order (numbers as in `draft.pdf`, §7):
+In the paper's order (numbers as in `trdraft.pdf`, the extended version, §7):
 
 | Paper | Declaration | File |
 |---|---|---|
@@ -58,7 +58,8 @@ There is no network-level progress theorem; none is planned.
 
 ### Differences from the paper
 
-Checked against the revised draft of 2026-11 (`draft.pdf`, after branches `paper-alignment`
+Checked against the extended version of 2026-11-30 (`trdraft.pdf`; figure numbers in the
+Lean comments follow it), after branches `paper-alignment`
 and `paper-sync`: Booleans as the only constants and base type; the draft's names —
 expressions `CExp`/`Exp`, actions `CAction`/`Action`, one `Observable`; the network's `fix`
 is a recursive offer binding only `k`, with no separate fixpoint value; no muBot, [NTRaise]

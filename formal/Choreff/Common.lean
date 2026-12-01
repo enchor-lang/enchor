@@ -16,7 +16,7 @@ abbrev ProcName := String   -- procedure names: f, g, ...
 abbrev EffName  := String   -- effect names:    F, G, ...
 
 /-- An observable `μ`: what an outside observer sees of a step, the same in both languages
-(the paper's §3.1.1): a communication, a selection, or the silent `τ`.  The languages'
+(the paper's §3.1): a communication, a selection, or the silent `τ`.  The languages'
 actions (`Choreo.CAction`, `Network.Action`) differ; the evaluation strategies turn them
 into observables. -/
 inductive Observable : Type where

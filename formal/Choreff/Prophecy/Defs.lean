@@ -294,8 +294,10 @@ open Network (Exp Ty Frame Handler Network pnTy)
 -- ─── The prophecy relation ───────────────────────────────────────────────────
 --
 -- `ProphecyRed 𝔽 𝔻 Θ Γ ē P P'` is one notion of reduction at ambient type
--- context Γ and effect set ē.  Only `commute` reads Θ/Γ/ē; the other three
--- rules are purely syntactic.
+-- context Γ and effect set ē: the paper's rules Compute, Prune, Commute2,
+-- HandleRet, Bottom2, BotVar and FixUnfold (Figure 12).  `commute` and
+-- `handleRet` read Θ/Γ/ē (their typed side conditions), `botVar` reads Γ; the
+-- other rules are purely syntactic.
 
 inductive ProphecyRed (𝔽 : List Network.EffSig) (𝔻 : List Network.ProcDef)
     (Θ : Network.PCtx) (Γ : Network.TyCtx) (ē : EffSet) : Exp → Exp → Prop where

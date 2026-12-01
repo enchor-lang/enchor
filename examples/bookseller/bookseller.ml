@@ -5,7 +5,7 @@
     and [K] settles the payment; otherwise [B] or [S] performs the abortive
     effect [Abort(B, S)], and [K] refunds the budget. [K] takes no part in the
     handled transaction, only in the handler. The projections correspond to
-    Figure 2. The driver is [main.ml].
+    the local programs of Figure 1 (lines 29-73). The driver is [main.ml].
 
     Differences from Figure 1:
     - [Abort]'s result type is [int] at [B], where Figure 1 has [void], because
