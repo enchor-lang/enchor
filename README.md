@@ -22,7 +22,7 @@ This is the artifact for the paper
 
 and its extended version (Technical Report CS-2026-05, University of Waterloo),
 whose appendices contain Figures 16–18 and the results of Appendix A. The
-artifact is archived at <https://doi.org/10.5281/zenodo.23330590>.
+artifact is archived at <https://doi.org/10.5281/zenodo.24706541>.
 
 EnChor is a choreographic programming language with effect handlers. The artifact has two independent
 parts:
