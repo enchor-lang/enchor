@@ -67,14 +67,11 @@ namespace EnChor
 #check @Prophecy.ParStar.toStar
 -- Lemma 7 (Substitution).
 #check @Prophecy.ParRed.subst
--- Lemma 8: an administrative step at the root commutes with a real step, for any action
--- (`_label`), and its version for silent steps.
-#check @Prophecy.ncStep_postpone_label
+-- Lemma 8: an administrative step at the root commutes with a real step.
 #check @Prophecy.ncStep_postpone
 -- Lemma 9 (Main Lemma).
 #check @Prophecy.ParRed.toStrong
--- Lemma 10 (Postponement), for any action (`_label`), and its version for silent steps.
-#check @Prophecy.ParRedInt.postpone_label
+-- Lemma 10 (Postponement).
 #check @Prophecy.ParRedInt.postpone
 -- Lemma 11 (Raise Inversion).
 #check @Prophecy.ParRedInt.raise_inv
@@ -116,10 +113,8 @@ namespace EnChor
 #print axioms Prophecy.ParStar.ofProphecyStar
 #print axioms Prophecy.ParStar.toStar
 #print axioms Prophecy.ParRed.subst
-#print axioms Prophecy.ncStep_postpone_label
 #print axioms Prophecy.ncStep_postpone
 #print axioms Prophecy.ParRed.toStrong
-#print axioms Prophecy.ParRedInt.postpone_label
 #print axioms Prophecy.ParRedInt.postpone
 #print axioms Prophecy.ParRedInt.raise_inv
 #print axioms Prophecy.ParRedInt.postpone_star

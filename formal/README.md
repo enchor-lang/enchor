@@ -77,9 +77,9 @@ Names are relative to the namespace `EnChor`, and files to `EnChor/`.
 |---|---|---|
 | Lemma 6 (`⇝* = ⇒*`) | `Prophecy.ParStar.ofProphecyStar`, `Prophecy.ParStar.toStar` | `Prophecy/Completeness/Retype.lean` |
 | Lemma 7 (Substitution) | `Prophecy.ParRed.subst` | `Prophecy/Par/Basic.lean` |
-| Lemma 8 (administrative step at the root, then a real step) | `Prophecy.ncStep_postpone`; labelled steps: `Prophecy.ncStep_postpone_label` | `Prophecy/Par/Internal.lean`, `Prophecy/Completeness/Postpone.lean` |
+| Lemma 8 (administrative step at the root, then a real step) | `Prophecy.ncStep_postpone` | `Prophecy/Completeness/Postpone.lean` |
 | Lemma 9 (Main Lemma) | `Prophecy.ParRed.toStrong` | `Prophecy/Par/ToStrong.lean` |
-| Lemma 10 (Postponement) | `Prophecy.ParRedInt.postpone`; labelled steps: `Prophecy.ParRedInt.postpone_label` | `Prophecy/Par.lean`, `Prophecy/Completeness/Postpone.lean` |
+| Lemma 10 (Postponement) | `Prophecy.ParRedInt.postpone` | `Prophecy/Completeness/Postpone.lean` |
 | Lemma 11 (Raise Inversion) | `Prophecy.ParRedInt.raise_inv` | `Prophecy/Par.lean` |
 | Corollary 3 | `Prophecy.ParRedInt.postpone_star` | `Prophecy/Par.lean` |
 | Lemma 12 (Bifurcation) | `Prophecy.ParStar.bifurcate` | `Prophecy/Par.lean` |
@@ -92,7 +92,8 @@ The relations of the appendix are `Prophecy.ParRed` (`⇒`, Figure 16), `Prophec
 
 ### How the Lean statements relate to the paper's
 
-The Lean statements spell out hypotheses that the paper leaves implicit.
+The Lean statements spell out hypotheses that the paper leaves implicit, and some of them are
+more general than the paper's.
 
 - **Well-formed environments.** Results that rely on typing assume `hWFF : WFEffSigs 𝔽` and
   `hWFD : WFProcDefs 𝔽 𝔻`: the effect signatures and procedure definitions are well-typed
@@ -104,28 +105,14 @@ The Lean statements spell out hypotheses that the paper leaves implicit.
   hypothesis that a projection exists. The relation is deterministic (`ProjCExp.inj_eq`,
   `Projection/Determinism.lean`). As §6 says, Lean keeps projectability and well-typedness
   as separate hypotheses.
-- **Networks** are total functions from process names to expressions, `⊥` at a process that
-  takes no part (§4).
 - **The prophecy relation `𝒩 ⇝* ⟦M⟧`** is `ProjStar`, pointwise at the types that Theorem 4
   gives the projection, as §7.3 describes. The weak bisimulation (Theorem 7) is stated for
   `BisimRel`, which is this relation together with the standing assumption of §4 that the
   labels of an offer are distinct. Theorem 5's soundness takes that assumption about `𝒩` as
   an explicit hypothesis (`hNodup`).
-- **Normal forms.** Soundness in Theorems 5 and 6 assumes that `M` is in normal form
-  (`NormalForm`, Definition 1), as in the paper; `weak_bisim_sound` normalizes first
-  (Lemma 3).
 - **Generality.** Some results are proved more generally than stated: completeness in
   Theorem 6 holds for any effect set, not only for effect-free choreographies, and Lemma 3
   needs no typing hypothesis.
-- **Lemma 11** (`Prophecy.ParRedInt.raise_inv`, conclusion `RaiseInvConcl`) states its last
-  clause for every type `τret` of the fresh variable `z` at which `z` has every type of the
-  raise term, rather than for the effect's result type `τ₂`; this is the form the proof of
-  Lemma 10 uses.
-- **Lemmas 8 and 10** are stated for an arbitrary action `a` by `ncStep_postpone_label` and
-  `ParRedInt.postpone_label`; `ncStep_postpone` and `ParRedInt.postpone` are their versions
-  for silent steps.
-- **De Bruijn indices.** Term variables are de Bruijn indices; the paper's `λx:τ. M` is
-  `λ τ. M` with `x` the index 0.
 
 ### Differences from the paper
 
@@ -176,7 +163,8 @@ Each file starts with a module docstring describing its contents.
 
 ## Conventions
 
-- **Variables.** Term variables are de Bruijn indices; index 0 is the innermost binder.
+- **Variables.** Term variables are de Bruijn indices; index 0 is the innermost binder, so
+  the paper's `λx:τ. M` is `λ τ. M` with `x` the index 0.
   Process names are strings and are never bound.
 - **Contexts.** `Θ : Finset PName` is the process context and `Γ : List Ty` the term context.
 - **Effects.** An effect `F(p̄)` is `{ name := F, params := p̄ }`, and an effect set is a

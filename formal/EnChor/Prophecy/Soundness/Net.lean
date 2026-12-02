@@ -354,7 +354,7 @@ theorem ParRed.strip (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
             exact (ParRed.subst (Γ₁ := []) hWFD (hvv.typed_left) hvv hRet).toStar hWFF hWFD
         | pHandle ℰ hd v sigR hNB hSigR hNameR =>
             -- (p-handle): track the raise configuration forward through `⇛`, then
-            -- substitute the related values (as `ParRedInt.postpone` does)
+            -- substitute the related values (as `ParRedInt.postpone_eps` does)
             obtain ⟨ℰ', v', rfl, hNB', hval, hcont⟩ :=
               ParRed.raise_fwd hWFF hWFD hSigR hNameR rfl hBody rfl hNB
             have hsig : sigR = sig := effSig_unique hWFF hSigR hSig (hNameR.trans hName.symm)

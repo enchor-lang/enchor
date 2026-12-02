@@ -290,10 +290,10 @@ induction hypothesis produces, by Corollary 4.9. ∎
 | Lemma 1 (substitution) | `ParRed.subst` |
 | Lemmas 2, 3 (`⇓` congruence) | `StrongPar.appL`/`.app`/`.ite`/`.raise`/`.handle` |
 | Lemmas 4, 5 | not needed — `step` contracts first, so the IH applies directly |
-| — | `ncStep_postpone` (Lemma R, 4.5) |
+| — | `ncStep_postpone_eps` (Lemma R, 4.5) |
 | — | `ParRedInt.raise_inv` (4.7) |
 | Lemma 6 | `ParRed.toStrong` (4.6) |
-| Lemma 7 (postponement) | `ParRedInt.postpone` (4.8) |
+| Lemma 7 (postponement) | `ParRedInt.postpone_eps` (4.8) |
 | Corollary 8 | `postpone_int` / `postpone_star` (4.9) |
 | Lemma 9 (bifurcation) | `ParStar.bifurcate` (4.10) |
 
@@ -450,10 +450,10 @@ Paths relative to `formal/EnChor/`; the development is `sorry`-free.
 | Lemma 4.2 | `ParRed.refl`, `.toStar`, `.typed_left`/`_right`, `ParRed.ofProphecy`, `ParStar.ofProphecyStar` | `Prophecy/Par/Basic.lean`, `Prophecy/Completeness/Retype.lean` |
 | Lemma 4.3 | `ParRed.subst`, `ParRed.shift` | `Prophecy/Par/Basic.lean` |
 | Def. 4.4 | `ProphecyRedNC`, `ParRedInt`, `StrongPar` | `Prophecy/Par/Internal.lean` |
-| Lemma 4.5 | `ncStep_postpone`, `ncStep_postpone_star`; labelled: `ncStep_postpone_label` | `Prophecy/Par/Internal.lean`, `Prophecy/Completeness/Postpone.lean` |
+| Lemma 4.5 | `ncStep_postpone_eps`, `ncStep_postpone_star`; labelled: `ncStep_postpone_label`; any action: `ncStep_postpone` | `Prophecy/Par/Internal.lean`, `Prophecy/Completeness/Postpone.lean` |
 | Lemma 4.6 | `ParRed.toStrong` | `Prophecy/Par/ToStrong.lean` |
 | Lemma 4.7 | `ParRedInt.raise_inv` (`RaiseInvConcl`) | `Prophecy/Par.lean` |
-| Lemma 4.8 | `ParRedInt.postpone`; labelled: `ParRedInt.postpone_label`; `fix`: `ParRed.fix_unfold` | `Prophecy/Par.lean`, `Prophecy/Completeness/Postpone.lean` |
+| Lemma 4.8 | `ParRedInt.postpone_eps`; labelled: `ParRedInt.postpone_label`; any action: `ParRedInt.postpone`; `fix`: `ParRed.fix_unfold` | `Prophecy/Par.lean`, `Prophecy/Completeness/Postpone.lean` |
 | Cor. 4.9 | `ParRedInt.postpone_int`, `.postpone_star` | `Prophecy/Par.lean` |
 | Thm. 4.10 | `ParStar.bifurcate` | `Prophecy/Par.lean` |
 | Lemma 5.1 | `ParIntStar.push` | `Prophecy/Completeness/Net.lean` |

@@ -3,8 +3,8 @@ import EnChor.Prophecy.Completeness.Retype
 /-!
 # Postponement past labelled steps
 
-Typing of step results, and `ncStep_postpone_label` / `ParRedInt.postpone_label` (Lemmas 8 and 10 of the appendix, for
-labelled steps).
+Typing of step results; `ncStep_postpone_label` / `ParRedInt.postpone_label` (Lemmas 8 and 10 of the appendix
+for actions other than `ε`); and `ncStep_postpone` / `ParRedInt.postpone`, Lemmas 8 and 10 for any action.
 -/
 
 namespace EnChor
@@ -170,8 +170,8 @@ theorem ProcStep.fix_red {t : Ty} {q : PName} {brs : List (BrLabel × Exp)} {X :
       · rw [Network.EvalCtx.fill_snoc] at hS
         cases ℱ <;> simp [Network.Frame.fill] at hS
 
-/-- **Lemma 8**, for a labelled step: a root prophecy rule followed by a labelled real step;
-the real step can go first.  Unlike `ncStep_postpone` the result must be *typed* by hand, since
+/-- Lemma 8 for an action other than `ε` (see `ncStep_postpone`): a root prophecy rule followed by a labelled real step;
+the real step can go first.  Unlike `ncStep_postpone_eps` the result must be *typed* by hand, since
 typing is not preserved by a `recv` step; `hY₁` supplies what is needed. -/
 theorem ncStep_postpone_label (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
     {τ : Ty} {ē : EffSet} {P P₁ Y₁ : Exp} {a : Network.Action}
@@ -419,7 +419,7 @@ theorem ParRed.fix_unfold (hWFD : WFProcDefs 𝔽 𝔻)
     (by simpa using hb)
   simpa using h2
 
-/-- **Lemma 10 (Postponement)**, for a labelled step. -/
+/-- Lemma 10 for an action other than `ε` (see `ParRedInt.postpone`). -/
 theorem ParRedInt.postpone_label (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
     {τ : Ty} {ē : EffSet} {P Q R : Exp} {a : Network.Action} (ha : a ≠ .ε)
     (h : ParRedInt 𝔽 𝔻 Θ [] τ ē P Q)
@@ -661,6 +661,39 @@ theorem ParRedInt.postpone_label (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽
         exact ⟨Y, hY, .sub [] Y R τ₁ τ₂ ē₁ ē₂ hParY hT hE⟩
       · obtain rfl := ParRedInt.recv_redex_source hInt rfl
         exact ⟨_, hStep, ParRed.refl hR⟩
+
+-- ─── Lemmas 8 and 10, for any action ────────────────────────────────────────
+
+/-- **Lemma 8.**  An administrative prophecy step at the root (`⇝n`) followed by a real step
+`a` (typed, as in the paper: `recv` can be typed at any result type) can be reordered: the
+real step goes first, leaving the administrative step or nothing.  A silent step needs no
+typing of its result (`ncStep_postpone_eps`); any other action uses
+`ncStep_postpone_label`. -/
+theorem ncStep_postpone (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
+    {τ : Ty} {ē : EffSet} {M N P : Exp} {a : Network.Action}
+    (hM : TypedN 𝔽 𝔻 Θ [] M τ ē)
+    (hNC : ProphecyRedNC 𝔽 𝔻 Θ [] ē M N)
+    (hStep : Network.ProcStep 𝔽 𝔻 N a P)
+    (hP : TypedN 𝔽 𝔻 Θ [] P τ ē) :
+    ∃ Q, Network.ProcStep 𝔽 𝔻 M a Q ∧ (Q = P ∨ ProphecyRedNC 𝔽 𝔻 Θ [] ē Q P) := by
+  by_cases ha : a = .ε
+  · subst ha; exact ncStep_postpone_eps hWFF hWFD hM hNC hStep
+  · obtain ⟨Q, hMQ, -, hQ⟩ := ncStep_postpone_label hWFF hWFD ha hM hNC hStep hP
+    exact ⟨Q, hMQ, hQ⟩
+
+/-- **Lemma 10 (Postponement).**  An internal parallel step followed by a real step `a`
+(typed, as in the paper) can be reordered: the real step goes first, followed by a
+(not necessarily internal) parallel step.  A silent step needs no typing of its result
+(`ParRedInt.postpone_eps`); any other action uses `ParRedInt.postpone_label`. -/
+theorem ParRedInt.postpone (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
+    {τ : Ty} {ē : EffSet} {M N P : Exp} {a : Network.Action}
+    (h : ParRedInt 𝔽 𝔻 Θ [] τ ē M N)
+    (hStep : Network.ProcStep 𝔽 𝔻 N a P)
+    (hP : TypedN 𝔽 𝔻 Θ [] P τ ē) :
+    ∃ N', Network.ProcStep 𝔽 𝔻 M a N' ∧ ParRed 𝔽 𝔻 Θ [] τ ē N' P := by
+  by_cases ha : a = .ε
+  · subst ha; exact h.postpone_eps hWFF hWFD hStep
+  · exact h.postpone_label hWFF hWFD ha hStep hP
 
 end Prophecy
 end EnChor

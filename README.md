@@ -7,10 +7,10 @@
 > removes them from the README in the Docker images and in the source archive
 > (`docker/source.sh`). Before the final version, resolve each one and delete it.
 >
-> - The images are now named `enchor-ocaml` and `enchor-lean`; the Docker Hub
->   repositories `nether0615/enchor-{ocaml,lean}` do not exist yet. Create them
->   with `docker/push.sh` (see `CONTRIBUTING.md`) before giving reviewers this
->   README, and add the version and digests to [Getting started](#getting-started).
+> - Before giving reviewers this README, make sure the Docker Hub repositories
+>   `nether0615/enchor-{ocaml,lean}` are public, and add the final version and
+>   its digests (printed by `docker/push.sh join`) to
+>   [Getting started](#getting-started).
 <!-- errata:end -->
 
 This is the artifact for the paper

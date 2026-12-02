@@ -297,17 +297,17 @@ paper has no counterpart.
 | Lemma 6 (`⇝* = ⇒*`) | — | `ParStar.ofProphecyStar`, `ParStar.toStar` | `Completeness/Retype` |
 | Lemma 7 (Substitution) | Lemma 1 | `ParRed.subst` | `Par/Basic` |
 | — | Lemmas 2, 3 (`⇓` congruence) | `StrongPar.appL` and friends | `Par/Internal` |
-| Lemma 8 | — | `ncStep_postpone`, `ncStep_postpone_label` | `Par/Internal`, `Completeness/Postpone` |
+| Lemma 8 | — | `ncStep_postpone` (any action), from `ncStep_postpone_eps` (silent) and `ncStep_postpone_label` (other actions) | `Completeness/Postpone`; halves in `Par/Internal`, `Completeness/Postpone` |
 | Lemma 9 (Main Lemma) | Lemma 6 | `ParRed.toStrong` | `Par/ToStrong` |
-| Lemma 10 (Postponement) | Lemma 7 | `ParRedInt.postpone`, `ParRedInt.postpone_label` | `Par`, `Completeness/Postpone` |
-| Lemma 11 (Raise inversion) | — | `ParRedInt.raise_inv` | `Par` |
+| Lemma 10 (Postponement) | Lemma 7 | `ParRedInt.postpone` (any action), from `ParRedInt.postpone_eps` (silent) and `ParRedInt.postpone_label` (other actions) | `Completeness/Postpone`; halves in `Par`, `Completeness/Postpone` |
+| Lemma 11 (Raise inversion) | — | `ParRedInt.raise_inv` (continuation at `z : effRetTy sig eff`, the paper's `τ₂`; `raise_var_typed` lets `z` stand in for the raise) | `Par` |
 | Corollary 3 | Corollary 8 | `ParRedInt.postpone_int`, `ParRedInt.postpone_star` | `Par` |
 | Lemma 12 (Bifurcation) | Lemma 9 | `ParStar.bifurcate` | `Par` |
 | Lemma 13 | — | `ParIntStar.push` | `Completeness/Net` |
 | Theorem 9 (Single-process completeness) | — | `proc_completeness` | `Completeness/Net` |
 
 Two lemmas have no Crary analogue, both because his internal relation cannot contract at the
-root: **`ncStep_postpone`** (Lemma 8: a root rule commutes with the evaluation steps after it;
+root: **`ncStep_postpone_eps`** / **`ncStep_postpone_label`** (Lemma 8: a root rule commutes with the evaluation steps after it;
 needs typing *and* closedness, so the Main Lemma upward is stated at `Γ = []`) and
 **`ParRedInt.raise_inv`** (raise inversion at `ParRed`, for the (p-handle) case of
 postponement).  Also: `ParRed.toStar` (`⇛ ⊆ ⇝*`), `ParRed.shift`, `ParRed.refl`,
@@ -333,7 +333,8 @@ induction terminates.
   the typing premise on `Ñ` is necessary; for `⟦M⟧`, `TypedRel.step_typed` discharges it.  Machinery: `recv_retype`, `step_result_typed`, `val_arrow_domain_swap` /
   `ParRed.val_domain_swap`, `ParRedInt.recv_redex_source`.
 - **Labelled steps** (`Completeness/Postpone.lean`): `ParRedInt.postpone_label`,
-  `ncStep_postpone_label`.
+  `ncStep_postpone_label`, and the paper's Lemmas 8 and 10 for any action, `ncStep_postpone`
+  and `ParRedInt.postpone`, which split on `a = ε`.
 - `NetProphecyStar` is pointwise at a fixed `T`, because per-step existential types would not
   fix the indices a chain is bifurcated at.  `EvalCtx.leaf_unique` rules out a process
   communicating with itself.

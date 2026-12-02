@@ -32,11 +32,7 @@ theorem ParIntStar.push (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
   | @tail X P₁ _ hInt ih =>
       intro a P₂ hStep hP₂
       -- postpone the last internal step
-      have hYP₂ : ∃ Y, Network.ProcStep 𝔽 𝔻 X a Y ∧ ParRed 𝔽 𝔻 Θ [] τ ē Y P₂ := by
-        by_cases ha : a = .ε
-        · subst ha; exact hInt.postpone hWFF hWFD hStep
-        · exact hInt.postpone_label hWFF hWFD ha hStep hP₂
-      obtain ⟨Y, hXY, hParY⟩ := hYP₂
+      obtain ⟨Y, hXY, hParY⟩ := hInt.postpone hWFF hWFD hStep hP₂
       obtain ⟨P₃, hS₃, hPar₃⟩ := ih hXY (hParY.typed_left)
       exact ⟨P₃, hS₃, hPar₃.tail hParY⟩
 

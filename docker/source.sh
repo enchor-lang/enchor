@@ -27,7 +27,7 @@ fi
 
 mkdir -p dist
 tar -C "$tmp" -czf dist/enchor-source.tar.gz enchor
-echo "==> dist/enchor-source.tar.gz from $(git rev-parse --short "$rev")"
+echo "==> dist/enchor-source.tar.gz from $(git rev-parse --short "$rev^{commit}")"
 cd dist
 $sha enchor-source.tar.gz > SHA256SUMS-source
 cat SHA256SUMS-source

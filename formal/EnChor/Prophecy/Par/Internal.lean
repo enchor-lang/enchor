@@ -3,8 +3,9 @@ import EnChor.Prophecy.Par.Basic
 /-!
 # Internal parallel reduction
 
-`ParRedInt` (the paper's `⇒int`, Figure 17: no contraction at the active position), `StrongPar`, and `ncStep_postpone` (Lemma 8 of
-the appendix).
+`ParRedInt` (the paper's `⇒int`, Figure 17: no contraction at the active position), `StrongPar`, and
+`ncStep_postpone_eps` (Lemma 8 of the appendix for silent steps; Lemma 8 itself is `ncStep_postpone`,
+in `Completeness/Postpone.lean`).
 -/
 
 namespace EnChor
@@ -521,9 +522,9 @@ theorem var_not_typed {Γ : Network.TyCtx} {i : Nat} {τ : Ty} {ē : EffSet}
   | sub Γ' P' τ₁ τ₂ ē₁ ē₂ _ _ _ ih => exact ih hΓ hP
   | _ => simp at hP
 
-/-- **Lemma 8**, for a silent step: a root prophecy rule followed by a real step; the real
-step can go first, leaving the rule or nothing. -/
-theorem ncStep_postpone (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
+/-- Lemma 8 for a silent step (see `ncStep_postpone`): a root prophecy rule followed by a
+real step; the real step can go first, leaving the rule or nothing. -/
+theorem ncStep_postpone_eps (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻)
     {τ : Ty} {ē : EffSet} {P P₁ X : Exp}
     (hP : Network.TypedN 𝔽 𝔻 Θ [] P τ ē)
     (hNC : ProphecyRedNC 𝔽 𝔻 Θ [] ē P P₁)
@@ -636,7 +637,7 @@ theorem ncStep_postpone_star (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 �
       rcases hYcase with rfl | hNC'
       · exact ⟨_, hPY.tail hstep, Or.inl rfl⟩
       · obtain ⟨Z, hYZ, hZcase⟩ :=
-          ncStep_postpone hWFF hWFD (Network.ProcEpsStar.preservation hWFF hWFD hPY hP) hNC' hstep
+          ncStep_postpone_eps hWFF hWFD (Network.ProcEpsStar.preservation hWFF hWFD hPY hP) hNC' hstep
         exact ⟨Z, hPY.tail hYZ, hZcase⟩
 
 /-- Gluing step for the Main Lemma (Lemma 9): whatever `ncStep_postpone_star` left in front of the
