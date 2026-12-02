@@ -52,7 +52,7 @@ lemma steppable_ctx_empty_binders
     simp [SteppableAll] at hSteppable
     cases hSteppable p (List.mem_toFinset.mp (hΘ.symm ▸ hp)) with
     | ans _ _ _ hPn' hRest' => simp [AnsCtx.pn] at hPn'
-  | hdl Θ Γ rest Θ' H τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk hScope hRestPn hEffBody hRetBody hRest hTT ih =>
+  | hdl Θ Γ rest Θ' H τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk hScope hEffBody hRetBody hRest hTT ih =>
     obtain ⟨hIn, hTkPn⟩ := hScope
     generalize hSigPs : sig.params = qs at hLen hT1 hTk
     simp [EvalCtx.boundVariables]

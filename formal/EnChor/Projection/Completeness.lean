@@ -214,7 +214,9 @@ theorem stepRetTight_of_typed (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFPr
 
 /-- **Projection Theorem, completeness** (Theorem 6), for any choreography step.  A step that
 is not a `.ε` step is matched by one network step and then
-`⇝*`; a `.ε` step (`app`, `commute`) is matched by `⇝*` alone (`projection_normal`).  The two
+`⇝*`; a `.ε` step (`app`, `commute`) is matched by `⇝*` alone (`projection_normal`).  The
+second disjunct says that the step is normalizing (`M₁ = ℰ[M]`, `M₂ = ℰ[M']` with
+`M →ε M'`), so a step that is not normalizing gets the first, as the paper states.  The two
 cases are what the completeness half of the bisimulation needs. -/
 theorem projection_completeness (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs 𝔽 𝔻) (hDn : IsProjProcDefs 𝔽 𝔻 𝔻n)
     (hWFFn : Network.WFEffSigs (projCEffSigs 𝔽))
@@ -227,7 +229,7 @@ theorem projection_completeness (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WF
         (fun r => (projTy τ r, projEffSet ē r)) 𝒩' 𝒩₂) ∨
     (μ = .tau ∧
       (∃ (ℰ : Choreo.EvalCtx) (M M' : CExp),
-        M₁ = ℰ.fill M ∧ ChoreoRed 𝔽 𝔻 (ℰ.boundVariables ++ []) M .ε M') ∧
+        M₁ = ℰ.fill M ∧ M₂ = ℰ.fill M' ∧ ChoreoRed 𝔽 𝔻 (ℰ.boundVariables ++ []) M .ε M') ∧
       Prophecy.NetProphecyStar (projCEffSigs 𝔽) 𝔻n (fun r => Θ \ {r})
         (fun r => (projTy τ r, projEffSet ē r)) 𝒩₁ 𝒩₂) := by
   have hRT := stepRetTight_of_typed (M' := M₂) hWFF hWFD hT
@@ -244,7 +246,7 @@ theorem projection_completeness (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WF
         ⟨hSp, hSq⟩ (by simp)
         hN₁ hN₂)
   | tau_norm ℰ M M' hRed =>
-      refine Or.inr ⟨rfl, ⟨ℰ, M, M', rfl, hRed⟩, ?_⟩
+      refine Or.inr ⟨rfl, ⟨ℰ, M, M', rfl, rfl, hRed⟩, ?_⟩
       intro r
       exact projection_normal hWFF hWFD (by simp) hT
         (.single (.mk ℰ M M' hRed)) (hN₁ r) (hN₂ r) hDn hWFFn

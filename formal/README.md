@@ -117,6 +117,13 @@ The Lean statements spell out hypotheses that the paper leaves implicit.
 - **Generality.** Some results are proved more generally than stated: completeness in
   Theorem 6 holds for any effect set, not only for effect-free choreographies, and Lemma 3
   needs no typing hypothesis.
+- **Lemma 11** (`Prophecy.ParRedInt.raise_inv`, conclusion `RaiseInvConcl`) states its last
+  clause for every type `τret` of the fresh variable `z` at which `z` has every type of the
+  raise term, rather than for the effect's result type `τ₂`; this is the form the proof of
+  Lemma 10 uses.
+- **Lemmas 8 and 10** are stated for an arbitrary action `a` by `ncStep_postpone_label` and
+  `ParRedInt.postpone_label`; `ncStep_postpone` and `ParRedInt.postpone` are their versions
+  for silent steps.
 - **De Bruijn indices.** Term variables are de Bruijn indices; the paper's `λx:τ. M` is
   `λ τ. M` with `x` the index 0.
 
@@ -131,9 +138,8 @@ The Lean statements spell out hypotheses that the paper leaves implicit.
   requires, besides `p ∈ pn(H)`, that `p ∉ pn(M)` (`ProjCExp.handle_handler`). For a
   well-typed choreography this follows from [THandle], which types `M` with only the
   parameters in scope.
-- **Evaluation-context typing** (Figure 10) asks `p ∈ Θ` in [EIf] where the paper writes
-  `ℰ_p`, `p, q ∈ Θ` in [ESel], and in [EHandle] that the context mention only the handler's
-  parameters, `pn(ℰ) ⊆ p̄`.
+- **Evaluation-context typing** (Figure 10): [EIf] asks the owner `p` of the condition to be
+  in the surrounding process context, where the paper writes `ℰ_p`.
 
 Each of these is also explained next to the definition it concerns.
 

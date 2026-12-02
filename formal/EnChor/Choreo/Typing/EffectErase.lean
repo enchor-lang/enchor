@@ -118,7 +118,7 @@ lemma typeEffectErase
 
 -- TypedC.effectErase_strong
 -- Simultaneously erase an effect from both the type and the effect set.
--- The new pn-preserving eraseEffTy makes the app and sub cases provable without sorry.
+-- `eraseEffTy` preserves process names, which the app and sub cases rely on.
 lemma TypedC.effectErase_strong
     (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻) (hΓ : WFTyCtx Γ)
     (hM  : TypedC 𝔽 𝔻 Θ Γ M τ ē)

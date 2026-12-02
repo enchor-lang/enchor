@@ -83,10 +83,12 @@ $ dune exec examples/census/main.exe
 ```
 
 The supported positions are those §2.6 lists: top-level definitions (and effect
-signatures), calls, handlers, raise sites and `select` targets. A census may
-not appear in a type, send a selection, be an endpoint of `com`, or appear in a
-choreographic data type, and there are no subset or membership constraints. A
-census parameter projects to a single binding shared by all its members.
+signatures), calls, local computations (`[%at Ws e]`, run at every member),
+handlers, raise sites and `select` targets. A census may not appear in the type
+of a definition's parameters or result or of an effect's argument or result,
+send a selection, be an endpoint of `com`, or appear in a choreographic data
+type, and there are no subset or membership constraints. A census parameter
+projects to a single binding shared by all its members.
 [`ppx/census.md`](ppx/census.md) has the design, and
 [`ppx/syntax.md`](ppx/syntax.md#census-parameters) the syntax.
 

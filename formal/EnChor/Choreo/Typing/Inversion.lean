@@ -117,12 +117,6 @@ lemma TypedC.inv_sel
 -- The result carries the inner result type t and effects ē₀ (with t ≤ τ, ē₀ ⊆ ē) so
 -- that the caller can use them with TypedEC.hdl and then wrap via TypedC.sub.
 --
--- NOTE: the handle case of TypedC.decompose_fill cannot use this lemma directly to
--- build a TypedEC.hdl, because TypedEC.hdl requires tk = .arrow τ₂ rs ē τ (embedding
--- the *outer* ē and τ), but effBody is only typed under tk₀ = .arrow t2 rs ē₀ t
--- (the inner ones). Upgrading from tk₀ to tk requires a context-narrowing lemma
--- (TySub tk₀ tk holds, but we need a narrowing lemma to re-type effBody under tk).
--- Therefore TypedC.decompose_fill leaves the handle case as sorry pending that lemma.
 lemma TypedC.inv_handle
     (hWFF : WFEffSigs 𝔽) (hWFD : WFProcDefs 𝔽 𝔻) (hΓ : WFTyCtx Γ)
     (hM : TypedC 𝔽 𝔻 Θ Γ (.handle m H) τ ē) :

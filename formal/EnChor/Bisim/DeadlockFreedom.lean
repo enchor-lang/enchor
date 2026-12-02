@@ -34,7 +34,7 @@ theorem successor_nf (hWFF : Choreo.WFEffSigs 𝔽) (hWFD : Choreo.WFProcDefs �
           (fun r => (projTy T r, projEffSet ē r)) 𝒩' 𝒩₂ := by
   intro 𝒩₁ 𝒩₂ h1 h2
   rcases projection_completeness hWFF hWFD hDn hWFFn hM hStep h1 h2 with
-    h | ⟨-, ⟨ℰ, m, m', hMeq, hRed⟩, -⟩
+    h | ⟨-, ⟨ℰ, m, m', hMeq, -, hRed⟩, -⟩
   · exact h
   · exact (hNF ℰ m hMeq ⟨m', hRed⟩).elim
 

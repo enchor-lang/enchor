@@ -43,12 +43,12 @@ inductive TypedEC (𝔽 : List CEffSig) (𝔻 : List CProcDef)
       pnEffSet ē ⊆ Θ →
       TypedEC 𝔽 𝔻 Θ Γ .nil Θ τ τ ē ē
 
-  -- [EAppR]   Θ ; Γ ⊢ V : τ₂ →_p̄^ē₁ τ₃ | ∅   ē₁ ⊆ ē   Γ ⊢ ℰ : Θ' | τ₁ | ē' → Θ | τ₂ | ē
+  -- [EAppR]   Θ ; Γ ⊢ V : τ₂ →_p̄^ē₁ τ₃ | ē   ē₁ ⊆ ē   Γ ⊢ ℰ : Θ' | τ₁ | ē' → Θ | τ₂ | ē
   --           ⟹  Γ ⊢ V ℰ : Θ' | τ₁ | ē' → Θ | τ₃ | ē
   | appR (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
          (V : Val) (ps : Finset PName) (τ₁ τ₂ τ₃ : Ty) (ē₁ ē ē' : EffSet) :
       TypedEC 𝔽 𝔻 Θ Γ rest Θ' τ₁ τ₂ ē' ē →
-      TypedC 𝔽 𝔻 Θ Γ (.val V) (.arrow τ₂ ps ē₁ τ₃) ∅ →
+      TypedC 𝔽 𝔻 Θ Γ (.val V) (.arrow τ₂ ps ē₁ τ₃) ē →
       ē₁ ⊆ ē →   -- algorithmic application (see TypedC.app)
       TypedEC 𝔽 𝔻 Θ Γ (.frame (.appR V) rest) Θ' τ₁ τ₃ ē' ē
 
@@ -82,7 +82,8 @@ inductive TypedEC (𝔽 : List CEffSig) (𝔻 : List CProcDef)
       TypedEC 𝔽 𝔻 Θ Γ (.ans (.letA t M) rest) Θ' τ₁ τ₂ ē' ē
 
   -- [ESel]   Γ ⊢ ℰ : Θ' | τ₁ | ē' → Θ | τ₂ | ē  ⟹  Γ ⊢ select_{p,q} l ℰ : Θ' | τ₁ | ē' → Θ | τ₂ | ē
-  --   (Lean also asks p, q ∈ Θ.)
+  --   p, q ∈ Θ is the surrounding process context, Figure 10's Θ' (the paper names the hole's
+  --   context Θ and the surrounding one Θ'; here it is the other way round).
   | selA (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
          (p q : PName) (l : BrLabel) (τ₁ τ₂ : Ty) (ē ē' : EffSet) :
       p ∈ Θ → q ∈ Θ →
@@ -91,7 +92,7 @@ inductive TypedEC (𝔽 : List CEffSig) (𝔻 : List CProcDef)
 
   -- [EHandle]   Θ ; Γ ⊢ H : F(p̄) | τ_r → τ₂ | ē   Γ ⊢ ℰ : Θ' | τ₁ | ē' → p̄ | τ_r | ē ∪ {F(p̄)}
   --             ⟹  Γ ⊢ handle ℰ with H : Θ' | τ₁ | ē' → Θ | τ₂ | ē
-  --   The handler judgment is inlined as in [THandle]; Lean also asks pn(ℰ) ⊆ p̄.
+  --   The handler judgment is inlined as in [THandle].
   | hdl (Θ : PCtx) (Γ : TyCtx) (rest : EvalCtx) (Θ' : PCtx)
         (H : CHandler) (τ₁ τ₂ : Ty) (ē ē': EffSet) (rs : Finset PName) (sig : CEffSig) :
       sig ∈ 𝔽 →
@@ -101,7 +102,6 @@ inductive TypedEC (𝔽 : List CEffSig) (𝔻 : List CProcDef)
       H.effVarTy = substPNamesTy sig.params H.eff.params sig.argType →
       H.contVarTy = .arrow (substPNamesTy sig.params H.eff.params sig.retType) rs ē τ₂ →
       H.eff.params.toFinset ⊆ pnTy H.contVarTy ∧ pnTy H.contVarTy ⊆ Θ →
-      EvalCtx.pn Γ rest ⊆ H.eff.params.toFinset →
       TypedC 𝔽 𝔻 (pnTy H.contVarTy) (H.contVarTy :: H.effVarTy :: Γ) H.effBody τ₂ ē →
       TypedC 𝔽 𝔻 (pnTy H.contVarTy) (H.retVarTy :: Γ) H.retBody τ₂ ē →
       TypedEC 𝔽 𝔻 H.eff.params.toFinset Γ rest Θ' τ₁ H.retVarTy ē' (insert H.eff ē) →
@@ -132,13 +132,12 @@ theorem TypedEC.hdl_qs {𝔽 : List CEffSig} {𝔻 : List CProcDef} (Θ : PCtx) 
     (hT1 : H.effVarTy = substPNamesTy qs H.eff.params sig.argType)
     (hTk : H.contVarTy = .arrow (substPNamesTy qs H.eff.params sig.retType) rs ē τ₂)
     (hIn : H.eff.params.toFinset ⊆ pnTy H.contVarTy) (hTkPn : pnTy H.contVarTy ⊆ Θ)
-    (hRestPn : EvalCtx.pn Γ rest ⊆ H.eff.params.toFinset)
     (hEff : TypedC 𝔽 𝔻 (pnTy H.contVarTy) (H.contVarTy :: H.effVarTy :: Γ) H.effBody τ₂ ē)
     (hRet : TypedC 𝔽 𝔻 (pnTy H.contVarTy) (H.retVarTy :: Γ) H.retBody τ₂ ē)
     (hRest : TypedEC 𝔽 𝔻 H.eff.params.toFinset Γ rest Θ' τ₁ H.retVarTy ē' (insert H.eff ē))
     (hTT : TkTight Γ H) : TypedEC 𝔽 𝔻 Θ Γ (.frame (.handle H) rest) Θ' τ₁ τ₂ ē' ē := by
   subst hSigPs
   exact .hdl Θ Γ rest Θ' H τ₁ τ₂ ē ē' rs sig hSig hName hLen hNodup hT1 hTk ⟨hIn, hTkPn⟩
-    hRestPn hEff hRet hRest hTT
+    hEff hRet hRest hTT
 
 end EnChor.Choreo
