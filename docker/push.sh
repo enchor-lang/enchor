@@ -8,6 +8,11 @@
 #
 #   docker/push.sh          # enchor-{ocaml,lean} -> <namespace>/enchor-<part>:<VERSION>-<arch>
 #   docker/push.sh join     # <VERSION>-amd64 + <VERSION>-arm64 -> <namespace>/enchor-<part>:<VERSION>
+#   docker/push.sh popl27   # <VERSION> -> <namespace>/enchor-<part>:popl27, the tag README.md pulls
+#
+# `popl27` names the version that accompanies the paper. Only this command sets
+# it, only to a release that `join` has made, and it does not move an existing
+# `popl27` unless OVERWRITE=1, so later releases leave it alone.
 #
 # `join` also moves the `latest` tag, which `docker pull` uses when no version
 # is given, to a release; to a release candidate only with LATEST=1.
@@ -85,5 +90,22 @@ case $mode in
       fi
     done
     ;;
-  *) echo "usage: docker/push.sh [join]" >&2; exit 1 ;;
+  popl27)
+    case $version in
+      *-*) echo "$version is a release candidate; popl27 must name a release" >&2; exit 1 ;;
+    esac
+    # Check both images first, so that the two tags are not left out of step.
+    for part in ocaml lean; do
+      exists "$ns/enchor-$part:$version" \
+        || { echo "missing $ns/enchor-$part:$version; run docker/push.sh join first" >&2; exit 1; }
+      if [ "${OVERWRITE:-0}" != 1 ] && exists "$ns/enchor-$part:popl27"; then
+        echo "$ns/enchor-$part:popl27 already exists (OVERWRITE=1 to move it)" >&2; exit 1
+      fi
+    done
+    for part in ocaml lean; do
+      echo "==> $ns/enchor-$part:popl27 = $ns/enchor-$part:$version"
+      docker buildx imagetools create -t "$ns/enchor-$part:popl27" "$ns/enchor-$part:$version"
+    done
+    ;;
+  *) echo "usage: docker/push.sh [join | popl27]" >&2; exit 1 ;;
 esac

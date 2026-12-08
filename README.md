@@ -1,18 +1,5 @@
 # EnChor: Artifact
 
-<!-- errata:begin -->
-> **Note for the authors (removed from the Docker images).** Lines ending in
-> `<!-- errata -->` and blocks between `<!-- errata:begin -->` and
-> `<!-- errata:end -->` are notes for the authors. `docker/strip-errata.sh`
-> removes them from the README in the Docker images and in the source archive
-> (`docker/source.sh`). Before the final version, resolve each one and delete it.
->
-> - Before giving reviewers this README, make sure the Docker Hub repositories
->   `nether0615/enchor-{ocaml,lean}` are public, and add the final version and
->   its digests (printed by `docker/push.sh join`) to
->   [Getting started](#getting-started).
-<!-- errata:end -->
-
 This is the artifact for the paper
 
 > **Choreographing Effects**<br>
@@ -121,22 +108,16 @@ that both parts build and run.
 artifact's tarballs. Either way you get the images `enchor-ocaml` and
 `enchor-lean`, which the rest of this guide uses.
 
-*From Docker Hub.* Pull the latest version, and give the images the short
-names used below. Docker picks the image for your machine's architecture.
+*From Docker Hub.* Pull the images tagged `popl27`, the version of the artifact
+that accompanies the paper, and give them the short names used below. Docker
+picks the image for your machine's architecture.
 
 ```sh
 for part in ocaml lean; do
-  docker pull nether0615/enchor-$part
-  docker tag nether0615/enchor-$part enchor-$part
+  docker pull nether0615/enchor-${part}:popl27
+  docker tag nether0615/enchor-${part}:popl27 enchor-${part}
 done
 ```
-
-If you were given a specific version, add it as a tag in both commands, for
-example `nether0615/enchor-${part}:1.0.0` (with the braces, which zsh, the
-default shell on macOS, needs before `:`). If you were given digests
-(`sha256:…`), use them the same way, as in
-`nether0615/enchor-ocaml@sha256:…`: a digest always names the same image,
-whereas a tag can be moved.
 
 *From the tarballs.* The artifact consists of
 

@@ -95,14 +95,21 @@ docker login -u nether0615    # password: a personal access token with Read & Wr
 docker/package.sh && docker/push.sh        # on an x86-64 machine: <VERSION>-amd64
 docker/package.sh && docker/push.sh        # on an ARM64 machine, at the same tag: <VERSION>-arm64
 docker/push.sh join                        # on either one, after both: <VERSION>
+docker/push.sh popl27                      # for the paper's final version only: popl27
 ```
 
 `join` prints each image's digest (`nether0615/enchor-ocaml@sha256:…`).
 Give reviewers the digests along with the version: a tag can be moved, a digest
 cannot.
 
-`join` also moves the `latest` tag, which the README tells reviewers to pull
-by default, to the version: always for a release, and for a release candidate
+`popl27` is the tag that the README tells readers to pull: the version of the
+artifact that accompanies the paper. `docker/push.sh popl27` points it at the
+release on HEAD, after `join`. It refuses a release candidate, and does not
+move an existing `popl27` unless `OVERWRITE=1`, so later releases of EnChor
+leave the paper's version in place.
+
+`join` also moves the `latest` tag, which `docker pull` uses when no tag is
+given, to the version: always for a release, and for a release candidate
 only with `LATEST=1` (`LATEST=1 docker/push.sh join`), for example to give
 teammates the newest candidate before the first release. A candidate pushed
 after a release thus does not replace the release as the default.
